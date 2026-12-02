@@ -9,7 +9,6 @@ import {geometryContactTarget} from './axe-contact.ts';
 import {heightAt} from '../world/surface.ts';
 import { ENABLED_RUNTIME_MODELS } from '../content/assets.ts';
 import { LOCAL_CHARACTER_MODELS } from '../content/characters.ts';
-import {loadLocalCharacter} from './local-character-model.ts';
 import type { Tree } from "../world/layout.ts";
 import type { Resources } from "./resources.ts";
 import {makeTree} from './forest-shapes.js';
@@ -17,6 +16,9 @@ import {barkUV,createBarkSurface,configureForestBark} from './bark-surface.ts';
 import {treeVisual} from '../world/tree-appearance.ts';
 import {usesActionTree} from '../world/tree-dimensions.ts';
 import {makeCampTreeShape} from './camp-tree-shape.ts';
+import type { EntryWarmup } from '../app/entry-warmup.ts';
+import {loadLocalCharacter} from './local-character-model.ts';
+
 export class Models {
   barkSurface:ReturnType<typeof createBarkSurface>;
   shapeTemplates=new Map<string,THREE.Group>();
@@ -46,8 +48,10 @@ export class Models {
     this.r = r;
     this.barkSurface=createBarkSurface(r);
   }
-  async load() {
-    const loader = new GLTFLoader();
+  async load(entry?: EntryWarmup) {
+    const loader = new GLTFLoader(new THREE.LoadingManager());
+    const abortLoads = () => loader.manager.abort();
+    entry?.signal.addEventListener('abort', abortLoads, { once: true });
     let failed = false;
     const register=(name:string,gltf:GLTF)=>{
       gltf.scene.traverse((o) => {
@@ -67,26 +71,53 @@ export class Models {
         this.templates.set(name,gltf.scene);this.animations.set(name,gltf.animations);
       }
     };
-    try {
-      const loading=ENABLED_RUNTIME_MODELS.map(async spec=>{
-        const gltf=await loader.loadAsync(spec.url).catch(error=>{
-          if('optional' in spec&&spec.optional){console.warn(`Optional wildlife unavailable: ${spec.name}`,error);return null;}
-          throw error;
-        });
-        if(gltf)register(spec.name,gltf);
-      });
-      if(import.meta.env?.DEV)loading.push(...LOCAL_CHARACTER_MODELS.map(async name=>{
-        try{
-          const model=await loadLocalCharacter(loader,name);
-          if(model)register(name,model);
-        }catch(error){console.warn(`Local character unavailable: ${name}`,error);}
+    const runtime = ENABLED_RUNTIME_MODELS.map(spec => {
+      const optional = 'optional' in spec && spec.optional;
+      return {
+        optional,
+        async load() {
+          try {
+            register(spec.name, await loader.loadAsync(spec.url));
+          } catch (error) {
+            if (!optional) throw error;
+            if (!entry?.signal.aborted) console.warn(`Optional wildlife unavailable: ${spec.name}`, error);
+          }
+        },
+      };
+    });
+    const local = import.meta.env?.DEV ? LOCAL_CHARACTER_MODELS.map(name => async () => {
+      try {
+        const model=await loadLocalCharacter(loader,name,entry?.signal);
+        if(model)register(name,model);
+      } catch (error) {
+        if (!entry?.signal.aborted) console.warn(`Local character unavailable: ${name}`, error);
+      }
+    }) : [];
+    async function loadBatch(tasks: Array<() => Promise<void>>) {
+      let loaded = 0;
+      await Promise.all(tasks.map(async load => {
+        await load();
+        loaded++;
+        if (!failed && !entry?.signal.aborted) entry?.progress(loaded / tasks.length);
       }));
-      await Promise.all(loading);
+    }
+    try {
+      if (entry) {
+        await entry.stage('campModels');
+        await loadBatch(runtime.filter(job => !job.optional).map(job => job.load));
+        await entry.stage('wildlifeModels');
+        await loadBatch([...runtime.filter(job => job.optional).map(job => job.load), ...local]);
+        entry.signal.throwIfAborted();
+      } else {
+        await loadBatch([...runtime.map(job => job.load), ...local]);
+      }
     } catch (error) {
       failed = true;
       this.templates.clear();
       this.animations.clear();
       throw error;
+    } finally {
+      entry?.signal.removeEventListener('abort', abortLoads);
     }
   }
   clone(name: string) {

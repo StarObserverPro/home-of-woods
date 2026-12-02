@@ -20,7 +20,8 @@ export function createCreek(r:Resources,surface:THREE.Mesh,extensions:THREE.Buff
   const geometry=r.own(surface.geometry.clone().rotateX(Math.PI/2));
   const reflector=new Reflector(geometry,{textureWidth:512,textureHeight:512,multisample:0,clipBias:.005,shader});
   reflector.rotation.x=-Math.PI/2;reflector.position.copy(surface.position);reflector.name='bounded-planar-river-reflection';group.add(reflector);
-  const material=reflector.material as THREE.ShaderMaterial;r.own(material);r.own(reflector.getRenderTarget());surface.visible=false;
+  const material=reflector.material as THREE.ShaderMaterial;r.own(material);
+  const reflectionTarget=r.own(reflector.getRenderTarget());surface.visible=false;
   const extensionMeshes:THREE.Mesh[]=[];
   for(const [i,extension] of extensions.entries()){
     const mesh=new THREE.Mesh(r.own(extension.clone().rotateX(Math.PI/2)),material);
@@ -49,10 +50,10 @@ export function createCreek(r:Resources,surface:THREE.Mesh,extensions:THREE.Buff
   const foamMat=r.own(new THREE.MeshBasicMaterial({color:'#d7f0e7',transparent:true,opacity:.64,depthWrite:false}));
   const foam=new THREE.InstancedMesh(r.geometry('r5-rapid-foam',()=>new THREE.PlaneGeometry(1,1)),foamMat,36);group.add(foam);
   const spray=new THREE.InstancedMesh(r.geometry('r5-water-drops',()=>new THREE.IcosahedronGeometry(1,0)),r.material('#d3eee8',.28),48);group.add(spray);
-  return {group,update(time:number,day:number,reduce:boolean,reflect:boolean,isMobile:boolean){
+  return {group,reflectionTarget,update(time:number,day:number,reduce:boolean,reflect:boolean,isMobile:boolean){
     if(disposed)return;reflectionPending=true;if(!reduce)visualTime=time;reduced=reduce;
     if(enabled!==reflect||Math.abs(lastDay-day)>.04){invalidated=true;lastDay=day;}enabled=reflect;
-    if(mobile!==isMobile){mobile=isMobile;reflector.getRenderTarget().setSize(mobile?256:512,mobile?256:512);invalidated=true;}
+    if(mobile!==isMobile){mobile=isMobile;reflectionTarget.setSize(mobile?256:512,mobile?256:512);invalidated=true;}
     material.uniforms.time.value=visualTime;material.uniforms.day.value=day;material.uniforms.hasReflection.value=enabled?1:0;foamMat.color.setRGB(.38+.48*day,.53+.4*day,.55+.34*day);
     for(let i=0;i<36;i++){const c=centers[i%3],phase=(visualTime*.36+i*.618)%1,z=c.z+phase*5+1,x=riverX(z)+c.offset+Math.sin(i*2.4)*1.05;dummy.position.set(x,WORLD.waterY+.026,z);dummy.rotation.set(-Math.PI/2,0,-.65);dummy.scale.set(.1+.22*Math.sin(i),.32+phase*.8,1);dummy.updateMatrix();foam.setMatrixAt(i,dummy.matrix);}
     for(let i=0;i<48;i++){const c=centers[i%3],p=(visualTime*.73+i*.618)%1,z=c.z+Math.sin(i*2)*.9+p*1.3,x=riverX(z)+c.offset+Math.cos(i*2.9)*.9;dummy.position.set(x,WORLD.waterY+.2+Math.sin(p*Math.PI)*.62,z);dummy.rotation.set(0,i,0);dummy.scale.setScalar((.035+.045*(i%4)/4)*Math.sin(p*Math.PI));dummy.updateMatrix();spray.setMatrixAt(i,dummy.matrix);}

@@ -90,6 +90,7 @@ import { createSaveContext } from '../domain/save-context.ts';
 import { createBrowserWorldSaveStore } from './world-save-store.ts';
 import { createSaveController } from './save-controller.ts';
 import type { SaveController, SaveStatus } from './save-controller.ts';
+import type { EntryWarmup } from './entry-warmup.ts';
 import type {SceneAppearance,SceneViewPreset} from '../content/scene-props.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {ALTAR_LAYOUT} from '../content/altar.ts';
@@ -139,6 +140,7 @@ export async function createRuntime(
   saveOwner?: SaveController,
   initialRarityVfxMode:RarityVfxMode = 'full',
   initialWhimsyMode:WhimsyMode = 'full',
+  entry?: EntryWarmup,
 ) {
   const trees = makeTrees(),
     treeById=new Map(trees.map(t=>[t.id,t])),
@@ -147,6 +149,7 @@ export async function createRuntime(
   const saveContext = createSaveContext(trees, registry);
   const persistence = saveOwner ?? createSaveController(createBrowserWorldSaveStore(), saveContext);
   const savedState = await persistence.load();
+  entry?.signal.throwIfAborted();
   const state = initialState ?? savedState ?? createStarterState(trees);
   validateWorldSession(state, saveContext);
   advanceWeather(state);
@@ -158,6 +161,7 @@ export async function createRuntime(
     manualPause = !state.expedition?.active && (!initialState && savedState !== null || !persistence.status().canSave),
     forestTransition = false,
     interfaceOpen = false,
+    entryLocked = !!entry,
     menuOpen = false,
     inspectionOpen = false,
     contextLost = false,
@@ -189,7 +193,7 @@ export async function createRuntime(
   const neighbour=createNpcSession(state,activeColliders,value=>{message=value;});
   const cabinSnapshot=()=>({inside:!!cabin,atDoor:!indoors()&&atCabinEntrance(state.player),crossing:crossing?.space==='cabin',lampOn:view.cabinLampOn()});
   const tentSnapshot=()=>({inside:!!tent,atDoor:!indoors()&&atTentEntrance(state.player),crossing:crossing?.space==='tent',doorOpen:tentDoorOpen});
-  const inputBlocked=()=>destroyed||inForest()||manualPause||interfaceOpen||inspectionOpen||contextLost||document.hidden||!!crossing;
+  const inputBlocked=()=>entryLocked||destroyed||inForest()||manualPause||interfaceOpen||inspectionOpen||contextLost||document.hidden||!!crossing;
   // Recover this prototype's previous waking point if it left the player inside
   // the tent collision. Preserve the earned world, clock and all inventories.
   if(state.dayCycle.wokeAt!==null&&Math.hypot(state.player.x-TENT.x,state.player.z-TENT.z)<8&&!canStand(state.player,activeColliders())){
@@ -208,7 +212,7 @@ export async function createRuntime(
   };
   const view = await createScene(host, trees, (event) => {
     const propSelection=inspectionOpen&&event.kind==='select'&&(Object.values(CAMP_PROPS).some(p=>p.id===event.id)||event.id===ALTAR_LAYOUT.oracle.id);
-    if ((manualPause || inspectionOpen)&&!propSelection || interfaceOpen || contextLost || destroyed || crossing || inForest()) return;
+    if (entryLocked || (manualPause || inspectionOpen)&&!propSelection || interfaceOpen || contextLost || destroyed || crossing || inForest()) return;
     if(cabin){
       if(event.kind==='cabin-door')requestCabinAction('exit');
       else if(event.kind==='cabin-lamp')requestCabinAction('lamp');
@@ -242,7 +246,10 @@ export async function createRuntime(
       state.selected = null;
       navigate(event);
     }
-  }, registry,activeColliders);
+  }, registry, activeColliders, entry).catch(error => {
+    woodcraft.dispose();
+    throw error;
+  });
   view.setRarityVfxMode(initialRarityVfxMode);
   view.setWhimsyMode(initialWhimsyMode);
 
@@ -684,7 +691,7 @@ export async function createRuntime(
     });
   }
   const desiredFrameMode=()=>requiredFrameMode(
-    captureHoldToken!==null||contextLost||document.hidden||destroyed||inForest(),
+    entryLocked||captureHoldToken!==null||contextLost||document.hidden||destroyed||inForest(),
     manualPause||inspectionOpen,
     view.hasPendingPresentation(),
   );
@@ -701,7 +708,7 @@ export async function createRuntime(
     target instanceof HTMLElement &&
     !!target.closest("input,select,textarea,[contenteditable]");
   const keyDown = (e: KeyboardEvent) => {
-    if (inForest() || e.defaultPrevented || interfaceOpen || editable(e.target) ||
+    if (entryLocked || inForest() || e.defaultPrevented || interfaceOpen || editable(e.target) ||
       (menuOpen && e.code!=="Escape" && !(e.code==='KeyE'&&['cabin','tent'].includes(state.selected??'')))) return;
     if(inspectionOpen){
       if(e.code==='Escape'){e.preventDefault();inspectionOpen=false;view.inspectCharacter(null);view.inspectScene(null);syncPause();view.render(state,0);}
@@ -767,8 +774,16 @@ export async function createRuntime(
     contextLost = false;
     syncPause();
   };
-  const saveOnHide = () => { syncPause(); if (document.hidden&&!inForest()) void persistence.saveNow(state); };
-  const saveOnExit = () => { if(!inForest())void persistence.saveNow(state); };
+  const saveOnHide = () => { syncPause(); if (document.hidden&&!entryLocked&&!inForest()) void persistence.saveNow(state); };
+  const saveOnExit = () => { if(!entryLocked&&!inForest())void persistence.saveNow(state); };
+  try {
+    if (entry) await view.prepareFirstFrame(state, entry);
+    else view.render(state, 0);
+  } catch (error) {
+    woodcraft.dispose();
+    view.destroy();
+    throw error;
+  }
   const unsubscribeSave = persistence.subscribe(() => {
     if (destroyed) return;
     if (persistence.status().state === 'protected' || persistence.status().state === 'conflict') {
@@ -783,7 +798,6 @@ export async function createRuntime(
   window.addEventListener('pagehide', saveOnExit);
   view.canvas.addEventListener("webglcontextlost", lost);
   view.canvas.addEventListener("webglcontextrestored", restored);
-  view.render(state, 0);
   const blocked=()=>inputBlocked()||indoors();
   const prepareDiningSeat=()=>{
     const access=safeDiningReadingSpot(state,activeColliders());
@@ -881,6 +895,11 @@ export async function createRuntime(
     inspectionWindow.__HOW_RENDER_REVIEW__=renderInspection;
   }
   return {
+    enter() {
+      if (!entryLocked || destroyed) return;
+      entryLocked = false;
+      loop.setMode(desiredFrameMode());
+    },
     requestTentEntry,
     requestTentExit,
     toggleTentDoor,
@@ -1290,7 +1309,7 @@ export async function createRuntime(
       if(import.meta.env.DEV&&inspectionWindow.__HOW_RENDER_REVIEW__===renderInspection)delete inspectionWindow.__HOW_RENDER_REVIEW__;
       captureHoldToken=null;
       unsubscribeSave();
-      if(!inForest())void persistence.saveNow(state);
+      if(!entryLocked&&!inForest())void persistence.saveNow(state);
       loop.destroy();
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);

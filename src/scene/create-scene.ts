@@ -7,6 +7,7 @@ import type {OverlookOpticsMode} from '../content/overlook-optics.ts';
 import {loadImpostorAtlas} from './impostors/runtime.ts';
 import type {ImpostorAtlas} from './impostors/runtime.ts';
 import {createAnchoredOverlook} from './anchored-overlook.ts';
+import type {OrbitPose} from './anchored-overlook.ts';
 import {OVERLOOK} from '../content/camera.ts';
 import {positionNavigationCamera,updateNavigationForecast} from './camera-forecast.ts';
 import {navigationZoomForProjection} from './overlook-optics-rules.ts';
@@ -59,6 +60,7 @@ import type { TentDebugMode } from '../content/tent.ts';
 import { TENT_PORTAL, TENT_ROOM } from '../content/tent-room.ts';
 import type { TentPlayer } from '../domain/tent.ts';
 import type { GameState } from "../domain/state.ts";
+import type { EntryWarmup } from '../app/entry-warmup.ts';
 import {makeColliders} from "../world/layout.ts";
 import type { Collider,Tree } from "../world/layout.ts";
 import { heightAt, clamp } from "../world/surface.ts";
@@ -106,25 +108,48 @@ export async function createScene(
   intent: (value: SceneIntent) => void,
   gatheringRegistry: GatheringRegistry,
   campColliders:()=>Collider[]=()=>makeColliders(trees),
+  entry?: EntryWarmup,
 ) {
-  const r = new Resources(),
-    models = new Models(r);
+  const resources = new Resources();
+  const cleanup: Array<() => void> = [];
   try {
-    await models.load();
+    return await buildScene(host, trees, intent, gatheringRegistry, campColliders, resources, dispose => cleanup.push(dispose), entry);
   } catch (error) {
-    r.dispose();
+    for (const dispose of cleanup.reverse()) {
+      try { dispose(); } catch (cleanupError) { console.warn('Partial scene cleanup failed', cleanupError); }
+    }
+    resources.dispose();
     throw error;
   }
-  let renderer: THREE.WebGLRenderer;
-  try {
-    renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: "high-performance",
-    });
-  } catch (error) {
-    r.dispose();
-    throw error;
+}
+
+async function buildScene(
+  host: HTMLElement,
+  trees: Tree[],
+  intent: (value: SceneIntent) => void,
+  gatheringRegistry: GatheringRegistry,
+  campColliders: () => Collider[],
+  r: Resources,
+  onFailure: (dispose: () => void) => void,
+  entry?: EntryWarmup,
+) {
+  const models = new Models(r);
+  await models.load(entry);
+  if (entry) await entry.stage('terrain');
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: "high-performance",
+  });
+  const canvas = renderer.domElement;
+  const fade = document.createElement('div');
+  function releaseRenderer() {
+    renderer.renderLists.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+    canvas.remove();
+    fade.remove();
   }
+  onFailure(releaseRenderer);
   renderer.setPixelRatio(1);
   let shaderErrors=0;
   renderer.debug.onShaderError=(gl,program,vertex,fragment)=>{
@@ -133,14 +158,12 @@ export async function createScene(
   };
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  const canvas = renderer.domElement;
   const gl=renderer.getContext(),debugRenderer=gl.getExtension('WEBGL_debug_renderer_info');
   const graphicsBackend=debugRenderer ? gl.getParameter(debugRenderer.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   canvas.tabIndex = 0;
   canvas.setAttribute("aria-label", "森林之家可玩山谷");
   canvas.setAttribute("role", "application");
   host.appendChild(canvas);
-  const fade = document.createElement('div');
   fade.className = 'scene-fade';
   fade.setAttribute('aria-hidden', 'true');
   host.appendChild(fade);
@@ -148,9 +171,12 @@ export async function createScene(
   const renderParams=new URLSearchParams(window.location.search);
   const airMode=renderParams.get('atmosphere')??'final';
   const atmosphere=createAtmosphereLite((['off','transmittance','inscatter'].includes(airMode)?airMode:'final') as AtmosphereDebug);
+  onFailure(atmosphere.dispose);
   const opticsMode=renderParams.get('optics')??'final';
   const optics=createOverlookOptics(renderer,(['off','depth','coc'].includes(opticsMode)?opticsMode:'final') as OverlookOpticsMode);
+  onFailure(optics.dispose);
   const environment=createEnvironment(r,{renderer,sharedAtmosphere:true});
+  onFailure(environment.dispose);
   const light=environment.lighting;
   scene.add(environment.group);
   scene.environment=environment.environmentMap;
@@ -189,6 +215,7 @@ export async function createScene(
   const sun = new THREE.DirectionalLight(light.sunColor, light.sunIntensity);
   scene.add(sun, sun.target);
   const { ground, water } = createTerrain(r);
+  if (entry) await entry.stage('valley');
   // Visual-only forest is replaceable without changing the playable world.
   const requestedForest=renderParams.get('farForest');
   const forestMode=requestedForest==='trees'?'trees':requestedForest==='impostor'?'impostor':'mass';
@@ -197,6 +224,7 @@ export async function createScene(
     try{forestAtlas=await loadImpostorAtlas('/assets/forest-impostors/rainier-conifer-cluster.json');}
     catch(error){impostorLoadError=error instanceof Error?error.message:String(error);}
   }
+  if (entry?.signal.aborted) { forestAtlas?.dispose(); entry.signal.throwIfAborted(); }
   const horizon=createHorizon(r,ground.geometry,trees,forestMode,forestAtlas);
   // Batches are registered before their shared atlas, so teardown releases users first.
   if(forestAtlas)r.own(forestAtlas);
@@ -222,6 +250,7 @@ export async function createScene(
   const cabinSky=createSkySample();
   let sceneCamera:{yaw:number;elevation:number;zoom:number;target:THREE.Vector3}|null=null;
   scene.add(ground, water);
+  if (entry) await entry.stage('forest');
   const scenery = createScenery(r);
   scene.add(scenery.group);
   const forest = models.createForest(trees,true);
@@ -235,9 +264,15 @@ export async function createScene(
   const understory=createUnderstory(r,trees,forest.selections);scene.add(understory.group);
   const frameWork=createFrameWorkQueue();
   const streaming=createStreamedForest(forest,trees,frameWork);
+  onFailure(() => { frameWork.dispose(); streaming.dispose(); });
+  const runFrameWork = () => frameWork.run({
+    budgetMs: mobile ? FRAME_WORK_BUDGET.compactMs : FRAME_WORK_BUDGET.desktopMs,
+    maxSteps: FRAME_WORK_BUDGET.maxSteps,
+  });
   const forestViewPlanner=createForestViewPlanner(forest.sceneryBatches);
   let forestViewStats:ReturnType<typeof forestViewPlanner.plan>['stats']|null=null;
   let forestViewReady=true,frameViewRepairs=0;
+  if (entry) await entry.stage('camp');
   const props = new Map<string, THREE.Object3D>();
   const tent=createTentExterior(r);
   const tentMode=renderParams.get('tentMaterial');
@@ -526,6 +561,7 @@ export async function createScene(
     if(!fadeAmount)view.zoomBy(Math.exp(-e.deltaY*.001));
   };
   const contextMenu = (e: Event) => e.preventDefault();
+  if (entry) await entry.stage('lighting');
   canvas.addEventListener("pointerdown", pointerDown);
   canvas.addEventListener("pointermove", pointerMove);
   canvas.addEventListener("pointerup", pointerUp);
@@ -552,13 +588,16 @@ export async function createScene(
     if(!inside()){river.invalidate();requestPresentation();}
   };
   const observer = new ResizeObserver(resize);
+  onFailure(() => observer.disconnect());
   observer.observe(host);
   resize();
   const outdoorShadows=createCampShadows({resources:r,renderer,sun,scene,models,forest,ground:ground.geometry});
+  onFailure(outdoorShadows.dispose);
   outdoorShadows.bind(scene);outdoorShadows.bindMaterial(fadeMat);
   propFades.forEach(({materials})=>materials.forEach(({fade})=>outdoorShadows.bindMaterial(fade)));
   const characterContacts=createCharacterContactShadows(r,{surfaceAt:(x,z)=>lastState?travelHeightAt(x,z,travelAccess(lastState)):heightAt(x,z)});
   const localOcclusion=createCampOcclusion({resources:r,scene,trees:forest.canopyTrees,props,buildingSources,campRoots:camp.roots,interactionRoots:()=>[...housing.hits.objects(),...workshop.hits.objects()],outerSeeds:horizon.canopySeeds,surfaceAt:horizon.surfaceAt});
+  onFailure(localOcclusion.dispose);
   localOcclusion.bind(scene);
   // Prebind variants that are not on a mesh until occlusion first fades a crown or building.
   localOcclusion.bindMaterial(fadeMat);
@@ -568,6 +607,37 @@ export async function createScene(
   let airScannedRevision=-1;
   const dynamicSurfaceRoots=[housing.group,housing.mountedGroup,workshop.group,woodcraft.group,hauling.group,gathering.group,
     characters.campLog.group,broom.group,wildlife.group];
+  function drawOutdoorFrame(pose: OrbitPose = overlook.plan().current) {
+    renderer.info.reset();renderer.info.autoReset=false;
+    optics.render(scene,camera,{amount:cameraOwner==='navigation'?overlookAmount(pose):0,
+      focusDistance:camera.position.distanceTo(target),compact:host.clientWidth<600||host.clientHeight<500});
+    weather.renderLens(renderer);
+    outsideFrames++;
+    schedulePresentation();
+  }
+  async function warmPrograms(target: THREE.WebGLRenderTarget | null, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const previous = renderer.getRenderTarget();
+    let compile: Promise<THREE.Object3D>;
+    try {
+      renderer.setRenderTarget(target);
+      compile = renderer.compileAsync(scene, camera);
+    } finally {
+      // Three starts the programs synchronously and polls their completion afterwards.
+      renderer.setRenderTarget(previous);
+    }
+    let interrupt!: () => void;
+    const interrupted = new Promise<void>(resolve => { interrupt = resolve; });
+    const timer = window.setTimeout(interrupt, 15_000);
+    signal.addEventListener('abort', interrupt, { once: true });
+    try {
+      await Promise.race([compile, interrupted]);
+      signal.throwIfAborted();
+    } finally {
+      window.clearTimeout(timer);
+      signal.removeEventListener('abort', interrupt);
+    }
+  }
   const view = {
     playerWalkSpeed:characters.walkSpeed,
     playerRunSpeed:characters.runSpeed,
@@ -576,6 +646,49 @@ export async function createScene(
       const transfer=campLogTransfer(before,after,intent,point,logSlots);
       if(transfer){characters.campLog.begin(transfer);overlook.requestFollow();}
       return transfer?.kind;
+    },
+    async prepareFirstFrame(state: GameState, entry: EntryWarmup) {
+      await entry.stage('spawn');
+      streaming.update(state);
+      let pending = frameWork.stats().pending;
+      const total = pending;
+      while (pending > 0) {
+        runFrameWork();
+        pending = frameWork.stats().pending;
+        entry.progress(1 - pending / total);
+        if (pending > 0) await entry.paint();
+      }
+      // Resolve the saved time, camera, lights and dynamic materials before selecting programs.
+      view.render(state, 0, 0, false, false);
+      if (renderer.extensions.has('KHR_parallel_shader_compile')) {
+        if (appearance.reflections) {
+          await entry.stage('reflectionShaders');
+          await warmPrograms(river.reflectionTarget, entry.signal);
+        }
+        await entry.stage('sceneShaders');
+        await warmPrograms(null, entry.signal);
+      }
+      await entry.stage('frame');
+      drawOutdoorFrame();
+      const frameError = '山谷的第一帧未能绘制，请重新进入。';
+      if (gl.isContextLost() || shaderErrors || !('fenceSync' in gl)) throw new Error(frameError);
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!sync) throw new Error(frameError);
+      try {
+        // The WebGL draw call only submits work. Leave the entry visible until the GPU finishes.
+        gl.flush();
+        const deadline = performance.now() + 15_000;
+        let result = gl.clientWaitSync(sync, 0, 0);
+        while (result === gl.TIMEOUT_EXPIRED && performance.now() < deadline) {
+          await entry.paint();
+          result = gl.clientWaitSync(sync, 0, 0);
+        }
+        if (result === gl.WAIT_FAILED || result === gl.TIMEOUT_EXPIRED || gl.isContextLost()) {
+          throw new Error(frameError);
+        }
+      } finally {
+        gl.deleteSync(sync);
+      }
     },
     hasPendingPresentation:()=>!inside()&&(frameWork.stats().pending>0||overlook.pending()||followTargetPending)||presentationDirty,
     setPresentationScheduler(callback:()=>void){schedulePresentation=callback;},
@@ -783,7 +896,7 @@ export async function createScene(
       characters.setInspection(value);
       overlook.setBorrower(value?'character':scenePreset?'scene':null);
     },
-    render(state: GameState, dt: number, presentationDt = dt, prepareWork = false) {
+    render(state: GameState, dt: number, presentationDt = dt, prepareWork = false, draw = true) {
       if (destroyed) return;
       presentationDirty=false;
       lastState=state;
@@ -846,9 +959,8 @@ export async function createScene(
         y = travelHeightAt(x,z,travelAccess(state));
       followPlayer.set(x,y,z);
       streaming.update(state);
-      // Immediate UI/capture redraws can reconcile state but cannot consume
-      // another allowance. Only the main frame owner grants this slice.
-      if(prepareWork)frameWork.run({budgetMs:mobile?FRAME_WORK_BUDGET.compactMs:FRAME_WORK_BUDGET.desktopMs,maxSteps:FRAME_WORK_BUDGET.maxSteps});
+      // Once entry is complete, only the main frame owner grants this slice.
+      if(prepareWork)runFrameWork();
       bridge.update(state);
       forestry.update(state,reducedMotion);understory.update(state,streaming.activeChunks,streaming.residencyRevision);
       if(mealFraming&&(state.player.moving||state.route.length||state.workshop.job||state.forestry.active||state.gathering.action?.phase==='performing'))view.cancelMeal();
@@ -1055,12 +1167,7 @@ export async function createScene(
       for(const root of dynamicSurfaceRoots){
         outdoorShadows.bind(root);localOcclusion.bind(root);atmosphere.bind(root);
       }
-      renderer.info.reset();renderer.info.autoReset=false;
-      optics.render(scene,camera,{amount:cameraOwner==='navigation'?overlookAmount(cameraPlan.current):0,
-        focusDistance:camera.position.distanceTo(target),compact:host.clientWidth<600||host.clientHeight<500});
-      weather.renderLens(renderer);
-      outsideFrames++;
-      schedulePresentation();
+      if(draw)drawOutdoorFrame(cameraPlan.current);
     },
     stats() {
       const doorHitPoint=tent.group.localToWorld(new THREE.Vector3(0,2.25,TENT_SHAPE.doorZ+.03));
@@ -1160,11 +1267,7 @@ export async function createScene(
       sun.shadow.map?.depthTexture?.dispose();
       sun.shadow.map?.dispose();
       sun.shadow.mapPass?.dispose();
-      renderer.renderLists.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      canvas.remove();
-      fade.remove();
+      releaseRenderer();
     },
   };
   return view;

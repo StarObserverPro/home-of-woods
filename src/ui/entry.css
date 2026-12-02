@@ -1,0 +1,81 @@
+@layer how-layout {
+  .game-entry {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    align-items: end;
+    overflow: hidden;
+    isolation: isolate;
+    background: #24392e;
+  }
+
+  .entry-art, .entry-art img, .game-entry::after {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .entry-art { z-index: -2; }
+  .entry-art img { display: block; object-fit: cover; }
+  .game-entry::after {
+    content: "";
+    z-index: -1;
+    background: linear-gradient(to top, #101c17f2, #101c17a3 17%, #101c1700 48%);
+  }
+  .entry-art-next { animation: entry-crossfade 440ms ease-out both; }
+  @keyframes entry-crossfade { from { opacity: 0; } to { opacity: 1; } }
+
+  .entry-content {
+    display: grid;
+    gap: var(--how-space-2);
+    width: min(452px, calc(100% - var(--how-safe-left) - var(--how-safe-right)));
+    margin-inline-start: max(var(--how-safe-left), clamp(24px, 7vw, 112px));
+    margin-bottom: max(var(--how-safe-bottom), clamp(24px, 8dvh, 84px));
+  }
+  .entry-content h1 {
+    margin: 0 0 var(--how-space-4);
+    font-family: "Songti SC", "Noto Serif SC", "SimSun", serif;
+    font-size: clamp(42px, 5.6vw, 82px);
+    font-weight: 700;
+    letter-spacing: .08em;
+    line-height: 1.07;
+    text-shadow: 0 2px 14px #101c17ad;
+  }
+  .entry-status {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    min-height: 24px;
+    gap: var(--how-gap);
+  }
+  [data-entry-value] { font-variant-numeric: tabular-nums; }
+  .entry-content progress {
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border: 0;
+    border-radius: 3px;
+    overflow: hidden;
+    background: #fdf2d52e;
+    color: var(--how-accent);
+    accent-color: var(--how-accent);
+  }
+  .entry-content progress::-webkit-progress-bar { background: #fdf2d52e; }
+  .entry-content progress::-webkit-progress-value { background: var(--how-accent); transition: width 150ms ease-out; }
+  .entry-content progress::-moz-progress-bar { background: var(--how-accent); }
+  .entry-error { margin: 0; max-width: 100%; overflow-wrap: anywhere; color: var(--how-danger); }
+  .entry-retry { justify-self: start; min-width: 108px; }
+
+  @media (max-width: 700px), (max-height: 520px) {
+    .entry-content {
+      width: min(452px, calc(100% - max(var(--how-safe-left), 24px) - max(var(--how-safe-right), 24px)));
+      margin-inline-start: max(var(--how-safe-left), 24px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .entry-art-next { animation: none; }
+    .entry-content progress::-webkit-progress-value { transition: none; }
+  }
+}

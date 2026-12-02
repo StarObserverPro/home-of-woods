@@ -34,7 +34,7 @@ import {WORKBENCH,findBlueprint} from '../content/workshop.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
 import {treeVisual} from '../world/tree-appearance.ts';
 import {canFellTree} from '../domain/forestry.ts';
-import { useEffect, useRef, useState, lazy, Suspense } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { createRuntime } from "../app/runtime.ts";
 import type { Runtime, Snapshot } from "../app/runtime.ts";
@@ -69,6 +69,7 @@ import {GameIcon} from './GameIcon.tsx';
 import type {ArtIconName} from './art-icons.ts';
 import {HousingControls,housingDetails,isHousingItem} from './Housing.tsx';
 import {BroomControls,broomDetails,ItemOracleControls} from './Household.tsx';
+import type { EntryAttempt, GameEntry } from './entry-screen.ts';
 
 const HUD_ART={pause:'pause',home:'cabin',map:'route',warehouse:'inventory',axe:'axe',help:'settings',camera:'camera',walk:'approach',reset:'camera-reset'} as const satisfies Record<string,ArtIconName>;
 function Icon({name}:{name:keyof typeof HUD_ART}) {
@@ -128,13 +129,15 @@ const empty: Snapshot = {
   appearance:sceneAppearanceAt(0),
 };
 const CampForestTrip = lazy(() => import('./CampForestTrip.tsx'));
-export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}) {
+export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;store:WorldSaveStore}}={}) {
   const host = useRef<HTMLDivElement>(null),
     runtime = useRef<Runtime | null>(null),
     sessionState = useRef<GameState | null>(review?.state??null),
     saveOwner = useRef<SaveController | null>(null),
     pauseDialog = useRef<HTMLDialogElement>(null),
     cameraToggle = useRef<HTMLButtonElement>(null);
+  const nextEntry = useRef(entry?.firstAttempt);
+  const activeEntry = useRef<EntryAttempt | undefined>(undefined);
   const [forestTrip,setForestTrip]=useState<CampExpeditionSession|null>(null);
   const showForest = (owner:Runtime) => setForestTrip({
     initial:owner.readForestTrip(),context:owner.forestContext(),
@@ -226,46 +229,64 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
   };
   useEffect(() => {
     let cancelled = false;
+    let owner: Runtime | null = null;
+    const attempt = nextEntry.current ?? entry?.screen.begin();
+    activeEntry.current = attempt;
+    nextEntry.current = undefined;
     setReady(false);
     setError("");
-    saveOwner.current ??= createSaveController(review?.store??createBrowserWorldSaveStore(), createSaveContext());
-    createRuntime(host.current!, (value) => {
-      if (!cancelled) {
-        setSnapshot(value);
-        setSnapshotVersion(mountVersion);
-        if (value.selected) {
-          setMapOpen(false);
-          setHelp(false);
+    async function prepare() {
+      try {
+        if (attempt) {
+          await attempt.artwork;
+          await attempt.stage('world');
         }
-      }
-    }, sessionState.current ?? undefined, saveOwner.current,rarityModeRef.current,whimsyModeRef.current)
-      .then((value) => {
+        saveOwner.current ??= createSaveController(review?.store ?? createBrowserWorldSaveStore(), createSaveContext());
+        owner = await createRuntime(host.current!, value => {
+          if (cancelled) return;
+          setSnapshot(value);
+          setSnapshotVersion(mountVersion);
+          if (value.selected) {
+            setMapOpen(false);
+            setHelp(false);
+          }
+        }, sessionState.current ?? undefined, saveOwner.current, rarityModeRef.current, whimsyModeRef.current, attempt);
         if (cancelled) {
-          value.destroy();
+          owner.destroy();
           return;
         }
-        runtime.current = value;
-        sessionState.current = value.getState();
-        if(sessionState.current.expedition?.active)showForest(value);
+        await attempt?.countdown();
+        if (cancelled) return;
+        runtime.current = owner;
+        sessionState.current = owner.getState();
+        if (sessionState.current.expedition?.active) showForest(owner);
         setReady(true);
-      })
-      .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
-      });
+      } catch (error) {
+        if (cancelled) return;
+        owner?.destroy();
+        const message = error instanceof Error ? error.message : String(error);
+        if (attempt) attempt.fail(message, () => setMountVersion(value => value + 1));
+        else setError(message);
+      }
+    }
+    void prepare();
     return () => {
       cancelled = true;
-      const value = runtime.current;
+      attempt?.cancel();
       runtime.current = null;
-      if (value) {
-        value.destroy();
-      }
+      owner?.destroy();
     };
   }, [mountVersion]);
+  useLayoutEffect(() => {
+    if (!ready) return;
+    runtime.current?.enter();
+    activeEntry.current?.finish();
+  }, [ready]);
   useEffect(() => {
-    if (snapshot.paused && !forestTrip && !pauseDialog.current?.open)
+    if (ready && snapshot.paused && !forestTrip && !pauseDialog.current?.open)
       pauseDialog.current?.showModal();
-    else if (!snapshot.paused || forestTrip) pauseDialog.current?.close();
-  }, [snapshot.paused,forestTrip]);
+    else if (!ready || !snapshot.paused || forestTrip) pauseDialog.current?.close();
+  }, [ready,snapshot.paused,forestTrip]);
   useEffect(() => {
     runtime.current?.setReducedMotion(reduced);
   }, [reduced, ready]);
@@ -318,7 +339,7 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
     return()=>document.removeEventListener('keydown',close,true);
   },[mapOpen,help,cameraOpen,warehouseOpen,readerOpen,snapshot.paused,targetMenuOpen,snapshot.placement,snapshot.woodcraft.dropping]);
   useEffect(()=>mountGameTimber(host.current!.parentElement!),[]);
-  useWindowFocus(snapshot.paused||readerOpen?null:warehouseOpen?'.warehouse-dock':mapOpen?'.route-sheet':help?'.help-sheet':targetMenuOpen?'.target-card':null,warehouseOpen?'warehouse':mapOpen?'route':help?'help':snapshot.selected,snapshot.paused||readerOpen);
+  useWindowFocus(snapshot.paused||readerOpen?null:warehouseOpen?'.warehouse-dock':mapOpen?'.route-sheet':help?'.help-sheet':targetMenuOpen?'.target-card':null,warehouseOpen?'warehouse':mapOpen?'route':help?'help':snapshot.selected,!ready||snapshot.paused||readerOpen);
   const [targetPage,setTargetPage]=useState('use'),[helpPage,setHelpPage]=useState('move'),[pausePage,setPausePage]=useState('main');
   useEffect(()=>setTargetPage('use'),[snapshot.selected]);
   useEffect(()=>{runtime.current?.setMenuOpen(warehouseOpen||readerOpen||mapOpen||help||targetMenuOpen);},[warehouseOpen,readerOpen,mapOpen,help,targetMenuOpen,ready]);
@@ -425,7 +446,7 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
     :snapshot.food.cookingMethod==='pot'?'汤锅还在煮饭，做好这一锅后再更换配件。':'';
   return (
     <>
-    <main inert={!!forestTrip} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-ui-grid-root="viewport" className={`game-shell${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected&&targetMenuOpen)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
+    <main inert={!!forestTrip || (!!entry && !ready)} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-ui-grid-root="viewport" className={`game-shell${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected&&targetMenuOpen)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
       swallowedPointer.current=false;
       const target=event.target;
       if(!(target instanceof Element)||snapshot.placement||snapshot.woodcraft.dropping||itemDrag.drag)return;
@@ -853,14 +874,14 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
           onRestore={async()=>{const owner=runtime.current;if(!owner)return false;const ok=await owner.restoreWorldCopy();if(ok&&owner.getState().expedition?.active)showForest(owner);return ok;}}
           onExport={which => runtime.current?.exportWorldRecord(which) ?? Promise.resolve(null)}/>}
       </dialog>
-      {!ready && !error && (
+      {!entry && !ready && !error && (
         <div className="loading">
           <GameIcon name="forest-leaf" size={40}/>
           <h2>山谷正在醒来</h2>
           <p>铺好小路，等你回家。</p>
         </div>
       )}
-      {error && (
+      {!entry && error && (
         <div className="loading">
           <h2>山谷暂时没能打开</h2>
           <p>{error}</p>
