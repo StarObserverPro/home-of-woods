@@ -1,4 +1,10 @@
 export const TREE_RESOURCE_HOSTS = ['tree-slot-r3-hero-0', 'tree-slot-16-9', 'tree-slot-13-6', 'tree-slot-17-11', 'landmark-elder'] as const;
+// Surveyed traversal-side stands below the actual low forks on these production trees.
+// The remaining branch sources use the natural fall zone of the same host.
+export const CAMP_LOW_BRANCH_STANDS: Readonly<Record<string,{x:number;z:number}>> = {
+  'tree-slot-r3-hero-0': {x:-1.30,z:.08},
+  'tree-slot-18-20': {x:1.13,z:.37},
+};
 // Game habitat/art profiles for the current fictional pine/oak silhouettes.
 export const TREE_RESOURCE_PROFILES = {
   pine: { label: '针叶树', circleName: '针叶林蘑菇圈', radiusPerScale: 1.6, radiusBase: .8, patches: 6, mushroomScale: .7, branchAngle: .65 },

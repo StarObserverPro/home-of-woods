@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {createState} from '../src/domain/state.ts';
 import {inventoryTransaction,inventoryTypeCount} from '../src/domain/inventory.ts';
 import {createSaveContext} from '../src/domain/save-context.ts';
+import {advanceFood,startGrilledMushrooms,startMushroomSoup,startOatFlatbread} from '../src/domain/food.ts';
 import {serializeWorldSave,prepareWorldSave} from '../src/domain/world-save.ts';
 import {saveDigest} from '../src/domain/save-digest.ts';
 import {CAMP_VISITOR} from '../src/content/characters.ts';
@@ -11,6 +12,7 @@ import {CAMP_PROPS} from '../src/content/scene-props.ts';
 import {CAMP_EXTERIOR_BLUEPRINTS,STARTER_BLUEPRINTS} from '../src/content/workshop.ts';
 import {EXTERIOR_PROFILES,FIRE_TOP_SLOT,findUpgradeProfile,upgradeHostId} from '../src/content/upgrades.ts';
 import {createCampExteriors} from '../src/scene/camp-exteriors.ts';
+import {auditMeshData} from '../src/scene/cabin/geometry-quality-kit/mesh-topology-audit.js';
 import {makeTrees,makeColliders} from '../src/world/layout.ts';
 import {workstationColliders} from '../src/domain/furniture-placement.ts';
 import {canStand} from '../src/domain/navigation.ts';
@@ -201,6 +203,173 @@ test('visual fittings are attached to the original roots, mutually exclude fire 
   assert.equal(tent.getObjectByName('fitting-tent:canvas'),undefined);
   assert.equal(tent.children.filter(o=>o.name.startsWith('replaced-sage')).length,0);
   base.geometry.dispose();base.material.dispose();r.dispose();
+});
+
+test('steam stays on the fitted pot during a cooking job, follows only world time and releases on teardown',()=>{
+  const r=new Resources(),fire=new THREE.Group();
+  const exterior=createCampExteriors(r,new THREE.Group(),new THREE.Group(),fire);
+  const pot=exterior.parts.get('camp-fire:pot')!;
+  const steam=pot.getObjectByName('cooking-pot-steam') as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>;
+  const rim=pot.getObjectByName('cooking-pot-rim')!;
+  assert.equal(steam.parent,pot);
+  assert.ok(steam.position.y>rim.position.y&&steam.position.y<rim.position.y+.10);
+  assert.equal(steam.geometry.index!.count/3,2);
+  assert.equal(steam.castShadow,false);
+
+  const state=campState();
+  state.inventory=inventoryTransaction(state.inventory,[
+    {itemId:'hardware-kit',qualityId:'ordinary',delta:1},
+    {itemId:'food-rice',qualityId:'ordinary',delta:1},
+  ]);
+  const update=(reducedMotion=false)=>{
+    exterior.update(state.workshop,state.food.cooking,state.time,reducedMotion);
+    return exterior.stats().cookingSteam;
+  };
+  assert.deepEqual(update(),{visible:false,phase:0});
+  for(const id of ['camp-fire:stones','camp-fire:support','camp-fire:hook','camp-fire:pot'])build(state,id);
+  assert.deepEqual(update(),{visible:false,phase:0},'the fitted but idle pot emits no steam');
+  state.selected=CAMP_PROPS.fire.id;
+  assert.match(startMushroomSoup(state,'food-rice'),/汤已下锅/);
+  assert.deepEqual(update(),{visible:true,phase:0});
+  state.time+=2.25;
+  assert.deepEqual(update(),{visible:true,phase:2.25});
+  assert.deepEqual(update(),{visible:true,phase:2.25},'re-rendering at a held world time keeps the same wisp');
+  assert.deepEqual(update(true),{visible:true,phase:0});
+  exterior.update({...state.workshop,mounted:{}},state.food.cooking,state.time);
+  assert.deepEqual(exterior.stats().cookingSteam,{visible:false,phase:0},'a missing visible hook rules out a plume');
+  state.time+=state.food.cooking!.durationSeconds;
+  assert.match(advanceFood(state)!,/煮好了/);
+  assert.deepEqual(update(),{visible:false,phase:0});
+
+  const disposed={geometry:0,material:0};
+  steam.geometry.addEventListener('dispose',()=>disposed.geometry++);
+  steam.material.addEventListener('dispose',()=>disposed.material++);
+  exterior.dispose();
+  assert.equal(fire.getObjectByName('cooking-pot-steam'),undefined);
+  assert.equal(steam.parent,null);
+  r.dispose();
+  r.dispose();
+  assert.deepEqual(disposed,{geometry:1,material:1});
+});
+
+test('the actual grill supports one closed flatbread shell and shows it only for its baking job',()=>{
+  const resources=new Resources(),fire=new THREE.Group();
+  const exterior=createCampExteriors(resources,new THREE.Group(),new THREE.Group(),fire);
+  const grill=exterior.parts.get('camp-fire:grill')!;
+  const cake=grill.getObjectByName('grill-oat-flatbread') as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>;
+  assert.equal(cake.parent,grill);
+  assert.equal(cake.castShadow,false);
+  const points=cake.geometry.getAttribute('position'),index=cake.geometry.index!;
+  const verts=Array.from({length:points.count},(_,i)=>[points.getX(i),points.getY(i),points.getZ(i)]);
+  const faces=Array.from({length:index.count/3},(_,i)=>[index.getX(i*3),index.getX(i*3+1),index.getX(i*3+2)]);
+  const audit=auditMeshData({verts,faces});
+  assert.equal(audit.ok,true,JSON.stringify(audit.issues));
+  assert.equal(faces.length,192);
+  const size=cake.geometry.boundingBox!.getSize(new THREE.Vector3());
+  assert.ok(size.x>.38&&size.x<.46&&size.y>.05&&size.y<.07&&size.z>.34&&size.z<.42);
+
+  const state=campState();
+  state.inventory=inventoryTransaction(state.inventory,[
+    {itemId:'hardware-kit',qualityId:'ordinary',delta:2},
+    {itemId:'food-oats',qualityId:'ordinary',delta:1},
+  ]);
+  for(const id of ['camp-fire:stones','camp-fire:support','camp-fire:hook','camp-fire:pot','camp-fire:grill'])build(state,id);
+  const update=()=>{exterior.update(state.workshop,state.food.cooking,state.time);return exterior.stats().grillFood;};
+  assert.deepEqual(update(),{visible:false,doneness:0,recipe:null});
+  state.selected=CAMP_PROPS.fire.id;
+  assert.match(startOatFlatbread(state),/烤网/);
+  assert.deepEqual(update(),{visible:true,doneness:0,recipe:'oat-flatbread'});
+
+  fire.updateMatrixWorld(true);
+  const hangers=grill.getObjectByName('grill-hangers') as THREE.Mesh<THREE.BufferGeometry>;
+  assert.equal(hangers.geometry.index!.count/3,96,'four steel hangers share one mesh');
+  const beam=exterior.parts.get('camp-fire:support')!.getObjectByName('cooking-crossbeam')!;
+  const beamBounds=new THREE.Box3().setFromObject(beam),cakeBounds=new THREE.Box3().setFromObject(cake);
+  const hangerPoints=hangers.geometry.getAttribute('position');
+  const hangerVertices=Array.from({length:hangerPoints.count},(_,i)=>new THREE.Vector3().fromBufferAttribute(hangerPoints,i).applyMatrix4(hangers.matrixWorld));
+  const sideFrames=grill.children.filter(part=>part.name==='grill-frame'&&Math.abs(part.position.x)>.5);
+  assert.equal(sideFrames.length,2);
+  for(const frame of sideFrames){
+    const frameBounds=new THREE.Box3().setFromObject(frame),side=Math.sign(frame.position.x);
+    assert.ok(hangerVertices.some(point=>Math.sign(point.x)===side&&beamBounds.containsPoint(point)),'each side enters the existing crossbeam');
+    for(const end of [-1,1])assert.ok(hangerVertices.some(point=>Math.sign(point.z)===end&&frameBounds.containsPoint(point)),'both suspension points enter the same side frame');
+  }
+  assert.ok(hangerVertices.every(point=>Math.abs(point.x)>cakeBounds.max.x+.25),'hangers stay clear of the cooking surface');
+  const bars=grill.children.filter(part=>part.name==='removable-grill-bar'&&Math.abs(part.position.x-cake.position.x)<.15);
+  assert.equal(bars.length,2);
+  for(const bar of bars){
+    const crown=new THREE.Box3().setFromObject(bar).max.y;
+    const below=new THREE.Raycaster(new THREE.Vector3(bar.position.x,crown-.10,cake.position.z),new THREE.Vector3(0,1,0));
+    const bottom=below.intersectObject(cake)[0];
+    assert.ok(bottom&&Math.abs(bottom.point.y-crown)<.00001,'flat underside touches each actual bar crown');
+  }
+
+  const startingColor=cake.material.color.clone(),duration=state.food.cooking!.durationSeconds;
+  state.time+=duration*.5;
+  assert.deepEqual(update(),{visible:true,doneness:.5,recipe:'oat-flatbread'});
+  assert.ok(cake.material.color.g<startingColor.g);
+  assert.deepEqual(update(),{visible:true,doneness:.5,recipe:'oat-flatbread'});
+  exterior.update({...state.workshop,mounted:{[FIRE_TOP_SLOT]:'camp-fire:hook'}},state.food.cooking,state.time);
+  assert.deepEqual(exterior.stats().grillFood,{visible:false,doneness:0,recipe:null});
+  assert.deepEqual(exterior.stats().cookingSteam,{visible:false,phase:0},'a grill job never makes the pot steam');
+  state.time+=duration;
+  assert.ok(advanceFood(state));
+  assert.deepEqual(update(),{visible:false,doneness:0,recipe:null});
+  exterior.dispose();
+  assert.equal(cake.parent,null);
+  resources.dispose();
+});
+
+test('one grill mesh presents two supported mushroom caps for the fresh mushroom job',()=>{
+  const resources=new Resources(),fire=new THREE.Group();
+  const exterior=createCampExteriors(resources,new THREE.Group(),new THREE.Group(),fire);
+  const grill=exterior.parts.get('camp-fire:grill')!;
+  const mushrooms=grill.getObjectByName('grill-mushroom-caps') as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>;
+  const cake=grill.getObjectByName('grill-oat-flatbread')!;
+  const points=mushrooms.geometry.getAttribute('position'),index=mushrooms.geometry.index!;
+  const verts=Array.from({length:points.count},(_,i)=>[points.getX(i),points.getY(i),points.getZ(i)]);
+  const faces=Array.from({length:index.count/3},(_,i)=>[index.getX(i*3),index.getX(i*3+1),index.getX(i*3+2)]);
+  const audit=auditMeshData({verts,faces},{maxComponents:2});
+  assert.equal(audit.ok,true,JSON.stringify(audit.issues));
+  assert.equal(faces.length,240);
+  assert.equal(mushrooms.castShadow,false);
+
+  const state=campState();
+  state.inventory=inventoryTransaction(state.inventory,[{itemId:'hardware-kit',qualityId:'ordinary',delta:2}]);
+  for(const id of ['camp-fire:stones','camp-fire:support','camp-fire:hook','camp-fire:pot','camp-fire:grill'])build(state,id);
+  state.selected=CAMP_PROPS.fire.id;
+  exterior.update(state.workshop);
+  assert.equal(mushrooms.visible,false);
+  assert.match(startGrilledMushrooms(state),/烤网/);
+  exterior.update(state.workshop,state.food.cooking,state.time);
+  assert.deepEqual(exterior.stats().grillFood,{visible:true,doneness:0,recipe:'grilled-mushrooms'});
+  assert.equal(cake.visible,false);
+
+  fire.updateMatrixWorld(true);
+  const bars=grill.children.filter(part=>part.name==='removable-grill-bar'&&Math.abs(part.position.x-mushrooms.position.x)<.15);
+  assert.equal(bars.length,2);
+  for(const bar of bars){
+    const crown=new THREE.Box3().setFromObject(bar).max.y;
+    const fromBelow=new THREE.Raycaster(new THREE.Vector3(bar.position.x,crown-.10,mushrooms.position.z),new THREE.Vector3(0,1,0));
+    const hit=fromBelow.intersectObject(mushrooms)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-crown)<.00001,'a cut cap bottom directly rests on each grill bar');
+  }
+
+  const raw=mushrooms.material.color.clone(),duration=state.food.cooking!.durationSeconds;
+  state.time+=duration/2;
+  exterior.update(state.workshop,state.food.cooking,state.time);
+  assert.deepEqual(exterior.stats().grillFood,{visible:true,doneness:.5,recipe:'grilled-mushrooms'});
+  assert.ok(mushrooms.material.color.g<raw.g);
+  exterior.update({...state.workshop,mounted:{[FIRE_TOP_SLOT]:'camp-fire:hook'}},state.food.cooking,state.time);
+  assert.deepEqual(exterior.stats().grillFood,{visible:false,doneness:0,recipe:null});
+  assert.deepEqual(exterior.stats().cookingSteam,{visible:false,phase:0});
+  state.time+=duration;
+  assert.ok(advanceFood(state));
+  exterior.update(state.workshop,state.food.cooking,state.time);
+  assert.equal(mushrooms.visible,false);
+  exterior.dispose();
+  assert.equal(mushrooms.parent,null);
+  resources.dispose();
 });
 
 test('invalid mounted fitting data protects the save; old workshop snapshots learn basic new plans',async()=>{

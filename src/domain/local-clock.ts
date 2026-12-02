@@ -17,9 +17,11 @@ export function lifeDayAt(time:number){
   const day=calendarAt(time);
   return day.day-(day.hour<LIFE_DAY_START_HOUR?1:0);
 }
-export function advanceLocalClock(host:{time:number;clock:LocalClock},dt:number){
+export function advanceLocalClock(host:{time:number;clock:LocalClock},dt:number,stoppedDeadline:number|null=null){
   if(!Number.isFinite(dt)||dt<0||!CLOCK_SPEEDS.includes(host.clock.speed))throw new Error('Invalid local clock step');
-  const next=host.time+dt*host.clock.speed;
+  const next=host.clock.speed===0&&stoppedDeadline!==null
+    ?Math.min(host.time+dt,Math.max(host.time,stoppedDeadline))
+    :host.time+dt*host.clock.speed;
   if(!Number.isFinite(next)||next>Number.MAX_SAFE_INTEGER)throw new Error('Local clock overflow');
   host.time=next;
 }

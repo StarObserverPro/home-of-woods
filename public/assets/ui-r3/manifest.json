@@ -1,6 +1,6 @@
 {
   "batch": "HOW-UI-ART-R3",
-  "source": "Built-in ImageGen sheets, with project R1 icon artwork as style reference.",
+  "source": "Built-in ImageGen sheets and individual icons in the project's R1 style.",
   "rights": "AI-generated artwork. Not CC0.",
   "files": [
     {
@@ -498,6 +498,54 @@
       "bytes": 14559,
       "sha256": "ea2b798fec4b205e3d0f3c39dc6f0eb192fa78f3255cbcb79813428466107917",
       "sourceBatch": "extra"
+    },
+    {
+      "id": "oat-flatbread",
+      "size": 64,
+      "file": "public/assets/ui-r3/icons/oat-flatbread-64.png",
+      "bytes": 5576,
+      "sha256": "13ca6cccbc29e53ffc7882a12fa29df67f1122483a8ed421219d0e35df11fff3",
+      "sourceBatch": "grill-oat-flatbread"
+    },
+    {
+      "id": "oat-flatbread",
+      "size": 128,
+      "file": "public/assets/ui-r3/icons/oat-flatbread-128.png",
+      "bytes": 19963,
+      "sha256": "9baad66830a9dcc3e24b8b9ece4465341d53db44991f6586962b129a3d8f8fa2",
+      "sourceBatch": "grill-oat-flatbread"
+    },
+    {
+      "id": "grain-porridge",
+      "size": 64,
+      "file": "public/assets/ui-r3/icons/grain-porridge-64.png",
+      "bytes": 7731,
+      "sha256": "90699c48f8aeba3358b458a3e47377d881d2aac42081811a97c9411e43070178",
+      "sourceBatch": "p3-prepared-meal-icons"
+    },
+    {
+      "id": "grain-porridge",
+      "size": 128,
+      "file": "public/assets/ui-r3/icons/grain-porridge-128.png",
+      "bytes": 28215,
+      "sha256": "b2d29cffee74bffbc2051945389b2df9ae9498daa1a6dd68ddba40a3a533b983",
+      "sourceBatch": "p3-prepared-meal-icons"
+    },
+    {
+      "id": "grilled-mushrooms",
+      "size": 64,
+      "file": "public/assets/ui-r3/icons/grilled-mushrooms-64.png",
+      "bytes": 5031,
+      "sha256": "0eb53795fc498c07e5e092788405e49204890c8e0f11f5f475d4fbac5efece1d",
+      "sourceBatch": "p3-prepared-meal-icons"
+    },
+    {
+      "id": "grilled-mushrooms",
+      "size": 128,
+      "file": "public/assets/ui-r3/icons/grilled-mushrooms-128.png",
+      "bytes": 18205,
+      "sha256": "5f84bcaf6019e4fb454f4ec698e4921ff44c1932594ebabab6debdbc94b4286a",
+      "sourceBatch": "p3-prepared-meal-icons"
     }
   ]
 }

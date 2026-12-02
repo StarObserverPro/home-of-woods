@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EXPEDITIONS } from '../src/content/forest-expedition.ts';
+import {expeditionSupplyWorkStand} from '../src/content/expedition-work.ts';
 import { createExpeditionLayout, expeditionCanStand, expeditionHeightAt, expeditionSegmentWalkable, expeditionTreeCollisionRadius, expeditionWaterAt, findExpeditionPath } from '../src/world/forest-expedition.ts';
 
 const layouts = EXPEDITIONS.map(definition => createExpeditionLayout(definition.id));
@@ -77,6 +78,25 @@ test('large root ribs use the same expanded collision radius as route clearance'
     assert.equal(expeditionTreeCollisionRadius(tree), tree.trunkRadius * 1.55);
     assert.equal(expeditionCanStand(layout, tree.x + expeditionTreeCollisionRadius(tree) * .94, tree.z), false, tree.id);
   }
+});
+
+test('the actual route from the nut press to the bank log clears trunks between navigation samples',()=>{
+  const layout=layouts.find(candidate=>candidate.id==='lower')!;
+  const start=expeditionSupplyWorkStand(layout.supply,'nuts');
+  const target=layout.resourceSites.find(site=>site.id==='expedition.lower.bank-wood-ear')!;
+  const path=findExpeditionPath(layout,start,target);
+  assert.ok(path.length);
+  let from=start;
+  for(const to of path){
+    const steps=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.z-from.z)/.04));
+    for(let index=0;index<=steps;index++){
+      const alpha=index/steps;
+      assert.ok(expeditionCanStand(layout,from.x+(to.x-from.x)*alpha,from.z+(to.z-from.z)*alpha),
+        `a real walking step hit a root on segment ${JSON.stringify([from,to])}`);
+    }
+    from=to;
+  }
+  assert.deepEqual({x:from.x,z:from.z},{x:target.x,z:target.z});
 });
 
 test('wood fungi use named substrates, and fruit branches have a host of the right kind', () => {

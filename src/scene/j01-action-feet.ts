@@ -10,6 +10,7 @@ export type ActionFooting={
   lift:number;
   seat?:ActionStep & {rising:boolean};
   step?:ActionStep;
+  groundReach?:number;
   inspection?:boolean;
 };
 

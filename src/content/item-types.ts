@@ -1,4 +1,5 @@
 import type { ItemDefinition } from './items.ts';
+import {GRILLED_MUSHROOMS_NAME,OAT_FLATBREAD_NAME} from './food.ts';
 export type ItemCategory = { categoryId: string; name: string };
 export type ItemMaterial = { materialId: string; name: string; categoryIds: readonly string[] };
 export type ItemUseGroup = { useGroupId: string; name: string; resourceLines: readonly ItemDefinition['resourceLine'][]; status: 'planned' };
@@ -51,5 +52,7 @@ export const ITEM_TAXONOMY: ItemTaxonomy = {
     {typeId:'food.spice',categoryId:'food',name:'香料',formId:'spice',resourceLine:'trade-good',useGroupIds:['food-staple']},
     {typeId:'food.mushroom-soup',categoryId:'food',name:'菌菇杂粮汤',formId:'soup',resourceLine:'forest-produce',useGroupIds:['food-meal']},
     {typeId:'food.grain-porridge',categoryId:'food',name:'谷物粥',formId:'soup',resourceLine:'trade-good',useGroupIds:['food-meal']},
+    {typeId:'food.oat-flatbread',categoryId:'food',name:OAT_FLATBREAD_NAME,formId:'flatbread',resourceLine:'trade-good',useGroupIds:['food-meal']},
+    {typeId:'food.grilled-mushrooms',categoryId:'food',name:GRILLED_MUSHROOMS_NAME,formId:'grilled-mushrooms',resourceLine:'forest-produce',useGroupIds:['food-meal']},
   ],
 };

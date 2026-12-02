@@ -9,6 +9,7 @@ import {CAMP_PROPS,DINING_SEAT} from '../content/scene-props.ts';
 import {LOG_SHELTER_POSTS} from '../content/weather.ts';
 import type {SceneAppearance} from '../content/scene-props.ts';
 import type {InventoryStack,InventoryState} from '../domain/inventory.ts';
+import {stackKey} from '../domain/inventory.ts';
 import {logPresentation} from '../domain/scene-props.ts';
 import {isStored} from '../domain/transport-location.ts';
 import {woodShape} from '../domain/woodcraft.ts';
@@ -128,24 +129,28 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   const logs=new THREE.InstancedMesh(logGeo,woodMaterial(r,WOOD_TONES.neutral.bark),18),caps=new THREE.InstancedMesh(capGeo,woodMaterial(r,WOOD_TONES.neutral.end),36);
   logs.name='stored-logs';logs.count=caps.count=0;store.add(logs,caps);
   const dummy=new THREE.Object3D();
+  const rackLogSlots=new Map<string,THREE.Matrix4>();
   for(let i=0;i<18;i++){
     setWoodInstanceTone(logs,i,`stored-log:${i}`);
     setWoodInstanceTone(caps,i*2,`stored-log:${i}`);setWoodInstanceTone(caps,i*2+1,`stored-log:${i}`);
   }
-  function updateStock(inventory:InventoryState){
-    const stock=logPresentation(inventory),radii:number[]=[];
+  function updateStock(inventory:InventoryState,maskLog:string|null){
+    const stock=logPresentation(inventory),visible:{key:string;radius:number;length:number}[]=[];
     for(const stack of inventory.stacks){
       if(stack.itemId!=='wood'||!isStored(stack))continue;
-      const amount=Math.min(stock.visible-radii.length,stack.quantity);
-      radii.push(...Array<number>(amount).fill(woodShape(stack).radius));
-      if(radii.length===stock.visible)break;
+      const amount=Math.min(stock.visible-visible.length,stack.quantity);
+      const {radius,length}=woodShape(stack);
+      visible.push(...Array<typeof visible[number]>(amount).fill({key:stackKey(stack),radius,length}));
+      if(visible.length===stock.visible)break;
     }
+    const masked=maskLog===null?-1:visible.map(log=>log.key).lastIndexOf(maskLog);
     let index=0;
+    rackLogSlots.clear();
     const placed:{x:number;y:number;radius:number}[]=[];
-    for(let row=0;row<4&&index<radii.length;row++){
-      const rowRadii=radii.slice(index,index+6-row), supporting=placed.slice();
-      let left=-rowRadii.reduce((sum,radius)=>sum+radius,0);
-      for(const radius of rowRadii){
+    for(let row=0;row<4&&index<visible.length;row++){
+      const items=visible.slice(index,index+6-row), supporting=placed.slice();
+      let left=-items.reduce((sum,{radius})=>sum+radius,0);
+      for(const {key,radius,length} of items){
         const x=left+radius;
         left+=2*radius;
         const y=supporting.reduce((top,log)=>{
@@ -153,10 +158,15 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
           return height2>0?Math.max(top,log.y+Math.sqrt(height2)):top;
         },.25+radius);
         placed.push({x,y,radius});
-        dummy.scale.set(radius/.33,radius/.33,1);
+        rackLogSlots.set(key,new THREE.Matrix4()
+          .compose(new THREE.Vector3(x,y,0),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),Math.PI/2),
+            new THREE.Vector3(radius,length,radius)));
+        const radial=index===masked?0:radius/.33;
+        dummy.scale.set(radial,radial,index===masked?0:length/2.6);
         dummy.position.set(x,y,0);dummy.rotation.set(0,0,0);dummy.updateMatrix();logs.setMatrixAt(index,dummy.matrix);
+        dummy.scale.set(radial,radial,index===masked?0:1);
         for(let side=0;side<2;side++){
-          dummy.position.set(x,y,side?1.303:-1.303);dummy.rotation.set(0,side?0:Math.PI,0);
+          dummy.position.set(x,y,(side?1:-1)*(length*.5+.003));dummy.rotation.set(0,side?0:Math.PI,0);
           dummy.updateMatrix();caps.setMatrixAt(index*2+side,dummy.matrix);
         }
         index++;
@@ -175,10 +185,15 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   const moss:THREE.BufferGeometry[]=[];for(let i=0;i<7;i++)moss.push(new THREE.IcosahedronGeometry(.4,0).scale(1.6,.3,1).translate(Math.cos(i*2)*2.1,.32,Math.sin(i*2)*1.7));merge(altar,moss,'#6e914d');
   const hits:THREE.Object3D[]=[crown.oracleHit];
   for(const [id,root] of roots){const s=Object.values(CAMP_PROPS).find(s=>s.id===id)!,h=id===CAMP_PROPS.altar.id?1.7:3.3,m=new THREE.Mesh(r.own(new THREE.CylinderGeometry(s.radius,s.radius,h,8)),r.own(new THREE.MeshBasicMaterial({visible:false})));m.position.y=h/2;m.userData.propId=id;root.add(m);hits.push(m);}
-  let lastStock:InventoryStack[]|undefined,lastQuantity=-1,disposed=false;
-  return {group,hits,roots,foundation,update(time:number,state:SceneAppearance,inventory:InventoryState,night:number,reduced:boolean,foodDrying=false,rackBuilt=false){
+  let lastStock:InventoryStack[]|undefined,lastQuantity=-1,lastMask:string|null=null,disposed=false;
+  return {group,hits,roots,foundation,logPlacement(key:string){
+    const slot=rackLogSlots.get(key);
+    if(!slot)return null;
+    store.updateWorldMatrix(true,false);
+    return new THREE.Matrix4().multiplyMatrices(store.matrixWorld,slot);
+  },update(time:number,state:SceneAppearance,inventory:InventoryState,night:number,reduced:boolean,foodDrying=false,rackBuilt=false,maskLog:string|null=null){
     if(disposed)return;const t=reduced?0:time;
-    if(lastStock!==inventory.stacks){lastStock=inventory.stacks;lastQuantity=updateStock(inventory);}
+    if(lastStock!==inventory.stacks||lastMask!==maskLog){lastStock=inventory.stacks;lastMask=maskLog;lastQuantity=updateStock(inventory,maskLog);}
     dryerSite.visible=!rackBuilt;
     dryerFrame.visible=rackBuilt;
     dryingMushrooms.visible=foodDrying&&rackBuilt;

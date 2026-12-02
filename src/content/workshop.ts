@@ -2,7 +2,7 @@ import {HOUSING_BLUEPRINTS} from './housing.ts';
 import {WORKSHOP_SERIES_BLUEPRINTS,WORKBENCH_BRACING_BLUEPRINT} from './workshop-series.ts';
 import {BROOM_BLUEPRINTS} from './broom.ts';
 import {MEAL_VESSEL_BLUEPRINTS} from './meal-vessels.ts';
-import {POT_FOUNDATION_TARGETS} from './food.ts';
+import {FIRE_COOKWARE_TARGETS} from './food.ts';
 export {HOUSING_BLUEPRINTS} from './housing.ts';
 /** Prototype costs and durations; not the final economy. */
 export const WORKBENCH = {id:'camp-workbench', x:-44, z:12.6, halfX:1.7, halfZ:.7, tier:1, stand:{x:-44,z:14.4}} as const;
@@ -21,7 +21,7 @@ export const CABIN_REPAIR_BLUEPRINT = {
 } as const;
 const exteriorPlan=(id:string,name:string,description:string,targetId:string,targetLabel:string,starter=false)=>({
   id,kind:'upgrade' as const,name,description,targetId,targetLabel,
-  source:(POT_FOUNDATION_TARGETS as readonly string[]).includes(targetId)?'走近营地工作台，展开基础炊具图纸学习；行商也可能出售同一图纸。':starter?'营地旧物箱中留存的基础装配图纸。':'林间行商常备的外部改造图纸，可用一份木料交换。',
+  source:(FIRE_COOKWARE_TARGETS as readonly string[]).includes(targetId)?'可在营地工作台的「餐厨」学习。林间行商也可能出售同一张图纸。':starter?'营地旧物箱中留存的基础装配图纸。':'林间行商常备的外部改造图纸，可用一份木料交换。',
 });
 /** A blueprint learns a fitting method; physical materials are consumed only when installing. */
 export const CAMP_EXTERIOR_BLUEPRINTS=[
@@ -37,7 +37,7 @@ export const CAMP_EXTERIOR_BLUEPRINTS=[
   exteriorPlan('blueprint.camp-fire-support','双柱横梁锅架','火塘外围立柱与横梁，是烹饪上部接口的前提。','camp-fire:support','篝火 · 支架'),
   exteriorPlan('blueprint.camp-fire-hook','悬锅吊钩','留出吊锅位置，锅具以后另行制作。','camp-fire:hook','篝火 · 可换上部件'),
   exteriorPlan('blueprint.camp-fire-pot','基础悬挂汤锅','在悬锅吊钩上安装简易金属汤锅，制作菌菇汤。','camp-fire:pot','篝火 · 汤锅'),
-  exteriorPlan('blueprint.camp-fire-grill','可收起的烧烤网','从行商换五金包，再做可收起的网架。','camp-fire:grill','篝火 · 可换上部件'),
+  exteriorPlan('blueprint.camp-fire-grill','可收起的烧烤网','到行商货单购买火塘五金包，再把烤网挂到现有锅架上。','camp-fire:grill','篝火 · 可换上部件'),
   exteriorPlan('blueprint.camp-fire-smoker','焖烤烟罩','从行商换五金包，再做可拆的带烟口罩。','camp-fire:smoker','篝火 · 可换上部件'),
 ] as const;
 export const BRIDGE_BLUEPRINT={id:'blueprint.creek-bridge',kind:'upgrade',name:'跨溪木桥图纸',description:'用原木做梁、枝料固定栏杆，接通溪流两岸。',source:'营地旧物箱中的基础桥梁图纸。',targetLabel:'溪谷 · 修建木桥',targetId:'creek-bridge'} as const;

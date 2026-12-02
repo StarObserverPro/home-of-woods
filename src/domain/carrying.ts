@@ -18,6 +18,7 @@ import {canStand,findPath} from './navigation.ts';
 import type {Collider} from '../world/layout.ts';
 
 const ramp=(n:number,soft:number,hard:number)=>Math.max(0,Math.min(1,(n-soft)/(hard-soft)));
+export const CARRY_BULK_LIMIT_REASON='手里放不下了，先打捆、放下或回营存放。';
 /** Optional registries let a mounted module use the same load/speed rules for its items. */
 export function carryingLoad(stacks:readonly InventoryStack[], profile:CarryProfile=CARRY_PROFILES.hands, terrainEffort=1, registry?:{sizes:Readonly<Record<string,CarrySize>>;catalog:ItemCatalog}) {
   if(!Number.isFinite(terrainEffort)||terrainEffort<=0)throw new Error('Invalid transport effort');
@@ -36,7 +37,7 @@ export function carryingLoad(stacks:readonly InventoryStack[], profile:CarryProf
   const severity=Math.max(ramp(effort,profile.comfortWeight,profile.effortLimit),ramp(bulk,profile.comfortBulk,profile.bulkLimit));
   const handling=profile.bundle&&!bundled?1:profile.handling;
   const speed=unknown?CARRY_RULES.minSpeed:Math.max(CARRY_RULES.minSpeed,handling*(1-(1-CARRY_RULES.minSpeed)*severity));
-  const reason=unknown?'这件物品的搬运规格尚未登记。':unsupported?'这种携具放不下这类长木料。':weight>profile.weightLimit+1e-8?'太重了，先放下一些材料。':bulk>profile.bulkLimit+1e-8?'手里放不下了，先打捆、放下或回营存放。':'';
+  const reason=unknown?'这件物品的搬运规格尚未登记。':unsupported?'这种携具放不下这类长木料。':weight>profile.weightLimit+1e-8?'太重了，先放下一些材料。':bulk>profile.bulkLimit+1e-8?CARRY_BULK_LIMIT_REASON:'';
   return {weight,bulk,effort,speed,reason,weightLimit:profile.weightLimit,bulkLimit:profile.bulkLimit};
 }
 export const carriedStacks=(inventory:InventoryState)=>inventory.stacks.filter(isCarried);

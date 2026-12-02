@@ -1,9 +1,50 @@
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {Resources} from './resources.ts';
+import {isGrillMeal} from '../domain/food.ts';
+import type {CookingJob} from '../domain/food.ts';
 import type {WorkshopState} from '../domain/workshop.ts';
+import {FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from '../content/food.ts';
+import {createOatFlatbread,OAT_FLATBREAD,setFlatbreadDoneness} from './oat-flatbread.ts';
+import {createGrilledMushrooms,GRILLED_MUSHROOM_BOTTOM,setGrilledMushroomDoneness} from './grilled-mushrooms.ts';
 
 type Parent = THREE.Object3D;
 type Point3 = [number,number,number];
+
+function createCookingSteam(r:Resources){
+  const geometry=r.geometry('camp-cooking-steam',()=>new THREE.PlaneGeometry(1.48,1.65).translate(0,.825,0));
+  const material=r.own(new THREE.ShaderMaterial({
+    name:'camp-cooking-steam',transparent:true,depthWrite:false,
+    uniforms:{phase:{value:0}},
+    // Keep the rise anchored to the pot. Turn only the width toward the camera.
+    vertexShader:`varying vec2 steamUv;
+      void main(){
+        steamUv=uv;
+        vec4 rising=modelViewMatrix*vec4(0.,position.y,0.,1.);
+        rising.x+=position.x;
+        gl_Position=projectionMatrix*rising;
+      }`,
+    fragmentShader:`uniform float phase;
+      varying vec2 steamUv;
+      void main(){
+        float height=steamUv.y;
+        float flow=height*8.-phase*1.6;
+        float center=.50+height*height*(.16+.15*sin(flow));
+        float width=mix(.07,.30,smoothstep(0.,.85,height));
+        float edge=abs(steamUv.x-center)/width;
+        float softEdge=1.-smoothstep(.08,1.,edge);
+        float fade=smoothstep(0.,.10,height)*(1.-smoothstep(.50,1.,height));
+        float density=.78+.22*cos(flow);
+        gl_FragColor=vec4(.84,.90,.88,softEdge*fade*density*.64);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  const mesh=new THREE.Mesh(geometry,material);
+  mesh.name='cooking-pot-steam';
+  mesh.visible=false;
+  return mesh;
+}
 
 /**
  * Exterior fittings stay attached to the existing tent, cabin and hearth roots.
@@ -94,11 +135,12 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
     stone.name='raised-hearth-stone';stone.position.set(Math.cos(theta)*1.27,.48,Math.sin(theta)*1.27);stone.castShadow=stone.receiveShadow=true;stones.add(stone);
   }
   const support=part('camp-fire:support',owners[2]);
+  const beamHeight=2.60,beamRadius=.12;
   for(const x of [-1.9,1.9]){
-    rod(support,'outside-fire-support',[x,.10,0],[x,2.60,0],.16,'#8d7050');
+    rod(support,'outside-fire-support',[x,.10,0],[x,beamHeight,0],.16,'#8d7050');
     rod(support,'support-brace',[x,.3,-.55],[x,2.12,0],.10,'#816044');
   }
-  rod(support,'cooking-crossbeam',[-2.02,2.60,0],[2.02,2.60,0],.12,'#5c625f');
+  rod(support,'cooking-crossbeam',[-2.02,beamHeight,0],[2.02,beamHeight,0],beamRadius,'#5c625f');
 
   // These three parts share exactly one top socket. Unmounted parts remain owned.
   const hook=part('camp-fire:hook',owners[2]);
@@ -109,22 +151,50 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
   potBody.name='cooking-pot-body';potBody.position.y=1.04;potBody.castShadow=potBody.receiveShadow=true;pot.add(potBody);
   const potRim=new THREE.Mesh(r.own(new THREE.TorusGeometry(.73,.075,4,10)),material('#adb5a6'));
   potRim.name='cooking-pot-rim';potRim.rotation.x=Math.PI/2;potRim.position.y=1.38;pot.add(potRim);
+  const steam=createCookingSteam(r);
+  steam.position.copy(potRim.position);
+  steam.position.y+=.04;
+  pot.add(steam);
   rod(pot,'cooking-pot-bail',[-.70,1.39,0],[0,1.75,0],.045,'#b9bfad');
   rod(pot,'cooking-pot-bail',[0,1.75,0],[.70,1.39,0],.045,'#b9bfad');
   const grill=part('camp-fire:grill',owners[2]);
-  for(const x of [-.92,.92])rod(grill,'grill-frame',[x,1.40,-.90],[x,1.40,.90],.08,'#646b68');
-  for(const z of [-.90,.90])rod(grill,'grill-frame',[-.92,1.40,z],[.92,1.40,z],.08,'#646b68');
-  for(let i=-4;i<=4;i++)rod(grill,'removable-grill-bar',[i*.20,1.43,-.88],[i*.20,1.43,.88],.033,'#a0a7a0');
+  const frameHalfWidth=.92,frameHalfDepth=.90,frameHeight=1.40,frameRadius=.08;
+  for(const x of [-frameHalfWidth,frameHalfWidth])rod(grill,'grill-frame',[x,frameHeight,-frameHalfDepth],[x,frameHeight,frameHalfDepth],frameRadius,'#646b68');
+  for(const z of [-frameHalfDepth,frameHalfDepth])rod(grill,'grill-frame',[-frameHalfWidth,frameHeight,z],[frameHalfWidth,frameHeight,z],frameRadius,'#646b68');
+  // Each side takes the weight at two points. Their joints enter the beam and frame, leaving the cooking area open.
+  const hangers=new THREE.Group(),hangerColor='#5b605c',hangerGeometries:THREE.BufferGeometry[]=[];
+  for(const x of [-frameHalfWidth,frameHalfWidth])for(const z of [-.68,.68]){
+    const hanger=rod(hangers,'grill-hanger',[x,frameHeight+frameRadius*.5,z],[x,beamHeight-beamRadius*.5,0],.031,hangerColor);
+    hanger.updateMatrix();
+    hangerGeometries.push(hanger.geometry.applyMatrix4(hanger.matrix));
+  }
+  const mergedHangers=mergeGeometries(hangerGeometries);
+  for(const geometry of hangerGeometries)r.releaseOwned(geometry);
+  if(!mergedHangers)throw new Error('Grill hangers could not be merged');
+  const grillHangers=new THREE.Mesh(r.own(mergedHangers),material(hangerColor));
+  grillHangers.name='grill-hangers';grillHangers.receiveShadow=true;grill.add(grillHangers);
+  const barHeight=1.43,barRadius=.033,barSpacing=.20;
+  for(let i=-4;i<=4;i++)rod(grill,'removable-grill-bar',[i*barSpacing,barHeight,-.88],[i*barSpacing,barHeight,.88],barRadius,'#a0a7a0');
+  const foodX=1.5*barSpacing,foodZ=.44,barTop=barHeight+barRadius;
+  const flatbread=createOatFlatbread(r);
+  flatbread.name='grill-oat-flatbread';
+  // One slot spans the two bars beside the center flame.
+  flatbread.position.set(foodX,barTop-OAT_FLATBREAD.bottomY,foodZ);
+  const mushrooms=createGrilledMushrooms(r);
+  mushrooms.name='grill-mushroom-caps';
+  mushrooms.position.set(foodX,barTop-GRILLED_MUSHROOM_BOTTOM,foodZ);
+  grill.add(flatbread,mushrooms);
   const smoker=part('camp-fire:smoker',owners[2]);
   const dome=new THREE.Mesh(r.own(new THREE.CylinderGeometry(.55,1.07,.76,10)),material('#777d74'));
   dome.name='removable-smoke-hood';dome.position.y=1.69;dome.castShadow=dome.receiveShadow=true;smoker.add(dome);
   rod(smoker,'smoke-vent',[0,2.07,0],[0,2.45,0],.13,'#606862');
   box(smoker,'smoke-hood-handle',[0,2.51,0],[.52,.12,.18],'#d1b27f');
 
-  let disposed=false;
+  let disposed=false,doneness=0;
+  let grillRecipe:typeof FOOD_FLATBREAD_ITEM_ID|typeof FOOD_GRILLED_MUSHROOMS_ITEM_ID|null=null;
   return {
     parts:groups,
-    update(workshop:WorkshopState){
+    update(workshop:WorkshopState,cooking:CookingJob|null=null,time=0,reducedMotion=false){
       if(disposed)return;
       const fitted=(id:string)=>!!workshop.upgrades[id]&&workshop.upgrades[id].level>=1;
       for(const [id,group] of groups){
@@ -132,12 +202,26 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
           ? workshop.mounted?.['camp-fire:top']==='camp-fire:hook'
           : !['camp-fire:hook','camp-fire:grill','camp-fire:smoker'].includes(id)||workshop.mounted?.['camp-fire:top']===id);
       }
+      const cookingRecipe=cooking?.series;
+      const cookingOnGrill=isGrillMeal(cookingRecipe);
+      const cookingAge=cooking?Math.max(0,time-cooking.startedAt):0;
+      const steamVisible=pot.visible&&hook.visible&&cooking!==null&&!cookingOnGrill;
+      steam.visible=steamVisible;
+      steam.material.uniforms.phase.value=steamVisible&&!reducedMotion?cookingAge:0;
+      grillRecipe=grill.visible&&cookingOnGrill?cookingRecipe:null;
+      flatbread.visible=grillRecipe===FOOD_FLATBREAD_ITEM_ID;
+      mushrooms.visible=grillRecipe===FOOD_GRILLED_MUSHROOMS_ITEM_ID;
+      doneness=grillRecipe&&cooking?Math.min(1,cookingAge/cooking.durationSeconds):0;
+      if(flatbread.visible)setFlatbreadDoneness(flatbread,doneness);
+      if(mushrooms.visible)setGrilledMushroomDoneness(mushrooms,doneness);
       const changed=fitted('tent:canvas');
       setTentCanvas?.(changed);
       for(const mesh of baseCanvas)mesh.visible=!changed;
       for(const mesh of newCanvas)mesh.visible=changed;
     },
-    stats:()=>({parts:groups.size,installed:[...groups.keys()].filter(id=>groups.get(id)!.visible)}),
-    dispose(){if(disposed)return;disposed=true;for(const o of owners){o.removeFromParent();o.clear();}for(const o of newCanvas)o.removeFromParent();groups.clear();},
+    stats:()=>({parts:groups.size,installed:[...groups.keys()].filter(id=>groups.get(id)!.visible),
+      cookingSteam:{visible:steam.visible,phase:steam.material.uniforms.phase.value as number},
+      grillFood:{visible:grillRecipe!==null,doneness,recipe:grillRecipe}}),
+    dispose(){if(disposed)return;disposed=true;steam.visible=flatbread.visible=mushrooms.visible=false;grillRecipe=null;doneness=0;steam.removeFromParent();flatbread.removeFromParent();mushrooms.removeFromParent();for(const o of owners){o.removeFromParent();o.clear();}for(const o of newCanvas)o.removeFromParent();groups.clear();},
   };
 }

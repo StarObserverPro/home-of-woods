@@ -18,7 +18,8 @@ function withAction(kind:'gather'|'ritual',phase:Phase):GameState{
   const state=createState();state.time=25;
   if(kind==='gather'){
     const registry=createGatheringRegistry({assetIds:RUNTIME_MODELS.map(model=>model.assetId)}),source=[...registry.sources.values()][0];
-    Object.assign(state.player,{x:source.x,z:source.z});state.selected=source.sourceId;
+    const stand=source.workStand??source;
+    Object.assign(state.player,{x:stand.x,z:stand.z});state.selected=source.sourceId;
     assert.equal(beginGather(state,source.sourceId,registry,[]).ok,true);
     if(phase==='performing'||phase==='completed')advanceGather(state,registry,[]);
     if(phase==='completed'){

@@ -40,10 +40,12 @@ import { createRuntime } from "../app/runtime.ts";
 import type { Runtime, Snapshot } from "../app/runtime.ts";
 import type { GameState } from "../domain/state.ts";
 import { WAYPOINTS, PATH, RIVER_KNOTS, GIANT, HOME, START, WORLD_SEED } from "../content/world.ts";
+import { CAMP_LOW_BRANCH_STANDS } from '../content/tree-resources.ts';
 import { makeTrees } from "../world/layout.ts";
 import { recordCanvas } from "../app/recorder.ts";
 import { Warehouse } from './Warehouse.tsx';
 import {FoodControls} from './FoodControls.tsx';
+import {FOOD_GRILLED_MUSHROOMS_ITEM_ID,GRILLED_MUSHROOMS_NAME,OAT_FLATBREAD_NAME} from '../content/food.ts';
 import {EveningControls,ForestReader} from './Evening.tsx';
 import { Wardrobe } from './Wardrobe.tsx';
 import { EMPTY_WARDROBE_VIEW } from '../domain/wardrobe.ts';
@@ -87,9 +89,12 @@ const empty: Snapshot = {
   carrying:{weight:0,bulk:0,effort:0,speed:1,reason:'',weightLimit:30,bulkLimit:10,method:'hands',items:[],ground:[],storageNear:false,visual:null},
   interaction:null,
   woodcraft:emptyWoodcraftSnapshot(),
-  merchant:{...merchantVisitAt(0),coins:100,debt:0,cargoLeft:100,budgetLeft:800,giftAvailable:false,listings:[],saleables:[]},
+  merchant:{...merchantVisitAt(0),coins:100,debt:0,inventoryRevision:0,cargoLeft:100,budgetLeft:800,giftAvailable:false,listings:[],saleables:[],stackSaleables:[]},
   workshop:{blueprints:[],availableBlueprints:[],copyUses:{},offers:[],items:[],job:null,lastResponse:'',calendar:calendarAt(0),speed:1,upgrades:{},mounted:{},upgrade:null,upgradeOptions:[],inputs:{craft:false,offering:false,trade:false,canvas:false,hardware:false,foodSack:false}},
-  food:{today:1,heavyWork:true,nextDayReady:false,counts:{},dryingReason:'',dryingProgress:null,cookingProgress:null,cookingOptions:[],cookingName:null,sacksBought:0,mealsEaten:0},
+  food:{today:1,heavyWork:true,nextDayReady:false,counts:{},dryingReason:'',dryingProgress:null,
+    cookingProgress:null,cookingOptions:[],grillOption:{name:OAT_FLATBREAD_NAME,canStart:false,reason:''},
+    grilledMushroomsOption:{name:GRILLED_MUSHROOMS_NAME,canStart:false,reason:''},
+    cookingName:null,cookingMethod:null,cookingSeries:null,waitingForCooking:false,sacksBought:0,mealsEaten:0},
   dayCycle:{day:1,hour:14,speed:1,eveningStopped:false,canSleep:false,sleepReason:'傍晚后才能结束一天。',nearCamp:true,lastEveningStopDay:null,nightsSlept:0,wokeAt:null},
   housing:{plans:[],items:[],hostNear:false,workbenchNear:false},
   guidedWorkshop:{unlocked:false,near:false,plans:[],upgrade:null,upgradeBlueprint:{id:'blueprint.workbench-bracing',name:'工作台支架改良',learned:false},job:null},
@@ -297,10 +302,12 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
     const timer=window.setTimeout(()=>setMessageVisible(false),4500);
     return()=>window.clearTimeout(timer);
   },[snapshot.message]);
+  const fireMenuHiddenForMeal=snapshot.selected===CAMP_PROPS.fire.id&&snapshot.life.mealPlaying;
+  const targetMenuOpen=!!snapshot.selected&&!snapshot.placement&&!snapshot.woodcraft.dropping&&!fireMenuHiddenForMeal;
   useEffect(()=>{
     const close=(e:KeyboardEvent)=>{
       if(e.code!=='Escape'||snapshot.paused||readerOpen||warehouseOpen||snapshot.placement||snapshot.woodcraft.dropping)return;
-      if(!mapOpen&&!help&&!cameraOpen&&!snapshot.selected)return;
+      if(!mapOpen&&!help&&!cameraOpen&&!targetMenuOpen)return;
       e.preventDefault();e.stopPropagation();
       if(cameraOpen){setCameraOpen(false);cameraToggle.current?.focus();}
       else if(mapOpen)setMapOpen(false);
@@ -309,12 +316,12 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
     };
     document.addEventListener('keydown',close,true);
     return()=>document.removeEventListener('keydown',close,true);
-  },[mapOpen,help,cameraOpen,warehouseOpen,readerOpen,snapshot.paused,snapshot.selected,snapshot.placement,snapshot.woodcraft.dropping]);
+  },[mapOpen,help,cameraOpen,warehouseOpen,readerOpen,snapshot.paused,targetMenuOpen,snapshot.placement,snapshot.woodcraft.dropping]);
   useEffect(()=>mountGameTimber(host.current!.parentElement!),[]);
-  useWindowFocus(snapshot.paused||readerOpen?null:warehouseOpen?'.warehouse-dock':mapOpen?'.route-sheet':help?'.help-sheet':snapshot.selected&&!snapshot.placement&&!snapshot.woodcraft.dropping?'.target-card':null,warehouseOpen?'warehouse':mapOpen?'route':help?'help':snapshot.selected,snapshot.paused||readerOpen);
+  useWindowFocus(snapshot.paused||readerOpen?null:warehouseOpen?'.warehouse-dock':mapOpen?'.route-sheet':help?'.help-sheet':targetMenuOpen?'.target-card':null,warehouseOpen?'warehouse':mapOpen?'route':help?'help':snapshot.selected,snapshot.paused||readerOpen);
   const [targetPage,setTargetPage]=useState('use'),[helpPage,setHelpPage]=useState('move'),[pausePage,setPausePage]=useState('main');
   useEffect(()=>setTargetPage('use'),[snapshot.selected]);
-  useEffect(()=>{runtime.current?.setMenuOpen(warehouseOpen||readerOpen||mapOpen||help||!!snapshot.selected&&!snapshot.placement&&!snapshot.woodcraft.dropping);},[warehouseOpen,readerOpen,mapOpen,help,snapshot.selected,snapshot.placement,snapshot.woodcraft.dropping,ready]);
+  useEffect(()=>{runtime.current?.setMenuOpen(warehouseOpen||readerOpen||mapOpen||help||targetMenuOpen);},[warehouseOpen,readerOpen,mapOpen,help,targetMenuOpen,ready]);
   useEffect(()=>{runtime.current?.setNpcHostFocused(snapshot.selected===WORKBENCH.id);},[snapshot.selected,ready]);
   const selectedTree = snapshot.selected ? treeById.get(snapshot.selected) : undefined;
   const cameraOwner=(snapshot.stats.sceneSpace as {outdoorCamera?:{owner?:string}}|undefined)?.outdoorCamera?.owner;
@@ -408,14 +415,17 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
     return()=>{window.removeEventListener('blur',stickEnd);document.removeEventListener('visibilitychange',hidden);};
   },[]);
   useEffect(()=>{
-    if(warehouseOpen||readerOpen||mapOpen||help||snapshot.selected||snapshot.paused||snapshot.cabin.crossing||snapshot.tent.crossing)stickEnd();
-  },[warehouseOpen,readerOpen,mapOpen,help,snapshot.selected,snapshot.paused,snapshot.cabin.crossing,snapshot.tent.crossing]);
+    if(warehouseOpen||readerOpen||mapOpen||help||snapshot.selected&&!fireMenuHiddenForMeal||snapshot.paused||snapshot.cabin.crossing||snapshot.tent.crossing)stickEnd();
+  },[warehouseOpen,readerOpen,mapOpen,help,snapshot.selected,fireMenuHiddenForMeal,snapshot.paused,snapshot.cabin.crossing,snapshot.tent.crossing]);
   const {inside:inCabin,atDoor,lampOn}=snapshot.cabin;
   const {inside:inTent,atDoor:atTentDoor,doorOpen:tentDoorOpen}=snapshot.tent;
   const indoors=inCabin||inTent,roomCrossing=snapshot.cabin.crossing||snapshot.tent.crossing;
+  const fireMountReason=snapshot.food.cookingMethod==='grill'
+    ?`${snapshot.food.cookingSeries===FOOD_GRILLED_MUSHROOMS_ITEM_ID?'鲜菌':'燕麦饼'}还在烤，烤好后再更换配件。`
+    :snapshot.food.cookingMethod==='pot'?'汤锅还在煮饭，做好这一锅后再更换配件。':'';
   return (
     <>
-    <main inert={!!forestTrip} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-ui-grid-root="viewport" className={`game-shell${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
+    <main inert={!!forestTrip} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-ui-grid-root="viewport" className={`game-shell${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected&&targetMenuOpen)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
       swallowedPointer.current=false;
       const target=event.target;
       if(!(target instanceof Element)||snapshot.placement||snapshot.woodcraft.dropping||itemDrag.drag)return;
@@ -430,7 +440,7 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
       const clock=document.querySelector<HTMLDetailsElement>('.clock-menu[open]');
       const weather=document.querySelector<HTMLDetailsElement>('.weather-menu[open]');
       const outside=snapshot.paused?true:boundary?!target.closest(boundary):!target.closest('.target-card,.route-sheet,.help-sheet,.camera-tools,.clock-menu,.weather-controls');
-      if(!outside||!(boundary||mapOpen||help||cameraOpen||selected||clock||weather))return;
+      if(!outside||!(boundary||mapOpen||help||cameraOpen||selected&&targetMenuOpen||clock||weather))return;
       if(snapshot.paused){const box=pauseDialog.current?.getBoundingClientRect();if(box&&event.clientX>=box.left&&event.clientX<=box.right&&event.clientY>=box.top&&event.clientY<=box.bottom)return;}
       event.preventDefault();event.stopPropagation();swallowedPointer.current=true;
       if(readerOpen)setReaderOpen(false);
@@ -452,7 +462,7 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
             </p>
           </div>
         </section>
-        <Hourglass view={snapshot.workshop} disabled={!ready||snapshot.paused||readerOpen||warehouseOpen}
+        <Hourglass view={snapshot.workshop} waitingForCooking={snapshot.food.waitingForCooking} cookingSeries={snapshot.food.cookingSeries} disabled={!ready||snapshot.paused||readerOpen||warehouseOpen}
           speedReasons={{4:snapshot.neighbour.clockReason,12:snapshot.neighbour.clockReason}}
           disabledReason={!ready?'山谷准备中':readerOpen?'读书时暂停，合上书后恢复':warehouseOpen?'整理物品时暂停，关闭后恢复':snapshot.paused?'游戏已暂停，回到山谷后恢复':undefined}
           onSpeed={s=>runtime.current?.setClockSpeed(s)}/>
@@ -460,7 +470,7 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
           onWeather={kind=>runtime.current?.setWeather(kind)}
           onIntensity={value=>runtime.current?.setWeatherIntensity(value)}
           onAutomatic={value=>runtime.current?.setWeatherAutomatic(value)}/>}
-        {!inCabin&&<EveningControls view={snapshot.dayCycle} disabled={!ready||snapshot.paused||readerOpen||warehouseOpen} working={readerOpen||warehouseOpen||!!snapshot.workshop.job}
+        {!inCabin&&<EveningControls view={snapshot.dayCycle} disabled={!ready||snapshot.paused||readerOpen||warehouseOpen||snapshot.life.mealPlaying} working={readerOpen||warehouseOpen||!!snapshot.workshop.job||snapshot.food.waitingForCooking||snapshot.life.mealPlaying}
           onContinue={()=>runtime.current?.setClockSpeed(1)} onSleep={()=>runtime.current?.sleepToDawn()} onReturnToCamp={()=>runtime.current?.returnToTent()}/>}
         <button
           className="round-button pause"
@@ -623,7 +633,7 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
       <div className="hud-notices" data-ui-grid="hud">
         {!indoors&&!roomCrossing&&snapshot.neighbour.visible&&!snapshot.neighbour.focused&&!snapshot.selected&&!readerOpen&&!warehouseOpen&&<button className="neighbour-notice context-button" disabled={!ready||snapshot.paused} onClick={()=>runtime.current?.select(RIDGE_NEIGHBOUR.id)}>阿榆 · {snapshot.neighbour.status}</button>}
       {['protected','conflict','failed'].includes(snapshot.save.state) && <aside className="save-warning" role="alert">{snapshot.save.message}</aside>}
-      {!selected && !mapOpen && !help && !activeAction && !warehouseOpen && !readerOpen && messageVisible && <div className="message" role="status" aria-live="polite">
+      {(!selected||fireMenuHiddenForMeal) && !mapOpen && !help && !activeAction && !warehouseOpen && !readerOpen && messageVisible && <div className="message" role="status" aria-live="polite">
         {snapshot.message}
       </div>}
       {activeAction && activeAction.treeId !== treeAction?.id && !mapOpen && !help && (
@@ -634,7 +644,7 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
       )}
       </div>
       {selected && !snapshot.placement && !readerOpen && !snapshot.woodcraft.dropping && !warehouseOpen && (
-        <aside key={snapshot.selected} tabIndex={-1} role="dialog" aria-label="当前目标" className={`target-card${snapshot.selected===CAMP_VISITOR.id?' is-merchant':''}${gatherAction?.sourceId === gatherTarget?.id && gatherAction?.motionTag === 'gather.pickup' && ['approaching','performing'].includes(gatherAction.phase) ? ' target-card--pickup-active' : ''}`}>
+        <aside key={snapshot.selected} tabIndex={-1} role="dialog" aria-label="当前目标" hidden={fireMenuHiddenForMeal} className={`target-card${snapshot.selected===CAMP_VISITOR.id?' is-merchant':''}${gatherAction?.sourceId === gatherTarget?.id && gatherAction?.motionTag === 'gather.pickup' && ['approaching','performing'].includes(gatherAction.phase) ? ' target-card--pickup-active' : ''}`}>
           <div className="target-top">
             <h2 className={selectedOwnedItem?'rarity-name':undefined} data-rarity={selectedOwnedItem?itemRarity(selectedOwnedItem).id:undefined} style={selectedOwnedItem?rarityStyle(selectedOwnedItem):undefined}>{selected.title}</h2>
             <button
@@ -666,7 +676,9 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
             <button className="context-button primary-action" disabled={!ready||snapshot.paused||!!snapshot.workshop.job} onClick={approachFacility}>{snapshot.moving?'正在走近…':snapshot.selected==='cabin'?'走近挂件':'走近'}</button>
           </div>:<>
           {['grove-altar','grove-altar:oracle'].includes(snapshot.selected??'') && snapshot.interaction?.near&&<div className="tree-actions"><button className="context-button" onClick={()=>runtime.current?.ritual('prayer')}>合掌祈祷</button></div>}
-          {selectedTree && branchHosts.has(selectedTree.id) && <button className="context-button" onClick={()=>runtime.current?.selectTreeBranches()}>查看枝杈</button>}
+          {selectedTree && branchHosts.has(selectedTree.id) && <button className="context-button" onClick={()=>runtime.current?.selectTreeBranches()}>
+            {CAMP_LOW_BRANCH_STANDS[selectedTree.id]?'攀取低枝':'捡树下落枝'}
+          </button>}
           <GroundCarryControls id={snapshot.selected} view={snapshot.carrying} onChange={intent=>runtime.current?.carry(intent)} onApproach={id=>runtime.current?.approachMaterial(id)}/>
           <WoodcraftControls selected={snapshot.selected} view={snapshot.woodcraft} message={snapshot.message} disabled={!ready||snapshot.paused||!!snapshot.placement}
             onOpen={()=>runtime.current?.openWoodcraft()} onWarehouse={()=>setWarehouseOpen(true)} onPrepare={()=>runtime.current?.transferAllWood()} onCollectAll={()=>runtime.current?.transferAllWood(true)} onThrow={()=>runtime.current?.beginWoodDrop()} onCollect={id=>runtime.current?.collectWood(id)} onClose={()=>runtime.current?.closeWoodcraft()}/>
@@ -687,7 +699,10 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
           )}
           {snapshot.selected===CAMP_PROPS.logs.id&&<div className="tree-actions">{snapshot.interaction?.near?<>{snapshot.carrying.items.length>0&&<button className="context-button primary-action" onClick={()=>runtime.current?.carry({kind:'store'})}>放入原木架与营地仓库</button>}<button className="context-button" onClick={()=>setWarehouseOpen(true)}>打开仓库</button><button className="context-button" onClick={()=>runtime.current?.openWoodcraft()}>前往木料堆取放</button></>:<button className="context-button" disabled={!ready||snapshot.paused} onClick={()=>runtime.current?.approachTarget(CAMP_PROPS.logs.id)}>走近原木架</button>}</div>}
           <FoodControls selected={snapshot.selected} view={snapshot.food} workshop={snapshot.workshop} access={snapshot.interaction} vessels={snapshot.mealVessels} mealPlaying={snapshot.life.mealPlaying} disabled={!ready||snapshot.paused||!!snapshot.placement}
-            onApproach={()=>runtime.current?.approachTarget(snapshot.selected!)} onDry={()=>runtime.current?.dryMushrooms()} onCook={grain=>runtime.current?.cookSoup(grain)} onCookPorridge={grain=>runtime.current?.cookPorridge(grain)} onEat={id=>runtime.current?.eatSoup(id)} onEatPorridge={id=>runtime.current?.eatPorridge(id)} onBread={()=>runtime.current?.eatBread()} onUnpack={()=>runtime.current?.unpackFoodSack()} onRead={()=>openReader()}/>
+            onApproach={()=>runtime.current?.approachTarget(snapshot.selected!)} onDry={()=>runtime.current?.dryMushrooms()} onCook={grain=>runtime.current?.cookSoup(grain)} onCookPorridge={grain=>runtime.current?.cookPorridge(grain)}
+            onGrill={()=>runtime.current?.grillFlatbread()} onEatFlatbread={()=>runtime.current?.eatFlatbread()} onWaitForCooking={()=>runtime.current?.waitForMealCooking()}
+            onGrillMushrooms={()=>runtime.current?.grillMushrooms()} onEatGrilledMushrooms={()=>runtime.current?.eatGrilledMushrooms()}
+            onEat={id=>runtime.current?.eatSoup(id)} onEatPorridge={id=>runtime.current?.eatPorridge(id)} onBread={()=>runtime.current?.eatBread()} onUnpack={()=>runtime.current?.unpackFoodSack()} onRead={()=>openReader()}/>
           {snapshot.selected==='tent'&&<button className="context-button" onClick={()=>runtime.current?.select(WORKBENCH.id)}>查看工作台</button>}
 
           </>}
@@ -724,7 +739,7 @@ export function App({review}:{review?:{state:GameState;store:WorldSaveStore}}={}
           )}
           </>}
           {targetPage==='upgrade'&&!bridgeDetails&&<section className="facility-upgrades">
-          <UpgradeControls remote={farFacility} view={snapshot.workshop} hasContextActions={!!snapshot.interaction} disabled={!ready||snapshot.paused||!!snapshot.placement} mountReason={snapshot.food.cookingProgress!==null?'汤锅还在煮饭，做好这一锅后再更换配件。':''} onApproach={id=>runtime.current?.approachUpgrade(id)} onUpgrade={id=>runtime.current?.upgrade(id)} onMount={id=>runtime.current?.mountExterior(id)} onCancel={()=>runtime.current?.cancelAction()} onLearn={id=>runtime.current?.learnWorkshopPlan(id)}/>
+          <UpgradeControls remote={farFacility} view={snapshot.workshop} hasContextActions={!!snapshot.interaction} disabled={!ready||snapshot.paused||!!snapshot.placement} mountReason={fireMountReason} onApproach={id=>runtime.current?.approachUpgrade(id)} onUpgrade={id=>runtime.current?.upgrade(id)} onMount={id=>runtime.current?.mountExterior(id)} onCancel={()=>runtime.current?.cancelAction()} onLearn={id=>runtime.current?.learnWorkshopPlan(id)}/>
           </section>}
           {messageVisible&&<p className="action-message" role="status" aria-live="polite">{snapshot.message}</p>}
           {diagnostic && selectedTree && (

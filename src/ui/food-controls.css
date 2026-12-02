@@ -1,0 +1,17 @@
+@layer how-layout {
+  .food-cooking {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:4px 8px;
+    margin-bottom:8px;
+  }
+  .food-cooking-progress {
+    display:grid;
+    flex:1 1 144px;
+    gap:4px;
+    min-width:0;
+  }
+  .food-cooking-progress p {margin:0}
+  .food-cooking-progress progress {width:100%}
+}

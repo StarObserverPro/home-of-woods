@@ -313,6 +313,16 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
         origin.getWorldQuaternion(q).multiply(offset);
         target.quaternion.copy(target.parent!.getWorldQuaternion(inverse).invert().multiply(q));
       }
+      if(footing?.groundReach){
+        const depth=footing.groundReach;
+        const lowered=hipBone.getWorldPosition(p);lowered.y-=.44*depth;
+        hipBone.position.copy(hipBone.parent!.worldToLocal(lowered));
+        const spine=bones.get('spine_01')!;
+        const lateral=new THREE.Vector3(1,0,0).applyQuaternion(player.getWorldQuaternion(q));
+        const lean=new THREE.Quaternion().setFromAxisAngle(lateral,.72*depth);
+        spine.getWorldQuaternion(q).premultiply(lean);
+        spine.quaternion.copy(spine.parent!.getWorldQuaternion(inverse).invert().multiply(q));
+      }
       if(pinHands)hold(source,seated,footing);
       else if(footing)actionFeet?.place(footing,source);
     }

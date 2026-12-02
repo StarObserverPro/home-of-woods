@@ -1,15 +1,15 @@
-import {scrapGeometry,scrapMaterial} from './scrap-geometry.ts';
 import {travelAccess} from '../world/regions.ts';
 import {travelHeightAt} from '../world/traversal.ts';
 import * as THREE from 'three';
 import {ramp} from './actions/motion.js';
-import {canStand,move} from '../domain/navigation.ts';
+import {canStand,findPath,move} from '../domain/navigation.ts';
 import {makeColliders} from '../world/layout.ts';
 import {treeTrunkRadius} from '../world/tree-dimensions.ts';
-import {createActor} from './actions/actor.js';
+import {applyPickupTorso,createActor} from './actions/actor.js';
 import { CHARACTER, CAMP_VISITOR } from '../content/characters.ts';
 import {merchantVisitAt,MERCHANT_SCENE} from '../content/merchant.ts';
 import {TENT,MOVEMENT} from '../content/world.ts';
+import type {Point} from '../content/world.ts';
 import {TENT_PORTAL} from '../content/tent-room.ts';
 import {diningReadingSpot} from '../domain/housing.ts';
 import {applySeatedLegPose,SEATED_SKIN_CLEARANCE} from './seated-pose.ts';
@@ -38,13 +38,18 @@ import {isCarried} from '../domain/transport-location.ts';
 import { createFootContactAnchors } from './lighting/foot-contact-anchors.ts';
 import { axeHeadSamples, geometryContactTarget, contactClearance, findAxeStop, stoppedStrokeFraction } from './axe-contact.ts';
 import type { AxeTarget, AxeStop } from './axe-contact.ts';
+import {campGatherPose,createCampGatherActor} from './camp-gather-action.ts';
+import type {CampGatherWork} from './camp-gather-work.ts';
+import {createCampLogCarry} from './camp-log-carry.ts';
+import type {CampLogGroundPose} from './camp-log-carry.ts';
 
 export type CharacterInspection = 'horizontal'|'vertical'|'wardrobe'|null;
 type Mode='idle'|'walk'|'run'|'gather'|'horizontal'|'vertical';
 export type CharacterImpact={treeId:string;point:THREE.Vector3};
 
 /** One scene adapter; samples the app's game time and never schedules frames or settles actions. */
-export function createCharacters(r:Resources,models:Models,trees:Tree[],selections:Map<string,THREE.Object3D>){
+export function createCharacters(r:Resources,models:Models,trees:Tree[],selections:Map<string,THREE.Object3D>,
+    gatherWork:(id:string)=>CampGatherWork|undefined){
   const blockers=makeColliders(trees);
   const player=new THREE.Group(),visitor=new THREE.Group();player.name='player';visitor.name=CAMP_VISITOR.id;
   player.scale.setScalar(CHARACTER.worldScale);visitor.scale.setScalar(CHARACTER.worldScale);
@@ -70,7 +75,10 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const wave=npcMixer.clipAction(partial);wave.play();
   const npcWalk=npcMixer.clipAction(sourceClips.walk);npcWalk.play();
   const procedural=createActor(models.templates.get('ranger')!,models.animations.get('motions')!);procedural.root.scale.setScalar(1);player.add(procedural.root);procedural.root.visible=false;
+  const gatheringTorso={hips:procedural.bones.hips,chest:procedural.bones.chest,head:procedural.bones.head};
   const localPlayer=createJ01Player(r,models,player,[body,procedural.body]);
+  const campGather=createCampGatherActor(r,models,player,procedural.body,localPlayer?.root);
+  const campLog=createCampLogCarry(r,player,body,procedural.body,localPlayer?.root);
   const rangerFooting=localPlayer?null:createRangerFooting(player,body);
   const playerLiveliness=createCharacterLiveliness(body,{id:'player',frame:player});
   const visitorLiveliness=createCharacterLiveliness(npc,{id:CAMP_VISITOR.id,frame:visitor});
@@ -108,7 +116,31 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const rangerStopSeconds=.18;
   let rangerStoppedAt:number|null=null;
   let climbLift:number|null=null,groundCrouch=false;
-  const pickedScrap=new THREE.Mesh(r.geometry('held-split-scrap',scrapGeometry),scrapMaterial(r));pickedScrap.name='held-split-scrap';pickedScrap.scale.setScalar(.68);pickedScrap.rotation.z=Math.PI/2;pickedScrap.visible=false;player.add(pickedScrap);
+  let campWork:{id:string;work:CampGatherWork;t:number;sample:ReturnType<typeof campGatherPose>}|null=null;
+  let logGroundReach:number|undefined;
+  let logWalk:{from:Point;to:Point;points:{point:Point;distance:number}[];length:number;last:Point}|null=null;
+  function logPosition(from:Point,to:Point,fraction:number,access:ReturnType<typeof travelAccess>){
+    if(!logWalk||logWalk.from.x!==from.x||logWalk.from.z!==from.z||logWalk.to.x!==to.x||logWalk.to.z!==to.z){
+      const direct=move(from,to.x-from.x,to.z-from.z,blockers,access);
+      const path=Math.hypot(direct.x-to.x,direct.z-to.z)<.02?[to]:findPath(from,to,blockers,access);
+      let length=0,prior=from;
+      const points=(path.length?path:[direct]).map(point=>{
+        length+=Math.hypot(point.x-prior.x,point.z-prior.z);prior=point;
+        return {point,distance:length};
+      });
+      logWalk={from:{x:from.x,z:from.z},to,points,length,last:from};
+    }
+    const travelled=logWalk.length*fraction;
+    let previous={point:logWalk.from,distance:0};
+    for(const step of logWalk.points){
+      if(step.distance>=travelled){
+        const portion=step.distance>previous.distance?(travelled-previous.distance)/(step.distance-previous.distance):0;
+        return {x:THREE.MathUtils.lerp(previous.point.x,step.point.x,portion),z:THREE.MathUtils.lerp(previous.point.z,step.point.z,portion)};
+      }
+      previous=step;
+    }
+    return previous.point;
+  }
   const blade=axeHeadSamples(tool),byId=new Map(trees.map(t=>[t.id,t]));
   // Inspector-only solids demonstrate both constraints without inventing a crafting transaction.
   const inspectionProps=new THREE.Group();inspectionProps.name='character-inspection-solids';inspectionProps.visible=false;player.add(inspectionProps);
@@ -177,17 +209,19 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   function updatePlayerBase(state:GameState,pose:CabinPlayer,height:number,reducedMotion:boolean){
     playerLiveliness.beforeAnimation();
     rangerFooting?.restore();
-    localWalkTime=null;climbLift=null;groundCrouch=false;workStep=undefined;
+    localWalkTime=null;climbLift=null;groundCrouch=false;workStep=undefined;campWork=null;
+    campGather.restore();campLog.restore();logGroundReach=undefined;
     for(const [bone,base] of readingPoseBase){bone.position.copy(base.p);bone.quaternion.copy(base.q);}readingPoseBase.clear();
     player.position.set(pose.x,height,pose.z);player.rotation.y=pose.facing;
     body.position.y=bodyY;
     updateWardrobe(state,reducedMotion,pose.moving);
     playerHandsBusy=state.inventory.stacks.some(stack=>stack.quantity>0&&isCarried(stack));
     playerTalking=state.npcs?.['ridge-neighbour']?.visit.active?.phase==='talking';
-    impact=null;body.visible=true;pickedScrap.visible=false;cutHeight=null;chest.position.y=chestY;procedural.root.visible=false;
+    impact=null;body.visible=true;cutHeight=null;chest.position.y=chestY;procedural.root.visible=false;
   }
-  function update(state:GameState,reducedMotion=false,ambientTime=state.time){
+  function update(state:GameState,reducedMotion=false,ambientTime=state.time,logGround:CampLogGroundPose|null=null){
     if(disposed)return;
+    if(!logGround?.stand)logWalk=null;
     const running=sampleLocomotion(state.player,ambientTime);
     const access=travelAccess(state);
     strideSample.groundAt=(x,z)=>travelHeightAt(x,z,access);
@@ -301,27 +335,51 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       if(gather?.phase==='performing'){
         const action=gather.motionTag==='gather.climb'?'climb':gather.motionTag==='gather.pluck'?'gather':'pickup';
         const t=gather.progress*gather.durationSeconds;
-        const approach=ramp(t,0,.65)*(1-ramp(t,gather.durationSeconds-.65,gather.durationSeconds));
-        if(action!=='climb'){
-          const targetX=gather.targetAnchor.x-Math.sin(player.rotation.y)*1.05,targetZ=gather.targetAnchor.z-Math.cos(player.rotation.y)*1.05;
-          const px=THREE.MathUtils.lerp(state.player.x,targetX,approach),pz=THREE.MathUtils.lerp(state.player.z,targetZ,approach);
-          if(canStand({x:px,z:pz},blockers,undefined,travelAccess(state)))player.position.set(px,travelHeightAt(px,pz,travelAccess(state)),pz);
-        }
-        procedural.update(action,t,{radius:.3});const lift=procedural.root.position.y;
-        if(action==='climb')climbLift=lift;
-        else groundCrouch=true;
-        procedural.root.position.set(0,lift/CHARACTER.worldScale,0);procedural.root.rotation.set(0,0,0);
-        if(action==='pickup'&&t>=1.15&&t<2.85){player.updateMatrixWorld(true);pickedScrap.position.copy(player.worldToLocal(procedural.bones.handslotr.getWorldPosition(new THREE.Vector3())));pickedScrap.visible=true;}
-        body.visible=false;procedural.root.visible=true;
-        if(action==='climb'){
-          const hostId=gather.sourceId.replace(/^gather\./,'').replace(/\.branches$/,'');const tree=byId.get(hostId);
-          if(tree){const radius=tree.role==='landmark'?1.2*tree.scale:treeTrunkRadius(tree),dx=state.player.x-tree.x,dz=state.player.z-tree.z,len=Math.hypot(dx,dz)||1;
-            const px=THREE.MathUtils.lerp(state.player.x,tree.x+dx/len*(radius+.48),approach),pz=THREE.MathUtils.lerp(state.player.z,tree.z+dz/len*(radius+.48),approach);player.position.set(px,travelHeightAt(px,pz,access),pz);
-            const turn=Math.atan2(-dx,-dz)-state.player.facing;
-            player.rotation.y=state.player.facing+Math.atan2(Math.sin(turn),Math.cos(turn))*approach;
+        const work=gatherWork(gather.sourceId);
+        if(work){
+          const sample=campGatherPose(work,gather,state.player,blockers,access,strideSample.groundAt!);
+          campWork={id:gather.sourceId,work,t,sample};
+          player.position.set(sample.x,sample.y-sample.lift,sample.z);player.rotation.y=sample.facing;
+          procedural.update(work.tree?'climb':'pickup',work.tree?t:localPlayer?0:t,{radius:work.tree?treeTrunkRadius(work.tree):.3});
+          if(work.tree)climbLift=sample.lift;
+          else{
+            groundCrouch=true;
+            if(localPlayer&&sample.groundReach)applyPickupTorso(gatheringTorso,sample.groundReach);
           }
+          procedural.root.position.set(0,sample.lift/CHARACTER.worldScale,0);
+        }else{
+          const approach=ramp(t,0,.65)*(1-ramp(t,gather.durationSeconds-.65,gather.durationSeconds));
+          const x=gather.targetAnchor.x-Math.sin(player.rotation.y)*1.05,z=gather.targetAnchor.z-Math.cos(player.rotation.y)*1.05;
+          const px=THREE.MathUtils.lerp(state.player.x,x,approach),pz=THREE.MathUtils.lerp(state.player.z,z,approach);
+          if(canStand({x:px,z:pz},blockers,undefined,access))player.position.set(px,travelHeightAt(px,pz,access),pz);
+          procedural.update(action,t,{radius:.3});groundCrouch=true;
+          procedural.root.position.set(0,0,0);
         }
+        procedural.root.rotation.set(0,0,0);
+        body.visible=false;procedural.root.visible=true;
       }
+    }
+    if(logGround&&!state.player.moving&&!procedural.root.visible&&!tool.visible&&!reading){
+      const point=logGround.point,heading=Math.atan2(point.x-state.player.x,point.z-state.player.z);
+      const stop=logGround.stand??{x:point.x-Math.sin(heading)*.55,z:point.z-Math.cos(heading)*.55};
+      const standing=logGround.stand?logPosition(state.player,stop,logGround.blend,access):
+        move(state.player,(stop.x-state.player.x)*logGround.blend,(stop.z-state.player.z)*logGround.blend,blockers,access);
+      player.position.set(standing.x,travelHeightAt(standing.x,standing.z,access),standing.z);
+      const workAngle=logGround.stand?Math.atan2(point.x-standing.x,point.z-standing.z):heading;
+      player.rotation.y=state.player.facing+Math.atan2(Math.sin(workAngle-state.player.facing),Math.cos(workAngle-state.player.facing))*logGround.blend;
+      if(logWalk&&logGround.crouch<.01){
+        const distance=Math.hypot(standing.x-logWalk.last.x,standing.z-logWalk.last.z);
+        if(distance>.002){
+          strideSample.distance=distance;movementTime+=distance*1.6/MOVEMENT.speed;
+          setMode('walk');actions.walk.time=movementTime%sourceClips.walk.duration;sampleBasePose(ambientTime);
+          localWalkTime=movementTime;
+        }
+      }else{
+        procedural.update('pickup',0);applyPickupTorso(gatheringTorso,logGround.crouch);
+        procedural.root.position.set(0,0,0);procedural.root.rotation.set(0,0,0);
+        body.visible=false;procedural.root.visible=true;groundCrouch=true;logGroundReach=logGround.crouch;
+      }
+      if(logWalk)logWalk.last=standing;
     }
     const falling=state.forestry.active?.phase==='falling'?state.forestry.active:null;
     if(falling){
@@ -359,17 +417,19 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
         rangerFooting?.place(strideSample.groundAt,mode==='idle'?lift:1);
       }
       playerLiveliness.update(ambientTime,reducedMotion,idle,!playerHandsBusy&&!playerTalking);
+      if(campWork)campGather.present(campWork.id,campWork.work,campWork.t,campWork.sample);
       return;
     }
     const stride:StrideSample|undefined=!special&&(mode==='idle'||mode==='walk'||mode==='run')?{...strideSample,mode}:undefined;
     if(stride&&inspection==='wardrobe'){stride.seconds=0;stride.reset=true;stride.groundAt=undefined;}
     const footing:ActionFooting|undefined=special&&strideSample.groundAt?{
       kind:seated?'seated':climbLift!==null?'climb':tool.visible?'cut':sweeping?'sweep':groundCrouch?'crouch':'ground',
-      groundAt:strideSample.groundAt,lift:climbLift??0,seat:seated?seatStep:undefined,step:workStep,inspection:inspection!==null,
+      groundAt:strideSample.groundAt,lift:climbLift??0,seat:seated?seatStep:undefined,step:workStep,
+      groundReach:campWork?.sample.groundReach??logGroundReach,inspection:inspection!==null,
     }:undefined;
     localPlayer.present(action?procedural.body:body,special?null:localWalkTime,idle,
       ambientTime,reducedMotion,seated,special,!playerHandsBusy&&!playerTalking,stride,footing,seatWeight);
-    if(pickedScrap.visible)pickedScrap.position.copy(player.worldToLocal(localPlayer.handContact('r',new THREE.Vector3())));
+    if(campWork)campGather.present(campWork.id,campWork.work,campWork.t,campWork.sample);
     body.visible=false;procedural.root.visible=false;
   }
   function present(ambientTime:number,reducedMotion:boolean,holding:boolean){
@@ -381,7 +441,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     }else presentAt(ambientTime,reducedMotion,holding);
   }
   return {
-    player,visitor,update,present,walkSpeed:localPlayer?.walkSpeed??MOVEMENT.speed,runSpeed:localPlayer?.runSpeed??MOVEMENT.speed*MOVEMENT.runMultiplier,
+    player,visitor,update,present,campLog,logGroundActive:()=>logGroundReach!==undefined,
+    walkSpeed:localPlayer?.walkSpeed??MOVEMENT.speed,runSpeed:localPlayer?.runSpeed??MOVEMENT.speed*MOVEMENT.runMultiplier,
     sampleIdle(seconds:number){
       if(disposed||inspection!=='wardrobe'||!Number.isFinite(seconds)||seconds<0||seconds>60)
         throw Error('Character sample requires wardrobe inspection and 0..60 seconds');
@@ -411,12 +472,17 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     setWardrobe(value:Partial<WardrobeLook>){previewLook=resolveWardrobe(value,previewLook);lastLookKey='';},
     getInspection:()=>inspection,
     getImpact:()=>impact,
+    gatherClimbView(){
+      if(!campWork?.work.tree)return null;
+      const {tree}=campWork.work,{x,z,lift}=campWork.sample;
+      return {facing:Math.atan2(tree.x-x,tree.z-z),lift};
+    },
     // Read after life/broom/housing finish posing; alternate rigs never cast duplicate contacts.
     footContacts:()=>[
       ...(player.visible?(localFeet?localFeet.update():procedural.root.visible?actionFeet.update():body.visible?walkingFeet.update():[]):[]),
       ...(visitor.visible?visitorFeet.update():[]),
     ],
-    stats:()=>({model:localPlayer?'J01 林工':'KayKit R3',mode,inspection,reviewSeconds,localPlayer:localPlayer?.stats()??null,liveliness:{player:localPlayer?.stats().liveliness??playerLiveliness.stats(),visitor:visitorLiveliness.stats()},footAnchors:{walking:walkingFeet.stats(),action:actionFeet.stats(),visitor:visitorFeet.stats(),local:localFeet?.stats()??null},wardrobe:{standard:standardClothes.stats(),action:actionClothes.stats()},stopFound:stop?.found??null,stopFraction:stop?.fraction??null,contactClearance:Number.isFinite(lastContact)?lastContact:null,grip,planMs,disposed}),
+    stats:()=>({model:localPlayer?'J01 林工':'KayKit R3',mode,inspection,reviewSeconds,localPlayer:localPlayer?.stats()??null,gatherContact:campGather.stats(),logCarry:campLog.stats(),liveliness:{player:localPlayer?.stats().liveliness??playerLiveliness.stats(),visitor:visitorLiveliness.stats()},footAnchors:{walking:walkingFeet.stats(),action:actionFeet.stats(),visitor:visitorFeet.stats(),local:localFeet?.stats()??null},wardrobe:{standard:standardClothes.stats(),action:actionClothes.stats()},stopFound:stop?.found??null,stopFraction:stop?.fraction??null,contactClearance:Number.isFinite(lastContact)?lastContact:null,grip,planMs,disposed}),
     dispose(){
       if(disposed)return;disposed=true;
       playerLiveliness.dispose();visitorLiveliness.dispose();

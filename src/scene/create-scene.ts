@@ -22,6 +22,10 @@ import {CREEK_BRIDGE} from '../content/regions.ts';
 import {travelAccess} from '../world/regions.ts';
 import {travelHeightAt} from '../world/traversal.ts';
 import {createHaulPresentation} from './haul-presentation.ts';
+import {campLogTransfer} from './camp-log-carry.ts';
+import type {CarryIntent} from '../domain/carrying.ts';
+import type {InventoryState} from '../domain/inventory.ts';
+import type {Point} from '../content/world.ts';
 import {createWildlifePresentation} from './wildlife-presentation.ts';
 import {wildlifeViews,landmarkInspectionView,foxInspectionView} from '../domain/wildlife.ts';
 import type {FoxReviewPose} from './fox-expression.ts';
@@ -294,7 +298,8 @@ export async function createScene(
     });
     propFades.set(root, { center, radius, materials });
   });
-  const characters=createCharacters(r,models,trees,forest.selections),player=characters.player;
+  const gathering = createGatheringPresentation(r, models, gatheringRegistry);
+  const characters=createCharacters(r,models,trees,forest.selections,gathering.work),player=characters.player;
   const neighbour=createNeighbourPresentation(r,models);scene.add(neighbour.group);
   const villagers=createVillagers(models,campColliders);scene.add(villagers.group);
   const visibleObject=(object:THREE.Object3D|undefined|null)=>{if(!object)return null;for(let current:THREE.Object3D|null=object;current;current=current.parent)if(!current.visible)return null;return object;};
@@ -322,9 +327,10 @@ export async function createScene(
   const forestry=createForestryPresentation({models,resources:r,forestGroup:forest.group,trees,selections:forest.selections,
     bindTreeSurface(root){weather.bind(root,'tree');outdoorShadows.bindTree(root);localOcclusion.bind(root);atmosphere.bind(root);},
   });
-  const gathering = createGatheringPresentation(r, models, gatheringRegistry);
   scene.add(gathering.group);
   const hauling=createHaulPresentation(r,models);scene.add(hauling.group);
+  const logSlots={ground:hauling.logPlacement,rack:camp.logPlacement};
+  scene.add(characters.campLog.group);
   const signs = [
     { x: -24, z: -37, label: "宅后望台 ↑" },
     { x: -31, z: 12, label: "溪谷小径 ↓" },
@@ -560,11 +566,17 @@ export async function createScene(
   atmosphere.bind(scene);atmosphere.bindMaterial(fadeMat);
   propFades.forEach(({materials})=>materials.forEach(({fade})=>atmosphere.bindMaterial(fade)));
   let airScannedRevision=-1;
-  const dynamicSurfaceRoots=[housing.group,housing.mountedGroup,workshop.group,woodcraft.group,hauling.group,gathering.group,broom.group,wildlife.group];
+  const dynamicSurfaceRoots=[housing.group,housing.mountedGroup,workshop.group,woodcraft.group,hauling.group,gathering.group,
+    characters.campLog.group,broom.group,wildlife.group];
   const view = {
     playerWalkSpeed:characters.walkSpeed,
     playerRunSpeed:characters.runSpeed,
     resetPlayerMotion:characters.resetLocomotion,
+    carryCommitted(before:InventoryState,after:InventoryState,intent:CarryIntent,point:Point){
+      const transfer=campLogTransfer(before,after,intent,point,logSlots);
+      if(transfer){characters.campLog.begin(transfer);overlook.requestFollow();}
+      return transfer?.kind;
+    },
     hasPendingPresentation:()=>!inside()&&(frameWork.stats().pending>0||overlook.pending()||followTargetPending)||presentationDirty,
     setPresentationScheduler(callback:()=>void){schedulePresentation=callback;},
     setCameraAdvanceScale(value:number){overlook.setAdvanceScale(value);},
@@ -752,7 +764,7 @@ export async function createScene(
       cameraInputChanged();
     },
     setReading(value:boolean,seat?:SeatContact){if(value)broom.cancel();readingMode=value;readingFocus=value&&seat?seat:null;life.cancelMeal();mealFraming=false;characters.setReading(value,seat);life.setReading(value);view.inspectScene(value?'meal':null);if(value)yaw=(seat?.facing??DINING_SEAT.facing)-.55;},
-    presentMeal(kind:'soup'|'bread',event?:MealCommitted){broom.cancel();const seat=diningReadingSpot().seat;readingFocus=seat;life.presentMeal(kind,event);mealFraming=true;characters.setReading(true,seat);view.inspectScene('meal');yaw=DINING_SEAT.facing-.55;},
+    presentMeal(kind:MealCommitted['kind'],event?:MealCommitted){broom.cancel();const seat=diningReadingSpot().seat;readingFocus=seat;life.presentMeal(kind,event);mealFraming=true;characters.setReading(true,seat);view.inspectScene('meal');yaw=DINING_SEAT.facing-.55;},
     presentBroom(event:BroomUseEvent){view.cancelMeal();readingMode=false;readingFocus=null;life.setReading(false);characters.setReading(false);view.inspectScene(null);return broom.present(event);},
     isBroomPlaying:()=>broom.isPlaying(),cancelBroom:()=>broom.cancel(),
     resetPresentationHistory(){streaming.reset();view.cancelMeal();life.resetPresentationHistory();broom.resetPresentationHistory();},
@@ -827,7 +839,9 @@ export async function createScene(
       scene.environmentIntensity=light.environmentIntensity;
       atmosphere.update(light,weather.profile.cloud,weather.profile.rain);
       if(state.workshop.job?.kind==='offering'&&state.workshop.job.phase==='working')appearance.altar='answering';
-      camp.update(ambientTime,appearance,state.inventory,sky.night,reducedMotion,!!state.food.drying,(state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0);
+      characters.campLog.advance(ambientTime,reducedMotion);
+      camp.update(ambientTime,appearance,state.inventory,sky.night,reducedMotion,!!state.food.drying,
+        (state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0,characters.campLog.maskRack());
       const { x, z, facing, moving } = state.player,
         y = travelHeightAt(x,z,travelAccess(state));
       followPlayer.set(x,y,z);
@@ -840,28 +854,34 @@ export async function createScene(
       if(mealFraming&&(state.player.moving||state.route.length||state.workshop.job||state.forestry.active||state.gathering.action?.phase==='performing'))view.cancelMeal();
       life.restorePose();
       broom.restorePose();
-      characters.update(state,reducedMotion,ambientTime);
+      hauling.update(state.inventory,state.player,travelAccess(state));
+      hauling.maskLog(characters.campLog.maskGround());
+      const logGround=characters.campLog.groundPose(logSlots);
+      characters.update(state,reducedMotion,ambientTime,logGround);
       neighbour.update(state,reducedMotion,ambientTime);
       villagers.update(state,reducedMotion,ambientTime);
       life.update(state,dt,reducedMotion,false,characters.seatAmount());
       broom.update(state,dt,reducedMotion,sky.night);
       if(mealFraming&&!life.isMealPlaying()){
         view.cancelMeal();
-        characters.update(state,reducedMotion,ambientTime);
+        characters.update(state,reducedMotion,ambientTime,logGround);
       }
       housing.update(state,dt,reducedMotion,sky.night);
       merchantWagon.update(state.time,reducedMotion);
       forestry.alignContact(characters.getImpact());
       gathering.update(state.gathering,streaming.activeChunks);
-      hauling.update(state.inventory,state.player,travelAccess(state));
       cabinRepair.update(state.workshop.upgrades?.cabin?.level??0);
-      campExteriors.update(state.workshop);
+      campExteriors.update(state.workshop,state.food.cooking,state.time,reducedMotion);
       tent.update({time:Number.isFinite(fixedTentWind)?fixedTentWind:ambientTime,delta:dt,reducedMotion,
         windStrength:.35+weather.profile.rain*.35+weather.profile.snowfall*.15,windDirection:{x:.8,z:.3}});
       const action=state.gathering.action,ritual=state.ritual,craft=state.workshop.job;
       const sweeping=broom.action();
       characters.present(ambientTime,reducedMotion,!!sweeping||life.isMealPlaying());
-      cameraAction=sweeping?.id??(craft?.phase==='working'?craft.id:action?.phase==='performing'?action.actionId:ritual?.phase==='performing'?`prayer-${ritual.startedAt}`:'');
+      characters.campLog.present(state.inventory,logSlots,characters.logGroundActive(),!!sweeping||life.isMealPlaying()||
+        readingMode||!!state.forestry.active||state.gathering.action?.phase==='performing'||state.workshop.job?.phase==='working'||
+        state.ritual?.phase==='performing'||characters.getInspection()!==null);
+      const logAction=characters.campLog.action();
+      cameraAction=sweeping?.id??(craft?.phase==='working'?craft.id:action?.phase==='performing'?action.actionId:ritual?.phase==='performing'?`prayer-${ritual.startedAt}`:logAction?.id??'');
       const guidedCraft=craft?.phase==='working'&&!!craft.assembly;
       const inspection=characters.getInspection(),inspecting=inspection!==null;
       const wardrobeCamera=inspection==='wardrobe';
@@ -886,13 +906,16 @@ export async function createScene(
       if(!scenePreset&&!inspecting)({yaw,elevation,zoom}=cameraPlan.current);
       if(cameraPlan.groundReady)overlookSelection=undefined;
       const framed=wantsFraming&&cameraPlan.groundReady;
-      const actionTime=sweeping?.elapsed??(craft?.phase==='working'?state.time-craft.startedAt!:action?.phase==='performing'?state.time-action.startedAt!:ritual?.phase==='performing'?state.time-ritual.startedAt!:0);
-      const actionLength=sweeping?.duration??(craft?.phase==='working'?craft.durationSeconds:action?.phase==='performing'?action.durationSeconds:5.5);
+      const actionTime=sweeping?.elapsed??(craft?.phase==='working'?state.time-craft.startedAt!:action?.phase==='performing'?state.time-action.startedAt!:ritual?.phase==='performing'?state.time-ritual.startedAt!:logAction?.seconds??0);
+      const actionLength=sweeping?.duration??(craft?.phase==='working'?craft.durationSeconds:action?.phase==='performing'?action.durationSeconds:logAction?.duration??5.5);
       const guidedBlend=!guidedCraft?0:reducedMotion?1:craft.assembly!.phase==='preparing'?ramp(actionTime,0,.65):craft.assembly!.phase==='finishing'?1-ramp(actionTime,actionLength-.65,actionLength):1;
-      const blend=framed?(guidedCraft?guidedBlend:sweeping&&reducedMotion?1:ramp(actionTime,0,.65)*(1-ramp(actionTime,actionLength-.75,actionLength))):0;
+      const blend=framed?(guidedCraft?guidedBlend:sweeping&&reducedMotion?1:logAction?
+        ramp(actionTime,0,.26)*(1-ramp(actionTime,actionLength-.26,actionLength)):
+        ramp(actionTime,0,.65)*(1-ramp(actionTime,actionLength-.75,actionLength))):0;
       const climbing=action?.phase==='performing'&&action.motionTag==='gather.climb';
+      const branchView=climbing?characters.gatherClimbView():null;
       const rear=action?.phase==='performing'&&action.motionTag==='gather.pluck';
-      const actionYaw=player.rotation.y+(sweeping?sweeping.yawOffset:Math.PI+(guidedCraft?-1.12:rear?0:-.8));
+      const actionYaw=(branchView?.facing??player.rotation.y)+(sweeping?sweeping.yawOffset:Math.PI+(guidedCraft?-1.12:rear?0:-.8));
       const viewYaw=yaw+Math.atan2(Math.sin(actionYaw-yaw),Math.cos(actionYaw-yaw))*blend;
       const viewElevation=THREE.MathUtils.lerp(elevation,guidedCraft?.44:sweeping?.40:climbing?THREE.MathUtils.lerp(.10,.28,ramp(actionTime,2,3.2)):.28,blend);
       const housingItem=state.inventory.instances?.find(i=>i.instanceId===state.selected);
@@ -910,7 +933,7 @@ export async function createScene(
       const focusHousing=cameraPlan.groundReady?requestedHousing:null;
       const focusPlacement=placementMode&&!scenePreset&&!framed&&!inspecting&&cameraPlan.groundReady;
       cameraOwner=scenePreset?'scene':inspecting?'character':framed?'action':focusPlacement?'placement':focusHousing?'housing':'navigation';
-      const actionDistance=guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):climbing?THREE.MathUtils.lerp(9,22,ramp(actionTime,2,3.2)):10;
+      const actionDistance=guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
       const framing = Math.min(1, (CAMERA.zoom / zoom) ** 2);
       desired.set(x,y+(inspecting?1.25:1.5),z).lerp(overview,inspecting?0:(mobile ? .12 : .75)*framing*clamp(1-(Math.hypot(x-HOME.x,z-HOME.z)-20)/50,0,1));
       if(focusHousing){
@@ -922,7 +945,7 @@ export async function createScene(
       if(inspecting||snapOutdoorTarget&&!cameraPlan.anchor)target.copy(desired);else if(scenePreset){target.fromArray(VIEWS[scenePreset].target);if(scenePreset==='altar')target.y=camp.foundation.levelY+1.9;if(scenePreset==='ritual')target.y=camp.foundation.levelY+2.5;}else if(cameraPlan.anchor)target.copy(cameraPlan.anchor);else target.lerp(desired,reducedMotion?1:1-Math.exp(-presentationDt*5));
       snapOutdoorTarget=false;
       if(scenePreset==='meal'&&readingFocus){target.set(readingFocus.x,heightAt(readingFocus.x,readingFocus.z)+1.1,readingFocus.z);}
-      desired.copy(player.position).add(new THREE.Vector3(0,climbing?THREE.MathUtils.lerp(.85,2.3,ramp(actionTime,2,3.2)):1,0));target.lerp(desired,blend);if(mobile)target.y-=1.1*blend;
+      desired.copy(player.position).add(new THREE.Vector3(0,branchView?1.25+branchView.lift*.85:1,0));target.lerp(desired,blend);if(mobile)target.y-=1.1*blend;
       if(guidedCraft&&framed)target.set(WORKBENCH.x,heightAt(WORKBENCH.x,WORKBENCH.z)+1.55,WORKBENCH.z);
       if(sweeping&&framed)target.set(sweeping.focus.x,heightAt(sweeping.focus.x,sweeping.focus.z)+.85,sweeping.focus.z);
       followTargetPending=cameraOwner==='navigation'&&!cameraPlan.anchor&&target.distanceTo(navigationTarget(zoom,followTarget))>OVERLOOK.targetEpsilon;
@@ -1045,8 +1068,10 @@ export async function createScene(
       const doorScreenPoint={x:(doorNdc.x+1)*canvas.clientWidth/2,y:(1-doorNdc.y)*canvas.clientHeight/2,
         visible:!inside()&&Math.abs(doorNdc.x)<1&&Math.abs(doorNdc.y)<1&&doorNdc.z>-1&&doorNdc.z<1};
       const floorNdc=tentRoom?new THREE.Vector3(0,TENT_ROOM.floorY,.3).project(tentRoom.camera):null;
+      const {cookingSteam,grillFood}=campExteriors.stats();
       return {
         life:life.stats(),broom:broom.stats(),housing:housing.stats(),woodcraft:woodcraft.stats(),workshop:workshop.stats(),understory:understory.stats(),treeShapes:trees.reduce((counts,t)=>{const name=treeVisual(t).name;counts[name]=(counts[name]??0)+1;return counts;},{} as Record<string,number>),appearance:{...appearance},scenePreset,camp:camp.stats(),terrain:ground.geometry.userData,shaderErrors,
+        cookingSteam,grillFood,
         resources: r.stats(),
         occlusion:(activeInterior()?.occlusion??localOcclusion).stats(),
         tentExterior:{...tent.stats(),doorHitPoint:doorHitPoint.toArray(),doorScreenPoint},

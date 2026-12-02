@@ -40,8 +40,11 @@ import type {MerchantOrder,MerchantSnapshot} from '../domain/merchant.ts';
 import type {WorkshopSnapshot} from '../domain/workshop.ts';
 import {CLOCK_SPEEDS} from '../domain/local-clock.ts';
 import {advanceToEveningStop,sleepUntilSunrise,dayCycleSnapshot,readingReason,campExitPoint} from '../domain/day-cycle.ts';
-import {advanceFood,foodSnapshot,startDryMushrooms,startMushroomSoup,startGrainPorridge,consumeMeal} from '../domain/food.ts';
-import {FOOD_SOUP_ITEM_ID,FOOD_PORRIDGE_ITEM_ID} from '../content/food.ts';
+import {
+  advanceFood,foodSnapshot,startDryMushrooms,startMushroomSoup,startGrainPorridge,startOatFlatbread,startGrilledMushrooms,
+  consumeMeal,waitForCooking,stopWaitingForCooking,
+} from '../domain/food.ts';
+import {FOOD_SOUP_ITEM_ID,FOOD_PORRIDGE_ITEM_ID,FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from '../content/food.ts';
 import type {FoodGrain} from '../content/food.ts';
 import type {ClockSpeed} from '../domain/local-clock.ts';
 import {workstationColliders,furnitureColliders,placementReason,placeFurniture,packFurniture,suggestFurniturePlacement} from '../domain/furniture-placement.ts';
@@ -897,7 +900,16 @@ export async function createRuntime(
     acceptNeighbourPlan:neighbour.acceptPlan,
     requestNeighbourMemory:neighbour.memoryRequest,
     acceptNeighbourMemory:neighbour.acceptMemory,
-    carry(intent:CarryIntent){if(transferBlocked())return;try{message=changeCarrying(state,intent,activeColliders());}catch(error){message=error instanceof Error?error.message:'本次搬运未完成。';}view.render(state,0);publishSnapshot();},
+    carry(intent:CarryIntent){
+      if(transferBlocked())return;
+      const before=state.inventory;
+      try{message=changeCarrying(state,intent,activeColliders());}
+      catch(error){message=error instanceof Error?error.message:'本次搬运未完成。';}
+      if(before!==state.inventory&&view.carryCommitted(before,state.inventory,intent,state.player)==='rack'){
+        state.route=[];state.player.moving=false;
+      }
+      view.render(state,0);publishSnapshot();
+    },
     approachMaterial(id:string){if(blocked()||placement||workshopBusy(state))return;cancelPlayerAction(state);message=approachGround(state,id,activeColliders());publishSnapshot();},
     openWoodcraft(){if(blocked()||placement||workshopBusy(state)||state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state))return;
       cancelPlayerAction(state);state.selected=WOODCRAFT.id;message=approachInteraction(state,WOODCRAFT.id,activeColliders());
@@ -929,7 +941,14 @@ export async function createRuntime(
     transferItem(item:ItemTransferIntent,x:number,y:number,toWarehouse:boolean){
       const result=itemTransfers.commit(item,x,y,toWarehouse);message=result.reason;view.render(state,0);publishSnapshot();return result;
     },
-    setClockSpeed(speed:ClockSpeed){if(inputBlocked()||!CLOCK_SPEEDS.includes(speed))return;const reason=neighbour.clockReason(speed);if(reason){message=reason;publishSnapshot();return;}state.clock={speed};publishSnapshot();},
+    setClockSpeed(speed:ClockSpeed){
+      if(inputBlocked()||!CLOCK_SPEEDS.includes(speed))return;
+      const reason=neighbour.clockReason(speed);
+      if(reason){message=reason;publishSnapshot();return;}
+      stopWaitingForCooking(state);
+      state.clock={speed};
+      publishSnapshot();
+    },
     setWeather(kind:Parameters<typeof chooseWeather>[1]){
       if(destroyed||contextLost||document.hidden)return;
       chooseWeather(state,kind);
@@ -1016,10 +1035,19 @@ export async function createRuntime(
     tradeSupply(id:string){if(blocked()||placement)return;message=tradeSupply(state,id);publishSnapshot();},
     merchantCheckout(order:MerchantOrder){if(blocked()||placement)return false;const result=exchangeMerchant(state,order);message=result.message;publishSnapshot();return result.ok;},
     dryMushrooms(){if(blocked()||placement)return;message=startDryMushrooms(state);view.render(state,0);publishSnapshot();},
-    cookSoup(grain:FoodGrain){if(blocked()||placement)return;const before=state.food.cooking;message=startMushroomSoup(state,grain);if(!before&&state.food.cooking&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
-    cookPorridge(grain:FoodGrain){if(blocked()||placement)return;const before=state.food.cooking;message=startGrainPorridge(state,grain);if(!before&&state.food.cooking&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
+    cookSoup(grain:FoodGrain){if(blocked()||placement)return;message=startMushroomSoup(state,grain);view.render(state,0);publishSnapshot();},
+    cookPorridge(grain:FoodGrain){if(blocked()||placement)return;message=startGrainPorridge(state,grain);view.render(state,0);publishSnapshot();},
+    grillFlatbread(){if(blocked()||placement)return;message=startOatFlatbread(state);view.render(state,0);publishSnapshot();},
+    grillMushrooms(){if(blocked()||placement)return;message=startGrilledMushrooms(state);view.render(state,0);publishSnapshot();},
+    waitForMealCooking(){
+      if(blocked()||placement||state.selected!==CAMP_PROPS.fire.id||
+        !interactionAccess(state,CAMP_PROPS.fire.id)?.near)return;
+      if(waitForCooking(state))publishSnapshot();
+    },
     eatSoup(bowlId?:string){performMeal(FOOD_SOUP_ITEM_ID,bowlId);},
     eatPorridge(bowlId?:string){performMeal(FOOD_PORRIDGE_ITEM_ID,bowlId);},
+    eatFlatbread(){performMeal(FOOD_FLATBREAD_ITEM_ID);},
+    eatGrilledMushrooms(){performMeal(FOOD_GRILLED_MUSHROOMS_ITEM_ID);},
     unpackFoodSack(){if(blocked()||placement)return;message=unpackFoodSack(state);view.render(state,0);publishSnapshot();},
     eatBread(){performMeal('food-black-bread');},
     approachMerchant(){if(blocked()||placement)return;cancelPlayerAction(state);state.selected=CAMP_VISITOR.id;

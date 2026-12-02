@@ -3,10 +3,12 @@ import {TENT,CAMP_EXIT,START} from '../content/world.ts';
 import type {Point} from '../content/world.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
 import {WORKBENCH} from '../content/workshop.ts';
+import {FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from '../content/food.ts';
 import {makeColliders,makeTrees} from '../world/layout.ts';
 import type {Collider} from '../world/layout.ts';
 import {canStand,findPath} from './navigation.ts';
 import {calendarAt,lifeDayAt,advanceLocalClock,LIFE_DAY_START_HOUR} from './local-clock.ts';
+import {cookingWaitDeadline,stopWaitingForCooking} from './food.ts';
 import type {GameState} from './state.ts';
 import {isRecord} from './inventory.ts';
 
@@ -39,12 +41,14 @@ export function validateDayCycle(raw:unknown,time:number):DayCycleState{
   return structuredClone(raw) as DayCycleState;
 }
 /** Exact boundary clamp: large delta or 12x can never silently leap over dinner. */
-export function advanceToEveningStop(host:Pick<GameState,'time'|'clock'|'dayCycle'>,dt:number){
+export function advanceToEveningStop(host:Pick<GameState,'time'|'clock'|'dayCycle'|'food'>,dt:number){
   const before=host.time,evening=nextEveningTime(before);
-  advanceLocalClock(host,dt);
+  // A stopped hourglass may run at 1× only as far as this meal needs.
+  advanceLocalClock(host,dt,cookingWaitDeadline(host));
   if(before<evening&&host.time>=evening){
     host.time=evening;
     host.clock={speed:0};
+    stopWaitingForCooking(host);
     host.dayCycle={...host.dayCycle,lastEveningStopDay:calendarAt(evening).day};
     return true;
   }
@@ -58,7 +62,16 @@ export function sleepReason(host:GameState):string {
     (host.gathering.action&&['approaching','performing'].includes(host.gathering.action.phase))||
     (host.ritual&&['approaching','performing'].includes(host.ritual.phase)))
     return '先完成或取消当前劳动与交互。';
-  if(host.food.cooking)return '锅里的汤还在煮，请先做完再休息。';
+  if(host.food.cooking){
+    const paused=host.clock.speed===0&&cookingWaitDeadline(host)===null;
+    if(host.food.cooking.series===FOOD_GRILLED_MUSHROOMS_ITEM_ID)return paused
+      ?'烤鲜菌还没做好。可以回火塘旁选择「等这份烤好」，再回来休息。'
+      :'鲜菌还在烤，做好后再休息。';
+    if(host.food.cooking.series===FOOD_FLATBREAD_ITEM_ID)return paused
+      ?'烤饼还没做好。可以回火塘旁选择「等烤饼做好」，再回来休息。'
+      :'燕麦饼还在烤，做好后再休息。';
+    return paused?'饭还没煮好。可以回火塘旁选择「等这锅煮好」，再回来休息。':'饭正在煮，等煮好再休息。';
+  }
   if(!Number.isSafeInteger(host.dayCycle.nightsSlept+1))return '休息计数已用尽。';
   if(!Number.isFinite(nextSunriseTime(host.time)))return '时间已超出可处理范围。';
   return '';

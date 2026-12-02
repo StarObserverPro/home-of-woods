@@ -51,7 +51,7 @@ function useRecord(raw:unknown):BowlMealUse|null{
   return {...raw} as BowlMealUse;
 }
 export function diningBowlReason(host:GameState,bowlId:string,itemId:string):string{
-  if(itemId!=='forest-soup'&&itemId!=='grain-porridge')return '这份面包可以直接吃，木碗留作盛汤或粥。';
+  if(itemId!=='forest-soup'&&itemId!=='grain-porridge')return '这份主食可以拿在手里吃。木碗用来盛汤或粥。';
   const bowl=host.inventory.instances?.find(item=>item.instanceId===bowlId);
   if(bowl?.definitionId!==WOODEN_BOWL_ID||bowl.location.kind!=='inventory')return '先把自己的木碗收回库存，再用它盛饭。';
   const use=useRecord(bowl.mealUse);

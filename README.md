@@ -14,7 +14,7 @@ OpenAI 接入草稿：本地开发与构建预览支持行商“讲个路上见�
 
 > 2026-11-14 归档说明：历史原始录屏、构建包、日志和快照已从 main 清理；[只读旧版证据索引](evidence/README.md)可按旧提交追溯。PR #35 的独立证据未动。历史结论不等于当前主线验收。
 
-2026-11-19 三类林地代表样区：`npm run dev:forest` 打开 `/sandbox/forest-expedition/`，可分别进入雾杉高林、斑荫横岭与白桦溪甸，进行寻路、采集、搬运、寄存和基础加工。三图共用库存及有限长材额度，来源区欠料分别判断。当前为独立可玩样区，主营地跨图转场和主存档接线留待后续；构建与 36 项定向测试通过，真实 3D 画面及最终 UI 合同尚未验收。范围、接口和验证边界见 [林地说明](docs/FOREST_EXPEDITIONS.md)，操作见 [入口说明](sandbox/forest-expedition/README.md)。
+雾杉高林、斑荫横岭与白桦溪甸可从主游戏「路线 → 风景 → 林地小径」往返。三图共用林地物品与有限长材额度，随身货物和来源余量随世界存档。`npm run dev:forest` 也可打开独立检视入口 `/sandbox/forest-expedition/`。[林地说明](docs/FOREST_EXPEDITIONS.md) · [独立入口说明](sandbox/forest-expedition/README.md)
 
 2026-11-13 粗木 UI 共用语言：主游戏、木屋展台与木作组件统一消费程序化木质表面；开发入口 `/sandbox/timber-ui/` 可检视比例、状态、长文字和纯色回退。当前契约见 [DESIGN](DESIGN.md)，实现与实际验证见 [本轮范围](docs/scopes/timber-ui-system.md)。
 
@@ -100,6 +100,7 @@ WASD/方向键或点地面移动，拖动旋转、滚轮/按钮缩放，R/按钮
 | [文档状态与同步约定](docs/DOCUMENTATION_GOVERNANCE.md) | planned/implemented/verified 与本地、远端合并、发布的分离 |
 | [营地生活接入](docs/CAMP_LIFE_INTEGRATION.md) | PR25/26 回接范围、制作/住房/饮食/清扫、接触恢复与主体验证 |
 | [食物基础闭环](docs/FOOD_FOUNDATION.md) | 行商混合粮袋、鲜菌晾干、菌菇汤、次日劳动资格与二阶段边界 |
+| [林地产物、餐食与回收](docs/FOREST_PRODUCE_ECONOMY.md) | 林产掉落和源点坐标、加工与烹饪用途、货单收购及额度 |
 | [晚餐、休息与林间阅读](docs/EVENING_RHYTHM.md) | 18:00 沙漏停靠、可选夜行、06:00 日出和离线短故事 |
 | [独立道具去向与宿主关系](docs/ITEM_DESTINATIONS.md) | 独立 Item、安装槽、词条归属与旧设施外装边界 |
 | [参数化图纸与装配评分](docs/PARAMETRIC_CRAFTING.md) | 首版两类几何、图纸品质档次、偏差评分及未来工序接口 |
@@ -156,6 +157,10 @@ M0 建立可行走的山谷；M1 完成修屋闭环和存档；M2 接通四季�
 ## 食物与营地生活
 
 行商粮袋、晾晒、菌菇汤与谷物粥、普通木碗用餐，以及 18:00 停靠/06:00 日出与林间阅读已接入本地主体。吃饭记录下一生活日的重活资格，食材与原物仍由同一库存持有；本轮范围、姿态合同和实际验证见 [营地生活接入](docs/CAMP_LIFE_INTEGRATION.md)，完整食物经济及其他后续见 [食物基础](docs/FOOD_FOUNDATION.md)。
+
+工作台「餐厨」可以学习烤网图纸。在火塘锅架上装好烤网后，一份燕麦可烤一张饼，两份普通鲜蘑菇可烤一顿鲜菌。火塘旁可直接用餐。营地附近有初期鲜蘑菇，斑荫横岭的菌圈会恢复。[烤网与燕麦烤饼](docs/scopes/grill-oat-flatbread.md) · [一轮补给与烤鲜菌](docs/scopes/p3-food-supply.md)
+
+从「路线 → 风景 → 林地小径」可采林莓、菌类、坚果、树脂、种源及枝料，并使用林地的晾筛、坚果压具、劈柴砧和树液炉。成品可带回营地，符合收购组的批次归仓后可以卖给行商。[林地产物与价格](docs/FOREST_PRODUCE_ECONOMY.md) · [新增采集物接入规格](docs/GATHERABLE_INTAKE.md)
 
 ### Windows 固定本地入口
 

@@ -1,5 +1,8 @@
 import {EXPEDITIONS, EXPEDITION_BY_ID} from '../content/forest-expedition.ts';
 import type {ExpeditionId, ExpeditionPoint} from '../content/forest-expedition.ts';
+import {EXPEDITION_WORK_GROUND_REACH,EXPEDITION_WORK_STAND_TOLERANCE,expeditionSupplySurfaceAt,expeditionSupplyWorkStand,expeditionWorkGroundDistance,expeditionWorkStation,isExpeditionWorkItem} from '../content/expedition-work.ts';
+import {expeditionResourceItem,EXPEDITION_RESOURCES} from '../content/expedition-resources.ts';
+import type {ExpeditionStoredBatch,ExpeditionWorkBatch,ExpeditionWorkStock} from '../content/expedition-work.ts';
 import {cachedExpeditionLayout, expeditionCanStand, expeditionHabitatAt, expeditionSegmentWalkable, findExpeditionPath} from '../world/forest-expedition.ts';
 import type {ExpeditionLayout} from '../world/forest-expedition.ts';
 import {nearExpeditionExit} from '../domain/camp-expedition.ts';
@@ -10,6 +13,7 @@ import type {CarryIntent} from '../domain/carrying.ts';
 import {createForestExpeditionScene} from '../scene/forest-expedition-scene.ts';
 import type {ExpeditionPick, ExpeditionSceneView} from '../scene/forest-expedition-scene.ts';
 import type {ExpeditionAppearance} from '../scene/expedition-actor.ts';
+import type {ExpeditionWorkTransfer} from '../scene/expedition-work-view.ts';
 import {createLoop} from './runtime-loop.ts';
 
 export type ExpeditionAppView = {
@@ -26,6 +30,10 @@ export type CampExpeditionSession = {
   finish(state: ForestExpeditionState): Promise<boolean>;
 };
 const SAVE_KEY = 'home-of-woods.forest-expedition.v1';
+const TRANSFER_SECONDS = .85;
+type WorkStack=ForestExpeditionSnapshot['carried'][number];
+const workBatch=(stack:WorkStack|undefined):ExpeditionWorkBatch|null=>stack&&isExpeditionWorkItem(stack.itemId)?
+  {item:stack.itemId,sourceId:stack.sourceId,wood:stack.wood,groundYaw:stack.groundYaw}:null;
 
 /** The one application owner for time, commands, movement, frame scheduling and sample persistence. */
 export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, options: {
@@ -51,6 +59,9 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   try {scene.setMap(layouts[state.activeMapId]);} catch (error) {scene.dispose(); throw error;}
   let selected: ExpeditionPick | null = null, paused = false, panelOpen = false, running = false, destroyed = false, contextLost = false, returning = false, finished = false;
   let vector = {x: 0, y: 0}, route: ExpeditionPoint[] = [], facing = Math.PI, speed = 0;
+  let atDestination:(()=>void)|null=null;
+  let transfer:(Omit<ExpeditionWorkTransfer,'progress'>&{startedAt:number})|null=null;
+  let preferredHeld:ExpeditionWorkBatch|null=null;
   let checkpoint: Promise<void> | undefined;
   let checkpointRequested = false;
   let lastPublish = -1, lastSave = state.time, lastSavedRevision = state.revision, lastSavedTime = state.time;
@@ -91,15 +102,18 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     publish(); return result;
   }
   function clearMovement() {keys.clear(); vector = {x: 0, y: 0}; speed = 0;}
-  function stopRoute() {route = []; scene.destination(null);}
-  function walkTo(point: ExpeditionPoint) {
-    if (paused) {message = '先继续漫步。'; publish(); return;}
+  function stopRoute() {route = []; atDestination=null; scene.destination(null);}
+  function walkTo(point: ExpeditionPoint, then?:()=>void):boolean {
+    if (paused) {message = '先继续漫步。'; publish(); return false;}
     const next = findExpeditionPath(layouts[state.activeMapId], state.player, point);
-    if (!next.length) {message = '这条路暂时走不通，试试沿小径靠近。'; publish(); return;}
+    if (!next.length) {message = '这条路暂时走不通，试试沿小径靠近。'; publish(); return false;}
     if (state.action) state = cancelExpeditionAction(state).state;
-    route = next; scene.destination(point); message = '沿林间小径走近。'; publish();
+    transfer=null;
+    atDestination=then??null;
+    route = next; scene.destination(point); message = '沿林间小径走近。'; publish(); return true;
   }
   function select(pick: ExpeditionPick | null) {
+    if(atDestination)stopRoute();
     if (!pick) {selected = null; publish(); return;}
     if (pick.kind === 'ground') {selected = null; walkTo(pick.point); return;}
     selected = pick; publish();
@@ -108,15 +122,96 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     if (!selected || paused) return;
     stopRoute();
     if (selected.kind === 'source') {
-      const result = commit(beginExpeditionGather(state, selected.id, context));
-      if (result.approach) walkTo(result.approach);
+      const id=selected.id, stand=scene.sourceWorkStand(id,state.sources[id]?.remaining);
+      const gather=()=>{
+        transfer=null;
+        const result=commit(beginExpeditionGather(state,id,context));
+        if(result.approach)walkTo(result.approach);
+        return result.ok;
+      };
+      if(stand&&!state.action)atWorkStand(stand,gather);else gather();
     } else if (selected.kind === 'drop') {
-      const result = commit(changeExpeditionCarrying(state, {kind: 'take', key: selected.key, quantity: 'max'}, context));
-      if (result.approach) walkTo(result.approach);
+      carry({kind:'take',key:selected.key,quantity:'max'});
     } else if (selected.kind === 'landmark') {
       const landmark = layouts[state.activeMapId].landmarks.find(mark => mark.id === (selected as {id: string}).id);
       if (landmark) walkTo(landmark.approach);
     } else if (selected.kind === 'supply') walkTo(layouts[state.activeMapId].supply);
+  }
+  function atWorkStand(stand:ExpeditionPoint, perform:()=>boolean):boolean {
+    if(paused || returning)return false;
+    if(Math.hypot(stand.x-state.player.x,stand.z-state.player.z)>EXPEDITION_WORK_STAND_TOLERANCE)return walkTo(stand,perform);
+    stopRoute();clearMovement();
+    return perform();
+  }
+  function heldStack(rows:readonly WorkStack[]) {
+    const wanted=preferredHeld;
+    return (wanted&&rows.find(row=>row.itemId===wanted.item&&row.sourceId===wanted.sourceId&&
+      row.wood?.straightness===wanted.wood?.straightness&&row.wood?.lengthMm===wanted.wood?.lengthMm))
+      ??rows.find(row=>row.itemId==='wood')??rows.find(row=>isExpeditionWorkItem(row.itemId));
+  }
+  function workDropPoint(batch:ExpeditionWorkBatch):ExpeditionPoint|undefined {
+    const map=layouts[state.activeMapId];
+    const reach=expeditionWorkGroundDistance(batch.item),grip=scene.groundWorkContact(batch,state.player);
+    const span=batch.item==='wood'?Math.min(2,(batch.wood?.lengthMm??2600)/2000):0;
+    for(const direction of [facing,facing+Math.PI,facing+Math.PI/2,facing-Math.PI/2]){
+      const dx=state.player.x+Math.sin(direction)*reach-grip.x,dz=state.player.z+Math.cos(direction)*reach-grip.z;
+      const fit=Math.min(1,EXPEDITION_WORK_GROUND_REACH/Math.max(.01,Math.hypot(dx,dz)));
+      const point={x:state.player.x+dx*fit,z:state.player.z+dz*fit};
+      if(!expeditionCanStand(map,point.x,point.z)||!expeditionSegmentWalkable(map,state.player,point,.24))continue;
+      const ends=span?[{x:point.x-span,z:point.z},point,{x:point.x+span,z:point.z}]:[point];
+      if(ends.every(end=>!expeditionSupplySurfaceAt(map.supply,end,.16)&&expeditionCanStand(map,end.x,end.z,.16)))return point;
+    }
+  }
+  function carry(intent:CarryIntent):boolean {
+    const rows=intent.kind==='take'?snapshot.ground:intent.kind==='withdraw'?snapshot.stored:snapshot.carried;
+    const stack='key' in intent&&intent.key?rows.find(row=>row.key===intent.key):intent.kind==='store'?heldStack(rows):undefined;
+    const batch=workBatch(stack);
+    const visual=batch&&intent.kind!=='method'?{...batch,kind:intent.kind}:null;
+    const groundPoint=intent.kind==='take'?snapshot.ground.find(row=>row.key===intent.key)?.point:undefined;
+    const perform=()=>{
+      const dropPoint=visual?.kind==='drop'?workDropPoint(visual):undefined;
+      if(visual?.kind==='drop'&&!dropPoint&&visual.item==='wood'){
+        message='先到一处放得下整根木料的空地。';publish();return false;
+      }
+      const previousGround=snapshot.ground;
+      const result=commit(changeExpeditionCarrying(state,intent,context,dropPoint));
+      if(result.approach)walkTo(result.approach);
+      if(!result.ok||!visual)return false;
+      if(intent.kind==='take'&&selected?.kind==='drop'&&selected.key===intent.key&&!snapshot.ground.some(row=>row.key===intent.key)){
+        selected=null;publish();
+      }
+      const point=intent.kind==='drop'?(dropPoint??state.player):groundPoint;
+      const after=visual.kind==='take'?snapshot.ground:visual.kind==='withdraw'?snapshot.stored:snapshot.carried;
+      const quantity=stack?stack.quantity-(after.find(row=>row.key===stack.key)?.quantity??0):1;
+      const placed=visual.kind==='drop'&&point?snapshot.ground.find(row=>row.itemId===visual.item&&row.sourceId===visual.sourceId&&
+        row.x===point.x&&row.z===point.z&&row.quantity>(previousGround.find(before=>row.key===before.key)?.quantity??0)):undefined;
+      if(visual.kind==='take'||visual.kind==='withdraw')preferredHeld=visual;
+      transfer={...visual,startedAt:state.time,point,quantity,groundKey:placed?.key??(visual.kind==='take'?stack?.key:undefined)};
+      return true;
+    };
+    const station=visual&&(intent.kind==='store'||intent.kind==='withdraw')?expeditionWorkStation(visual.item):null;
+    if(visual&&groundPoint&&!state.action){
+      const grip=scene.groundWorkContact(visual,groundPoint),reach=expeditionWorkGroundDistance(visual.item);
+      const dx=state.player.x-grip.x,dz=state.player.z-grip.z,distance=Math.hypot(dx,dz);
+      const stand={x:grip.x+(distance>.01?dx/distance:0)*reach,z:grip.z+(distance>.01?dz/distance:1)*reach};
+      const map=layouts[state.activeMapId];
+      if(!expeditionSupplySurfaceAt(map.supply,stand,0)&&expeditionCanStand(map,stand.x,stand.z)&&
+        expeditionSegmentWalkable(map,stand,groundPoint,.20))return atWorkStand(stand,perform);
+    }
+    return station&&!state.action?atWorkStand(expeditionSupplyWorkStand(layouts[state.activeMapId].supply,station),perform):perform();
+  }
+  function process(recipeId:string):boolean {
+    const station=expeditionWorkStation(recipeId);
+    const start=()=>{transfer=null; return commit(beginExpeditionProcess(state,recipeId,context)).ok;};
+    return station&&!state.action?atWorkStand(expeditionSupplyWorkStand(layouts[state.activeMapId].supply,station),start):start();
+  }
+  function claimContainer():boolean {
+    const claim=()=>{
+      const result=commit(claimExpeditionContainer(state,context));
+      if(!result.ok)return false;
+      preferredHeld={item:'sap-can'}; transfer={kind:'withdraw',item:'sap-can',startedAt:state.time}; return true;
+    };
+    return state.action?claim():atWorkStand(expeditionSupplyWorkStand(layouts[state.activeMapId].supply,'sap'),claim);
   }
   function switchMap(id: ExpeditionId) {
     if (id === state.activeMapId || returning) return;
@@ -127,7 +222,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     }
     const from = camp ? {...state,positions:{...state.positions,[id]:layouts[id].spawn}} : state;
     const result = switchExpeditionMap(from, id, context); if (!result.ok) {commit(result); return;}
-    clearMovement(); stopRoute(); selected = null; state = result.state; message = `${EXPEDITION_BY_ID[id].name} · ${result.message}`;
+    clearMovement(); stopRoute(); transfer=null; selected = null; state = result.state; message = `${EXPEDITION_BY_ID[id].name} · ${result.message}`;
     scene.setMap(layouts[id]); scene.resetCamera(); save(); publish(); render(0);
   }
   function move(dt: number) {
@@ -140,7 +235,11 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     if (manual) {const yaw = scene.yaw(), length = Math.max(1, Math.hypot(x, z)); dx = (x * Math.cos(yaw) + z * Math.sin(yaw)) / length; dz = (-x * Math.sin(yaw) + z * Math.cos(yaw)) / length;}
     else {
       const next = route[0]; dx = next.x - state.player.x; dz = next.z - state.player.z; available = Math.hypot(dx, dz);
-      if (available < .08) {route.shift(); if (!route.length) {scene.destination(null); message = '到了。可以查看或收取身边的物产。';} speed = 0; return;}
+      if (available < .006) {
+        route.shift(); speed=0;
+        if(!route.length){const arriving=atDestination;stopRoute();message='到了。可以查看或收取身边的物产。';arriving?.();}
+        return;
+      }
       dx /= available; dz /= available;
     }
     const pace=running||keys.has('shift')?scene.runSpeed:scene.walkSpeed;
@@ -153,6 +252,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     }
     if (destination) {
       const result = moveExpeditionPlayer(state, destination, context); state = result.state;
+      if(Math.hypot(state.player.x-from.x,state.player.z-from.z)>.00001)transfer=null;
       if (result.message) message = result.message;
       const actualX = state.player.x - from.x, actualZ = state.player.z - from.z;
       speed = dt > 0 ? Math.hypot(actualX, actualZ) / dt : 0;
@@ -163,7 +263,18 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   function render(dt: number) {
     const action=state.action;
     const gathering=action?Math.max(0,Math.min(1,(state.time-action.startedAt)/(action.finishAt-action.startedAt))):null;
-    const view: ExpeditionSceneView = {player: {...state.player, facing, speed}, gathering, carryingWood: snapshot.carried.some(stack => stack.itemId === 'wood' || stack.itemId === 'branch'), sources: state.sources, drops: snapshot.ground, selected};
+    const held=workBatch(heldStack(snapshot.carried));
+    const stored:ExpeditionWorkStock={};
+    const storedBatches:ExpeditionStoredBatch[]=[];
+    for(const stack of snapshot.stored){
+      const batch=workBatch(stack);
+      if(batch){stored[batch.item]=(stored[batch.item]??0)+stack.quantity;storedBatches.push({...batch,quantity:stack.quantity});}
+    }
+    const transferProgress=transfer?Math.min(1,(state.time-transfer.startedAt)/TRANSFER_SECONDS):1;
+    if(transferProgress>=1)transfer=null;
+    const view: ExpeditionSceneView = {player: {...state.player, facing, speed}, gathering, carryingWood: snapshot.carried.some(stack => stack.itemId === 'wood' || stack.itemId === 'branch'), sources: state.sources, drops: snapshot.ground, selected,
+      work:{time:state.time,action,progress:gathering,transfer:transfer?{...transfer,progress:transferProgress}:null,
+        held:held?.item??null,heldBatch:held??undefined,stored,storedBatches,sapCanIssued:state.sapCanIssued}};
     scene.render(view, dt);
   }
   function tick(dt: number, draw = true) {
@@ -171,7 +282,14 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     const active = !returning && !paused && !panelOpen && !contextLost;
     if (active) {
       move(dt);
+      const previous=state.action, settled=state.lastSettledAction;
       const result = advanceExpedition(state, state.time + dt, context), changed = result.state.revision !== state.revision; state = result.state;
+      if(previous?.kind==='gather'&&state.lastSettledAction!==settled){
+        const role=layouts[previous.mapId].resourceSites.find(site=>site.id===previous.sourceId)?.role;
+        const item=role&&expeditionResourceItem(role,previous.mapId);
+        if(role&&item&&isExpeditionWorkItem(item)&&EXPEDITION_RESOURCES[role].destination==='carried')
+          preferredHeld={item,sourceId:previous.sourceId,wood:EXPEDITION_RESOURCES[role].woodSpec};
+      }
       if (result.message) message = result.message;
       if (changed) {save(); publish();}
       if (state.time - lastSave >= 3) save();
@@ -252,10 +370,8 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
       }
     },
     returnToSupply() {selected = {kind: 'supply'}; walkTo(layouts[state.activeMapId].supply);},
-    carry(intent: CarryIntent) {const result = commit(changeExpeditionCarrying(state, intent, context)); if (result.approach) walkTo(result.approach);},
-    process(recipeId: string) {commit(beginExpeditionProcess(state, recipeId, context));},
-    claimContainer() {commit(claimExpeditionContainer(state, context));},
-    cancel() {stopRoute(); clearMovement(); commit(cancelExpeditionAction(state));},
+    carry,process,claimContainer,
+    cancel() {stopRoute(); clearMovement(); transfer=null; commit(cancelExpeditionAction(state));},
     setPaused(value: boolean) {paused = value; clearMovement(); save(); publish();},
     setPanelOpen(value: boolean) {panelOpen = value; clearMovement(); pointers.clear(); if (value) stopRoute(); publish();},
     setMoveVector(x: number, y: number) {vector = {x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y))};},

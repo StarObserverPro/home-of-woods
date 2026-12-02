@@ -14,6 +14,7 @@
     display:block; overflow:auto; overscroll-behavior:contain;
     scrollbar-color:var(--how-wood-light) var(--how-recess); scrollbar-width:thin;
   }
+  .game-shell[data-how-ui] .target-card[hidden] {display:none;}
   /* Normal views paginate to fit. Scroll is only a last resort at extreme text zoom/height. */
   .game-shell[data-how-ui] :is(.target-top,.wood-heading,.panel-heading,.forest-reader-heading) {
     position:static; display:flex; align-items:center; justify-content:space-between;

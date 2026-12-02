@@ -6,6 +6,7 @@ import type {Collider} from '../world/layout.ts';
 import type {UpgradePath} from '../content/upgrades.ts';
 import {UPGRADE_PROFILES,findUpgradeProfile,findUpgradePath,upgradeHostId,FIRE_TOP_SLOT} from '../content/upgrades.ts';
 import {findBlueprint} from '../content/workshop.ts';
+import {FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from '../content/food.ts';
 import {ITEM_CATALOG,isStableId} from './item-catalog.ts';
 import {canonicalStacks,exactKeys,inventoryTransaction,isRecord,recognizedStack,stackIdentity,stackKey} from './inventory.ts';
 import {knowsBlueprint,consumeBlueprintUse} from './blueprint-copies.ts';
@@ -19,6 +20,13 @@ export type UpgradeLedger=Record<string,UpgradeProgress>;
 const busy=(host:GameState)=>!!host.forestry.active||gatheringBusy(host.gathering)||ritualBusy(host)||host.workshop.job!==null;
 const near=(host:GameState,point:{x:number;z:number})=>Math.hypot(host.player.x-point.x,host.player.z-point.z)<=.8;
 const built=(host:GameState,id:string)=>{const profile=findUpgradeProfile(id);return !!profile&&(host.workshop.upgrades[id]?.level??profile.initialLevel)>=1;};
+function cookingFittingReason(host:GameState,slot?:string|null){
+  if(slot!==FIRE_TOP_SLOT||!host.food.cooking)return '';
+  if(host.food.cooking.series===FOOD_GRILLED_MUSHROOMS_ITEM_ID)return '烤网上还有一份鲜菌，做好后再更换上部配件。';
+  return host.food.cooking.series===FOOD_FLATBREAD_ITEM_ID
+    ?'烤网上还有一张饼，做好后再更换上部配件。'
+    :'汤锅还在煮饭，做好这一锅后再更换上部配件。';
+}
 
 function materialCandidate(host:GameState,path:UpgradePath){
   const consumed:InventoryStack[]=[];
@@ -59,7 +67,8 @@ export function upgradeSnapshot(host:GameState,targetId:string|null){
   const candidate=materialCandidate(host,path);
   const missingPrerequisite=profile.requires?.find(id=>!built(host,id));
   const missing=candidate.materials.filter(m=>m.available<m.required).map(m=>`${m.name}还差 ${m.required-m.available} ${m.unit}`).join('，');
-  const localReason=busy(host)?'先完成或取消当前动作。':missingPrerequisite?`先完成「${findUpgradeProfile(missingPrerequisite)?.title??missingPrerequisite}」。`:!known?'需要先获得对应图纸。':missing?`${missing}。`:'';
+  const localReason=busy(host)?'先完成或取消当前动作。':cookingFittingReason(host,mountSlot)||
+    (missingPrerequisite?`先完成「${findUpgradeProfile(missingPrerequisite)?.title??missingPrerequisite}」。`:!known?'需要先获得对应图纸。':missing?`${missing}。`:'');
   return {targetId,hostId,title:profile.title,level,status:known&&!missingPrerequisite?'available' as const:'locked' as const,near:isNear,canStart:isNear&&!localReason,
     reason:!isNear?'先走近，再按图纸安装。':localReason,pathName:path.name,detail:path.description,
     requiredBlueprint:{id:path.blueprintId,name:blueprint?.name??path.blueprintId,known},materials:candidate.materials,stand:profile.stand,mountSlot,mounted};
@@ -97,6 +106,8 @@ export function advanceUpgrade(host:GameState):string|null{
   const job=host.workshop.job;if(job?.kind!=='upgrade')return null;
   const profile=job.targetId?findUpgradeProfile(job.targetId):undefined,path=profile&&job.pathId?findUpgradePath(profile.id,job.pathId):undefined;
   if(!profile||!path||host.selected!==upgradeHostId(profile.id)||host.forestry.active||gatheringBusy(host.gathering)||ritualBusy(host)||!near(host,profile.stand))return cancel(host,'改装已取消，材料未扣除。');
+  const cookingReason=cookingFittingReason(host,profile.mountSlot);
+  if(cookingReason)return cancel(host,`${cookingReason}本次改装已取消，材料未扣除。`);
   if(host.time-job.startedAt!<job.durationSeconds)return null;
   const level=host.workshop.upgrades?.[profile.id]?.level??profile.initialLevel;
   if(level!==path.fromLevel||job.blueprintId!==path.blueprintId||!knowsBlueprint(host.inventory,host.workshop.blueprints,path.blueprintId)||profile.requires?.some(id=>!built(host,id)))return cancel(host,'改装阶段、前置结构或图纸已变化，材料未扣除。');
@@ -119,7 +130,7 @@ export function mountFireTop(host:GameState,partId:string|null){
   const profile=partId?findUpgradeProfile(partId):null;
   if(host.selected!=='camp-fire'||!near(host,findUpgradeProfile('camp-fire')!.stand))return '请先走近篝火，再更换上部配件。';
   if(busy(host))return '先完成或取消当前动作。';
-  if(host.food.cooking)return '汤锅还在煮饭，做好这一锅后再更换上部配件。';
+  const cookingReason=cookingFittingReason(host,FIRE_TOP_SLOT);if(cookingReason)return cookingReason;
   if(partId&&(!profile||profile.mountSlot!==FIRE_TOP_SLOT||!built(host,partId)))return '还没有制作这个上部配件。';
   const mounted={...host.workshop.mounted};if(partId)mounted[FIRE_TOP_SLOT]=partId;else delete mounted[FIRE_TOP_SLOT];
   const label=partId?profile!.title:'全部上部配件';

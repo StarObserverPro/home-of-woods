@@ -76,14 +76,20 @@ export function canInteract(from: Point, to: Point, blockers: Collider[],access:
   for (let i = 1; i <= steps; i++) if (!canStand({ x: from.x + (to.x - from.x) * i / steps, z: from.z + (to.z - from.z) * i / steps }, blockers,undefined,access)) return false;
   return Math.abs(travelHeightAt(from.x,from.z,access)-travelHeightAt(to.x,to.z,access)) <= distance * .9 + .2;
 }
+export const gatheringWorkPoint=(source:GatheringSource)=>source.workStand??source;
 export function interactionRoute(host: Pick<GatheringHost, 'player'|'workshop'>, source: GatheringSource, registry: GatheringRegistry, blockers: Collider[]) {
   const d = registry.definitions.get(source.definitionId)!;
-  if (Math.hypot(host.player.x - source.x, host.player.z - source.z) <= d.range && canInteract(host.player, source, blockers,travelAccess(host))) return { reachable: true, route: [] as Point[] };
+  const access=travelAccess(host),point=gatheringWorkPoint(source);
+  if (Math.hypot(host.player.x - point.x, host.player.z - point.z) <= d.range && canInteract(host.player, point, blockers,access)) return { reachable: true, route: [] as Point[] };
+  if(source.workStand){
+    const route=findPath(host.player,point,blockers,access);
+    return {reachable:route.length>0,route};
+  }
   const angle = Math.atan2(host.player.z - source.z, host.player.x - source.x);
   for (const delta of [0, .55, -.55, 1.1, -1.1, Math.PI / 2, -Math.PI / 2, Math.PI]) {
     const p = { x: source.x + Math.cos(angle + delta) * 1.45, z: source.z + Math.sin(angle + delta) * 1.45 };
-    if (!canInteract(p, source, blockers,travelAccess(host))) continue;
-    const route = findPath(host.player, p, blockers,travelAccess(host));
+    if (!canInteract(p, source, blockers,access)) continue;
+    const route = findPath(host.player, p, blockers,access);
     if (route.length) return { reachable: true, route };
   }
   return { reachable: false, route: [] as Point[] };
@@ -131,7 +137,8 @@ export function gatherCandidate(host: GatheringHost, registry: GatheringRegistry
   if (!s || !life || life.version !== a.sourceVersion || life.remaining <= 0) return null;
   if (hostResourceReason(host, s)) return null;
   const d = registry.definitions.get(s.definitionId)!;
-  if (host.time < a.startedAt + a.durationSeconds || Math.hypot(host.player.x - s.x, host.player.z - s.z) > d.range || !canInteract(host.player, s, blockers,travelAccess(host))) return null;
+  const point=gatheringWorkPoint(s);
+  if (host.time < a.startedAt + a.durationSeconds || Math.hypot(host.player.x - point.x, host.player.z - point.z) > d.range || !canInteract(host.player, point, blockers,travelAccess(host))) return null;
   if(carryAdditionReason(host.inventory,a.reward,a.reward.quantity))return null;
   const remaining = life.remaining - 1;
   return { actionId: a.actionId, sourceId: s.sourceId, sourceVersion: life.version, inventoryRevision: host.inventory.revision,
@@ -158,10 +165,16 @@ export function advanceGather(host: GatheringHost, registry: GatheringRegistry, 
   if (a.phase === 'approaching') {
     if (host.route.length) return null;
     const d = registry.definitions.get(source.definitionId)!;
-    if (Math.hypot(host.player.x - source.x, host.player.z - source.z) > d.range || !canInteract(host.player, source, blockers,travelAccess(host))) { cancelGather(host); return null; }
+    const point=gatheringWorkPoint(source);
+    if (Math.hypot(host.player.x - point.x, host.player.z - point.z) > d.range || !canInteract(host.player, point, blockers,travelAccess(host))) { cancelGather(host); return null; }
     if(carryAdditionReason(host.inventory,a.reward,a.reward.quantity)){cancelGather(host);return null;}
     a.phase = 'performing'; a.startedAt = host.time; host.player.moving = false;
-    host.player.facing = Math.atan2(source.x - host.player.x, source.z - host.player.z);
+    host.player.facing = Math.atan2(point.x - host.player.x, point.z - host.player.z);
+  } else if (source.workStand) {
+    const stand=source.workStand,range=registry.definitions.get(source.definitionId)!.range;
+    if(Math.hypot(host.player.x-stand.x,host.player.z-stand.z)>range||!canInteract(host.player,stand,blockers,travelAccess(host))){
+      cancelGather(host);return null;
+    }
   }
   if(carryAdditionReason(host.inventory,a.reward,a.reward.quantity)){cancelGather(host);return null;}
   const duration = a.durationSeconds;
