@@ -48,29 +48,35 @@ export const EXPEDITION_TAXONOMY: ItemTaxonomy = {
 /** Same game weight/space units and same carrying formula as the main game. */
 export const EXPEDITION_CARRY_ITEMS = CARRY_ITEMS;
 
+export type ExpeditionGatherMotion = 'pick-up' | 'pluck' | 'scrape' | 'free-timber' | 'fill-can';
+export type ExpeditionWoodSpec = {
+  lengthMm:number; thicknessMm:number; straightness:'straight'|'curved'|'crooked';
+};
+export const EXPEDITION_TIMBER_GRIP_OFFSET=.38;
 export type ExpeditionResourceDefinition = {
   role: ExpeditionResourceRole; name: string; hint: string; capacity: number; durationSeconds: number;
   recoverSeconds: number | null; itemId: string; itemByMap?: Partial<Record<ExpeditionMapId, string>>;
   destination: 'carried' | 'ground'; range: number; timberCost: number;
+  motion: ExpeditionGatherMotion; woodSpec?: ExpeditionWoodSpec;
 };
-const resource = (role: ExpeditionResourceRole, name: string, itemId: string, capacity: number, durationSeconds: number, recoverSeconds: number | null, hint: string, extra: Partial<ExpeditionResourceDefinition> = {}): ExpeditionResourceDefinition => ({
-  role, name, itemId, capacity, durationSeconds, recoverSeconds, hint, destination: 'carried', range: 2.4, timberCost: 0, ...extra,
+const resource = (role: ExpeditionResourceRole, motion:ExpeditionGatherMotion, name: string, itemId: string, capacity: number, durationSeconds: number, recoverSeconds: number | null, hint: string, extra: Partial<ExpeditionResourceDefinition> = {}): ExpeditionResourceDefinition => ({
+  role, motion, name, itemId, capacity, durationSeconds, recoverSeconds, hint, destination: 'carried', range: 2.4, timberCost: 0, ...extra,
 });
 /** Recovery is sample-session time, not frozen season/day balancing. No load-time refill. */
 export const EXPEDITION_RESOURCES: Readonly<Record<ExpeditionResourceRole, ExpeditionResourceDefinition>> = {
-  'soil-fungus': resource('soil-fungus', '林地菌圈', 'mushroom', 4, 1.8, 240, '活树林地上的菌圈，采下后按同一游戏时钟恢复。', { itemByMap: { upper: 'conifer-mushroom', lower: 'hardwood-mushroom' } }),
-  'wood-fungus': resource('wood-fungus', '朽木平菇', 'wood-mushroom', 3, 1.8, 300, '从朽木上长出一簇浅色扇形菌盖。'),
-  'shelf-fungus': resource('shelf-fungus', '树干上的硫磺菌', 'shelf-mushroom', 3, 1.8, 340, '阔叶树干上的破损处长出橙黄色菌架。'),
-  'wood-ear': resource('wood-ear', '朽木上的木耳', 'wood-ear', 3, 1.8, 300, '潮湿的朽木侧面长出卷边的小耳片。'),
-  'tree-fruit': resource('tree-fruit', '唐棣果枝', 'serviceberry', 4, 1.6, 330, '六月莓成串挂在唐棣外侧的细枝上。'),
-  berry: resource('berry', '林缘果丛', 'forest-berry', 4, 1.4, 300, '较有光的林窗结果；可带回补给架晾成果干。', { itemByMap: { upper: 'red-forest-berry', lower: 'blue-forest-berry' } }),
-  nut: resource('nut', '成熟坚果', 'forest-nut', 3, 1.6, 420, '带壳原料要回补给架处理，成熟供应有上限。'),
-  resin: resource('resin', '树脂挂点', 'tree-resin', 2, 2.2, 480, '缓慢积累的小份材料，逐树保留采集状态。'),
-  branch: resource('branch', '可取枝料', 'branch', 3, 1.5, 300, '普通小枝料可携带、打捆，或回补给架劈成引火柴。'),
-  'long-timber': resource('long-timber', '定额长材回收点', 'wood', 1, 5, null, '回收一根长材消耗共享额度，原地落料；交付前只阻止本来源林区继续回收。', { destination: 'ground', timberCost: 1 }),
-  'curved-branch': resource('curved-branch', '弯曲枝料', 'branch', 2, 2, 420, '保留弯曲规格的小木作材料，打捆只减少空间，不减少重量。'),
-  seed: resource('seed', '林木种源', 'forest-seed', 2, 1.6, 480, '采集并寄存种源；本样区尚未开放定植树位。'),
-  sap: resource('sap', '树液收取点', 'sap-filled-can', 2, 2.4, 420, '先在补给架领取空收液罐；收取会装满罐，熬制会返还空罐。'),
+  'soil-fungus': resource('soil-fungus', 'pluck', '林地菌圈', 'mushroom', 4, 1.8, 240, '活树林地上的菌圈，采下后按同一游戏时钟恢复。', { itemByMap: { upper: 'conifer-mushroom', lower: 'hardwood-mushroom' } }),
+  'wood-fungus': resource('wood-fungus', 'pluck', '朽木平菇', 'wood-mushroom', 3, 1.8, 300, '从朽木上长出一簇浅色扇形菌盖。'),
+  'shelf-fungus': resource('shelf-fungus', 'pluck', '树干上的硫磺菌', 'shelf-mushroom', 3, 1.8, 340, '阔叶树干上的破损处长出橙黄色菌架。'),
+  'wood-ear': resource('wood-ear', 'pluck', '朽木上的木耳', 'wood-ear', 3, 1.8, 300, '潮湿的朽木侧面长出卷边的小耳片。'),
+  'tree-fruit': resource('tree-fruit', 'pluck', '唐棣果枝', 'serviceberry', 4, 1.6, 330, '六月莓成串挂在唐棣外侧的细枝上。'),
+  berry: resource('berry', 'pluck', '林缘果丛', 'forest-berry', 4, 1.4, 300, '较有光的林窗结果，可带回补给架晾成果干。', { itemByMap: { upper: 'red-forest-berry', lower: 'blue-forest-berry' } }),
+  nut: resource('nut', 'pluck', '成熟坚果', 'forest-nut', 3, 1.6, 420, '榛果可从矮枝摘下，山毛榉坚果从落果处拾起。带壳原料可回补给架处理。'),
+  resin: resource('resin', 'scrape', '树脂挂点', 'tree-resin', 2, 2.2, 480, '从树皮上的积脂处刮取，归仓后可由行商收购。'),
+  branch: resource('branch', 'pick-up', '可取枝料', 'branch', 3, 1.5, 300, '普通小枝料可携带、打捆，或回补给架劈成引火柴。', {woodSpec:{lengthMm:850,thicknessMm:80,straightness:'straight'}}),
+  'long-timber': resource('long-timber', 'free-timber', '定额长材回收点', 'wood', 1, 5, null, '回收一根长材消耗共享额度，原地落料。交付前只阻止本来源林区继续回收。', { destination: 'ground', timberCost: 1, woodSpec:{lengthMm:2600,thicknessMm:180,straightness:'straight'} }),
+  'curved-branch': resource('curved-branch', 'pick-up', '弯曲枝料', 'branch', 2, 2, 420, '保留弯曲规格的小木作材料，打捆只减少空间。', {woodSpec:{lengthMm:1200,thicknessMm:80,straightness:'curved'}}),
+  seed: resource('seed', 'pick-up', '林木种源', 'forest-seed', 2, 1.6, 480, '采集后可寄存或带回营地出售。定植需要登记的树位。'),
+  sap: resource('sap', 'fill-can', '树液收取点', 'sap-filled-can', 2, 2.4, 420, '先在补给架领取空收液罐。收取会装满罐，熬制会返还空罐。'),
 };
 export const EXPEDITION_RESOURCE_DEFINITIONS = EXPEDITION_RESOURCES;
 export function expeditionResourceItem(role: ExpeditionResourceRole, mapId: ExpeditionMapId): string {
@@ -83,9 +89,11 @@ export type ExpeditionRecipe = {
   inputs: readonly { itemIds: readonly string[]; quantity: number; label: string }[];
   outputs: readonly { itemId: string; quantity: number }[];
 };
+export const EXPEDITION_FRESH_FUNGI = ['mushroom','conifer-mushroom','hardwood-mushroom','wood-mushroom','shelf-mushroom','wood-ear'] as const;
+export const EXPEDITION_FRESH_FRUIT = ['forest-berry','blue-forest-berry','red-forest-berry','serviceberry'] as const;
 export const EXPEDITION_RECIPES: readonly ExpeditionRecipe[] = [
-  { id: 'dry-mushrooms', name: '晾制菌干', durationSeconds: 8, description: '三份鲜菌制成两份轻便菌干。', inputs: [{ itemIds: ['mushroom', 'conifer-mushroom', 'hardwood-mushroom', 'wood-mushroom', 'shelf-mushroom', 'wood-ear'], quantity: 3, label: '鲜菌' }], outputs: [{ itemId: 'dried-mushroom', quantity: 2 }] },
-  { id: 'dry-fruit', name: '晾制果干', durationSeconds: 8, description: '三份林果制成两份果干，减轻返程的体积负担。', inputs: [{ itemIds: ['forest-berry', 'blue-forest-berry', 'red-forest-berry', 'serviceberry'], quantity: 3, label: '林果' }], outputs: [{ itemId: 'dried-forest-fruit', quantity: 2 }] },
+  { id: 'dry-mushrooms', name: '晾制菌干', durationSeconds: 8, description: '三份鲜菌制成两份轻便菌干。', inputs: [{ itemIds: EXPEDITION_FRESH_FUNGI, quantity: 3, label: '鲜菌' }], outputs: [{ itemId: 'dried-mushroom', quantity: 2 }] },
+  { id: 'dry-fruit', name: '晾制果干', durationSeconds: 8, description: '三份林果制成两份果干，减轻返程的体积负担。', inputs: [{ itemIds: EXPEDITION_FRESH_FRUIT, quantity: 3, label: '林果' }], outputs: [{ itemId: 'dried-forest-fruit', quantity: 2 }] },
   { id: 'prepare-nuts', name: '处理坚果储粮', durationSeconds: 7, description: '去壳并完成所需处理，三份原料制成两份储粮。', inputs: [{ itemIds: ['forest-nut'], quantity: 3, label: '坚果' }], outputs: [{ itemId: 'nut-rations', quantity: 2 }] },
   { id: 'split-kindling', name: '劈制引火柴', durationSeconds: 4, description: '一份枝料向下加工成三份燃料；燃料不能变回结构木。', inputs: [{ itemIds: ['branch'], quantity: 1, label: '枝料' }], outputs: [{ itemId: 'scrap-fuel', quantity: 3 }] },
   { id: 'boil-sap', name: '熬制树液糖浆', durationSeconds: 10, description: '消耗一罐树液与两份柴，收好糖浆并取回空罐。', inputs: [{ itemIds: ['sap-filled-can'], quantity: 1, label: '树液罐' }, { itemIds: ['scrap-fuel'], quantity: 2, label: '引火柴' }], outputs: [{ itemId: 'forest-syrup', quantity: 1 }, { itemId: 'sap-can', quantity: 1 }] },

@@ -10,6 +10,7 @@ import { createGatheringPresentation } from '../src/scene/gathering-presentation
 import { Resources } from '../src/scene/resources.ts';
 import { Models } from '../src/scene/models.ts';
 import { RUNTIME_MODELS } from '../src/content/assets.ts';
+import {heightAt} from '../src/world/surface.ts';
 
 async function fixture(){
   const r=new Resources(),models=new Models(r),registry=createGatheringRegistry({assetIds:RUNTIME_MODELS.map(a=>a.assetId)});
@@ -62,14 +63,22 @@ test('chunk trips compact gathering instances with their source tint and restore
   p.update(state);
   const sources=[...registry.sources.values()],scraps=sources.filter(s=>registry.definitions.get(s.definitionId)!.itemId==='scrap-fuel');
   const mesh=p.group.children.find((o):o is THREE.InstancedMesh=>o instanceof THREE.InstancedMesh&&o.instanceColor!==null)!;
-  assert.ok(mesh);assert.equal(mesh.count,scraps.length);
+  const counts=(list:typeof scraps)=>list.reduce((total,source)=>total+p.work(source.sourceId)!.matrices.length,0);
+  assert.ok(mesh);assert.equal(mesh.count,counts(scraps));
   const matrix=new THREE.Matrix4(),color=new THREE.Color(),originalTints=new Map<string,number[]>();
   const sourceAtSlot=(index:number)=>{
     mesh.getMatrixAt(index,matrix);const point=new THREE.Vector3().setFromMatrixPosition(matrix);
-    const source=scraps.find(s=>Math.hypot(s.x-point.x,s.z-point.z)<1e-4);
+    const source=scraps.find(s=>p.work(s.sourceId)!.matrices.some(piece=>point.distanceTo(new THREE.Vector3().setFromMatrixPosition(piece))<1e-4));
     assert.ok(source,'every submitted scrap retains a real source transform');return source;
   };
-  for(let index=0;index<mesh.count;index++){mesh.getColorAt(index,color);originalTints.set(sourceAtSlot(index).sourceId,color.toArray());}
+  for(let index=0;index<mesh.count;index++){
+    mesh.getColorAt(index,color);originalTints.set(sourceAtSlot(index).sourceId,color.toArray());
+    const a=mesh.geometry.getAttribute('position'),v=new THREE.Vector3();let clearance=Infinity;
+    for(let i=0;i<a.count;i++){
+      v.fromBufferAttribute(a,i).applyMatrix4(matrix);clearance=Math.min(clearance,v.y-heightAt(v.x,v.z));
+    }
+    assert.ok(clearance>=.01198&&clearance<=.01202,`scrap piece ${index} sits on its own terrain at ${clearance}`);
+  }
   state.sources[scraps[0].sourceId].remaining=0;
   const world=JSON.stringify(state),allocation=r.stats();
   const west=new Set(sources.filter(s=>s.region==='home-woodland').map(chunkKey)),east=new Set(sources.filter(s=>s.region==='east-woodland').map(chunkKey));
@@ -80,7 +89,7 @@ test('chunk trips compact gathering instances with their source tint and restore
     assert.equal(p.hits.size,activeSources.length,'unloaded chunks unregister proxies; active depleted pools stay inspectable');
     for(const source of activeSources)assert.ok(p.hits.objects().some(o=>p.hits.resolve(o)===source.sourceId));
     const expected=scraps.filter(s=>(!active||active.has(chunkKey(s)))&&state.sources[s.sourceId].remaining>0);
-    assert.equal(mesh.count,expected.length);assert.equal(mesh.visible,expected.length>0);
+    assert.equal(mesh.count,counts(expected));assert.equal(mesh.visible,expected.length>0);
     const seen=new Set<string>();
     for(let index=0;index<mesh.count;index++){
       const source=sourceAtSlot(index);seen.add(source.sourceId);mesh.getColorAt(index,color);

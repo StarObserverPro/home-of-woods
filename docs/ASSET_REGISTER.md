@@ -12,6 +12,12 @@
 
 使用内置 ImageGen，以项目已登记的 R1 图标为风格参考生成四张透明母版。由 [裁切工具](../tools/prepare-ui-art-r3.py) 按分格截取、清理浅色半透明边缘、留边并输出 31 个语义图标的 64／128 px PNG。逐文件来源、尺寸、字节和 SHA-256 见 [R3 清单](../public/assets/ui-r3/manifest.json)。R3 为本项目生成式美术，沿用 R1 的工具与显示组件。地图路线、摇杆和原有 Timber UI 的适应性材质继续由其各自逻辑绘制。[范围与制作记录](scopes/ui-art-r3.md)
 
+## 林产实物与补给工位（2026-11-28）
+
+本批采集物、晾筛、压具和木砧为仓库内程序化网格。营地碎柴复用已登记的造型，配方卡复用 R1/R3 的 64／128 px PNG。同属 `branch` 的直枝和弯枝共用枝料图标，来源模型、手中形态和批次尺寸分别保留。未引入第三方下载资产。[林地实物工厂](../src/scene/expedition-goods.ts) · [加工工位](../src/scene/expedition-processing.ts) · [PNG 清单](../public/assets/ui-r3/manifest.json)
+
+三图新增模型组共 38 处、102 份可单独采走的物件。可采几何共 31,912 三角形，计入独立固定果枝和根盘等支撑物共 36,784 三角形；每份可采模型最多 552 三角形。此处统计源头模型，工位、角色、手持实例与阴影绘制按各自场景计算。切图、支撑容差和生产入口见 [本批范围与验证](scopes/forest-gathering-completion.md)。
+
 ## 营地近景资产
 
 - 行商车厢使用 [Codels Covered Wagon v1](https://codels.download/models/wagon) 的 CC0 GLB，运行件经 [加工脚本](../tools/prepare-merchant-wagon.mjs) 去除闲置 UV，按原车身和四个独立轮轴合批、焊接重复顶点并调整哑光配色。四轮维持原车轴和接地位置。驴和牵具为项目原创几何，随现有行商事件移动。
@@ -312,3 +318,13 @@ Three、React、ReactDOM、Scheduler的完整MIT版权与许可文字随[公开�
 ## 木作台近景
 
 独立木作台采用 Poly Haven 的 CC0 Handsaw Wood（Konrad Szałankiewicz，2,548 三角面）和 Wood Table（Dimitrios Savva）1k 素材。原始输入、CC0 全文、作者及修改说明见[木作素材来源](../sources/polyhaven/woodworking/README.md)。[规范化脚本](../sandbox/woodworking/tools/prepare-stage-assets.py)生成单文件试玩和 ESM 使用的模型与贴图。木料沿用实际切削几何和项目的木纹着色器，素材处理仅应用到呈现层。
+
+## 烤网与燕麦烤饼（2026-11-28）
+
+燕麦烤饼的网面和手持表现复用原创 `src/scene/oat-flatbread.ts` 的封闭薄饼网格，每个可见位置为一次绘制和 192 个三角形。锅架下的四根斜吊杆与原烤网共用挂载状态，吊杆合批为一次绘制和 96 个三角形，真实接触横梁与网框。饼底由两根网杆承托，吃饼复用坐姿和手部接触，几何与材质由场景 `Resources` 释放。
+
+仓库与用餐目录共用一枚内置 ImageGen 生成图标，色彩与轮廓参考本项目现有餐食图标。生产文件为 `public/assets/ui-r3/icons/oat-flatbread-64.png` 和 `oat-flatbread-128.png`，由 `GameIcon` 加载。源图 SHA-256 为 `dece853255d280d9b7441c30fa2e8870ff00798e37c3b5a7bd01fe417ed64f74`。尺寸处理、生成提示词与实际验证见 [烤网 scope](scopes/grill-oat-flatbread.md)。
+
+烤鲜菌的网面和手持表现共用原创 `src/scene/grilled-mushrooms.ts` 的封闭双菌帽，单个可见位置为一次绘制和 240 个三角形。菌帽底分别落在网杆上，烤色取样现有烹饪进度，持握沿用原有坐姿。几何及各位置的材质由场景 `Resources` 释放。[一轮补给与烤鲜菌](scopes/p3-food-supply.md)
+
+谷物粥与烤鲜菌各有一枚内置 ImageGen 生成的专用图标，火塘的配方、用餐和仓库共用。厚粥用浅色稠面和谷粒辨认，烤鲜菌露出一枚菌帽的放射状菌褶。工具返回两张 1254×1254 透明 PNG，均先缩到 1024×1024，再按统一留边输出 64×64 与 128×128 RGBA PNG。谷物粥源图 SHA-256 为 `4ac38e01288bf2c764ed58317c10c5793db74306dda76a222206a0f4b9ffe11b`，烤鲜菌为 `0bfed152008cf3092dcdf6850352208eb39739e63864425e601f4ee54541b6f3`。[运行产物清单](../public/assets/ui-r3/manifest.json)

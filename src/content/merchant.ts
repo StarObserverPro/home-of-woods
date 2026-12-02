@@ -1,6 +1,7 @@
 import {calendarAt} from '../domain/local-clock.ts';
 import {VISUAL_DAY_SECONDS} from './scene-props.ts';
 import {CRAFT_BLUEPRINTS,CAMP_EXTERIOR_BLUEPRINTS} from './workshop.ts';
+import {EXPEDITION_FRESH_FRUIT,EXPEDITION_FRESH_FUNGI} from './expedition-resources.ts';
 
 /** Temporary caravan rhythm; the separate calendar-design task owns the final cadence. */
 export const MERCHANT_VISIT = {
@@ -78,3 +79,19 @@ export const MERCHANT_BUY_RULES = {
   'woodcarving.small': {name:'小木雕',icon:'🪺',basePrice:45,cargoUnits:2,perVisit:12,status:'planned'},
 } as const;
 export const MERCHANT_RARITY_MULTIPLIER:Record<string,number> = {common:1,uncommon:1.25,rare:1.65,epic:2.15,legendary:2.9};
+
+export type MerchantStackBuyRule = {
+  id:string; itemIds:readonly string[]; unitPrice:number; perVisit:number; cargoUnits:number;
+};
+
+/** Each group shares one visit allowance across species, qualities and batches. */
+export const MERCHANT_STACK_BUY_RULES:readonly MerchantStackBuyRule[] = [
+  {id:'forest.fresh-fungi',itemIds:EXPEDITION_FRESH_FUNGI,unitPrice:8,perVisit:6,cargoUnits:1},
+  {id:'forest.fresh-fruit',itemIds:EXPEDITION_FRESH_FRUIT,unitPrice:5,perVisit:6,cargoUnits:1},
+  {id:'forest.dried-fungi',itemIds:['dried-mushroom'],unitPrice:14,perVisit:6,cargoUnits:1},
+  {id:'forest.dried-fruit',itemIds:['dried-forest-fruit'],unitPrice:9,perVisit:4,cargoUnits:1},
+  {id:'forest.prepared-nuts',itemIds:['nut-rations'],unitPrice:12,perVisit:4,cargoUnits:1},
+  {id:'forest.syrup',itemIds:['forest-syrup'],unitPrice:20,perVisit:2,cargoUnits:1},
+  {id:'forest.resin',itemIds:['tree-resin'],unitPrice:10,perVisit:3,cargoUnits:1},
+  {id:'forest.seed',itemIds:['forest-seed'],unitPrice:4,perVisit:4,cargoUnits:1},
+];

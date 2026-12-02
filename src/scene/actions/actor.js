@@ -14,6 +14,10 @@ export function solveChain(root,end,bones,target,iterations=12){
   }
   root.updateMatrixWorld(true);
 }
+export function applyPickupTorso({hips,chest,head},bend){
+  hips.position.y-=.30*bend;hips.position.z+=.16*bend;
+  chest.rotation.x+=1.05*bend;head.rotation.x+=.15*bend;
+}
 export function createActor(model,motions){
   const root=new T.Group(),body=clone(model);root.add(body);root.scale.setScalar(1.5);
   const bones={};body.traverse(o=>{if(o.isBone)bones[o.name.replaceAll('.','')]=o;if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
@@ -45,7 +49,7 @@ export function createActor(model,motions){
     }else if(action==='pickup'){
       root.position.set(0,0,1.05);root.rotation.y=Math.PI;
       const bend=ramp(t,.15,1)*(1-ramp(t,1.45,2.55));
-      bones.hips.position.y-=.30*bend;bones.hips.position.z+=.16*bend;bones.chest.rotation.x+=1.05*bend;bones.head.rotation.x+=.15*bend;
+      applyPickupTorso(bones,bend);
       leg('l',feet.l);leg('r',feet.r);
       hand('l',v(.28,.65-.23*bend,.10+.20*bend));
       hand('r',v(-.25,.68-.61*bend,.12+.43*bend));

@@ -91,6 +91,11 @@
   .expedition-recipe-heading {display:flex; justify-content:space-between; gap:12px;}
   .expedition-recipe-heading > span {font-size:12px; color:var(--how-muted); white-space:nowrap;}
   .expedition-recipe p {font-size:12px;}
+  .expedition-recipe-ingredients, .expedition-recipe-yield {list-style:none; margin:0; padding:0;}
+  .expedition-recipe-ingredients {display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--how-muted); font-size:12px;}
+  .expedition-recipe-ingredients li {display:flex; flex-wrap:wrap; align-items:center; gap:4px;}
+  .expedition-recipe-icons {display:flex; flex-wrap:wrap; gap:2px;}
+  .expedition-recipe-yield {display:grid; gap:4px;}
   .expedition-recipe-bottom {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:center;}
   .expedition-recipe-bottom > div {display:grid; gap:4px;}
   .expedition-recipe-bottom small {color:var(--how-danger);}

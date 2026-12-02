@@ -1,5 +1,7 @@
 # 采集物注册与接入
 
+2026-11-28，主营地两岸的八处枝料源有两处低枝可攀取，六处从原宿主的落枝区拾取。沿用同一来源和树位，地面碎柴仍有独立存量。现行登记和接触规格见 [新增采集物接入规格](GATHERABLE_INTAKE.md)，林地源点、交接及加工见 [林地采集物全流程](scopes/forest-gathering-completion.md)。以下记录营地各批接入的起点与历史验证。
+
 对应用户指定的 v1.0 指导（2026-10-30）、HOW-BASELINE-1.0。实施基于 PR #3 的 `4ed0c0f`，位于本地 `codex/gathering-sources`；当前 main 仍是 `d22ac56`。范围见 [scope](scopes/gathering-sources.md)，前轮证据为 [gathering v1](../evidence/gathering/README.md)；当前仓库与树木物产见 [本轮验证](../evidence/warehouse-tree-resources/README.md)及[范围](scopes/warehouse-tree-resources.md)。
 
 ## 同一套注册与采集流程

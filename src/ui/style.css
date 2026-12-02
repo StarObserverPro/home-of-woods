@@ -188,9 +188,9 @@ button:not(:disabled):hover { color: #fff3bd; }
 .primary-button { min-height: 48px; padding: 10px 22px; border: 0; border-radius: 10px; background: #d6e9c41a; font-size: 13px; }
 .pause-dialog .primary-button { width: 100%; }
 .text-button { display: inline-block; min-height: 44px; padding: 10px 0 0; font-size: 11px; }
-.loading { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #1b382d; color: #fcfaed; }
-.loading h2 { font-weight: 500; letter-spacing: .12em; font-size: 25px; margin: 8px 0; }
-.loading p { font-size: 12px; max-width: 85vw; overflow-wrap: anywhere; margin: 0 0 12px; }
+.game-shell > .loading { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #1b382d; color: #fcfaed; }
+.game-shell > .loading h2 { font-weight: 500; letter-spacing: .12em; font-size: 25px; margin: 8px 0; }
+.game-shell > .loading p { font-size: 12px; max-width: 85vw; overflow-wrap: anywhere; margin: 0 0 12px; }
 .joystick { display: none; position: absolute; left: 24px; bottom: calc(25px + env(safe-area-inset-bottom)); width: 106px; height: 106px; border-radius: 50%; border: 0; background: #e7f0d909; box-shadow: 0 2px 13px #10291e36, inset 0 0 0 1px #10291e33; }
 .stick-guides { position: absolute; inset: 0; display: grid; place-items: center; font-size: 38px; color: #fff5; pointer-events: none; }
 .stick { position: absolute; left: 29px; top: 29px; width: 46px; height: 46px; border-radius: 50%; border: 4px solid #fffd; background: #eef4d92b; box-shadow: 0 2px 8px #10291e66; pointer-events: none; }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Matrix4} from 'three';
 import {createState} from '../src/domain/state.ts';
 import {createInventory,inventoryTransaction,inventoryCount,stackKey,validateInventory} from '../src/domain/inventory.ts';
 import type {InventoryStack} from '../src/domain/inventory.ts';
@@ -21,6 +22,7 @@ import {RUNTIME_MODELS} from '../src/content/assets.ts';
 import {warehouseSnapshot} from '../src/domain/warehouse-view.ts';
 import {advanceLocalClock} from '../src/domain/local-clock.ts';
 import {move} from '../src/domain/navigation.ts';
+import {campLogTransfer} from '../src/scene/camp-log-carry.ts';
 const item=(itemId:string,quantity=1):InventoryStack=>({itemId,qualityId:'ordinary',quantity});
 const nearStorage=()=>{const s=createState();s.player.x=CAMP_PROPS.logs.x-3.3;s.player.z=CAMP_PROPS.logs.z+1;return s;};
 const registry=createGatheringRegistry({assetIds:RUNTIME_MODELS.map(x=>x.assetId)});
@@ -149,4 +151,23 @@ test('max withdraw respects capacity and bulk drop/store conserve stock',()=>{
  changeCarrying(s,{kind:'take',key:stackKey(ground),quantity:'max'},[]);
  changeCarrying(s,{kind:'store'},[]);
  assert.equal(s.inventory.stacks.find(x=>x.itemId==='branch'&&isStored(x))?.quantity,20);
+});
+
+test('camp log presentation follows only committed transfers and keeps the real batch and source matrix',()=>{
+  const state=nearStorage(),log=item('wood');
+  state.inventory=awardGround(state.inventory,log,1,state.player);
+  const original=state.inventory,ground=original.stacks.find(s=>s.itemId==='wood')!;
+  const start=new Matrix4().makeTranslation(state.player.x-.32,22.2,state.player.z);
+  const slots={ground:(id:string)=>id===groundId(ground)?start:null,rack:()=>null};
+  const take={kind:'take',key:stackKey(ground)} as const;
+  assert.equal(campLogTransfer(original,original,take,state.player,slots),null);
+  changeCarrying(state,take,[]);
+  const raised=campLogTransfer(original,state.inventory,take,state.player,slots);
+  assert.equal(raised?.kind,'raise');assert.equal(raised?.from,start);assert.equal(raised?.stack,ground);
+  const carried=state.inventory;
+  changeCarrying(state,{kind:'store'},[]);
+  const placed=campLogTransfer(carried,state.inventory,{kind:'store'},state.player,slots);
+  assert.equal(placed?.kind,'rack');
+  assert.equal(placed?.target,stackKey(state.inventory.stacks.find(s=>isStored(s)&&s.itemId==='wood')!));
+  assert.equal(inventoryCount(state.inventory,'wood'),1);
 });

@@ -81,6 +81,14 @@ test('full hands reject collection atomically, including the new catalogue mater
   const before = structuredClone(state), attempted = beginExpeditionGather(state, source('upper', 'resin').id, context);
   assert.equal(attempted.ok, false); assert.match(attempted.message, /放不下/); assert.deepEqual(attempted.state, before);
   assert.equal(expeditionLoad(state).speed, 1 / 3);
+  state = nearSource(state, 'mixed', 'soil-fungus');
+  const fungus = source('mixed', 'soil-fungus');
+  const full = expeditionSourceView(state, fungus.id, context)!;
+  assert.match(full.disabledReason, /样区补给架存放/);
+  assert.doesNotMatch(full.disabledReason, /打捆/);
+  assert.equal(beginExpeditionGather(state, fungus.id, context).message, full.disabledReason);
+  state = accept(changeExpeditionCarrying(state, { kind: 'method', method: 'bundle' }, context));
+  assert.equal(beginExpeditionGather(state, fungus.id, context).message, full.disabledReason);
 });
 
 test('drops retain their map, pickup is capacity checked and stale pickup cannot duplicate goods', () => {
@@ -236,7 +244,11 @@ test('blocked approach paths and bundled branch loads use the shared world and c
   const view = expeditionSourceView(state, source('upper', 'soil-fungus').id, blocked)!;
   assert.equal(view.near, false); assert.equal(beginExpeditionGather(state, view.id, blocked).ok, false);
   state = collect(state, 'upper', 'branch', 3);
+  state = nearSource(state, 'mixed', 'branch');
+  const more = source('mixed', 'branch');
+  assert.match(beginExpeditionGather(state, more.id, context).message, /先打捆/);
   state = accept(changeExpeditionCarrying(state, { kind: 'method', method: 'bundle' }, context));
   assert.equal(expeditionLoad(state).weight, 12); assert.equal(expeditionLoad(state).bulk, 3 * 3 * .55);
+  assert.equal(beginExpeditionGather(state, more.id, context).ok, true);
   const noWalk = moveExpeditionPlayer(state, { x: 101, z: 0 }, context); assert.equal(noWalk.ok, false);
 });

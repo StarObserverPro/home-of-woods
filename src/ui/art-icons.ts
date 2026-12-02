@@ -21,6 +21,7 @@ export const NEW_ART_ICONS = {
   'forest-berry':true,'blue-forest-berry':true,'red-forest-berry':true,'forest-nut':true,
   'tree-resin':true,'forest-seed':true,'dried-forest-fruit':true,'nut-rations':true,
   'sap-can':true,'sap-filled-can':true,'forest-syrup':true,'conifer-mushroom':true,'hardwood-mushroom':true,'festival-spark':true,
+  'oat-flatbread':true,'grain-porridge':true,'grilled-mushrooms':true,
 } as const;
 export type ArtIconName=keyof typeof ART_ICONS | keyof typeof NEW_ART_ICONS;
 export function artIconFolder(name:ArtIconName) {
@@ -29,7 +30,7 @@ export function artIconFolder(name:ArtIconName) {
 const ITEM_ICONS:Record<string,ArtIconName>={
   'scrap-fuel':'scrap-fuel',branch:'branch',wood:'wood-log','small-wood':'small-wood',mushroom:'mushroom','dried-mushroom':'dried-mushroom',
   'canvas-roll':'canvas-roll','hardware-kit':'hardware-kit','trail-rations':'trail-rations','merchant-soap':'merchant-soap','bath-salt':'bath-salt','paper-ink':'paper-ink',
-  'food-beans':'beans','food-oats':'oats','food-rice':'rice','food-black-bread':'black-bread','food-salt':'cooking-salt','food-spice':'spice','forest-soup':'forest-soup','grain-porridge':'wooden-bowl',
+  'food-beans':'beans','food-oats':'oats','food-rice':'rice','food-black-bread':'black-bread','food-salt':'cooking-salt','food-spice':'spice','forest-soup':'forest-soup',
   'apparel.starter-work-shirt':'work-shirt','apparel.starter-canvas-trousers':'canvas-trousers','apparel.starter-trail-boots':'trail-boots','apparel.starter-soft-cap':'soft-cap',
   'apparel.starter-small-pack':'small-pack','apparel.starter-work-gloves':'work-gloves','apparel.starter-canvas-belt':'canvas-belt','apparel.starter-linen-scarf':'linen-scarf',
   'apparel.field-shirt':'work-shirt','apparel.canvas-vest':'canvas-vest','apparel.work-jacket':'work-jacket','apparel.field-trousers':'canvas-trousers','apparel.patched-trousers':'patched-trousers',
@@ -64,9 +65,9 @@ export function blueprintSubjectIcon(id:string):ArtIconName {
   if(id.includes('tent-chimes'))return 'pinecone-doorbell';
   if(id.includes('tent-canvas'))return 'canvas-roll';
   if(id.includes('tent'))return 'tent';
-  if(id.includes('fire-pot'))return 'soup-pot';
-  if(id.includes('fire-grill'))return 'grill';
-  if(id.includes('fire-smoker'))return 'smoker';
+  if(id.includes('fire-pot')||id==='camp-fire:pot')return 'soup-pot';
+  if(id.includes('fire-grill')||id==='camp-fire:grill')return 'grill';
+  if(id.includes('fire-smoker')||id==='camp-fire:smoker')return 'smoker';
   if(id.includes('fire'))return 'campfire';
   return 'blueprint';
 }

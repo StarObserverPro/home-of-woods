@@ -91,15 +91,17 @@ test('fire-stump sitting leaves no body triangles inside the physical stump and 
   life.dispose();actors.dispose();resources.dispose();
 });
 
-test('held book, soup and bread stay ahead of the torso while both real hand sockets meet their visible bounds',async()=>{
+test('held book and everyday meals stay ahead of the torso and meet both real hand sockets',async()=>{
   const {resources,models}=await characterModels(),actors=createCharacters(resources,models,[],new Map()),state=createStarterState([]),life=createLifePresentation(resources,actors.player),spot=diningReadingSpot(),body=actors.player.children[0];
   state.player={...spot.stand,facing:spot.seat.facing,moving:false};actors.setReading(true,spot.seat);
-  for(const mode of ['book','soup','bread'] as const)for(const reduced of [false,true])for(const targetTime of mode==='book'?[.4]:[0,.4,1.2,2.2,3.2,3.5]){
+  const props={book:'forest-storybook',soup:'meal-wooden-bowl',bread:'meal-black-bread',flatbread:'meal-oat-flatbread','grilled-mushrooms':'meal-grilled-mushrooms'};
+  for(const mode of ['book','soup','bread','flatbread','grilled-mushrooms'] as const)for(const reduced of [false,true])for(const targetTime of mode==='book'?[.4]:[0,.4,1.2,2.2,3.2,3.5]){
     life.cancelMeal();life.restorePose();actors.update(state,reduced,1.3);life.setReading(mode==='book');if(mode!=='book')life.presentMeal(mode);
     let elapsed=0;
     do{const step=Math.min(.1,targetTime-elapsed);life.restorePose();actors.update(state,reduced,1.3+elapsed);life.update(state,Math.max(0,step),reduced);elapsed+=step;}while(elapsed<targetTime-1e-8);
-    const prop=life.group.getObjectByName(mode==='book'?'forest-storybook':mode==='soup'?'meal-wooden-bowl':'meal-black-bread')!;actors.player.updateMatrixWorld(true);
+    const prop=life.group.getObjectByName(props[mode])!;actors.player.updateMatrixWorld(true);
     assert.equal(prop.visible,true,`${mode} is still held at ${targetTime}s, before the ordinary 3.6s meal ends`);
+    assert.equal(life.group.children.filter(object=>object.visible).length,1,'only the expected held prop is visible');
     const bounds=new THREE.Box3().setFromObject(prop);for(const side of ['l','r']){
       const socket=body.getObjectByName('handslot'+side)!.getWorldPosition(new THREE.Vector3());assert.ok(bounds.distanceToPoint(socket)<.09,'visible prop edge meets both actual hand sockets');
     }

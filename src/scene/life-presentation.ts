@@ -7,8 +7,10 @@ import type {WhimsyMode} from '../content/whimsy-display.ts';
 import type {RarityVfxMode} from '../content/item-vfx.ts';
 import {createItemSurface} from './item-surface.ts';
 import {itemProperties} from '../domain/item-properties.ts';
+import {createOatFlatbread} from './oat-flatbread.ts';
+import {createGrilledMushrooms} from './grilled-mushrooms.ts';
 
-export type MealPresentationKind='soup'|'bread';
+export type MealPresentationKind=MealCommitted['kind'];
 export const MEAL_PRESENTATION_SECONDS=3.6;
 
 /** Local animation progress only. The domain has already consumed one real portion. */
@@ -19,7 +21,7 @@ export function mealPresentationAt(elapsed:number,reducedMotion=false){
 }
 
 /**
- * One render adapter for the everyday bowl, bread and storybook. No item state,
+ * One render adapter for everyday meals and the storybook. No item state,
  * gameplay clock, DOM listener or frame scheduler is owned here. Call
  * restorePose before characters.update, then update after it. Restoring the
  * previous overlay matters when the mixer skips identical paused samples.
@@ -43,6 +45,9 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
   const crumb=mesh('bread-cut',()=>new THREE.CircleGeometry(.13,7),'#d7ba80');
   crumb.position.set(0,.01,.165);bread.add(loaf,crumb);group.add(bread);
   bread.scale.setScalar(.70);
+  const flatbread=createOatFlatbread(r);flatbread.name='meal-oat-flatbread';group.add(flatbread);
+  const mushrooms=createGrilledMushrooms(r);mushrooms.name='meal-grilled-mushrooms';group.add(mushrooms);
+  const mealProps={soup:bowl,bread,flatbread,'grilled-mushrooms':mushrooms};
   const book=new THREE.Group();book.name='forest-storybook';
   const cover=mesh('book-cover',()=>new THREE.BoxGeometry(.48,.038,.27),'#5c7753');
   const pages=mesh('book-pages',()=>new THREE.BoxGeometry(.44,.025,.24),'#f0dfb8');
@@ -80,7 +85,7 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
     for(const [bone,quaternion] of overlay)bone.quaternion.copy(quaternion);overlay.clear();
     for(const [object,pose] of objectOverlay){object.position.copy(pose.position);object.quaternion.copy(pose.quaternion);}objectOverlay.clear();
   }
-  function cancelMeal(){restorePose();meal=null;mealEvent=null;curtainPlaying=false;surfaces.release(bowl);bowl.visible=bread.visible=false;}
+  function cancelMeal(){restorePose();meal=null;mealEvent=null;curtainPlaying=false;surfaces.release(bowl);bowl.visible=bread.visible=flatbread.visible=mushrooms.visible=false;}
   function remember(object:THREE.Object3D){if(!objectOverlay.has(object))objectOverlay.set(object,{position:object.position.clone(),quaternion:object.quaternion.clone()});}
   const left=new THREE.Vector3(),right=new THREE.Vector3(),handCenter=new THREE.Vector3();
   function hands(){
@@ -105,15 +110,18 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
     if(meal&&pose.done&&!curtainPlaying){meal=null;mealEvent=null;surfaces.release(bowl);}
     const reach=THREE.MathUtils.smoothstep(seatAmount,.12,.65);
     const inHand=reach>.98&&(!fittedJ01||seatAmount>=.84);
-    bowl.visible=meal==='soup'&&inHand;bread.visible=meal==='bread'&&inHand;book.visible=reading&&meal===null&&inHand;
+    const held=meal?mealProps[meal]:null;
+    bowl.visible=held===bowl&&inHand;bread.visible=held===bread&&inHand;flatbread.visible=held===flatbread&&inHand;
+    mushrooms.visible=held===mushrooms&&inHand;
+    book.visible=reading&&held===null&&inHand;
     if(bowl.visible){bowl.userData.instanceId=owner?.instanceId??null;if(owner)surfaces.apply(bowl,owner);else surfaces.release(bowl);}
     // The pre-existing reading bowl is replaced by the book; food is only held
     // while the explicit, successful meal command is being presented.
     const oldBowl=player.getObjectByName('reading-bowl');if(oldBowl)oldBowl.visible=false;
-    if(meal){
-      const held=meal==='soup'?bowl:bread;
+    if(held){
+      const soup=held===bowl;
       if(fittedJ01){
-        const sip=THREE.MathUtils.smoothstep(pose.lift,.07,.90),soup=meal==='soup';
+        const sip=THREE.MathUtils.smoothstep(pose.lift,.07,.90);
         const y=THREE.MathUtils.lerp(.41,soup?.722:.707,sip),z=THREE.MathUtils.lerp(.37,soup?.247:.197,sip);
         const gripX=soup?.166:.156;
         held.position.set(0,y,z);held.rotation.set(soup?-.36*sip:-.13*sip,0,soup?0:.10);
@@ -122,8 +130,8 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
       }else{
         handsTo(.28,.49+.08*pose.lift,.395+.02*pose.lift,.20,.47+.08*pose.lift,.50+.02*pose.lift,reach);
         turn('head','x',-.04*pose.lift);
-        held.position.copy(hands());held.position.y-=.025;held.position.z=Math.max(.55,held.position.z+(meal==='soup'?.155:.12));
-        held.rotation.set(-.10*pose.lift,0,meal==='bread'?.12:0);
+        held.position.copy(hands());held.position.y-=.025;held.position.z=Math.max(.55,held.position.z+(soup?.155:.12));
+        held.rotation.set(-.10*pose.lift,0,soup?0:.12);
       }
       if(curtainPlaying&&mealEvent){
         const progress=(elapsed-MEAL_PRESENTATION_SECONDS)/curtainSeconds,wave=Math.sin(Math.PI*progress),strength=whimsy==='simple'?.45:1;
@@ -148,7 +156,7 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
     }
     group.updateMatrixWorld(true);
   }
-  bowl.visible=bread.visible=book.visible=false;
+  bowl.visible=bread.visible=flatbread.visible=mushrooms.visible=book.visible=false;
   return {
     group,update,restorePose,
     presentMeal(kind:MealPresentationKind,event?:MealCommitted){if(disposed||event&&seenMeals.has(event.id))return false;restorePose();if(event)seenMeals.add(event.id);mealEvent=event?structuredClone(event):null;meal=kind;elapsed=0;return true;},
@@ -159,7 +167,7 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
     // cancelling movement must keep the duplicate-pulse guard intact.
     resetPresentationHistory(){cancelMeal();elapsed=0;seenMeals.clear();},
     setWhimsyMode(mode:WhimsyMode){whimsy=mode;},setRarityVfxMode(mode:RarityVfxMode){surfaces.setMode(mode);},
-    stats:()=>({reading,meal,elapsed,curtain:curtainPlaying,whimsy,owner:mealEvent?.bowlId??null,disposed,meshes:9}),
+    stats:()=>({reading,meal,elapsed,heldFlatbread:flatbread.visible,heldGrilledMushrooms:mushrooms.visible,curtain:curtainPlaying,whimsy,owner:mealEvent?.bowlId??null,disposed,meshes:11}),
     dispose(){if(disposed)return;restorePose();surfaces.dispose();disposed=true;group.removeFromParent();group.clear();bones.clear();seenMeals.clear();},
   };
 }

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {createExpeditionLayout, expeditionHeightAt} from '../src/world/forest-expedition.ts';
+import {createExpeditionLayout, expeditionCanStand, expeditionHeightAt, expeditionSegmentWalkable} from '../src/world/forest-expedition.ts';
 import {createExpeditionVegetation} from '../src/scene/expedition-vegetation.ts';
-import {populateExpeditionProduce} from '../src/scene/expedition-produce.ts';
+import {birchSapSourceVisual,expeditionGatherVisual,populateExpeditionProduce} from '../src/scene/expedition-produce.ts';
+import {EXPEDITION_RESOURCES,expeditionResourceItem} from '../src/content/expedition-resources.ts';
 import {Resources} from '../src/scene/resources.ts';
 import {createForestExpedition, restoreForestExpedition} from '../src/domain/forest-expedition.ts';
 
@@ -22,19 +23,44 @@ test('real forest produce geometry is present on each host and cheap to draw', (
       base.position.set(site.x+1.6,expeditionHeightAt(layout.id,site.x+1.6,site.z-.7),site.z-.7);
       base.add(harvest);
       const host = layout.trees.find(tree => tree.id===site.hostTreeId);
-      if (!populateExpeditionProduce(site,layout.id,base,harvest,host,vegetation,resources)) continue;
-      const meshes = harvest.children.filter(object => object instanceof THREE.Mesh);
-      assert.equal(meshes.length,1,site.id);
-      const geometry = meshes[0].geometry;
-      assert.ok(geometry.getAttribute('position').count < 5000,site.id);
+      assert.equal(populateExpeditionProduce(site,layout.id,base,harvest,host,vegetation,resources),true,site.id);
+      const meshes:THREE.Mesh[]=[];
+      harvest.traverse(object=>{if(object instanceof THREE.Mesh)meshes.push(object);});
+      if(site.role==='sap'){
+        const fixture=birchSapSourceVisual(harvest);
+        assert.ok(fixture?.hook&&fixture.mouth&&fixture.stand,site.id);
+        assert.ok(meshes.length<=10,site.id);
+        continue;
+      }
+      const count=EXPEDITION_RESOURCES[site.role].capacity;
+      assert.equal(meshes.length,count,site.id);
+      const vertices=meshes.reduce((count,mesh)=>count+mesh.geometry.getAttribute('position').count,0);
+      assert.ok(vertices<5000,site.id);
       base.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(harvest);
       const center = bounds.getCenter(new THREE.Vector3());
       assert.ok(bounds.min.y >= expeditionHeightAt(layout.id,center.x,center.z)-.22,site.id);
-      if (site.role === 'tree-fruit') assert.ok(host && bounds.min.y > host.y + 2.1,site.id);
-      if (site.role === 'berry') assert.ok(host && bounds.max.y < host.y + 1.8,site.id);
+      if (site.role === 'tree-fruit') assert.ok(host && bounds.min.y > site.y + .85 && bounds.max.y < site.y+1.55,site.id);
       if (site.substrate === 'standing-trunk') assert.ok(host && bounds.min.y > host.y+.5,site.id);
       if (site.substrate) extents.set(site.role, bounds.getSize(new THREE.Vector3()));
+      if(site.role==='tree-fruit')continue;
+      const visual=expeditionGatherVisual(harvest);
+      assert.ok(visual,site.id);
+      assert.equal(visual.itemId,expeditionResourceItem(site.role,layout.id));
+      assert.ok(expeditionCanStand(layout,visual.stand.x,visual.stand.z),site.id);
+      assert.ok(expeditionSegmentWalkable(layout,visual.stand,site,.24),site.id);
+      for(let remaining=count;remaining>0;remaining--){
+        const point=visual.target(remaining,new THREE.Vector3()), orientation=visual.orientation(remaining,new THREE.Quaternion());
+        assert.ok(point?.toArray().every(Number.isFinite)&&orientation?.toArray().every(Number.isFinite),site.id);
+        assert.ok(Math.hypot(point.x-visual.stand.x,point.z-visual.stand.z)<.65,site.id);
+        visual.update(remaining,true);
+        assert.equal(harvest.children.filter(child=>child.visible).length,remaining-1,site.id);
+        assert.deepEqual(visual.target(remaining,new THREE.Vector3()),point);
+        assert.deepEqual(visual.orientation(remaining,new THREE.Quaternion()),orientation);
+      }
+      visual.update(count);
+      assert.equal(harvest.children.filter(child=>child.visible).length,count,site.id);
+      assert.equal(visual.target(0,new THREE.Vector3()),null,site.id);
     }
     vegetation.dispose(); resources.dispose();
     assert.equal(resources.stats().extras,0);

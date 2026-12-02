@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ExpeditionPoint} from '../content/forest-expedition.ts';
-import {expeditionHabitatAt, expeditionHeightAt, expeditionPathDistance} from '../world/forest-expedition.ts';
+import type {ExpeditionWoodSpec} from '../content/expedition-resources.ts';
+import {EXPEDITION_SUPPLY_TABLE,isExpeditionWorkItem} from '../content/expedition-work.ts';
+import type {ExpeditionWorkBatch} from '../content/expedition-work.ts';
+import {expeditionCanStand,expeditionHabitatAt,expeditionHeightAt,expeditionPathDistance,expeditionSegmentWalkable} from '../world/forest-expedition.ts';
 import type {ExpeditionLayout} from '../world/forest-expedition.ts';
 import {Resources} from './resources.ts';
 import {createExpeditionActor} from './expedition-actor.ts';
@@ -10,13 +13,17 @@ import {createExpeditionVegetation} from './expedition-vegetation.ts';
 import type {ExpeditionCrownVolume} from './expedition-vegetation.ts';
 import {populateExpeditionProduce} from './expedition-produce.ts';
 import {createForestExpeditionLighting} from './lighting/forest-expedition-lighting.ts';
+import {createExpeditionWorkPresentation} from './expedition-work-presentation.ts';
+import {createExpeditionWorkObject,placeExpeditionGroundObject} from './expedition-work-item.ts';
+import type {ExpeditionWorkView} from './expedition-work-view.ts';
 
 export type ExpeditionPick = {kind: 'source' | 'landmark'; id: string} | {kind: 'drop'; key: string} | {kind: 'supply'} | {kind: 'ground'; point: ExpeditionPoint};
 export type ExpeditionSceneView = {
   player: ExpeditionPoint & {facing: number; speed: number}; gathering: number|null; carryingWood: boolean;
   sources: Record<string, {remaining: number}>;
-  drops: {key: string; x: number; z: number; itemId: string; quantity: number}[];
+  drops: {key:string;x:number;z:number;itemId:string;quantity:number;sourceId?:string;wood?:ExpeditionWoodSpec;groundYaw?:number}[];
   selected: ExpeditionPick | null;
+  work?:ExpeditionWorkView;
 };
 const TAU = Math.PI * 2;
 function seeded(seed: number) {let value = seed >>> 0; return () => {value = Math.imul(1664525, value) + 1013904223; return (value >>> 0) / 4294967296;};}
@@ -42,9 +49,11 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
   let layout: ExpeditionLayout, mapOwner: Resources | null = null, mapRoot = new THREE.Group();
   let vegetation: ReturnType<typeof createExpeditionVegetation> | null = null;
   let lighting: ReturnType<typeof createForestExpeditionLighting> | null = null;
+  let work:ReturnType<typeof createExpeditionWorkPresentation>;
   let terrain: THREE.Mesh, sources = new Map<string, THREE.Group>(), dropRoot = new THREE.Group(), dropKey = '';
   let pickRoots: THREE.Object3D[] = [], treeChunks: {group: THREE.Group; volumes: ExpeditionCrownVolume[]}[] = [];
   let selection: THREE.Object3D, destination: THREE.Object3D, supplyGlow: THREE.Object3D;
+  let supplyPickVolume: THREE.Mesh;
   let dropHitMaterial: THREE.MeshBasicMaterial | null = null;
   let yaw = .18, pitch = .58, distance = 38, targetDistance = 38, snapCamera = true, disposed = false;
   let diagnostics: 'final' | 'terrain' | 'wood' = 'final';
@@ -142,6 +151,8 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       const harvest = new THREE.Group(); harvest.name = 'harvest'; base.add(harvest);
       const host = site.hostTreeId ? trees.get(site.hostTreeId) : undefined;
       const detailed = populateExpeditionProduce(site,current.id,base,harvest,host,vegetation!,resources);
+      const fixedWork=work.addSource(site,harvest);
+      if(fixedWork)base.userData.fixedWork=true;
       if (!detailed) {
         if (site.role === 'soil-fungus') {
           const group = actor.templates.mushrooms.clone(true); group.scale.setScalar(1.65); harvest.add(group);
@@ -150,15 +161,6 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
         } else if (site.role === 'long-timber') {
           harvest.add(vegetation!.createFeature({id: site.id + '-wood', kind: 'fallen-log', x: 0, y: .05, z: 0, length: 5.4, radius: .40, rotation: 1.05}));
           base.add(vegetation!.createFeature({id: site.id + '-root', kind: 'root-plate', x: -2.65 * Math.cos(1.05), y: 0, z: 2.65 * Math.sin(1.05), radius: .8, height: 1.7, rotation: 1.05 + Math.PI}));
-        } else if (site.role === 'sap') {
-          const surface = host && vegetation!.trunkSurface(host,new THREE.Vector3(site.x,site.y,site.z),.56);
-          if (surface && host) {
-            const outward = new THREE.Vector3(site.x-host.x,0,site.z-host.z).normalize();
-            base.position.copy(surface).addScaledVector(outward,.27);
-            base.position.y -= .43;
-          }
-          primitive(resources.geometry('sap-pot', () => new THREE.CylinderGeometry(.32, .28, .44, 10, 1, true)), resources.material('#9d8868', .75), base, 0, .23, 0);
-          primitive(resources.geometry('sap-surface', () => new THREE.CircleGeometry(.27, 16)), resources.material('#a4ba96', .45), harvest, 0, .38, 0).rotation.x = -Math.PI / 2;
         } else {
           for (let i = 0; i < 5; i++) {
             const item = primitive(sphere, resources.material('#86664b', .6), harvest, Math.sin(i * 2) * .45, .16, Math.cos(i * 2) * .42);
@@ -168,12 +170,12 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       }
       const pick = {kind: 'source', id: site.id} as const;
       base.updateMatrixWorld(true);
-      const bounds = new THREE.Box3().setFromObject(harvest);
+      const bounds = new THREE.Box3().setFromObject(fixedWork??harvest);
       if (detailed && bounds.isEmpty()) throw new Error(`Missing harvest geometry: ${site.id}`);
       const center = bounds.isEmpty() ? base.position.clone() : bounds.getCenter(new THREE.Vector3());
       base.userData.visualPoint = {x:center.x,y:center.y,z:center.z};
       if (detailed) {
-        setPick(harvest,pick);
+        setPick(fixedWork??harvest,pick);
         const size = bounds.getSize(new THREE.Vector3()).addScalar(.22);
         const hit = new THREE.Mesh(resources.own(new THREE.BoxGeometry(size.x,size.y,size.z)),hitMaterial);
         hit.position.copy(base.worldToLocal(center)); hit.userData.expeditionPick = pick; base.add(hit);
@@ -186,18 +188,21 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     }
   }
   function supplyStation(current: ExpeditionLayout, resources: Resources) {
-    const root = new THREE.Group(); root.position.set(current.supply.x, expeditionHeightAt(current.id, current.supply.x, current.supply.z - 1.8), current.supply.z - 1.8); root.name = 'trail-supply';
+    const root = new THREE.Group(),z=current.supply.z+EXPEDITION_SUPPLY_TABLE.z;
+    root.position.set(current.supply.x, expeditionHeightAt(current.id, current.supply.x,z),z);root.name='trail-supply';
     const wood = resources.material('#987249', .83), dark = resources.material('#5b5036', .88);
     const box = resources.geometry('supply-box', () => new THREE.BoxGeometry(1, 1, 1));
     for (const x of [-1.15, 1.15]) for (const z of [-.55, .55]) primitive(box, wood, root, x, .6, z).scale.set(.14, 1.2, .14);
-    primitive(box, wood, root, 0, 1.18, 0).scale.set(2.75, .16, 1.48);
-    const rack = primitive(box, dark, root, .66, 1.5, .18); rack.scale.set(1, .5, .8);
+    primitive(box,wood,root,0,EXPEDITION_SUPPLY_TABLE.top-.08,0).scale.set(EXPEDITION_SUPPLY_TABLE.halfWidth*2,.16,EXPEDITION_SUPPLY_TABLE.halfDepth*2);
+    const rack = primitive(box,dark,root,.88,.29,.18);rack.scale.set(.65,.50,.74);
     for (let i = 0; i < 3; i++) primitive(box, wood, root, -.82 + i * .42, .3, -.12).scale.set(.31, .56, .72);
     for (const x of [-1.4, 1.4]) primitive(box, wood, root, x, 1.55, -.7).scale.set(.13, 3.1, .13);
     const roof = primitive(box, resources.material('#6f8060', .9), root, 0, 3.12, -.22); roof.scale.set(3.4, .18, 2.0); roof.rotation.x = -.11;
-    const hit = new THREE.Mesh(resources.geometry('supply-hit', () => new THREE.BoxGeometry(3.5, 3.4, 2)), resources.own(new THREE.MeshBasicMaterial({visible: false}))); hit.position.y = 1.7; root.add(hit);
+    supplyPickVolume = new THREE.Mesh(resources.geometry('supply-hit', () => new THREE.BoxGeometry(3.5, 3.4, 2)), resources.own(new THREE.MeshBasicMaterial({visible: false})));
+    supplyPickVolume.position.y = 1.7; root.add(supplyPickVolume);
     setPick(root, {kind: 'supply'}); pickRoots.push(root); mapRoot.add(root);
     supplyGlow = disc(2.3, '#e3cf94', .6); supplyGlow.position.set(current.supply.x, current.supply.y + .07, current.supply.z); mapRoot.add(supplyGlow);
+    return root;
   }
 
   function setMap(current: ExpeditionLayout) {
@@ -215,7 +220,10 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     // not sparse spatial cells; a 24-unit grid would fragment nearly every tree.
     const trees = current.trees, group = vegetation.batchTrees(trees, 'mid');
     mapRoot.add(group); treeChunks.push({group, volumes: group.userData.crownVolumes});
-    decorations(current, mapOwner); createSourceModels(current, mapOwner); supplyStation(current, mapOwner);
+    decorations(current,mapOwner);
+    work=createExpeditionWorkPresentation(mapOwner,mapRoot,supplyStation(current,mapOwner),
+      (x,z)=>expeditionHeightAt(current.id,x,z),root=>lighting?.bind(root));
+    createSourceModels(current,mapOwner);
     for (const landmark of current.landmarks) {
       const tree = current.trees.find(t => t.id === landmark.treeId)!;
       const proxy = new THREE.Mesh(mapOwner.own(new THREE.CylinderGeometry(tree.trunkRadius, tree.trunkRadius * 1.15, Math.min(tree.height, 18), 10)), mapOwner.own(new THREE.MeshBasicMaterial({visible: false})));
@@ -235,12 +243,23 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     for (const object of dropRoot.children) pickRoots = pickRoots.filter(root => root !== object);
     dropRoot.clear();
     for (const drop of drops) {
-      const root = new THREE.Group(); root.position.set(drop.x, expeditionHeightAt(layout.id, drop.x, drop.z) + .1, drop.z);
-      const wood = /wood|branch|timber/.test(drop.itemId);
-      const mesh = new THREE.Mesh(mapOwner!.geometry(wood ? 'ground-wood' : 'ground-sack', () => wood ? new THREE.CylinderGeometry(.18, .21, 2.5, 8) : new THREE.IcosahedronGeometry(.4, 1)), mapOwner!.material(wood ? '#9c794f' : '#b6a17a', .85));
-      mesh.rotation.z = wood ? Math.PI / 2 : 0; mesh.position.y = wood ? .2 : .3;
-      mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
-      const hit = new THREE.Mesh(mapOwner!.geometry('drop-hit', () => new THREE.SphereGeometry(1.1, 8, 6)), dropHitMaterial!); root.add(hit);
+      const resources=mapOwner!;
+      const batch=isExpeditionWorkItem(drop.itemId)?{item:drop.itemId,sourceId:drop.sourceId,wood:drop.wood,groundYaw:drop.groundYaw}:null;
+      const good=batch&&createExpeditionWorkObject(resources,batch,'ground');
+      const root=good?good.root:new THREE.Group();
+      if(good&&batch)placeExpeditionGroundObject(good,batch,drop,(x,z)=>expeditionHeightAt(layout.id,x,z));
+      else {
+        root.position.set(drop.x,expeditionHeightAt(layout.id,drop.x,drop.z)+.1,drop.z);
+        const wood = /wood|branch|timber/.test(drop.itemId);
+        const mesh = new THREE.Mesh(resources.geometry(wood ? 'ground-wood' : 'ground-sack', () => wood ? new THREE.CylinderGeometry(.18, .21, 2.5, 8) : new THREE.IcosahedronGeometry(.4,1)), resources.material(wood ? '#9c794f' : '#b6a17a', .85));
+        mesh.rotation.z=wood?Math.PI/2:0;mesh.position.y=wood ? .2 : .3;
+        mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
+      }
+      const timber=drop.itemId==='wood';
+      const hit = new THREE.Mesh(resources.geometry(timber?'timber-drop-hit':'drop-hit',()=>timber?
+        new THREE.BoxGeometry(2.7,.64,.89):new THREE.SphereGeometry(.77,8,6)),dropHitMaterial!);
+      if(timber)hit.position.y=.28;
+      root.add(hit);
       setPick(root, {kind: 'drop', key: drop.key}); pickRoots.push(root); dropRoot.add(root);
     }
     lighting?.bind(dropRoot);
@@ -254,7 +273,9 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     if (disposed || !layout) return; resize();
     const groundAt=(x:number,z:number)=>expeditionHeightAt(layout.id,x,z);
     const y=groundAt(view.player.x,view.player.z);
-    actor.update({...view.player,y,groundAt,gathering:view.gathering,carryingWood:view.carryingWood},dt);
+    const pose=work.prepare(view.work,view.sources,new THREE.Vector3(view.player.x,y,view.player.z),view.player.facing,groundAt);
+    actor.update({...view.player,facing:pose?.facing??view.player.facing,y,groundAt,gathering:view.gathering,carryingWood:view.carryingWood,work:pose},dt);
+    work.finish(actor.palm);
     target.set(view.player.x, y + 1.6, view.player.z);
     if (snapCamera) {cameraTarget.copy(target); distance = targetDistance; snapCamera = false;}
     else {cameraTarget.lerp(target, 1 - Math.exp(-7 * dt)); distance += (targetDistance - distance) * (1 - Math.exp(-8 * dt));}
@@ -274,8 +295,13 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
         vegetation!.setCrownOpacity(chunk.group, crown.id, diagnostics === 'wood' ? .02 : blocks ? .17 : 1);
       }
     }
-    for (const [id, root] of sources) root.getObjectByName('harvest')!.visible = (view.sources[id]?.remaining ?? 0) > 0;
-    updateDrops(view.drops);
+    for(const [id,root] of sources)root.getObjectByName('harvest')!.visible=root.userData.fixedWork===true||(view.sources[id]?.remaining??0)>0;
+    const transfer=view.work?.transfer;
+    const releasing=transfer?.kind==='drop'&&transfer.progress<.55&&transfer.groundKey;
+    updateDrops(releasing?view.drops.flatMap(drop=>{
+      const quantity=drop.key===transfer!.groundKey?drop.quantity-(transfer!.quantity??1):drop.quantity;
+      return quantity>0?[{...drop,quantity}]:[];
+    }):view.drops);
     selection.visible = false;
     const selected = view.selected;
     const position = selected?.kind === 'source' ? layout.resourceSites.find(s => s.id === selected.id)
@@ -287,6 +313,12 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
   }
   return {
     canvas, setMap, render, resize, walkSpeed:actor.walkSpeed, runSpeed:actor.runSpeed,
+    sourceWorkStand(id:string,remaining?:number){
+      const stand=work.sourceStand(id,remaining),site=layout.resourceSites.find(source=>source.id===id);
+      if(stand&&site&&expeditionCanStand(layout,stand.x,stand.z)&&expeditionSegmentWalkable(layout,stand,site,.24))return stand;
+      return work.sourceStand(id);
+    },
+    groundWorkContact:(batch:ExpeditionWorkBatch,point:ExpeditionPoint)=>work.groundContact(batch,point),
     yaw: () => yaw,
     orbit(dx: number, dy = 0) {yaw -= dx * .005; pitch = THREE.MathUtils.clamp(pitch + dy * .004, .16, 1.12);},
     zoom(delta: number) {targetDistance = THREE.MathUtils.clamp(targetDistance * Math.exp(delta * .001), 15, 96);},
@@ -297,12 +329,19 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     project(point: ExpeditionPoint & {y?: number}) {const p = new THREE.Vector3(point.x, point.y ?? expeditionHeightAt(layout.id, point.x, point.z) + .5, point.z).project(camera); return {x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2, visible: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1};},
     pick(clientX: number, clientY: number): ExpeditionPick | null {
       const rect = canvas.getBoundingClientRect(); cursor.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2); ray.setFromCamera(cursor, camera);
-      const hit = ray.intersectObjects(pickRoots, true).find(({object}) => object.userData.expeditionPick); if (hit) return hit.object.userData.expeditionPick as ExpeditionPick;
+      const hits=ray.intersectObjects(pickRoots,true).filter(({object})=>object.userData.expeditionPick);
+      const first=hits[0];
+      if(first?.object===supplyPickVolume){
+        // A visible item beside the rack should remain selectable inside the rack's generous hit area.
+        const solid=hits.find(({object})=>object instanceof THREE.Mesh&&object!==supplyPickVolume&&object.material!==dropHitMaterial);
+        if(solid?.object.userData.expeditionPick.kind==='drop')return solid.object.userData.expeditionPick as ExpeditionPick;
+      }
+      if(first)return first.object.userData.expeditionPick as ExpeditionPick;
       const ground = ray.intersectObject(terrain)[0]; return ground ? {kind: 'ground', point: {x: ground.point.x, z: ground.point.z}} : null;
     },
     stats: () => ({...stats, shaderErrors, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
       viewport: {width, height, dpr: renderer.getPixelRatio()}, camera: {position: camera.position.toArray(), target: cameraTarget.toArray(), distance, yaw, pitch}, renderer: renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL', postProcessing: false,
-      lighting:lighting?.stats(),footAnchors:actor.footStats(),character:actor.stats(),
+      lighting:lighting?.stats(),footAnchors:actor.footStats(),character:actor.stats(),work:work.stats(),
       sourceVisuals:Object.fromEntries([...sources].map(([id,root])=>[id,root.userData.visualPoint]))}),
     dispose() {if (disposed) return; disposed = true; lighting?.dispose(); actor.dispose(); vegetation?.dispose(); mapOwner?.dispose(); owner.dispose(); sun.shadow.dispose(); renderer.dispose(); renderer.forceContextLoss(); scene.clear();},
   };

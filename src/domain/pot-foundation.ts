@@ -1,4 +1,4 @@
-import {POT_FOUNDATION_TARGETS} from '../content/food.ts';
+import {FIRE_COOKWARE_TARGETS} from '../content/food.ts';
 import {WORKBENCH,findBlueprint} from '../content/workshop.ts';
 import {findUpgradeProfile} from '../content/upgrades.ts';
 import type {GameState} from './state.ts';
@@ -6,7 +6,7 @@ import {gatheringBusy} from './gathering.ts';
 import {ritualBusy} from './ritual.ts';
 
 const near=(host:GameState)=>Math.hypot(host.player.x-WORKBENCH.stand.x,host.player.z-WORKBENCH.stand.z)<=.8;
-const plans=()=>POT_FOUNDATION_TARGETS.map(targetId=>{
+const plans=()=>FIRE_COOKWARE_TARGETS.map(targetId=>{
   const path=findUpgradeProfile(targetId)!.paths[0],plan=findBlueprint(path.blueprintId)!;
   return {id:plan.id,targetId,name:plan.name,materials:path.materials};
 });

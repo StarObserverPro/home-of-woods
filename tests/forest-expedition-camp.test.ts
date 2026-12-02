@@ -85,7 +85,12 @@ test('a recovered log dropped in camp still counts against its own forest until 
   let forest=harvest(openCampExpedition(world,context),context,'expedition.upper.windfall-timber');
   forest=accept(advanceExpedition(forest,forest.action!.finishAt,context));
   const log=forest.inventory.stacks.find(stack=>stack.itemId==='wood')!;
+  const support=context.maps.upper.resourceSites.find(site=>site.id==='expedition.upper.windfall-timber')?.groundOutput;
+  assert.ok(support);
+  assert.deepEqual(transportLocation(log),{kind:'ground',x:support.x,z:support.z});
+  assert.equal(log.expeditionGroundYaw,support.yaw);
   forest=accept(changeExpeditionCarrying(forest,{kind:'take',key:stackKey(log)},context));
+  assert.equal(forest.inventory.stacks.find(isCarried)?.expeditionGroundYaw,undefined);
   world=campWithExpedition(world,forest,false);
   const carried=world.inventory.stacks.find(isCarried)!;
   changeCarrying(world,{kind:'drop',key:stackKey(carried)},[]);

@@ -36,6 +36,7 @@ export function createGatheringRegistry(options: {
   }
   for (const s of sources.values()) {
     if (!definitions.has(s.definitionId) || !s.region || ![s.x, s.z, s.targetAnchor.x, s.targetAnchor.y, s.targetAnchor.z].every(Number.isFinite) || Math.hypot(s.x - s.targetAnchor.x, s.z - s.targetAnchor.z) > .01) throw new Error(`Invalid source: ${s.sourceId}`);
+    if(s.workStand&&![s.workStand.x,s.workStand.z].every(Number.isFinite))throw new Error(`Invalid work stand: ${s.sourceId}`);
     if (options.isReachable && !options.isReachable(s)) throw new Error(`Unreachable source: ${s.sourceId}`);
     if (Math.abs(s.targetAnchor.y - heightAt(s.x, s.z)) > .01) throw new Error(`Invalid ground anchor: ${s.sourceId}`);
     if (s.hostRef && (!s.hostRef.id || !s.hostRef.slotId || !s.hostKind || !s.placement || !Object.values(TREE_RESOURCE_ANCHORS).some(a => a.kind === s.placement && (a.hosts as readonly string[]).includes(s.hostKind!)))) throw new Error(`Invalid host attachment: ${s.sourceId}`);

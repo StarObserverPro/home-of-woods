@@ -1,5 +1,6 @@
 import { EXPEDITION_BY_ID } from '../content/forest-expedition.ts';
 import type { ExpeditionDefinition, ExpeditionHabitat, ExpeditionId, ExpeditionPoint, ExpeditionPoint3, ExpeditionResourceRole, ExpeditionResourceSite, ExpeditionTree, ExpeditionTreeKind } from '../content/forest-expedition.ts';
+import {EXPEDITION_RESOURCES,EXPEDITION_TIMBER_GRIP_OFFSET} from '../content/expedition-resources.ts';
 
 export type ExpeditionWater = {
   id: string; points: ExpeditionPoint3[]; halfWidth: number; bankWidth: number; deepHalfWidth: number;
@@ -137,9 +138,13 @@ export function expeditionCanStand(layout: ExpeditionLayout, x: number, z: numbe
 }
 
 export function expeditionSegmentWalkable(layout: ExpeditionLayout, from: ExpeditionPoint, to: ExpeditionPoint, radius = .48) {
-  const steps = Math.max(1, Math.ceil(distance(from, to) / .45));
-  for (let i = 0; i <= steps; i++) { const t = i / steps; if (!expeditionCanStand(layout, from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, radius)) return false; }
-  return true;
+  const length=distance(from,to),steps=Math.max(1,Math.ceil(length/.30));
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    if(!landCanStand(layout.id,from.x+(to.x-from.x)*t,from.z+(to.z-from.z)*t,radius))return false;
+  }
+  return nearbyTrees(layout,(from.x+to.x)/2,(from.z+to.z)/2,length/2+radius)
+    .every(tree=>segmentDistance(tree,from,to)>expeditionTreeCollisionRadius(tree)+radius+.12);
 }
 
 type Navigation = { columns: number; rows: number; walkable: Uint8Array; connected: Uint8Array; edges: Uint8Array; point: (index: number) => ExpeditionPoint };
@@ -203,6 +208,19 @@ const hostKinds: Partial<Record<ExpeditionResourceRole, readonly ExpeditionTreeK
   resin: ['pine','spruce','fir','hemlock'], sap: ['birch','maple'], nut: ['hazel','oak','beech'], berry: ['berry'], 'tree-fruit': ['serviceberry'], 'shelf-fungus': ['maple','beech','elm'], 'long-timber': ['pine','spruce','fir','ash','elm','oak','maple','beech','birch','aspen'],
 };
 
+function timberGroundOutput(layout:ExpeditionLayout,id:string,stand:ExpeditionPoint) {
+  const half=EXPEDITION_RESOURCES['long-timber'].woodSpec!.lengthMm/2000;
+  const phase=(id.length%8)*Math.PI/4;
+  for(let index=0;index<8;index++){
+    const yaw=phase+index*Math.PI/4,sin=Math.sin(yaw),cos=Math.cos(yaw);
+    const x=stand.x+sin*.42+cos*EXPEDITION_TIMBER_GRIP_OFFSET;
+    const z=stand.z+cos*.42-sin*EXPEDITION_TIMBER_GRIP_OFFSET;
+    const ends=[{x:x-cos*half,z:z+sin*half},{x:x+cos*half,z:z-sin*half}];
+    if(expeditionSegmentWalkable(layout,ends[0],ends[1],.18))return {x,z,yaw};
+  }
+  throw new Error(`No ground support for timber ${id}`);
+}
+
 function placeResources(layout: ExpeditionLayout): ExpeditionResourceSite[] {
   const nav = navigation(layout), used = new Set<number>();
   return layout.definition.resourceAnchors.map(anchor => {
@@ -224,8 +242,11 @@ function placeResources(layout: ExpeditionLayout): ExpeditionResourceSite[] {
       if (used.has(node)) for (const [dx,dz] of [[2,0],[-2,0],[0,2],[0,-2]]) { const candidate = nearestNode(layout, { x: anchor.x + dx, z: anchor.z + dz }, 12); if (candidate >= 0 && !used.has(candidate)) { node = candidate; break; } }
     }
     if (node < 0 || used.has(node)) throw new Error(`No distinct reachable resource anchor: ${layout.id}/${anchor.key}`);
-    used.add(node); const p = nav.point(node);
-    return { id: `expedition.${layout.id}.${anchor.key}`, habitatId: anchor.habitatId, role: anchor.role, ...(anchor.substrate ? { substrate: anchor.substrate } : {}), x: p.x, z: p.z, y: expeditionHeightAt(layout.id,p.x,p.z), ...(host ? { hostTreeId: host.id } : {}) };
+    used.add(node); const p = nav.point(node),id=`expedition.${layout.id}.${anchor.key}`;
+    const output=anchor.role==='long-timber'?{groundOutput:timberGroundOutput(layout,id,p)}:{};
+    return { id, habitatId: anchor.habitatId, role: anchor.role, ...(anchor.substrate ? { substrate: anchor.substrate } : {}),
+      ...(anchor.motion ? {motion:anchor.motion} : {}),x:p.x,z:p.z,y:expeditionHeightAt(layout.id,p.x,p.z),
+      ...(host ? {hostTreeId:host.id} : {}),...output };
   });
 }
 

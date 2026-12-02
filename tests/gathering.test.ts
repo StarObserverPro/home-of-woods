@@ -10,7 +10,7 @@ import { GATHERABLES } from '../src/content/gatherables.ts';
 import { RUNTIME_MODELS } from '../src/content/assets.ts';
 import { makeGatheringSources } from '../src/world/gathering-layout.ts';
 import { makeTrees, makeColliders } from '../src/world/layout.ts';
-import { beginGather, advanceGather, commitGather, regenerationCandidate, canInteract, interactionRoute, cancelGather, gatheringBusy } from '../src/domain/gathering.ts';
+import { beginGather, advanceGather, commitGather, regenerationCandidate, canInteract, interactionRoute, cancelGather, gatheringBusy, gatheringWorkPoint } from '../src/domain/gathering.ts';
 import { gatheringSnapshot } from '../src/domain/gathering-view.ts';
 import { startPlayerChop, cancelPlayerAction, advancePlayerGather } from '../src/app/player-actions.ts';
 import { move } from '../src/domain/navigation.ts';
@@ -18,7 +18,8 @@ const assets=RUNTIME_MODELS.map(a=>a.assetId), trees=makeTrees(), blockers=makeC
 const registry=createGatheringRegistry({assetIds:assets});
 const branch=makeGatheringSources()[0], mushroom=makeGatheringSources()[1];
 function ready(source=branch,customRegistry=registry){
-  const state=createState();state.selected=source.sourceId;state.player={x:source.x-1,z:source.z,facing:0,moving:false};
+  const state=createState(),point=gatheringWorkPoint(source);
+  state.selected=source.sourceId;state.player={x:point.x-1,z:point.z,facing:0,moving:false};
   assert.ok(beginGather(state,source.sourceId,customRegistry,blockers).ok);return state;
 }
 function due(state:ReturnType<typeof createState>,r=registry){advanceGather(state,r,blockers);state.time=state.gathering.action!.startedAt!+state.gathering.action!.durationSeconds;return advanceGather(state,r,blockers);}
@@ -70,8 +71,9 @@ test('movement, target change, cancellation, changed source and obstacles before
     (s:ReturnType<typeof createState>)=>{s.player.x-=20;},
     (s:ReturnType<typeof createState>)=>{s.gathering.sources[branch.sourceId].version++;},
   ]){const state=ready();change(state);assert.equal(advancePlayerGather(state,registry,blockers),null);assert.deepEqual(state.inventory.stacks,[]);}
-  const barrier={id:'test-wall',x:branch.x-.5,z:branch.z,halfX:.1,halfZ:1};
-  assert.equal(canInteract({x:branch.x-1,z:branch.z},branch,[barrier]),false);
+  const point=gatheringWorkPoint(branch);
+  const barrier={id:'test-wall',x:point.x-.5,z:point.z,halfX:.1,halfZ:1};
+  assert.equal(canInteract({x:point.x-1,z:point.z},point,[barrier]),false);
   const state=ready(),candidate=due(state)!;
   assert.equal(commitGather(state,candidate,registry,[...blockers,barrier]),false);assert.deepEqual(state.inventory.stacks,[]);
 });

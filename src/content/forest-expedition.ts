@@ -1,15 +1,18 @@
 import { START } from './world.ts';
+import type { ExpeditionGatherMotion } from './expedition-resources.ts';
 
 /** Authored representative woodlands. Coordinates are game units; player height is about 2. */
 export type ExpeditionId = 'upper' | 'mixed' | 'lower';
 export type ExpeditionMapId = ExpeditionId;
 export type ExpeditionPoint = { x: number; z: number };
 export type ExpeditionPoint3 = ExpeditionPoint & { y: number };
+export type ExpeditionGroundOutput = ExpeditionPoint & {yaw:number};
 export type ExpeditionTreeKind = 'redwood' | 'hemlock' | 'spruce' | 'fir' | 'pine' | 'cedar' | 'oak' | 'maple' | 'beech' | 'birch' | 'aspen' | 'elm' | 'ash' | 'hazel' | 'berry' | 'serviceberry';
 export type ExpeditionResourceRole = 'soil-fungus' | 'wood-fungus' | 'berry' | 'nut' | 'resin' | 'branch' | 'long-timber' | 'curved-branch' | 'seed' | 'sap' | 'tree-fruit' | 'shelf-fungus' | 'wood-ear';
 export type ExpeditionWoodSubstrate = 'fallen-log' | 'nurse-log' | 'stump' | 'standing-trunk';
 export type ExpeditionResourceSite = ExpeditionPoint3 & {
   id: string; habitatId: string; role: ExpeditionResourceRole; hostTreeId?: string; substrate?: ExpeditionWoodSubstrate;
+  motion?:ExpeditionGatherMotion; groundOutput?:ExpeditionGroundOutput;
 };
 export type ExpeditionTree = ExpeditionPoint3 & {
   id: string; kind: ExpeditionTreeKind; height: number; trunkRadius: number; crownRadius: number;
@@ -29,7 +32,7 @@ export type ExpeditionDefinition = {
   stream: { x: number; wave: number; phase: number; y: number; slope: number; halfWidth: number; bankWidth: number; deepHalfWidth: number };
   palette: { ground: string; shade: string; path: string; rock: string; water: string; fog: string; sky: string };
   landmarks: readonly { id: string; name: string; kind: ExpeditionTreeKind; x: number; z: number; height: number; habitatId: string }[];
-  resourceAnchors: readonly { key: string; role: ExpeditionResourceRole; habitatId: string; x: number; z: number; substrate?: ExpeditionWoodSubstrate; hostKind?: ExpeditionTreeKind }[];
+  resourceAnchors: readonly { key: string; role: ExpeditionResourceRole; habitatId: string; x: number; z: number; substrate?: ExpeditionWoodSubstrate; hostKind?: ExpeditionTreeKind; motion?: ExpeditionGatherMotion }[];
 };
 
 export const EXPEDITION_TERRAIN_STEP = 2;
@@ -122,7 +125,8 @@ export const EXPEDITIONS: readonly ExpeditionDefinition[] = [
     ],
     resourceAnchors: [
       site('aspen-fungi','soil-fungus','lower-aspen',-46,4), site('birch-sap','sap','lower-aspen',-66,-4,undefined,'birch'), site('birch-seeds','seed','lower-aspen',-48,21),
-      site('hardwood-fungi','wood-fungus','lower-hardwood',-18,-45,'stump'), site('cove-serviceberry','tree-fruit','lower-hardwood',-7,-46), site('beech-nuts','nut','lower-hardwood',6,-47,undefined,'beech'), site('bent-wood','curved-branch','lower-hardwood',-36,-30),
+      site('hardwood-fungi','wood-fungus','lower-hardwood',-18,-45,'stump'), site('cove-serviceberry','tree-fruit','lower-hardwood',-7,-46),
+      {...site('beech-nuts','nut','lower-hardwood',6,-47,undefined,'beech'),motion:'pick-up'}, site('bent-wood','curved-branch','lower-hardwood',-36,-30),
       site('bank-log','wood-fungus','lower-bank',47,-28,'fallen-log'), site('bank-wood-ear','wood-ear','lower-bank',45,-20,'fallen-log'), site('ash-branch','branch','lower-bank',39,-10), site('bank-timber','long-timber','lower-bank',37,15),
       site('hazelnuts','nut','lower-edge',24,45,undefined,'hazel'), site('berries','berry','lower-edge',9,56), site('hazel-seed','seed','lower-edge',-15,54),
     ],

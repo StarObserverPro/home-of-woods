@@ -1,12 +1,13 @@
 import { CARRY_PROFILES, CARRY_RULES } from '../content/carrying.ts';
 import type { Point } from '../content/world.ts';
 import type { ExpeditionMapId, ExpeditionResourceSite } from '../content/forest-expedition.ts';
+import {EXPEDITION_WORK_GROUND_REACH} from '../content/expedition-work.ts';
 import {
   EXPEDITION_CARRY_ITEMS, EXPEDITION_RECIPES, EXPEDITION_RESOURCES,
   EXPEDITION_RULES, expeditionResourceItem,
 } from '../content/expedition-resources.ts';
 import type { ExpeditionRecipe } from '../content/expedition-resources.ts';
-import { atLocation, carriedStacks, carryingLoad } from './carrying.ts';
+import { atLocation, carriedStacks, carryingLoad, CARRY_BULK_LIMIT_REASON } from './carrying.ts';
 import type { CarryIntent } from './carrying.ts';
 import { ITEM_CATALOG, isStableId } from './item-catalog.ts';
 import {
@@ -113,6 +114,7 @@ function busyReason(state: ForestExpeditionState) { return state.action ? '先�
 function located(item: StackIdentity, destination?: TransportLocation, mapId?: ExpeditionMapId): StackIdentity {
   const value = atLocation(item, destination);
   delete value.expeditionMapId;
+  delete value.expeditionGroundYaw;
   if (destination?.kind === 'ground') value.expeditionMapId = mapId;
   if (!destination) delete value.expeditionHarvest;
   return value;
@@ -123,14 +125,15 @@ function sourceReward(state: ForestExpeditionState, sourceId: string, context: E
     itemId: expeditionResourceItem(source.site.role, source.mapId), qualityId: 'ordinary',
     expeditionOrigin: { mapId: source.mapId, sourceId, role: source.site.role },
   };
-  if (source.site.role === 'branch' || source.site.role === 'curved-branch') {
-    reward.wood = woodBatch({ lengthMm: source.site.role === 'branch' ? 850 : 1200, thicknessMm: 80, straightness: source.site.role === 'branch' ? 'straight' : 'curved' });
-  }
-  if (source.site.role === 'long-timber') {
-    reward.wood = woodBatch({ lengthMm: 2600, thicknessMm: 180, straightness: 'straight' });
+  if (source.definition.woodSpec) reward.wood = woodBatch({...source.definition.woodSpec});
+  if (source.definition.timberCost) {
     reward.expeditionHarvest = { mapId: source.mapId, sourceId, actionId: state.action?.id ?? `expedition-${state.nextAction}` };
   }
-  return located(reward, source.definition.destination === 'ground' ? { kind: 'ground', x: source.site.x, z: source.site.z } : { kind: 'carried' }, source.mapId);
+  if(source.definition.destination!=='ground')return located(reward,{kind:'carried'},source.mapId);
+  const floor=source.site.groundOutput??source.site;
+  const dropped=located(reward,{kind:'ground',x:floor.x,z:floor.z},source.mapId);
+  if(source.site.groundOutput)dropped.expeditionGroundYaw=source.site.groundOutput.yaw;
+  return dropped;
 }
 function gatherInventory(state: ForestExpeditionState, sourceId: string, context: ExpeditionContext): InventoryState {
   const source = findSource(context, sourceId)!;
@@ -153,7 +156,12 @@ function gatherLoadReason(state: ForestExpeditionState, sourceId: string, contex
     if (index < 0) return '要先从补给架带上一只空收液罐。';
     carried = carried.map((stack, i) => i === index ? { ...stack, quantity: stack.quantity - 1 } : stack);
   }
-  return carryingLoad([...carried, { ...sourceReward(state, sourceId, context), quantity: 1 }], CARRY_PROFILES[carryMethod(state.inventory.carryMode)], 1, carryRegistry).reason;
+  const candidate = [...carried, { ...sourceReward(state, sourceId, context), quantity: 1 }];
+  const method = carryMethod(state.inventory.carryMode);
+  const { reason } = carryingLoad(candidate, CARRY_PROFILES[method], 1, carryRegistry);
+  if (reason !== CARRY_BULK_LIMIT_REASON) return reason;
+  if (method === 'hands' && !carryingLoad(candidate, CARRY_PROFILES.bundle, 1, carryRegistry).reason) return reason;
+  return '手里放不下了，先到样区补给架存放一些。';
 }
 function gatherReason(state: ForestExpeditionState, sourceId: string, context: ExpeditionContext, ignoreBusy = false): string {
   const source = findSource(context, sourceId), life = state.sources[sourceId];
@@ -317,7 +325,7 @@ export function advanceExpedition(state: ForestExpeditionState, now: number, con
   return result(next, message);
 }
 
-export function changeExpeditionCarrying(state: ForestExpeditionState, intent: CarryIntent, context: ExpeditionContext): ExpeditionResult {
+export function changeExpeditionCarrying(state: ForestExpeditionState, intent: CarryIntent, context: ExpeditionContext, dropPoint?:Point): ExpeditionResult {
   if (state.action) return result(state, busyReason(state), false);
   if (intent.kind === 'method') {
     const method = carryMethod(intent.method), load = carryingLoad(carriedStacks(state.inventory), CARRY_PROFILES[method], 1, carryRegistry);
@@ -337,8 +345,11 @@ export function changeExpeditionCarrying(state: ForestExpeditionState, intent: C
   let destination: TransportLocation;
   if (intent.kind === 'drop') {
     if (!isCarried(stack)) return result(state, '只能放下随身材料。', false);
-    if (context.canStand && !context.canStand(state.activeMapId, state.player)) return result(state, '先走到空地再放下材料。', false);
-    destination = { kind: 'ground', x: state.player.x, z: state.player.z };
+    const floor=dropPoint??state.player;
+    if (!validPoint(floor) || context.canStand?.(state.activeMapId,floor)===false ||
+      (dropPoint&&(distance(state.player,floor)>EXPEDITION_WORK_GROUND_REACH+.01 || !passable(context,state.activeMapId,state.player,floor))))
+      return result(state, '先走到空地再放下材料。', false);
+    destination = { kind: 'ground', ...floor };
   } else if (intent.kind === 'withdraw') {
     if (!isStored(stack)) return result(state, '这份材料不在样区补给架。', false);
     if (!supplyNear(state, context)) return result(state, '先走近样区补给架，再取材料。', false, context.maps[state.activeMapId].supply);
@@ -382,7 +393,9 @@ export function expeditionStackName(stack: StackIdentity): string {
   return EXPEDITION_ITEM_CATALOG.items.get(stack.itemId)?.name ?? stack.itemId;
 }
 export function expeditionSnapshot(state: ForestExpeditionState, context: ExpeditionContext) {
-  const describe = (stack: InventoryStack) => ({ key: stackKey(stack), itemId: stack.itemId, name: expeditionStackName(stack), label: expeditionStackName(stack), quantity: stack.quantity, pendingMapId: pendingOrigin(stack) });
+  const describe = (stack: InventoryStack) => ({ key: stackKey(stack), itemId: stack.itemId, name: expeditionStackName(stack), label: expeditionStackName(stack), quantity: stack.quantity, pendingMapId: pendingOrigin(stack),
+    sourceId:isRecord(stack.expeditionOrigin)&&typeof stack.expeditionOrigin.sourceId==='string'?stack.expeditionOrigin.sourceId:undefined,
+    wood:stack.wood?.spec??undefined,groundYaw:typeof stack.expeditionGroundYaw==='number'?stack.expeditionGroundYaw:undefined });
   const near = supplyNear(state, context), busy = !!state.action;
   const ground = state.inventory.stacks.filter(stack => transportLocation(stack)?.kind === 'ground' && stack.expeditionMapId === state.activeMapId).map(stack => {
     const location = transportLocation(stack)! as { kind: 'ground'; x: number; z: number };
@@ -399,7 +412,8 @@ export function expeditionSnapshot(state: ForestExpeditionState, context: Expedi
   } : null;
   const recipes = EXPEDITION_RECIPES.map(recipe => {
     const plan = recipePlan(state, recipe), reason = !near ? '先走近补给架' : busy ? busyReason(state) : plan.missing.join('，');
-    return { ...recipe, ready: !reason, enabled: !reason, reason, missing: plan.missing };
+    const outputs=recipe.outputs.map(output=>({...output,name:EXPEDITION_ITEM_CATALOG.items.get(output.itemId)?.name??output.itemId}));
+    return { ...recipe,outputs, ready: !reason, enabled: !reason, reason, missing: plan.missing };
   });
   const timber = { ...state.timber, remaining: state.timber.limit - state.timber.used, pendingByMap: Object.fromEntries(EXPEDITION_RULES.mapIds.map(mapId => [mapId, pendingExpeditionTimber(state, mapId, context)])) as Record<ExpeditionMapId, number> };
   return {
@@ -441,6 +455,8 @@ export function restoreForestExpedition(raw: string | unknown, context: Expediti
   inventory.stacks = validateInventory(inventory);
   for (const stack of inventory.stacks) {
     if (stack.expeditionMapId !== undefined && !isMapId(stack.expeditionMapId)) throw new Error('Invalid expedition ground map');
+    if(stack.expeditionGroundYaw!==undefined&&(typeof stack.expeditionGroundYaw!=='number'||!Number.isFinite(stack.expeditionGroundYaw)||
+      transportLocation(stack)?.kind!=='ground'))throw new Error('Invalid expedition ground pose');
     if (stack.expeditionHarvest !== undefined && (!isRecord(stack.expeditionHarvest) || !isMapId(stack.expeditionHarvest.mapId) || typeof stack.expeditionHarvest.sourceId !== 'string')) throw new Error('Invalid expedition timber origin');
   }
   const action = value.action;

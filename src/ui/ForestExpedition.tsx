@@ -4,6 +4,7 @@ import type {ForestExpeditionRuntime} from '../app/forest-expedition-runtime.ts'
 import {EXPEDITIONS, EXPEDITION_BY_ID} from '../content/forest-expedition.ts';
 import type {ExpeditionPoint} from '../content/forest-expedition.ts';
 import type {ForestExpeditionSnapshot} from '../domain/forest-expedition.ts';
+import type {CarryIntent} from '../domain/carrying.ts';
 import {GameIcon} from './GameIcon.tsx';
 import {itemIcon} from './art-icons.ts';
 import {TimberButton, TimberHeading, TimberPanel} from './timber/components.tsx';
@@ -121,9 +122,9 @@ export function ForestExpeditionApp({runtime,onReturn}: {runtime: ForestExpediti
     closePanel(); runtime.select({kind: 'drop', key: stack.key}); runtime.walkTo(stack.point);
   };
   const process = (recipeId: string) => {
-    runtime.process(recipeId);
-    if (runtime.snapshot().domain.action?.kind === 'process') closePanel();
+    if(runtime.process(recipeId))closePanel();
   };
+  const carry = (intent:CarryIntent) => {if(runtime.carry(intent))closePanel();};
   const sources = useMemo(() => [...domain.sources].sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id)), [domain.sources]);
   const ground = useMemo(() => [...domain.ground].sort((a, b) => a.distance - b.distance || a.key.localeCompare(b.key)), [domain.ground]);
   const selected = view.selected;
@@ -148,22 +149,22 @@ export function ForestExpeditionApp({runtime,onReturn}: {runtime: ForestExpediti
       {bagTab === 'carried' && <PagedList items={domain.carried} label="随身物品" empty="行囊还是空的。走近林间物产，采集后就会放在这里。" render={stack =>
         <div key={stack.key} className="expedition-stock-row" data-ui-grid="row">
           <div className="expedition-row-copy"><strong><ProduceName itemId={stack.itemId}>{stack.name} × {stack.quantity}</ProduceName></strong>{stack.pendingMapId && <small>{pendingLabel(stack.pendingMapId)}</small>}</div>
-          <div className="expedition-row-actions"><TimberButton emphasis="quiet" disabled={busy || view.paused} aria-label={`放下全部${stack.name}`} onClick={() => runtime.carry({kind: 'drop', key: stack.key, quantity: 'max'})}>放下</TimberButton>
-            <TimberButton disabled={busy || view.paused} aria-label={domain.storage.near ? `存入全部${stack.name}` : '走到补给架'} onClick={() => domain.storage.near ? runtime.carry({kind: 'store', key: stack.key}) : supply()}>{domain.storage.near ? '存入' : '归架'}</TimberButton></div>
+          <div className="expedition-row-actions"><TimberButton emphasis="quiet" disabled={busy || view.paused} aria-label={`放下全部${stack.name}`} onClick={() => carry({kind: 'drop', key: stack.key, quantity: 'max'})}>放下</TimberButton>
+            <TimberButton disabled={busy || view.paused} aria-label={domain.storage.near ? `存入全部${stack.name}` : '走到补给架'} onClick={() => domain.storage.near ? carry({kind: 'store', key: stack.key}) : supply()}>{domain.storage.near ? '存入' : '归架'}</TimberButton></div>
         </div>}/>}
       {bagTab === 'stored' && <>
         <p className="expedition-note">三块林地共用这些寄存物。{domain.storage.near ? '在补给架旁可取回。' : '走回补给架后才能取回。'}</p>
         <PagedList items={domain.stored} label="寄存物品" empty="补给架上还没有你的材料。把随身采集物带回来存放，也能用于加工。" render={stack =>
           <div key={stack.key} className="expedition-stock-row" data-ui-grid="row"><div className="expedition-row-copy"><strong><ProduceName itemId={stack.itemId}>{stack.name}</ProduceName></strong><span>共 {stack.quantity} 份</span></div>
-            <div className="expedition-row-actions"><TimberButton disabled={busy || view.paused} aria-label={`取回一份${stack.name}`} onClick={() => domain.storage.near ? runtime.carry({kind: 'withdraw', key: stack.key, quantity: 1}) : supply()}>{domain.storage.near ? '取一份' : '去补给'}</TimberButton>
-              {domain.storage.near && stack.quantity > 1 && <TimberButton emphasis="quiet" disabled={busy || view.paused} aria-label={`尽量取回${stack.name}`} onClick={() => runtime.carry({kind: 'withdraw', key: stack.key, quantity: 'max'})}>尽量取</TimberButton>}</div>
+            <div className="expedition-row-actions"><TimberButton disabled={busy || view.paused} aria-label={`取回一份${stack.name}`} onClick={() => domain.storage.near ? carry({kind: 'withdraw', key: stack.key, quantity: 1}) : supply()}>{domain.storage.near ? '取一份' : '去补给'}</TimberButton>
+              {domain.storage.near && stack.quantity > 1 && <TimberButton emphasis="quiet" disabled={busy || view.paused} aria-label={`尽量取回${stack.name}`} onClick={() => carry({kind: 'withdraw', key: stack.key, quantity: 'max'})}>尽量取</TimberButton>}</div>
           </div>}/>
       </>}
       {bagTab === 'ground' && <>
         <p className="expedition-note">这里列出本林地放下的材料；离开后仍会留在原处。</p>
         <PagedList items={ground} label="地面物品" empty="这块林地没有尚未拿回的材料。" render={stack =>
           <div key={stack.key} className="expedition-stock-row" data-ui-grid="row"><div className="expedition-row-copy"><strong><ProduceName itemId={stack.itemId}>{stack.name} × {stack.quantity}</ProduceName></strong><span>{distanceLabel(stack.distance)}</span>{stack.near && stack.takeReason && <small>{stack.takeReason}</small>}</div>
-            <TimberButton disabled={view.paused || (stack.near && !!stack.takeReason)} onClick={() => stack.near ? runtime.carry({kind: 'take', key: stack.key, quantity: 'max'}) : inspectGround(stack)}>{stack.near ? '拿起来' : '走近'}</TimberButton>
+            <TimberButton disabled={view.paused || (stack.near && !!stack.takeReason)} onClick={() => stack.near ? carry({kind: 'take', key: stack.key, quantity: 'max'}) : inspectGround(stack)}>{stack.near ? '拿起来' : '走近'}</TimberButton>
           </div>}/>
       </>}
       {domain.carryLoad.reason && <p className="expedition-note" role="status">{domain.carryLoad.reason}</p>}
@@ -186,17 +187,30 @@ export function ForestExpeditionApp({runtime,onReturn}: {runtime: ForestExpediti
 
   function renderSupply() {
     return <>
-      <p className="expedition-note">把材料放上共用补给架，再晾制、劈柴或熬煮。</p>
+      <p className="expedition-note">把原料归架，再选择要做的加工。</p>
       <div className="expedition-supply-actions" data-ui-grid="row">
-        <TimberButton disabled={!domain.storage.near || !domain.carried.length || busy || view.paused} onClick={() => runtime.carry({kind: 'store'})}>存入随身物品</TimberButton>
-        <TimberButton emphasis="quiet" disabled={!domain.storage.canClaimContainer || view.paused} onClick={() => runtime.claimContainer()}>{domain.storage.containerIssued ? '收液罐已领' : '领取收液罐'}</TimberButton>
+        <TimberButton disabled={!domain.storage.near || !domain.carried.length || busy || view.paused} onClick={() => carry({kind: 'store'})}>存入随身物品</TimberButton>
+        <TimberButton emphasis="quiet" disabled={!domain.storage.canClaimContainer || view.paused} onClick={() => {if(runtime.claimContainer())closePanel();}}>{domain.storage.containerIssued ? '收液罐已领' : '领取收液罐'}</TimberButton>
       </div>
       {!domain.storage.near && <TimberButton onClick={() => {closePanel(); runtime.returnToSupply();}}>走回补给架</TimberButton>}
       <PagedList items={domain.recipes} pageSize={2} label="林间加工" empty="目前没有可做的加工。" render={recipe =>
         <div key={recipe.id} className="expedition-recipe" data-ui-grid="content">
           <div className="expedition-recipe-heading" data-ui-grid="row"><strong>{recipe.name}</strong><span>{durationLabel(recipe.durationSeconds)}</span></div>
           <p>{recipe.description}</p>
-          <div className="expedition-recipe-bottom" data-ui-grid="row"><div><span className="expedition-muted">{recipe.inputs.map(input => `${input.label} × ${input.quantity}`).join(' · ')}</span>
+          <ul className="expedition-recipe-ingredients" aria-label="原料" data-ui-grid="row">
+            {recipe.inputs.map(input=><li key={input.label}>
+              <div className="expedition-recipe-icons" aria-hidden="true">
+                {input.itemIds.map(itemId=><GameIcon key={itemId} name={itemIcon(itemId)} size={24}/>)}
+              </div>
+              <span>{input.label} × {input.quantity}</span>
+            </li>)}
+          </ul>
+          <div className="expedition-recipe-bottom" data-ui-grid="row"><div>
+            <ul className="expedition-recipe-yield" aria-label="产物">
+              {recipe.outputs.map(output=><li key={output.itemId}>
+                <ProduceName itemId={output.itemId}>{output.name} × {output.quantity}</ProduceName>
+              </li>)}
+            </ul>
             {recipe.reason && <small>{recipe.reason}</small>}</div><TimberButton disabled={!recipe.enabled || view.paused} onClick={() => process(recipe.id)}>开始</TimberButton></div>
         </div>}/>
     </>;
