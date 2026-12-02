@@ -1,2 +1,27 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><meta name="theme-color" content="#eef0dc"/><meta name="description" content="在山间安一个家。漫步混交林，沿小径走向溪谷。"/><title>森林之家 · 山谷初见</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <meta name="theme-color" content="#eef0dc"/>
+  <meta name="description" content="在山间安一个家。漫步混交林，沿小径走向溪谷。"/>
+  <title>森林之家 · 山谷初见</title>
+</head>
+<body>
+  <div id="root"></div>
+  <section id="game-entry" class="game-entry loading" aria-labelledby="entry-title" data-how-ui="timber" data-ui-grid-root="viewport">
+    <div class="entry-art" aria-hidden="true"></div>
+    <div class="entry-content" data-ui-grid="content">
+      <h1 id="entry-title">森林之家</h1>
+      <div class="entry-status" data-ui-grid="row">
+        <span data-entry-status role="status">正在打开开场画</span>
+        <span data-entry-value aria-hidden="true">0%</span>
+      </div>
+      <progress aria-label="入场进度" max="100" value="0"></progress>
+      <p class="entry-error" role="alert" hidden></p>
+      <button class="entry-retry" type="button" data-timber-surface="button" hidden>重新进入</button>
+    </div>
+  </section>
+  <script type="module" src="/src/entry.ts"></script>
+</body>
+</html>
