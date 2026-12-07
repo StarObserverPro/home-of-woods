@@ -21,6 +21,11 @@ const suites = {
   'timber-mobile': timber('mobile'),
   'timber-modules': timber('modules'),
   'timber-baseline': timber('baseline'),
+  'timber-integration': {
+    script: 'timber-integration-browser.mjs',
+    output: 'TIMBER_EVIDENCE_DIR',
+    tests: timberTests,
+  },
 };
 
 function timber(scope) {

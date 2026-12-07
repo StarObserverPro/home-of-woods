@@ -1,5 +1,16 @@
 name: Timber UI Review
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/timber-ui.yml'
+      - 'index.html'
+      - 'src/entry.ts'
+      - 'src/ui/entry*'
+      - 'src/ui/CampForestTrip.tsx'
+      - 'src/ui/ForestExpedition.tsx'
+      - 'src/ui/forest-expedition.css'
+      - 'src/ui/timber/game-layout.css'
+      - 'tools/verification/timber-integration-browser.mjs'
   workflow_dispatch:
     inputs:
       scope:
@@ -7,11 +18,11 @@ on:
         required: true
         default: desktop
         type: choice
-        options: [desktop, mobile, modules, baseline, all]
+        options: [desktop, mobile, modules, baseline, integration, all]
 permissions:
   contents: read
 concurrency:
-  group: timber-ui-${{ github.ref }}-${{ inputs.scope }}
+  group: timber-ui-${{ github.ref }}-${{ inputs.scope || 'integration' }}
   cancel-in-progress: true
 jobs:
   timber-ui:
@@ -20,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: ${{ fromJSON(inputs.scope == 'all' && '["desktop","mobile","modules","baseline"]' || format('["{0}"]', inputs.scope)) }}
+        scope: ${{ fromJSON(inputs.scope == 'all' && '["desktop","mobile","modules","baseline","integration"]' || format('["{0}"]', inputs.scope || 'integration')) }}
     steps:
       - uses: actions/checkout@v7
         with:
