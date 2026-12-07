@@ -60,7 +60,10 @@ async function run(name, viewport, touch, operation) {
   const record = (message) => report.errors.push({ flow: name, message });
   page.on('pageerror', error => record(String(error)));
   page.on('console', message => {
-    if (message.type() === 'error' || /shader error|GL_INVALID/i.test(message.text())) record(message.text());
+    if (message.type() === 'error' || /shader error|GL_INVALID/i.test(message.text())) {
+      const { url } = message.location();
+      record(url ? `${message.text()} (${url})` : message.text());
+    }
   });
   page.on('response', response => {
     if (response.url().startsWith(origin) && response.status() >= 400) record(`${response.status()} ${response.url()}`);
