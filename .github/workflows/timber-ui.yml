@@ -45,9 +45,19 @@ jobs:
         if: matrix.scope == 'modules'
         run: npm --prefix sandbox/woodworking ci
       - name: Install Chromium and Chinese fonts
+        timeout-minutes: 5
+        env:
+          REVIEW_SCOPE: ${{ matrix.scope }}
         run: |
-          npm exec -- playwright install --with-deps chromium
-          sudo apt-get install -y fonts-noto-cjk
+          if [[ "$REVIEW_SCOPE" == integration ]] && review_browser=$(command -v google-chrome || command -v chromium); then
+            echo "CHROMIUM_EXECUTABLE=$review_browser" >> "$GITHUB_ENV"
+            "$review_browser" --version
+          else
+            npm exec -- playwright install --with-deps chromium
+          fi
+          if [[ -z "$(fc-list :lang=zh -f '%{family}')" ]]; then
+            sudo apt-get install -y -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 fonts-noto-cjk
+          fi
       - name: Run the same browser review as local
         env:
           HOW_REVIEW_EVIDENCE_DIR: ${{ runner.temp }}/how-timber-ui-evidence
