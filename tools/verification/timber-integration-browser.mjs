@@ -135,11 +135,17 @@ async function campMeal(page) {
     }],
   });
   await openCamp(page, false);
-  await button(page, '回到山谷').click();
+  await button(page, '回到山谷').press('Enter');
   const target = page.locator('.target-card');
   const food = target.getByRole('region', { name: '营地食物' });
-  await food.getByRole('button', { name: `${GRILLED_MUSHROOMS_NAME}，1份`, exact: true }).click();
-  await button(food, '坐下吃').click();
+  const serving = button(food, `${GRILLED_MUSHROOMS_NAME}，1份`);
+  await serving.waitFor();
+  await serving.press('Enter');
+  await food.getByRole('heading', { name: GRILLED_MUSHROOMS_NAME, exact: true }).waitFor();
+  const eat = button(food, '坐下吃');
+  await eat.waitFor();
+  assert.ok(await eat.isEnabled(), 'The selected serving must enable the meal action');
+  await eat.press('Enter');
   const hiddenTarget = page.locator('.target-card[hidden]');
   await hiddenTarget.waitFor({ state: 'attached', timeout: 10000 });
   assert.equal(await hiddenTarget.evaluate(el => getComputedStyle(el).display), 'none');
