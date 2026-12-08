@@ -182,11 +182,11 @@ export async function createRuntime(
   let restoringCaptureHold=false;
   const keys = new Set<string>(),
     stick = { x: 0, z: 0 };
-  let runToggle=false;
+  let runToggle=false,manualMovement=false;
   const running=()=>runToggle||keys.has('ShiftLeft')||keys.has('ShiftRight');
   const indoors=()=>!!cabin||!!tent;
   const inForest=()=>forestTransition||state.expedition?.active===true;
-  const resetMovementInput=()=>{keys.clear();stick.x=stick.z=0;runToggle=false;};
+  const resetMovementInput=()=>{keys.clear();stick.x=stick.z=0;runToggle=false;manualMovement=false;};
   const woodcraft=createWoodcraftSession(state,m=>{message=m;});
   if(state.selected===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===state.selected))woodcraft.activate();
   const activeColliders=()=>[...((state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0?[{id:CAMP_PROPS.dryer.id,x:CAMP_PROPS.dryer.x,z:CAMP_PROPS.dryer.z,radius:.95}]:[]),{id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2},...forestryColliders(colliders,treeById,state.forestry,state.time),...workstationColliders(),...furnitureColliders(state),...seatingColliders()];
@@ -505,14 +505,22 @@ export async function createRuntime(
         dz = 0;
       let routeDistance=Infinity;
       if(placement||woodcraft.isDropping()){sx=sz=0;state.route=[];}
-      const movementReady=indoors()||!(sx||sz||state.route.length)||view.prepareForMovement();
-      if (movementReady && (sx || sz)) {
+      const manual=!!(sx||sz);
+      if(manual){
+        // Walking intent owns cancellation even while the camera is returning.
+        // Otherwise an action can keep framing (or finish) before the first step.
         if(!indoors()){
           tentApproach=false;
-          view.inspectScene(null);
-          const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
+          if(!manualMovement)view.inspectScene(null);
+          if(workshopBusy(state)||ritualBusy(state)||gatheringBusy(state.gathering)||state.forestry.active?.phase==='chopping'){
+            const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
+          }
         }
-        state.route = [];
+        if(state.route.length)state.route=[];
+      }
+      manualMovement=manual;
+      const movementReady=indoors()||!(sx||sz||state.route.length)||view.prepareForMovement();
+      if (movementReady && (sx || sz)) {
         const length = Math.max(1, Math.hypot(sx, sz));
         sx /= length;
         sz /= length;
@@ -699,6 +707,7 @@ export async function createRuntime(
   const syncPause = () => {
     loop.setMode(desiredFrameMode());
     resetMovementInput();
+    view.clearCameraInput();
     state.player.moving = false;
     if(cabin)cabin.player.moving=false;
     if(tent)tent.player.moving=false;
@@ -1246,7 +1255,7 @@ export async function createRuntime(
     captureScene(){const image=view.capture(state),data=stats();const {worldState,...sceneStats}=data;void worldState;return {image,stats:sceneStats};},
     setMenuOpen(value:boolean) {
       menuOpen=value;
-      if(value){resetMovementInput();publishSnapshot();}
+      if(value){resetMovementInput();view.clearCameraInput();publishSnapshot();}
     },
     setInterfaceOpen(value: boolean) {
       if(destroyed||inForest()||value&&(indoors()||crossing))return;

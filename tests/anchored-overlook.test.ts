@@ -129,6 +129,75 @@ test('a furniture close view releases along a bounded radius before walking is a
   close(rig.plan().current.distance,110);
 });
 
+test('taking manual control preserves a close shot and allows walking without pulling back first',()=>{
+  const rig=createAnchoredOverlook();
+  const closePose={yaw:2.7,elevation:.28,zoom:1,distance:10};
+  rig.rotate(1.4);rig.elevate(.8,home);
+  rig.takeControl(closePose,home);
+  assert.deepEqual(rig.plan().current,closePose);
+  assert.deepEqual(rig.plan().desired,closePose,'old navigation input cannot resume behind a close shot');
+  assert.equal(rig.plan().anchor,null);
+  assert.equal(rig.plan().manualFollow,true);
+  assert.equal(rig.requestFollow(),true);
+  rig.update(1/60,{x:home.x+3,y:home.y,z:home.z});
+  assert.deepEqual(rig.plan().current,closePose,'walking does not impose a 110-unit camera radius');
+  rig.rotate(.2);rig.elevate(0,home);
+  assert.equal(rig.groundReady(),true,'a horizontal gesture does not become an aerial return');
+  settle(rig);
+  close(rig.plan().current.yaw,closePose.yaw+.2);
+  close(rig.plan().current.distance,10);
+});
+
+test('manual close zoom crosses the navigation radius continuously and reverses back into the close shot',()=>{
+  const rig=createAnchoredOverlook();
+  rig.takeControl({yaw:.4,elevation:.28,zoom:1,distance:22},home);
+  rig.zoomBy(.2,home);settle(rig);
+  close(rig.plan().current.distance,110);close(rig.plan().current.zoom,1);
+  assert.equal(rig.groundReady(),true);
+  rig.zoomBy(.9,home);settle(rig);
+  close(rig.plan().current.distance,110);close(rig.plan().current.zoom,.9);
+  assert.equal(rig.groundReady(),true,'ordinary zoom-out does not freeze walking');
+  rig.zoomBy(1/.9,home);settle(rig);
+  close(rig.plan().current.distance,110);close(rig.plan().current.zoom,1);
+  rig.zoomBy(5,home);settle(rig);
+  close(rig.plan().current.distance,22);close(rig.plan().current.zoom,1);
+  rig.zoomBy(100,home);settle(rig);
+  close(rig.plan().current.distance,OVERLOOK.minManualDistance);
+  rig.zoomBy(.001,home);settle(rig);
+  close(rig.plan().current.zoom,CAMERA.minZoom);
+  assert.ok(rig.plan().current.distance>=OVERLOOK.distance);
+  assert.equal(rig.plan().mode,'overlook','deliberately reaching the panorama still anchors its center');
+  assert.equal(rig.plan().manualFollow,false);
+});
+
+test('a terrain-raised close shot stays walkable; only a deliberate lift enters the anchored overlook',()=>{
+  const rig=createAnchoredOverlook();
+  rig.takeControl({yaw:.2,elevation:.6,zoom:1,distance:12},home);
+  rig.rotate(.1);rig.elevate(0,home);rig.zoomBy(1.1,home);settle(rig);
+  assert.equal(rig.groundReady(),true);
+  rig.elevate(-.03,home);settle(rig);
+  assert.equal(rig.groundReady(),true,'lowering an inherited pitch cannot demand aerial recovery');
+  rig.elevate(.1,home);
+  assert.equal(rig.groundReady(),false);
+  assert.equal(rig.plan().manualFollow,false);
+  settle(rig);
+  assert.equal(rig.plan().current.distance,110);
+  rig.elevate(-.5,home);settle(rig);
+  assert.equal(rig.groundReady(),true,'lowering out of a deliberate close-shot overlook cannot deadlock');
+});
+
+test('reset restores the ordinary radius from manual close follow without locking walking',()=>{
+  const rig=createAnchoredOverlook();
+  rig.takeControl({yaw:1.5,elevation:.28,zoom:1,distance:10},home);
+  rig.reset();
+  assert.equal(rig.plan().manualFollow,false);
+  assert.equal(rig.requestFollow(),true);
+  rig.update(1/60,home);
+  close(rig.plan().current.distance,10+OVERLOOK.distanceRate/60);
+  settle(rig);
+  assert.deepEqual(rig.plan().current,{yaw:CAMERA.yaw,elevation:CAMERA.elevation,zoom:CAMERA.zoom,distance:OVERLOOK.distance});
+});
+
 test('short forecast follows the same constrained orbit without consuming readiness or moving the rig',()=>{
   const rig=createAnchoredOverlook();rig.elevate(.8,home);rig.rotate(1);rig.zoomBy(.65,home);
   rig.setAdvanceScale(0);

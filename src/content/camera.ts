@@ -1,6 +1,7 @@
 /** Navigation camera only; authored action, inspection and cabin rigs keep their own framing. */
 export const OVERLOOK = {
   distance: 110,
+  minManualDistance: 5,
   maxElevation: 1.15,
   enterElevation: .38,
   enterZoom: .70,
