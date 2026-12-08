@@ -18,4 +18,17 @@ export const J01_MOTION = {
     shoulderTurnLimit: 6,
     walkHeadExtension: 7,
   },
+  hands: {
+    // Running needs more captured wrist swing to keep the thumb clear of the shirt.
+    wristSwingRetention: {rest: .30, run: .50},
+    wristSwingLimit: {rest: 22, run: 35},
+    // Degrees added to the fitted mesh's already curved bind fingers.
+    // The middle chain also carries the ring and little fingers.
+    curl: {
+      thumb: {rest: [3,3], run: [5,5]},
+      index: {rest: [4,6], run: [18,24]},
+      middle: {rest: [2,8], run: [16,28]},
+    },
+    thumbAdduction: {rest: 8, run: 13},
+  },
 } as const;

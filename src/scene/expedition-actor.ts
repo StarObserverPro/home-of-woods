@@ -8,6 +8,7 @@ import type {InventoryState} from '../domain/inventory.ts';
 import type {Resources} from './resources.ts';
 import {createFootContactAnchors} from './lighting/foot-contact-anchors.ts';
 import {createJ01Player} from './j01-player.ts';
+import type {FreeHands} from './j01-hands.ts';
 import {createRangerFooting} from './ranger-footing.ts';
 import {createWardrobeVisual} from './wardrobe-visual.ts';
 import {loadLocalCharacter} from './local-character-model.ts';
@@ -144,8 +145,14 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
       seconds+=dt;
       if(local){
         const sample=gathering?undefined:{mode:moving?(running?'run':'walk'):'idle',distance,seconds:dt,reset:first,groundAt:view.groundAt} as const;
+        // Work targets own each side independently. An undeclared left hand
+        // can still be supporting a low reach against the thigh.
+        const freeHands:FreeHands|undefined=work?{
+          l:1-THREE.MathUtils.clamp(work.hands.l?.weight??work.groundReach??0,0,1),
+          r:1-THREE.MathUtils.clamp(work.hands.r?.weight??0,0,1),
+        }:view.carryingWood?{l:0,r:0}:undefined;
         local.present(body,null,!gathering&&!moving,seconds,reducedMotion,false,gathering&&!work,!view.carryingWood&&!work,sample,
-          gathering?{kind:'crouch',groundAt:view.groundAt,lift:0,groundReach:work?.groundReach}:undefined);
+          gathering?{kind:'crouch',groundAt:view.groundAt,lift:0,groundReach:work?.groundReach}:undefined,1,freeHands);
       }else{
         motion=moving||gathering?1:Math.max(0,motion-dt/.16);
         footing?.place(view.groundAt,motion);
