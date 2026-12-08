@@ -77,6 +77,7 @@ import { makeColliders, makeTrees } from "../world/layout.ts";
 import { heightAt, zoneName } from "../world/surface.ts";
 import { createScene } from "../scene/create-scene.ts";
 import type {AtmosphereDebug} from '../scene/atmosphere-lite.ts';
+import type {CabinSurfaceDebug} from '../scene/cabin/surface.ts';
 import type {FoxReviewPose} from '../scene/fox-expression.ts';
 import type {CreekDebugMode} from '../scene/creek-surface.ts';
 import type {OverlookOpticsMode} from '../content/overlook-optics.ts';
@@ -908,7 +909,7 @@ export async function createRuntime(
   type InspectionWindow=Window&{
     __HOW_ADVANCE_SIMULATION__?:(seconds:number)=>void;
     __HOW_CAPTURE_HOLD__?:ReturnType<typeof createCaptureHoldInspection>;
-    __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;ground?:GroundDebugMode})=>void};
+    __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;cabinSurface?:CabinSurfaceDebug;ground?:GroundDebugMode})=>void};
     __HOW_FOX_REVIEW__?:{sample:(pose:FoxReviewPose)=>void};
     __HOW_CHARACTER_REVIEW__?:{sample:(pose:{seconds:number})=>void};
     __HOW_WATER_REVIEW__?:{sample:(pose:{seconds:number;mode:CreekDebugMode})=>void};
@@ -959,6 +960,10 @@ export async function createRuntime(
       if(modes.optics){
         if(!['final','off','depth','coc'].includes(modes.optics))throw new Error('Unknown optics mode');
         view.setOpticsMode(modes.optics);
+      }
+      if(modes.cabinSurface){
+        if(!['beauty','albedo','roughness','normal','identity','clay'].includes(modes.cabinSurface))throw new Error('Unknown cabin surface mode');
+        view.setCabinSurfaceMode(modes.cabinSurface);
       }
       if(modes.ground){
         if(!GROUND_DEBUG_MODES.includes(modes.ground))throw new Error('Unknown ground surface mode');

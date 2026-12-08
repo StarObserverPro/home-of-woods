@@ -11,6 +11,7 @@ import {travelAccess} from '../world/regions.ts';
 import {travelHeightAt} from '../world/traversal.ts';
 import {createCharacterWardrobe} from './character-wardrobe.ts';
 import {createCharacterLiveliness} from './character-liveliness.ts';
+import {characterMaterial} from './character-surfaces.ts';
 import type {Models} from './models.ts';
 import type {Resources} from './resources.ts';
 
@@ -23,14 +24,12 @@ export function createNeighbourPresentation(resources:Resources,models:Models){
   group.scale.setScalar(CHARACTER.worldScale);
   const body=models.clone(RIDGE_NEIGHBOUR.appearance.model);group.add(body);
   const liveliness=createCharacterLiveliness(body,{id:RIDGE_NEIGHBOUR.id,frame:group});
-  const wardrobe=createCharacterWardrobe(resources,body);wardrobe.apply(LOOK);
+  const wardrobe=createCharacterWardrobe(resources,body,models);wardrobe.apply(LOOK);
   // Replace this clone's accessory material references, never tint the shared model/material itself.
   body.getObjectByName('wardrobe:headwear:cap:head')?.traverse(object=>{
-    if(object instanceof THREE.Mesh)object.material=resources.material(RIDGE_NEIGHBOUR.appearance.hatColour,.84);
+    if(object instanceof THREE.Mesh)object.material=characterMaterial(resources,'canvas',RIDGE_NEIGHBOUR.appearance.hatColour);
   });
-  const pack=body.getObjectByName('wardrobe:back:pack:chest');
-  const packBody=pack?.children.find(object=>object instanceof THREE.Mesh);
-  if(packBody instanceof THREE.Mesh)packBody.material=resources.material(RIDGE_NEIGHBOUR.appearance.packColour,.84);
+  // Keep the field pack's authored fabric, straps and hardware material separation.
 
   const clips=new Map((models.animations.get('motions')??[]).map(clip=>[clip.name,clip]));
   const need=(name:string)=>{const clip=clips.get(name);if(!clip)throw new Error('Missing neighbour animation: '+name);return clip;};

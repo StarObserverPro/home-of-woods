@@ -1,20 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {characterModels} from './glb-fixtures.ts';
+import {characterModels,parseGeometryFile} from './glb-fixtures.ts';
 import {createCharacterWardrobe} from '../src/scene/character-wardrobe.ts';
 import {createWardrobeVisual} from '../src/scene/wardrobe-visual.ts';
 import {DEFAULT_WARDROBE,resolveWardrobe,wardrobeForMountedItems,WARDROBE_CAPABILITIES} from '../src/content/wardrobe-preview.ts';
 import {createCharacters} from '../src/scene/characters.ts';
 import {makeTrees} from '../src/world/layout.ts';
-import {createState} from '../src/domain/state.ts';
+import {createState,createStarterState} from '../src/domain/state.ts';
 import {starterWardrobeItems} from '../src/content/wardrobe.ts';
+import {buildExpeditionActor} from '../src/scene/expedition-actor.ts';
+import {Resources} from '../src/scene/resources.ts';
 
 test('the real KayKit rig accepts independent bone-following hair, outfits, hats and packs',async()=>{
   const {resources,models}=await characterModels();
   const first=models.clone('ranger'),other=models.clone('ranger');
-  const wardrobe=createCharacterWardrobe(resources,first);
-  const otherWardrobe=createCharacterWardrobe(resources,other);
+  const wardrobe=createCharacterWardrobe(resources,first,models);
+  const otherWardrobe=createCharacterWardrobe(resources,other,models);
   const root=first.getObjectByName('wardrobe:hair:ponytail:head')!;
   assert.ok(root instanceof THREE.Group);
   assert.ok(root.parent instanceof THREE.Bone);
@@ -92,8 +94,8 @@ test('rigid equipment follows the active character when its motion driver is hid
   const travelPack=new THREE.Group();
   activeBody.add(pack,scarf,travelPack);
   const gloveChanges:boolean[]=[];
-  const starter=createWardrobeVisual(resources,driver,{pack,scarf,setGloves:visible=>gloveChanges.push(visible)});
-  const wardrobe=createCharacterWardrobe(resources,driver,travelPack);
+  const starter=createWardrobeVisual(resources,driver,models,{pack,scarf,setGloves:visible=>gloveChanges.push(visible)});
+  const wardrobe=createCharacterWardrobe(resources,driver,models,travelPack);
   const inventory=createState(makeTrees()).inventory;
   inventory.instances=starterWardrobeItems();
   starter.update(inventory);
@@ -132,4 +134,73 @@ test('the live player keeps a single wardrobe look across regular and procedural
   stats=characters.stats();assert.equal(stats.mode,'walk');
   assert.equal(stats.wardrobe.action.look.hair,'bun');
   characters.dispose();resources.dispose();
+});
+
+test('the public player replaces its starter pack on both motion drivers without moving inventory',async()=>{
+  const {models,resources}=await characterModels(),trees=makeTrees();
+  const characters=createCharacters(resources,models,trees,new Map()),state=createStarterState(trees);
+  const inventory=JSON.stringify(state.inventory);
+  const packs=(name:string)=>{
+    const result:THREE.Object3D[]=[];
+    characters.player.traverse(object=>{if(object.name===name)result.push(object);});
+    return result;
+  };
+  try{
+    characters.update(state);
+    const starter=packs('starter-small-pack'),travel=packs('wardrobe:back:pack:chest');
+    assert.equal(starter.length,2,'regular and procedural drivers both own starter attachments');
+    assert.equal(travel.length,2,'regular and procedural drivers both own travel attachments');
+    assert.ok(starter.every(pack=>pack.visible));assert.ok(travel.every(pack=>!pack.visible));
+    characters.setWardrobe({back:'pack'});characters.update(state);
+    assert.ok(starter.every(pack=>!pack.visible),'selecting a travel pack hides each starter pack');
+    assert.ok(travel.every(pack=>pack.visible));
+    characters.player.updateMatrixWorld(true);
+    for(const pack of travel){
+      const center=pack.parent!.worldToLocal(new THREE.Box3().setFromObject(pack).getCenter(new THREE.Vector3()));
+      assert.ok(center.z<0,'the pack body remains behind the public character chest');
+    }
+    characters.setWardrobe({back:'none'});characters.update(state);
+    assert.ok(starter.every(pack=>pack.visible),'leaving the preview restores the equipped starter pack');
+    assert.ok(travel.every(pack=>!pack.visible));
+    assert.equal(JSON.stringify(state.inventory),inventory,'appearance never changes owned items');
+  }finally{characters.dispose();resources.dispose();}
+});
+
+test('forest entry keeps the public player equipment and replaces the starter pack with the owned travel pack',async()=>{
+  for(const travelling of [false,true]){
+    const [player,motions,fieldPack,fieldScarf]=await Promise.all([
+      'player','motions','field-pack','field-scarf',
+    ].map(name=>parseGeometryFile('public/assets/characters/'+name+'.glb')));
+    const resources=new Resources();
+    for(const model of [player,motions,fieldPack,fieldScarf])model.scene.traverse(object=>{
+      if(object instanceof THREE.SkinnedMesh)resources.own(object.skeleton);
+      if(object instanceof THREE.Mesh){
+        resources.own(object.geometry);
+        for(const material of Array.isArray(object.material)?object.material:[object.material])resources.own(material);
+      }
+    });
+    const instances=starterWardrobeItems();
+    if(travelling)instances.push({instanceId:'trail-pack',definitionId:'travel.backpack',blueprintId:'blueprint.travel-pack',
+      createdAt:0,rarityId:'common',traits:[],location:{kind:'mounted',hostId:'player',slotId:'player:back-gear'}});
+    const before=JSON.stringify(instances),decoration={...motions,scene:new THREE.Group()};
+    const actor=buildExpeditionActor(resources,{player,motions,fieldPack,fieldScarf,mushrooms:decoration,branches:decoration,j01:null},
+      {instances,reducedMotion:false});
+    const starter=actor.root.getObjectByName('starter-small-pack')!,travel=actor.root.getObjectByName('wardrobe:back:pack:chest')!;
+    const scarf=actor.root.getObjectByName('starter-linen-scarf')!;
+    try{
+      assert.equal(actor.stats().model,'KayKit R3');
+      assert.ok(starter&&travel&&scarf,'all equipment is present on the public forest actor');
+      assert.equal(starter.visible,!travelling);assert.equal(travel.visible,travelling);assert.equal(scarf.visible,true);
+      const parent=(travelling?travel:starter).parent!;
+      const localPosition=(travelling?travel:starter).position.clone();
+      for(const time of [0,.15,.3,.45]){
+        actor.update({x:time*3.8,y:0,z:0,facing:.2,speed:3.8,gathering:null,carryingWood:false,groundAt:()=>0},.15);
+        assert.equal((travelling?travel:starter).parent,parent,'walking keeps equipment on the same animated anchor');
+        assert.deepEqual((travelling?travel:starter).position.toArray(),localPosition.toArray());
+      }
+      assert.equal(JSON.stringify(instances),before,'entering the forest preserves equipment ownership');
+    }finally{actor.dispose();resources.dispose();}
+    assert.equal(starter.parent,null,'disposing the forest detaches its equipment root');
+    assert.equal(travel.parent,null);
+  }
 });

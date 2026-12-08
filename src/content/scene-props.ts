@@ -29,6 +29,12 @@ export const VIEWS = {
   fox:{label:'小狐狸 · 眼神检视',target:[-31,22.15,1.2],yaw:.18,elevation:.18,distance:3.6,zoom:1},
 
   homeLighting:{label:'木屋墙根 · 光照检视',target:[CABIN.x,23.5,CABIN.z+2],yaw:-.65,elevation:.38,distance:22,zoom:1},
+  cabinNear:{label:'木屋原木 · 门前近景',target:[CABIN.x-.6,25.2,CABIN.z+2.6],yaw:-.35,elevation:.20,distance:21,zoom:1},
+  cabinSteps:{label:'木屋踏步 · 构造近景',target:[CABIN.x-.96,22.15,CABIN.z+6.8],yaw:-.72,elevation:.30,distance:6.6,zoom:1},
+  cabinFoundation:{label:'木屋石基 · 转角近景',target:[CABIN.x-6.25,22.15,CABIN.z+4.65],yaw:-.80,elevation:.21,distance:6.8,zoom:1},
+  cabinJoinery:{label:'木屋原木 · 木节与端头',target:[CABIN.x-5.6,24.7,CABIN.z+4.65],yaw:-.58,elevation:.12,distance:7.4,zoom:1},
+  cabinRoof:{label:'木屋檐口 · 斜光检视',target:[CABIN.x-2.7,28.4,CABIN.z+2.1],yaw:-.48,elevation:.20,distance:13,zoom:1},
+  cabinFar:{label:'木屋原木 · 中远景',target:[CABIN.x,24.8,CABIN.z+1.0],yaw:-.45,elevation:.27,distance:37,zoom:1},
   tentLighting:{label:'帐篷内外 · 光照检视',target:[TENT.x,23,TENT.z],yaw:-.3,elevation:.25,distance:13,zoom:1},
   tentNear:{label:'帐门与毡布 · 近景',target:[TENT.x,24,TENT.z+1.3],yaw:-.08,elevation:.16,distance:14,zoom:1},
   tentSide:{label:'帐布弧度 · 侧面',target:[TENT.x,23.4,TENT.z],yaw:-1.0,elevation:.28,distance:17,zoom:1},

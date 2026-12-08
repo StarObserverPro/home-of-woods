@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {applyCharacterSurfaces} from './character-surfaces.ts';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {CHARACTER,LOCAL_PLAYER} from '../content/characters.ts';
 import {starterWardrobeItems} from '../content/wardrobe.ts';
@@ -10,6 +11,8 @@ import {createFootContactAnchors} from './lighting/foot-contact-anchors.ts';
 import {createJ01Player} from './j01-player.ts';
 import {createRangerFooting} from './ranger-footing.ts';
 import {createWardrobeVisual} from './wardrobe-visual.ts';
+import {createCharacterWardrobe} from './character-wardrobe.ts';
+import type {EquipmentModels} from './character-equipment.ts';
 import {loadLocalCharacter} from './local-character-model.ts';
 import type {GroundHeight} from './character-soles.ts';
 import {createExpeditionHandPose} from './expedition-work-pose.ts';
@@ -43,16 +46,19 @@ export async function createExpeditionActor(owner:Resources,appearance?:Expediti
   const get=(url:string)=>loader.loadAsync(url).then(asset=>ownModel(owner,asset));
   const local=loadLocalCharacter(loader,LOCAL_PLAYER.model).then(asset=>asset&&ownModel(owner,asset))
     .catch(error=>{console.warn('Local expedition character unavailable',error);return null;});
-  const [player,motions,mushrooms,branches,j01]=await Promise.all([
+  const [player,motions,mushrooms,branches,j01,fieldPack,fieldScarf]=await Promise.all([
     get('/assets/characters/player.glb'),get('/assets/characters/motions.glb'),
     get('/assets/gathering/mushrooms.glb'),get('/assets/gathering/branches.glb'),local,
+    get('/assets/characters/field-pack.glb'),get('/assets/characters/field-scarf.glb'),
   ]);
   if (owner.disposed) throw new Error('林地已关闭');
-  return buildExpeditionActor(owner,{player,motions,mushrooms,branches,j01},appearance);
+  return buildExpeditionActor(owner,{player,motions,mushrooms,branches,j01,fieldPack,fieldScarf},appearance);
 }
 
-export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions:GLTF;mushrooms:GLTF;branches:GLTF;j01:GLTF|null},
+export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions:GLTF;mushrooms:GLTF;branches:GLTF;j01:GLTF|null;fieldPack:GLTF;fieldScarf:GLTF},
     appearance?:ExpeditionAppearance){
+  applyCharacterSurfaces(owner,assets.player.scene,'kaykit');
+  if(assets.j01)applyCharacterSurfaces(owner,assets.j01.scene,'j01');
   const root = new THREE.Group(); root.name = 'expedition-player';
   root.scale.setScalar(CHARACTER.worldScale);
   const body = assets.player.scene; root.add(body);
@@ -67,12 +73,19 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
   const reducedMotion=appearance?.reducedMotion??globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
   const footing=local?null:createRangerFooting(root,body);
   const footAnchors=createFootContactAnchors(local?.root??body,{idPrefix:'expedition-player',toePrefix:local?'ball':'toes'});
-  const wardrobe=local?createWardrobeVisual(owner,body,local.accessoryMounts):null;
-  if(local&&wardrobe){
-    const inventory={instances:appearance?.instances??starterWardrobeItems()};
-    const look=wardrobeForMountedItems(DEFAULT_WARDROBE,inventory.instances);
-    local.clothes(inventory,look,false);wardrobe.update(inventory,look.back==='pack');
-  }
+  const equipmentTemplates=new Map([['field-pack',assets.fieldPack.scene],['field-scarf',assets.fieldScarf.scene]]);
+  const equipmentModels:EquipmentModels={clone(name){
+    const template=equipmentTemplates.get(name);
+    if(!template)throw new Error('Missing expedition equipment: '+name);
+    // These are rigid props. Their GPU resources belong to this expedition's Resources.
+    return template.clone(true);
+  }};
+  const wardrobe=createWardrobeVisual(owner,body,equipmentModels,local?.accessoryMounts);
+  const travelWardrobe=createCharacterWardrobe(owner,body,equipmentModels,local?.travelPackMount);
+  const inventory={instances:appearance?.instances??starterWardrobeItems()};
+  const look=wardrobeForMountedItems(DEFAULT_WARDROBE,inventory.instances);
+  travelWardrobe.apply(look);
+  local?.clothes(inventory,look,false);wardrobe.update(inventory,look.back==='pack',look.top);
   const hands=createExpeditionHandPose(root,local?.root??body,!!local);
   const torso={hips:body.getObjectByName('hips') as THREE.Bone,chest:body.getObjectByName('chest') as THREE.Bone,
     head:body.getObjectByName('head') as THREE.Bone};
@@ -153,6 +166,6 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
       hands.apply(work);
       bundle.visible=view.carryingWood&&!gathering&&!work;first=false;
     },
-    dispose(){hands.restore();wardrobe?.dispose();local?.dispose();mixer.stopAllAction();mixer.uncacheRoot(body);root.removeFromParent();},
+    dispose(){hands.restore();wardrobe.dispose();travelWardrobe.dispose();local?.dispose();mixer.stopAllAction();mixer.uncacheRoot(body);root.removeFromParent();},
   };
 }
