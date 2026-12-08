@@ -12,6 +12,7 @@ import { createCabinLogGeometry, createCabinTimberGeometry, createCabinStoneGeom
 import { buildingOcclusionVolumes } from '../src/scene/lighting/building-occlusion.ts';
 import { createCabinRepair } from '../src/scene/cabin-repair.ts';
 import { Models } from '../src/scene/models.ts';
+import { createCabinRoom } from '../src/scene/cabin/room.ts';
 
 async function sourceCabin() {
   const bytes = await readFile(new URL('../public/assets/m0/cabin.glb', import.meta.url));
@@ -69,6 +70,40 @@ test('the exterior stairs have five equal rises, real tread/stringer/stone conta
   } finally { resources.dispose(); }
 });
 
+test('the exterior closes the floor with a low-cost proxy while the room owns its detailed walking surface', async () => {
+  const resources = new Resources(), source = await sourceCabin(), cabin = createDetailedCabin(resources, source);
+  const room = createCabinRoom(cabin);
+  try {
+    const floor = cabin.getObjectByName('wood_floor') as THREE.Mesh<THREE.BufferGeometry>;
+    const plan = cabin.userData.cabinPlan;
+    assert.ok(floor && floor.castShadow && floor.receiveShadow);
+    assert.equal(plan.parts.filter((p: CabinPartPlan) => p.role === 'floor-board').length, 0);
+    assert.ok(cabin.userData.cabinDetail.metrics.trianglesByRole['floor-base'] <= 12, 'the outdoor floor is a closed low-detail backing');
+    assert.ok(floor.geometry.hasAttribute('cabinCoord'), 'simplification retains the physical wood sampling coordinates');
+    cabin.updateMatrixWorld(true);
+    for (const x of [-4.35, -.6, 4.35]) for (const z of [-3.15, 0, 3.15]) {
+      const top = new THREE.Raycaster(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0)).intersectObject(floor)[0];
+      const bottom = new THREE.Raycaster(new THREE.Vector3(x, 0, z), new THREE.Vector3(0, 1, 0)).intersectObject(floor)[0];
+      assert.ok(top && bottom, 'doorway and open-roof sightlines retain a solid floor on both sides');
+      close(top.point.y, CABIN_EXTERIOR.threshold.y);
+      close(bottom.point.y, .525);
+    }
+    const roomFloors: { mesh: THREE.Mesh<THREE.BufferGeometry>; firstVertex: number; vertexCount: number }[] = [];
+    room.scene.traverse(part => {
+      if (!(part instanceof THREE.Mesh)) return;
+      const range = (part.userData.parts as { name: string; firstVertex: number; vertexCount: number }[] | undefined)?.find(p => p.name === 'room:boards');
+      if (range) roomFloors.push({ mesh: part, ...range });
+    });
+    const roomFloor = roomFloors[0];
+    assert.ok(roomFloor && roomFloor.mesh.geometry !== floor.geometry, 'the entered room retains its own batched plank geometry');
+    assert.ok(roomFloor.vertexCount / 3 > 12, 'the exterior simplification must not replace the room walking surface');
+    const roomPositions = roomFloor.mesh.geometry.getAttribute('position');
+    let roomTop = -Infinity;
+    for (let i = roomFloor.firstVertex; i < roomFloor.firstVertex + roomFloor.vertexCount; i++) roomTop = Math.max(roomTop, roomPositions.getY(i));
+    close(roomTop, 0);
+  } finally { room.dispose(); resources.dispose(); }
+});
+
 test('bedded masonry follows actual sloping ground and alternating log corners have no competing volume', async () => {
   const source = await sourceCabin(), plan = createCabinDetailPlan(source);
   const stones = plan.parts.filter(p => p.kind === 'stone' && p.role.startsWith('foundation-'));
@@ -119,11 +154,37 @@ test('slow log shape changes remain inside the structural envelope and keep hori
   }
 });
 
+test('exposed board wear changes the upper silhouette without lifting the lower bearing faces', () => {
+  for (const seed of [23, 24, 25, 26]) for (const wearProfile of ['stair-tread', 'roof-board'] as const) {
+    const tread = wearProfile === 'stair-tread';
+    const size = (tread ? [2.2, .075, .24] : [5.5, .18, .52]) as [number, number, number];
+    const options = { ...CABIN_DETAIL.timber, axis: 'x' as const, seed, flatTop: tread };
+    const plain = createCabinTimberGeometry(size, options), worn = createCabinTimberGeometry(size, { ...options, wearProfile });
+    const material = new THREE.MeshBasicMaterial(), board = new THREE.Mesh(worn, material), original = new THREE.Mesh(plain, material);
+    try {
+      for (const x of [-size[0] * .35, 0, size[0] * .35]) for (const z of [-size[2] * .25, 0, size[2] * .25]) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, -1, z), new THREE.Vector3(0, 1, 0));
+        const before = ray.intersectObject(original)[0], after = ray.intersectObject(board)[0];
+        assert.ok(before && after, 'both surfaces cover the same bearing points');
+        close(after.point.y, before.point.y);
+      }
+      assert.equal(worn.userData.cabinGeometry.stations, plain.userData.cabinGeometry.stations, 'visible wear reuses the existing longitudinal sections');
+      const x = (tread ? worn.userData.cabinGeometry.wornAt - .5 : 1 / 3 - .5) * size[0];
+      const top = new THREE.Raycaster(new THREE.Vector3(x, 1, 0), new THREE.Vector3(0, -1, 0)).intersectObject(board)[0];
+      assert.ok(top, 'the worn face stays solid');
+      const hollow = size[1] / 2 - top.point.y;
+      assert.ok(hollow >= .006 && hollow <= size[1] * .22, `a broad shallow hollow must be visible and retain board thickness: ${hollow}`);
+    } finally { plain.dispose(); worn.dispose(); material.dispose(); }
+  }
+});
+
 test('generated timber and stone are closed finite solids with outward faces, and detail survives shared resource lifetime', async () => {
   for (const g of [
     createCabinLogGeometry([7, .43, .52], { axis: 'x', seed: 23 }),
     createCabinTimberGeometry([2.2, .075, .24], { axis: 'x', seed: 23, flatTop: true }),
     createCabinTimberGeometry([2.2, .075, .24], { axis: 'x', seed: 23, cup: .0015 }),
+    createCabinTimberGeometry([2.2, .075, .24], { axis: 'x', seed: 23, flatTop: true, wearProfile: 'stair-tread' }),
+    createCabinTimberGeometry([5.5, .18, .52], { axis: 'x', seed: 24, wearProfile: 'roof-board' }),
     createCabinTimberGeometry([.18, 2.4, .22], { axis: 'y', seed: 24 }),
     createCabinTimberGeometry([.24, .075, 2.2], { axis: 'z', seed: 25, flatTop: true }),
     createCabinStoneGeometry([.9, .25, .48], 23),

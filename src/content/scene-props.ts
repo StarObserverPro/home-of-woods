@@ -37,6 +37,8 @@ export const VIEWS = {
   tentNear:{label:'帐门与毡布 · 近景',target:[TENT.x,24,TENT.z+1.3],yaw:-.08,elevation:.16,distance:14,zoom:1},
   tentSide:{label:'帐布弧度 · 侧面',target:[TENT.x,23.4,TENT.z],yaw:-1.0,elevation:.28,distance:17,zoom:1},
   tentFar:{label:'帐篷纹带 · 中远景',target:[TENT.x,23,TENT.z],yaw:-.45,elevation:.3,distance:32,zoom:1},
+  tentJoinery:{label:'帐篷绳扣与木桩 · 近景',target:[TENT.x-4.8,22.8,TENT.z+3.7],yaw:-1.10,elevation:.25,distance:6,zoom:1},
+  tentRear:{label:'帐篷后脊与落地 · 检视',target:[TENT.x,23.3,TENT.z-2.5],yaw:-2.65,elevation:.18,distance:15,zoom:1},
   woodcraft:{label:'营地木料堆',target:[-29,22,7],yaw:-.65,elevation:.6,distance:14,zoom:1},
   branches:{label:'树杈与树皮',target:[-20,21.2,27],yaw:2.9,elevation:.16,distance:10,zoom:1},
   understory:{label:'树形与林下',target:[-67,28,10],yaw:-.65,elevation:.36,distance:17,zoom:1},

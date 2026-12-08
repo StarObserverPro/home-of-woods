@@ -8,6 +8,8 @@
 
 原 GLB 字节保留，运行时在 Models 注册环节编译新模板；门窗与修缮构件名称沿用。新材质及几何由营地和内景各自的 Resources 缓存与释放，不引入新的资源写入者。参数、主游戏取证入口及实测成本见 [本批范围](scopes/cabin-close-detail.md)。
 
+2026-12-08 继续使用同一原创生成器为踏板、屋面板增加上表面磨损和少量端角损失，保持底部承托。外景的 34 块室内拼板及底板合为 12 面封闭板，独立室内的地板仍由 room 构建；外景模板由 17,656 降至 14,948 三角形，无新增资产或依赖。
+
 ## 森林开场画（2026-11-26）
 
 三幅开场画为本次任务使用 OpenAI ImageGen 生成的原创输出。内容为晨光营地、雨后溪谷、金色山脊，使用特纳式雾光、调色刀厚涂和简化的低多边形轮廓。生成输入为文字，参照本项目的林相、地形与帐篷开局设定。输出权利与适用条件见 [OpenAI 使用条款](https://openai.com/policies/terms-of-use/#content)。
@@ -364,3 +366,10 @@ Three、React、ReactDOM、Scheduler的完整MIT版权与许可文字随[公开�
 ## 近身地表程序资产（2026-12-07）
 
 `src/scene/ground-detail-texture.ts` 为本项目新增确定性土石结构数据纹理生成器；固定 seed、世界尺度和通道含义在 `src/content/ground-surfaces.ts`。纹理为程序生成的线性物性场，配色复用既有地景调色，无外部图像输入。`ground-rocks.ts` 的破碎散石和七叶折脊草簇为现有 Three.js 基础几何的程序修整。材质、生成器与最终世界接线见 [本批范围](scopes/close-ground-surfaces.md)；运行时缓存由 `Resources` 释放。
+
+
+## 帐篷接地与木构细节（2026-12-07）
+
+`scene/tent/grounding.ts`、`structure.ts`、`timber.ts`、`rigging.ts` 为本批原创代码。长杆和削尖木桩采用确定性截面放样，纹理延用已准入的 `scene/wood-grain.ts` 顺纹、端纹和稳定色阶，追加顶点色与有足迹过滤的木疤；不新增下载图片、第三方模型或纹理内存。每个完整杆／桩分别为 280／300 三角面，独立帐内采用每件 128 三角面的简化截面。
+
+悬链线的数学推导参考 [Cornell Physics 3318, Lecture 14](https://uuuuuu.lassp.cornell.edu/sites/default/files/lec14.pdf)，只引用理论来源，未将讲义、图片或源代码复制入库。几何和材质由既有 `Resources` 所有者统一释放，升级物件沿用现有身份与制作事务。集成、数值检查和主游戏画面见 [本批范围](scopes/tent-grounded-joinery.md)。

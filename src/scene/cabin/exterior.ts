@@ -97,16 +97,10 @@ export function createCabinDetailPlan(source: THREE.Object3D, options: PlanOptio
     }
   });
 
-  // Retain the original floor datum and a closed structural subfloor beneath the board joints.
-  add('wood_floor', 'timber', [8.8, .175, 6.4], [0, .6125, 0], '#80694c', { role: 'floor-base', finish: 'sawn', flatTop: true });
-  const rows = 17, pitch = 6.4 / rows;
-  for (let row = 0; row < rows; row++) {
-    const split = row % 2 ? -1.55 : 1.05;
-    const spans = [[-4.4, split], [split, 4.4]];
-    spans.forEach(([lo, hi], section) => add(`wood_floor${String(row * 2 + section + 1).padStart(3, '0')}`, 'timber',
-      [hi - lo - .009, .075, pitch - .009], [(lo + hi) / 2, .7375, -3.2 + (row + .5) * pitch], '#9b815d',
-      { role: 'floor-board', axis: 'x', finish: 'deck', flatTop: true }));
-  }
+  // The separate room owns the walkable plank floor. The exterior keeps one closed
+  // backing at the same datum and footprint for the doorway, roof gaps, shadows, and AO.
+  add('wood_floor', 'timber', [8.8, .25, 6.4], [0, CABIN_EXTERIOR.threshold.y - .125, 0], '#9b815d',
+    { role: 'floor-base', axis: 'x', finish: 'deck', flatTop: true });
   // Fill the old gap between the deck edge at 3.2 and the doorway datum at 3.35.
   add('door_threshold', 'timber', [2.2, .10, .25], [-.6, .725, 3.30], '#aa8960', { role: 'threshold', axis: 'x', finish: 'deck', flatTop: true });
 
@@ -186,7 +180,11 @@ export function createDetailedCabin(resources: Resources, source: THREE.Object3D
     if (part.kind === 'log' || part.kind === 'timber' || part.kind === 'stringer') {
       geometry = part.kind === 'log' ? createCabinLogGeometry(part.size, { seed: part.seed, axis: part.axis })
         : part.kind === 'stringer' ? createCabinStringerGeometry(part.size[0], part.contour!)
-          : createCabinTimberGeometry(part.size, { ...CABIN_DETAIL.timber, seed: part.seed, axis: part.axis, flatTop: part.flatTop });
+          : part.role === 'floor-base' ? new THREE.BoxGeometry(...part.size)
+            : createCabinTimberGeometry(part.size, {
+              ...CABIN_DETAIL.timber, seed: part.seed, axis: part.axis, flatTop: part.flatTop,
+              wearProfile: part.role === 'stair-tread' ? 'stair-tread' : part.role === 'roof_board' ? 'roof-board' : undefined,
+            });
       cabinWoodCoordinates(geometry, { axis: part.axis, seed: part.seed, units: CABIN_EXTERIOR.scale });
       material = cabinWoodMaterial(resources, part.color, part.finish ?? 'weathered');
     } else if (part.kind === 'stone') {

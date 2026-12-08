@@ -22,4 +22,16 @@ export const CABIN_DETAIL = {
     stringerOffsets: [-.79, .79] as readonly number[],
   },
   timber: { bevel: .014, edgeWear: .008, cup: .0015 },
+  // Exposed board wear uses the existing length stations. Values are inward
+  // losses in local units; the lower bearing faces remain unchanged.
+  timberWear: {
+    'stair-tread': {
+      faceWear: .010, edgeRound: .018, edgeRecession: .024,
+      endRetreat: .026, cornerLoss: .030, cornerChance: .34,
+    },
+    'roof-board': {
+      faceWear: .030, edgeRound: .025, edgeRecession: .055,
+      endRetreat: .045, cornerLoss: .055, cornerChance: .20,
+    },
+  },
 } as const;

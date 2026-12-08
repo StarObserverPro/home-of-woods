@@ -3,6 +3,7 @@ import { CABIN_DETAIL } from '../../content/cabin-detail.ts';
 
 export type CabinAxis = 'x' | 'y' | 'z';
 export type CabinSize = readonly [number, number, number];
+export type CabinTimberWear = keyof typeof CABIN_DETAIL.timberWear;
 type Point = [number, number, number];
 export type CabinTimberOptions = {
   seed: string | number;
@@ -11,6 +12,7 @@ export type CabinTimberOptions = {
   edgeWear?: number;
   cup?: number;
   flatTop?: boolean;
+  wearProfile?: CabinTimberWear;
 };
 
 export function cabinSeed(value: string | number): number {
@@ -94,22 +96,36 @@ function clippedRectangle(b: number, c: number, bevel: number): [number, number]
 /** Sawn boards and trim: a real small chamfer, restrained edge loss, and a shallow cup. */
 export function createCabinTimberGeometry(size: CabinSize, options: CabinTimberOptions): THREE.BufferGeometry {
   const { a, b, c, length } = dimensions(size, options.axis), seed = cabinSeed(options.seed);
+  if (options.wearProfile && a !== 0) throw new Error('Exposed cabin board wear requires the local x length axis');
   const thin = Math.min(size[b], size[c]);
   const bevel = Math.min(options.bevel ?? .014, thin * .16, length * .08);
   const wear = Math.min(options.edgeWear ?? .008, thin * .065);
   const cup = Math.min(options.cup ?? .0015, thin * .025);
   const tessellation = CABIN_DETAIL.tessellation;
+  const exposed = options.wearProfile ? CABIN_DETAIL.timberWear[options.wearProfile] : null;
+  const tread = options.wearProfile === 'stair-tread';
+  const wornSide = tread ? 1 : cabinRandom(seed, 71) > .5 ? 1 : -1;
+  const wornAt = .32 + cabinRandom(seed, 72) * .36;
+  const faceWear = exposed ? Math.min(exposed.faceWear, thin * .16) * (.68 + cabinRandom(seed, 73) * .32) : 0;
+  const edgeRound = exposed ? Math.min(exposed.edgeRound, thin * .26) * (.68 + cabinRandom(seed, 74) * .32) : 0;
+  const edgeRecession = exposed ? Math.min(exposed.edgeRecession, size[c] * .14) * (.62 + cabinRandom(seed, 75) * .38) : 0;
+  const damagedCorner = !!exposed && cabinRandom(seed, 76) < exposed.cornerChance;
+  const cornerEnd = cabinRandom(seed, 77) > .5 ? 1 : 0;
   const count = (options.flatTop ? tessellation.flatTimberStations : tessellation.shapedTimberStations) - 3;
   const end = Math.min(.075, bevel / length);
   const stations = [0, end, ...Array.from({ length: count - 1 }, (_, i) => (i + 1) / count), 1 - end, 1];
+  // A tread has one interior station: move that existing ring to the wear
+  // centre instead of adding a strip or repeating a dip at every board centre.
+  if (exposed && tread) stations[2] = wornAt;
   const sorted = [...new Set(stations)].sort((u, v) => u - v);
   const corner = Math.floor(cabinRandom(seed, 1) * 4), scarAt = .12 + cabinRandom(seed, 2) * .72;
-  const keepCup = cup > 0 && !options.flatTop && b === 1;
+  const keepCup = b === 1 && (cup > 0 && !options.flatTop || !!exposed);
   // Keep the original corner identity when dropping flat-face midpoints.
   // Only the upper midpoint contributes to the shallow cup on horizontal boards.
   const profile = clippedRectangle(size[b] / 2, size[c] / 2, bevel)
     .map(([u, v], index) => ({ u, v, index }))
     .filter(({ index }) => index % 3 !== 1 || keepCup && index === 4);
+  const measuredWear = { upperLoss: 0, edgeRetreat: 0, endRetreat: 0 };
   const rings = sorted.map((t, row) => profile.map(({ u, v, index: j }) => {
     const endInset = row === 0 || row === sorted.length - 1 ? bevel * .56 : 0;
     const slow = Math.sin(t * Math.PI) * (.35 + .65 * Math.sin(t * 3.1 + cabinRandom(seed, 3) * 6.28) ** 2);
@@ -124,10 +140,55 @@ export function createCabinTimberGeometry(size: CabinSize, options: CabinTimberO
       if (u > 0 && j % 3 === 1 && !options.flatTop) ub -= cup * Math.sin(t * Math.PI);
     }
     if (c === 1 && options.flatTop && row > 0 && row < sorted.length - 1 && Math.abs(Math.abs(v) - size[c] / 2) < 1e-8) vc = v;
-    return mapped((t - .5) * length, ub, vc, a);
+    let along = (t - .5) * length;
+    if (exposed && u > 0) {
+      const originalAlong = along, originalUpper = ub, originalSide = vc;
+      const upper = Math.min(1, u / (size[b] / 2));
+      const cross = v / (size[c] / 2), edgeSide = Math.sign(v);
+      const front = edgeSide === wornSide;
+      const rise = t <= wornAt ? t / wornAt : (1 - t) / (1 - wornAt);
+      const hollow = Math.sin(Math.max(0, rise) * Math.PI / 2);
+      const broad = Math.sin(t * Math.PI) * (.70 + .30 * Math.sin(t * 2.6 + cabinRandom(seed, 78) * 6.28) ** 2);
+      // Leave a tread's rear top edge at the authored walking datum. Its centre
+      // and rounded front lip can wear down while every lower bearing stays put.
+      if (j === 4) ub -= faceWear * hollow;
+      else if (!tread) ub -= faceWear * broad * (.35 + .45 * (cross * wornSide + 1) / 2);
+      else if (front) ub -= faceWear * hollow * .28;
+
+      if (edgeSide && (front || !tread)) {
+        const sideStrength = front ? 1 : .34 + cabinRandom(seed, 79) * .20;
+        const loss = edgeRecession * (tread ? hollow : broad) * sideStrength;
+        vc -= edgeSide * loss * upper;
+        // Move the two existing vertices of the exposed upper chamfer apart.
+        // This makes a broad worn nose, with no rounded-box subdivisions.
+        if (j === 3 || j === 5) vc -= edgeSide * edgeRound * hollow * sideStrength;
+        if (j === 2 || j === 6) ub -= edgeRound * hollow * sideStrength;
+      }
+
+      const leftEnd = Math.max(0, 1 - t / .24), rightEnd = Math.max(0, 1 - (1 - t) / .24);
+      const cutAcross = .52 + .36 * (cross * (cabinRandom(seed, 80) > .5 ? 1 : -1) + 1) / 2;
+      along += exposed.endRetreat * upper * cutAcross *
+        (leftEnd * (.55 + cabinRandom(seed, 81) * .45) - rightEnd * (.55 + cabinRandom(seed, 82) * .45));
+      if (damagedCorner && front) {
+        const nearEnd = cornerEnd ? rightEnd : leftEnd;
+        // One short missing upper corner. The adjacent end-bevel ring carries
+        // the same retreat, so the cap cannot fold over the next cross section.
+        const loss = Math.min(exposed.cornerLoss, size[c] * .20) * nearEnd * upper;
+        along += (cornerEnd ? -1 : 1) * loss;
+        vc -= edgeSide * loss * .65;
+        ub -= loss * .18;
+      }
+      measuredWear.upperLoss = Math.max(measuredWear.upperLoss, originalUpper - ub);
+      measuredWear.edgeRetreat = Math.max(measuredWear.edgeRetreat, Math.abs(originalSide - vc));
+      measuredWear.endRetreat = Math.max(measuredWear.endRetreat, Math.abs(originalAlong - along));
+    }
+    return mapped(along, ub, vc, a);
   }));
-  const geometry = closedSweep(rings);
-  geometry.userData.cabinGeometry = { type: 'sawn', axis: axes[a], seed, bevel, edgeWear: wear, cup, stations: sorted.length, sides: profile.length };
+  const geometry = closedSweep(rings, !!exposed);
+  geometry.userData.cabinGeometry = {
+    type: 'sawn', axis: axes[a], seed, bevel, edgeWear: wear, cup, stations: sorted.length, sides: profile.length,
+    ...(exposed ? { wearProfile: options.wearProfile, faceWear, edgeRound, edgeRecession, damagedCorner, cornerEnd, wornSide, wornAt, measuredWear } : {}),
+  };
   return geometry;
 }
 
