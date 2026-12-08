@@ -224,7 +224,12 @@ async function walkAcrossChunks() {
       const returning = await readStats();
       assert.ok(Math.hypot(returning.player.x-position.x, returning.player.z-position.z) < .001, 'High camera returns before walking');
       assert.deepEqual(returning.worldState.route, route, 'Returning preserves the navigation intent');
-      await waitFor(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.overlook.groundReady,300000);
+      // A 220 -> 14 return needs about 69 presented frames at maxDelta=.1.
+      // The full-resolution SwiftShader trace was still making bounded progress
+      // (distance 44.506, forest ready, no queue overrun) at the former 300s cap.
+      // Keep the real camera/viewport and exact final-pose assertions; allow
+      // enough wall time for software rendering rather than skipping the return.
+      await waitFor(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.overlook.groundReady,600000);
       const recovered=camera(await readStats());
       assert.equal(recovered.current.distance,14);assert.equal(recovered.current.elevation,0);
       flow.camera.returnedForMovement = true;
