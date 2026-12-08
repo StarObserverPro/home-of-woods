@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {OVERLOOK} from '../content/camera.ts';
+import {OVERLOOK,CAMERA_CLEARANCE} from '../content/camera.ts';
 
 export type CameraGround=(x:number,z:number)=>number;
 type Point={x:number;y:number;z:number};
@@ -11,10 +11,9 @@ export function clearCameraDistance(target:Point,position:Point,ground:CameraGro
   if(distance<.001)return distance;
   const safe=(at:number)=>{
     const t=at/distance,x=target.x+dx*t,z=target.z+dz*t;
-    // Near the actor the eye needs a small clearance; a distant valley view
-    // keeps its former three-unit safety margin. The focus itself is not a camera.
-    const margin=Math.min(3,.35+at*.06);
-    return target.y+dy*t>=ground(x,z)+margin;
+    // A level eye does not grow taller as its boom extends. The former
+    // distance-based margin falsely collided with flat ground beyond 19 units.
+    return target.y+dy*t>=ground(x,z)+CAMERA_CLEARANCE;
   };
   let previous=0;
   const steps=Math.max(1,Math.ceil(distance/1.5));

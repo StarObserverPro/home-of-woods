@@ -9,9 +9,12 @@ const smooth=(a:number,b:number,v:number)=>{
 };
 
 /** No temporal state: actual and predicted navigation use precisely this lens. */
-export function overlookAmount(pose:Pick<OrbitPose,'elevation'|'zoom'>){
+type NavigationLensPose = Pick<OrbitPose,'elevation'|'zoom'> & Partial<Pick<OrbitPose,'distance'>>;
+
+export function overlookAmount(pose:NavigationLensPose){
   if(!Number.isFinite(pose.elevation)||!Number.isFinite(pose.zoom))return 0;
-  return Math.max(smooth(OVERLOOK.enterElevation,O.fullElevation,pose.elevation),
+  const far=pose.distance===undefined?1:smooth(CAMERA.distance,OVERLOOK.distance,pose.distance);
+  return Math.max(far*smooth(OVERLOOK.enterElevation,O.fullElevation,pose.elevation),
     1-smooth(O.fullZoom,OVERLOOK.enterZoom,pose.zoom));
 }
 
@@ -21,7 +24,7 @@ export function navigationDollyScale(zoom:number){
   return 1+(O.maxDollyScale-1)*(1-smooth(O.fullZoom,OVERLOOK.enterZoom,zoom));
 }
 
-export function navigationOpticsProjection(pose:Pick<OrbitPose,'elevation'|'zoom'>,aspect:number,mobile:boolean){
+export function navigationOpticsProjection(pose:NavigationLensPose,aspect:number,mobile:boolean){
   const safeAspect=Number.isFinite(aspect)&&aspect>0?aspect:1;
   const poseZoom=Number.isFinite(pose.zoom)?Math.max(.01,pose.zoom):CAMERA.zoom;
   const amount=overlookAmount(pose);
@@ -49,11 +52,11 @@ export function navigationOpticsProjection(pose:Pick<OrbitPose,'elevation'|'zoom
 }
 
 /** Preserve a borrowed close view's lens when the navigation owner resumes. */
-export function navigationZoomForProjection(projectedZoom:number,elevation:number,aspect:number,mobile:boolean){
+export function navigationZoomForProjection(projectedZoom:number,elevation:number,aspect:number,mobile:boolean,distance=CAMERA.distance){
   let lo=CAMERA.minZoom,hi=CAMERA.maxZoom;
   for(let i=0;i<48;i++){
     const mid=(lo+hi)/2;
-    if(navigationOpticsProjection({elevation,zoom:mid},aspect,mobile).zoom<projectedZoom)lo=mid;else hi=mid;
+    if(navigationOpticsProjection({elevation,zoom:mid,distance},aspect,mobile).zoom<projectedZoom)lo=mid;else hi=mid;
   }
   return (lo+hi)/2;
 }

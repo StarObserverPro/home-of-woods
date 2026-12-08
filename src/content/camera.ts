@@ -2,7 +2,7 @@
 export const OVERLOOK = {
   distance: 110,
   minManualDistance: 5,
-  maxElevation: 1.15,
+  maxElevation: Math.PI * 35 / 180,
   enterElevation: .38,
   enterZoom: .70,
   yawRate: .65,
@@ -16,6 +16,9 @@ export const OVERLOOK = {
   forecastSeconds: [.1, .25, .5],
   elevationStep: .16,
 } as const;
+
+/** Eye-sized terrain clearance, independent of how far the player zooms out. */
+export const CAMERA_CLEARANCE = .35;
 
 /** Visible forest reveal around the actor; dimensions are world units at the
  * actor's depth. It changes coverage, never the camera pose or tree shadows. */

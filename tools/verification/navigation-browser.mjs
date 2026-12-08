@@ -230,7 +230,7 @@ export async function runNavigationReview(){
       'Trajectory records are discrete endpoints, not 60 Hz motion evidence; high-frequency turns are covered by domain movement tests.',
       'Capture holds freeze the world. Resizing uses one existing zero-dt renderer call; ordinary captures use the already drawn frame.',
       'SwiftShader and a phone viewport do not establish physical mobile GPU performance. PNGs require visual inspection.'],
-    entryAttempts:[],flows:[],frames:[],holds:[],cameraSettles:[],pointerEvents:[],errors:[],warnings:[],failedRequests:[]};
+    entryAttempts:[],flows:[],frames:[],holds:[],cameraSettles:[],cameraViews:[],cameraReturns:[],pointerEvents:[],errors:[],warnings:[],failedRequests:[]};
   let server,browser,browserOwner,context,page,phase='startup',serverLog='',closing=false;
   const checkpoint=async()=>{
     if(page&&!page.isClosed()){
@@ -261,6 +261,46 @@ export async function runNavigationReview(){
     for(const key of ['position','target'])assert.ok(Math.hypot(...before[key].map((v,i)=>v-after[key][i]))<.002,'Same-aspect resize preserves '+key);
     assert.ok(Math.abs(before.fov-after.fov)<1e-4&&Math.abs(before.aspect-after.aspect)<1e-6,'Same-aspect resize preserves projection');
     report.cameraSettles.at(-1).fullViewport={viewport,camera:after};
+  };
+  const overview=async name=>{
+    // These fixed navigation targets span the whole camp. Request that view
+    // through the real controls; the default close, level shot need not include
+    // an altar road behind the camera or water across the valley.
+    phase=name;await checkpoint();
+    await resizeHeld(page,report.inputs.desktop);
+    const button=name=>page.getByRole('button',{name,exact:true});
+    if(!await page.locator('.camera-tools').isVisible())await button('镜头').click();
+    for(let i=0;i<22;i++)await button('缩小').click();
+    for(let i=0;i<4;i++)await button('抬高镜头').click();
+    await button('镜头').click();
+    await resizeHeld(page,{width:384,height:256});
+    await waitState(page,()=>{
+      const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+      const p=s.sceneSpace.outdoorCamera.overlook;
+      return p.mode==='overlook'&&!p.groundReady&&!s.cameraControl?.handoff?.active&&!s.cameraControl?.clearance?.recovering&&
+        Math.abs(p.current.elevation-p.desired.elevation)<.001&&Math.abs(p.current.distance-p.desired.distance)<.02&&
+        Math.abs(p.current.zoom-p.desired.zoom)<.001;
+    },null,300000);
+    const state=await readState(page);
+    assert.equal(state.worldState.route.length,0,'Overview setup does not create a route');
+    assert.equal(state.player.moving,false,'Overview setup keeps the player still');
+    report.cameraViews.push({name,source:'Actual zoom-out and pitch UI controls',camera:state.sceneSpace.outdoorCamera});
+  };
+  const waitForRouteCamera=async(name,player)=>{
+    const before=(await readState(page)).sceneSpace.outdoorCamera;
+    await waitState(page,player=>{
+      const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+      const ready=s.sceneSpace.outdoorCamera.overlook.groundReady;
+      if(!ready&&Math.hypot(s.player.x-player.x,s.player.z-player.z)>.02)
+        throw Error('Route travel started before the overview camera returned');
+      return ready;
+    },player,180000);
+    const after=(await readState(page)).sceneSpace.outdoorCamera;
+    assert.equal(after.overlook.mode,'follow','A pointer route returns to the walking camera');
+    assert.ok(Math.abs(after.overlook.current.distance-14)<.02,'Route return restores the default close radius');
+    assert.ok(Math.abs(after.overlook.current.elevation)<.001,'Route return restores the level view');
+    report.cameraReturns.push({name,before,after,playerBefore:player,
+      source:'Observed real presentation frames; travel stays still while groundReady is false'});
   };
   try{
     await checkpoint();
@@ -308,7 +348,8 @@ export async function runNavigationReview(){
     assert.equal((await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.read())).owners.manualPause,false);
     await page.locator('details.diagnostics').evaluate(element=>{element.style.display='none';});
     phase='desktop resize';await checkpoint();
-    await frameViewport('desktop camera settle',report.inputs.desktop);await capture('desktop-initial');
+    await overview('desktop navigation overview');
+    await frameViewport('desktop camera settle',report.inputs.desktop);await capture('desktop-overview');
 
     phase='desktop hover';await checkpoint();
     await waitState(page,()=>{
@@ -333,9 +374,11 @@ export async function runNavigationReview(){
     phase='desktop click';await checkpoint();await page.mouse.click(screen.x,screen.y);
     await waitState(page,()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.worldState.route.length>0);
     state=await readState(page);const clicked=state.worldState.route.at(-1);assert.ok(distance(clicked,altar)<.08,'Clicked route keeps the requested ground point');
+    await waitForRouteCamera('desktop pointer return',before.player);
     report.flows.push({name:'desktop-click',clicked,plannedRoute:state.worldState.route});await capture('desktop-route');
     phase='desktop sampled arrival';await checkpoint();await resizeHeld(page,report.inputs.startupViewport);
     report.flows.push({name:'desktop-travel',...await advanceToDestination(page,{target:clicked})});
+    await overview('water navigation overview');
     await frameViewport('water camera settle',report.inputs.desktop);await capture('desktop-arrived');
 
     phase='water refusal';await checkpoint();
@@ -356,6 +399,7 @@ export async function runNavigationReview(){
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}finally{await cdp.detach();}
     await waitState(page,()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.worldState.route.length>0);
     state=await readState(page);const touched=state.worldState.route.at(-1);assert.ok(distance(touched,phoneGoal)<.08,'Touch keeps the requested ground point');
+    await waitForRouteCamera('phone pointer return',shore.player);
     report.flows.push({name:'phone-touch',screen:touch,destination:touched,route:state.worldState.route,message:await page.locator('.hud-notices .message').innerText()});await capture('phone-route');
     phase='phone sampled arrival';await checkpoint();await resizeHeld(page,report.inputs.startupViewport);
     report.flows.push({name:'phone-travel',...await advanceToDestination(page,{target:touched})});

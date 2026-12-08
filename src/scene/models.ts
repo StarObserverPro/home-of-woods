@@ -21,6 +21,7 @@ import type { EntryWarmup } from '../app/entry-warmup.ts';
 import {loadLocalCharacter} from './local-character-model.ts';
 import {applyCharacterSurfaces} from './character-surfaces.ts';
 import {createDetailedCabin} from './cabin/exterior.ts';
+import {mergeTreeGeometry} from './tree-shadow-range.ts';
 
 /** Current player and any already scheduled visitor must be complete at reveal. */
 export function entryCharacterModels(time: number) {
@@ -244,9 +245,8 @@ export class Models {
           parts.push(g);
         }
       });
-      const merged = mergeGeometries(parts, false);
+      const merged = mergeTreeGeometry(parts);
       parts.forEach((g) => g.dispose());composed?.dispose();
-      if (!merged) throw new Error("Tree geometry merge failed");
       return merged;
     });
   }

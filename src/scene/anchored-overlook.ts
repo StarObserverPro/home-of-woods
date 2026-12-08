@@ -1,6 +1,7 @@
 import {CAMERA} from '../content/world.ts';
 import {OVERLOOK} from '../content/camera.ts';
 import {navigationDollyScale} from './overlook-optics-rules.ts';
+import {outdoorCameraLift,followOutdoorCameraTarget} from './camera-framing.ts';
 
 export type CameraPoint = {x:number;y:number;z:number};
 export type OrbitPose = {yaw:number;elevation:number;zoom:number;distance:number};
@@ -11,8 +12,10 @@ const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,valu
 const angle=(value:number)=>Math.atan2(Math.sin(value),Math.cos(value));
 const approach=(current:number,goal:number,step:number)=>current+clamp(goal-current,-step,step);
 const copyPoint=(point:CameraPoint)=>({x:point.x,y:point.y,z:point.z});
-const defaults=():OrbitPose=>({yaw:CAMERA.yaw,elevation:CAMERA.elevation,zoom:CAMERA.zoom,distance:OVERLOOK.distance});
-const elevated=(pose:OrbitPose)=>pose.elevation>OVERLOOK.enterElevation||pose.zoom<OVERLOOK.enterZoom;
+const subjectFocus=(target:CameraPoint,pose:OrbitPose)=>({x:target.x,y:target.y-outdoorCameraLift(pose.elevation,pose.distance),z:target.z});
+const opticalTarget=(focus:CameraPoint,pose:OrbitPose)=>({x:focus.x,y:focus.y+outdoorCameraLift(pose.elevation,pose.distance),z:focus.z});
+const defaults=():OrbitPose=>({yaw:CAMERA.yaw,elevation:CAMERA.elevation,zoom:CAMERA.zoom,distance:CAMERA.distance});
+const elevated=(pose:OrbitPose)=>pose.distance>=OVERLOOK.distance&&pose.zoom<OVERLOOK.enterZoom;
 type RigStep={current:OrbitPose;desired:OrbitPose;mode:OverlookMode;anchor:CameraPoint|null};
 
 function advance(rig:RigStep,step:number,followTarget:CameraPoint,advanceScale:number){
@@ -32,12 +35,8 @@ function advance(rig:RigStep,step:number,followTarget:CameraPoint,advanceScale:n
   if(rig.mode==='overlook'&&!elevated(desired)&&Math.abs(current.distance-desired.distance)<1e-8)rig.mode='returning';
   if(rig.mode==='returning'&&rig.anchor){
     // No ground-center translation until the walking orbit has recovered.
-    const poseReady=current.elevation<=CAMERA.elevation+1e-10&&current.zoom>=CAMERA.zoom-1e-10&&Math.abs(current.distance-OVERLOOK.distance)<1e-8;
-    if(!poseReady){
-      desired.elevation=Math.min(desired.elevation,CAMERA.elevation);
-      desired.zoom=Math.max(desired.zoom,CAMERA.zoom);
-      return;
-    }
+    const poseReady=Math.abs(current.elevation-desired.elevation)<1e-8&&Math.abs(current.zoom-desired.zoom)<1e-8&&Math.abs(current.distance-desired.distance)<1e-8;
+    if(!poseReady)return;
     const anchor=rig.anchor,dx=followTarget.x-anchor.x,dy=followTarget.y-anchor.y,dz=followTarget.z-anchor.z;
     const distance=Math.hypot(dx,dy,dz),travel=OVERLOOK.returnTargetSpeed*step;
     if(distance<=Math.max(travel,OVERLOOK.targetEpsilon)){rig.anchor=null;rig.mode='follow';}
@@ -53,26 +52,21 @@ export function createAnchoredOverlook(){
   // A player taking over an authored close shot keeps its lens and radius.
   // The same scale crosses into the ordinary navigation lens beyond 110,
   // so reversing a wheel/pinch gesture can come all the way back in again.
-  let manualFollow:{zoom:number;radius:number;enterElevation:number}|null=null;
+  let manualFollow:{zoom:number;radius:number}|null={zoom:CAMERA.zoom,radius:CAMERA.distance};
   let advanceScale=1;
-  const beginOverlook=(observedTarget:CameraPoint,raised=false,zoomedOut=false)=>{
-    // An inherited close-shot pitch is not an instruction to enter an aerial
-    // view. Only a new upward/outward request may stop walking in this mode.
-    const enter=manualFollow&&mode==='follow'
-      ? raised&&desired.elevation>manualFollow.enterElevation||zoomedOut&&desired.distance>=OVERLOOK.distance&&desired.zoom<OVERLOOK.enterZoom
-      : elevated(desired);
-    if(enter){
-      if(manualFollow){
-        manualFollow=null;
-        desired.distance=OVERLOOK.distance*navigationDollyScale(desired.zoom);
-      }
-      if(mode!=='overlook')anchor=copyPoint(observedTarget);
+  const beginOverlook=(observedTarget:CameraPoint)=>{
+    // Pitch is ordinary looking, never a request to fly out or suspend walking.
+    // Only a deliberate zoom into the panorama anchors the observation center.
+    if(elevated(desired)){
+      // Anchors retain the subject's height. Their optical target can rise as
+      // the player looks up without driving a long camera boom into the ground.
+      if(mode!=='overlook')anchor=subjectFocus(observedTarget,current);
       mode='overlook';
     }else if(mode==='overlook')mode='returning';
   };
   const pending=()=>!borrower && (mode==='returning' || Math.abs(angle(desired.yaw-current.yaw))>1e-8 ||
     Math.abs(desired.elevation-current.elevation)>1e-8 || Math.abs(desired.zoom-current.zoom)>1e-8 || Math.abs(desired.distance-current.distance)>1e-8);
-  const lift=(pose:OrbitPose)=>Math.max(0,Math.sin(pose.elevation)*pose.distance-Math.sin(CAMERA.elevation)*OVERLOOK.distance);
+  const lift=(pose:OrbitPose)=>Math.max(0,Math.sin(pose.elevation)*pose.distance);
   const groundReady=()=>mode==='follow';
   return {
     takeControl(pose:OrbitPose,observedTarget:CameraPoint){
@@ -80,18 +74,14 @@ export function createAnchoredOverlook(){
       Object.assign(current,pose);Object.assign(desired,pose);
       // Following a nearby actor can resume immediately. An aerial return
       // remains a separate, explicitly requested operation.
-      anchor=null;mode='follow';returnTarget=copyPoint(observedTarget);
-      // Allow the same upward travel as from the default follow pitch before
-      // anchoring a close shot. A one-pixel diagonal drag must not expand an
-      // inherited craft/sweeping angle straight back to the panorama.
-      manualFollow=pose.distance<OVERLOOK.distance?{zoom:pose.zoom,radius:pose.distance,
-        enterElevation:Math.max(OVERLOOK.enterElevation,pose.elevation+OVERLOOK.enterElevation-CAMERA.elevation)}:null;
+      anchor=null;mode='follow';returnTarget=subjectFocus(observedTarget,pose);
+      manualFollow={zoom:pose.zoom,radius:pose.distance};
     },
     releaseFocus(pose:OrbitPose,observedTarget:CameraPoint){
       if(borrower)return;
       manualFollow=null;
       Object.assign(current,pose);Object.assign(desired,pose,{distance:OVERLOOK.distance*navigationDollyScale(pose.zoom)});
-      anchor=copyPoint(observedTarget);mode='overlook';
+      anchor=subjectFocus(observedTarget,pose);mode='overlook';
     },
     rotate(amount:number){
       if(borrower||!Number.isFinite(amount))return;
@@ -100,7 +90,6 @@ export function createAnchoredOverlook(){
     elevate(amount:number,observedTarget:CameraPoint){
       if(borrower||!Number.isFinite(amount)||amount===0)return;
       desired.elevation=clamp(desired.elevation+amount,CAMERA.minElevation,OVERLOOK.maxElevation);
-      beginOverlook(observedTarget,amount>0);
     },
     zoomBy(factor:number,observedTarget:CameraPoint){
       if(borrower||!Number.isFinite(factor)||factor<=0||factor===1)return;
@@ -117,30 +106,32 @@ export function createAnchoredOverlook(){
         desired.zoom=clamp(desired.zoom*factor,CAMERA.minZoom,CAMERA.maxZoom);
         desired.distance=OVERLOOK.distance*navigationDollyScale(desired.zoom);
       }
-      beginOverlook(observedTarget,false,factor<1);
+      beginOverlook(observedTarget);
     },
     requestFollow(){
       if(mode!=='follow'){
-        manualFollow=null;
         mode='returning';
         desired.elevation=Math.min(desired.elevation,CAMERA.elevation);
         desired.zoom=Math.max(desired.zoom,CAMERA.zoom);
-        desired.distance=OVERLOOK.distance;
+        desired.distance=CAMERA.distance;
+        manualFollow={zoom:desired.zoom,radius:CAMERA.distance};
       }
       return groundReady();
     },
     reset(){
-      manualFollow=null;
+      manualFollow={zoom:CAMERA.zoom,radius:CAMERA.distance};
       Object.assign(desired,defaults());
       if(anchor)mode='returning';
     },
     setBorrower(value:CameraBorrower){borrower=value;},
     setAdvanceScale(value:number){advanceScale=Number.isFinite(value)?clamp(value,0,1):0;},
     update(dt:number,followTarget:CameraPoint){
-      returnTarget=copyPoint(followTarget);
+      // The caller supplies this frame's optical target; anchor travel uses
+      // the underlying subject focus so an upward look is never added twice.
+      returnTarget=subjectFocus(followTarget,current);
       if(borrower)return;
       const step=clamp(Number.isFinite(dt)?dt:0,0,OVERLOOK.maxDelta);
-      const next={current,desired,mode,anchor};advance(next,step,followTarget,advanceScale);
+      const next={current,desired,mode,anchor};advance(next,step,returnTarget,advanceScale);
       mode=next.mode;anchor=next.anchor;
     },
     forecast(seconds:number,observedTarget:CameraPoint,followFor:(pose:OrbitPose)=>CameraPoint){
@@ -148,13 +139,14 @@ export function createAnchoredOverlook(){
       let target=copyPoint(observedTarget),remaining=clamp(seconds,0,.5);
       // Prepare the allowed future even when readiness currently holds the rig.
       while(!borrower&&remaining>1e-8){
-        const step=Math.min(1/60,remaining),follow=followFor(next.current),wasReturning=next.mode==='returning';
-        advance(next,step,follow,1);
+        const previousFrame={elevation:next.current.elevation,distance:next.current.distance};
+        const step=Math.min(1/60,remaining),follow=followFor(next.current),focus=subjectFocus(follow,next.current),wasReturning=next.mode==='returning';
+        advance(next,step,focus,1);
         if(wasReturning&&next.mode==='follow')target=copyPoint(follow);
-        if(next.anchor)target=copyPoint(next.anchor);
+        if(next.anchor)target=opticalTarget(next.anchor,next.current);
         else{
           const destination=followFor(next.current),weight=1-Math.exp(-step*5);
-          target.x+=(destination.x-target.x)*weight;target.y+=(destination.y-target.y)*weight;target.z+=(destination.z-target.z)*weight;
+          followOutdoorCameraTarget(target,destination,previousFrame,next.current,weight);
         }
         remaining-=step;
       }

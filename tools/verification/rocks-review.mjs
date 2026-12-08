@@ -38,7 +38,7 @@ const report = {
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }] },
   limits: [
     'A deterministic starter world is written through the normal world-save serializer/store; the actual game loads it paused. No replacement scene or renderer is used.',
-    'Startup warms the real entry at 160x120 before each capture uses its full declared viewport. The default-follow frame records main\'s current navigation panorama before any bookmark; it is not a close-camera claim.',
+    'Startup warms the real entry at 160x120 before each capture uses its full declared viewport. The default-follow frame records this revision\'s unmodified follow view before any bookmark, including its actual camera pose and effective lens.',
     'Scene bookmarks, close/open inspectors and camera turns are selected through the real UI. Capture hold checks world, fixed-step remainder and inputs.',
     'The adjacent-view sequence samples paused camera turns; it cannot establish continuous temporal shimmer or physical mobile GPU performance.',
     'SwiftShader and a phone viewport provide functional WebGL evidence. CPU frame time is not GPU time.',
@@ -178,6 +178,13 @@ async function inspect(preset) {
 }
 
 async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
+  // A visible camera turn can queue new forest work even when its borrowed
+  // scene pose updates immediately. Capture the completed paused view.
+  await waitState(() => {
+    const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
+    return s?.frameWork?.pending === 0 && (!s.forestView || s.forestView.ready) &&
+      window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+  });
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
     const image = await page.evaluate(({ selector, modes }) => {
@@ -192,6 +199,8 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
     assert.equal(s.gameTime, report.inputs.gameTime, 'Every visual comparison uses the same time-zero starter state');
     assert.equal(digest(JSON.stringify(s.worldState)), flow.initialWorldSha256, 'Camera and post-process inspection do not change the world');
     assert.equal(s.sceneSpace.active, 'outdoor'); assert.ok(s.drawCalls > 0 && s.triangles > 0);
+    assert.equal(s.frameWork.pending, 0, 'The captured view has no unfinished preparation');
+    if (s.forestView) assert.equal(s.forestView.ready, true, 'The captured current and forecast forest is ready');
     if (s.rocks) {
       assert.equal(s.rocks.debugMode, debugMode, 'The requested diagnostic changes the actual stone batches');
       assert.ok(s.rocks.instances > 59 && s.rocks.instances <= 720, 'The main scene submits the bounded new scatter');

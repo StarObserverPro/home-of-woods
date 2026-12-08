@@ -16,6 +16,7 @@ on:
       - 'src/scene/surface-view-demand.ts'
       - 'src/scene/entry-shader-warmup.ts'
       - 'src/scene/actions/tree.js'
+      - 'src/scene/tree-shadow-range.ts'
       - 'src/scene/models.ts'
       - 'src/scene/understory*'
       - 'src/scene/expedition-vegetation.ts'
@@ -33,8 +34,10 @@ on:
       - 'tests/surface-view-demand.test.ts'
       - 'tests/entry-shader-warmup.test.ts'
       - 'tests/static-tree-surface.test.ts'
+      - 'tests/tree-shadow-range.test.ts'
       - 'tests/entry-models.test.ts'
       - 'tools/verification/frame-budget-review.mjs'
+      - 'tools/verification/rocks-review.mjs'
       - 'package.json'
       - 'package-lock.json'
       - 'vite.config.*'
@@ -75,6 +78,7 @@ jobs:
           tests/surface-view-demand.test.ts
           tests/entry-shader-warmup.test.ts
           tests/static-tree-surface.test.ts
+          tests/tree-shadow-range.test.ts
           tests/entry-models.test.ts
       - name: Anchored camera behavior when included in this revision
         run: |
