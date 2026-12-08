@@ -6,6 +6,8 @@ import {HOME,CABIN,TENT,WORLD,PATH} from '../content/world.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {treeScaleFactor} from '../domain/forestry.ts';
 import {applyGroundSurface} from './ground-surface.ts';
+import {groundCoverAt,mainRouteFrameAt} from '../world/ground-cover.ts';
+import {sampleGorgeLandform} from '../world/gorge-landform.ts';
 export function createUnderstory(r,trees,selections){
 let seed=731;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
 const sphere=new T.IcosahedronGeometry(1,1),leaf=new T.OctahedronGeometry(1,0),rod=new T.CylinderGeometry(1,1,1,7),dummy=new T.Object3D();
@@ -49,26 +51,55 @@ for(let pass=0;pass<160;pass++)for(const tree of eligible){
  if(fernCount<90&&fernHosts.has(tree.id)&&shade>=SHADE_THRESHOLD&&rnd()<field*.65){fern(x,z,.30+.38*field+rnd()*.1);fernCount++;}
  if(pass<4){put('litter',fallen,0x786342,x,height(x,z)+.025,z,.16,.15,.22,0,rnd()*6,0,true);}
  host=null;
- if(grassCount<272&&pass<5){const gx=x+(rnd()-.5)*5,gz=z+(rnd()-.5)*5,patch=groundCoverPatch(gx,gz);if(clear(gx,gz,true)&&patch>.22){const scale=.72+patch*.66+rnd()*.25;put('grass',grassGeometry,0xffffff,gx,height(gx,gz)+.01,gz,scale*(.84+patch*.22),scale,scale,0,rnd()*6,0,true);grassCount++;}}
  if(shrubCount<40&&pass===0){put('shrub',shrub,0x72934d,x,height(x,z)+.38,z,.65+rnd()*.3,.65,.6,0,rnd()*6);shrubCount++;}
  if(stoneCount<45&&pass===1){put('stone',rock,0x969d8d,x,height(x,z)+.07,z,.25+rnd()*.2,.20,.35,0,rnd()*6,0,true);stoneCount++;}
  if(logCount<12&&pass===2&&clear(x+1,z)&&clear(x-1,z)){
  const y=height(x,z)+.18;put('log',broken,0x67503c,x,y,z,.25,1.7,.23,0,0,Math.PI/2);put('hollow',rod,0x342c24,x-.85,y,z,.16,.018,.14,0,0,Math.PI/2);put('moss',shrub,0x7f934e,x,y+.17,z,.45,.06,.15);put('snag',broken,0x67503c,x+.2,y+.15,z,.05,.5,.05,.6,0,.5);logCount++;
  }
 }
-// Reassign part of the same 320-tuft budget to broken path shoulders. Distribute
-// passes along the complete route before densifying any segment; the worn center
-// and prop approaches retain their clearance.
+// Spend the same 320 instances on legible colonies, not isolated points spread
+// over the entire valley. Stable habitat potential selects colonies; the material
+// uses the same colony field to open gaps around their living carpet.
 host=null;
-for(const t of [.5,.22,.78])for(let i=1;i<PATH.length;i++)for(const side of [-1,1]){
- if(vergeGrassCount>=48||grassCount>=320)continue;
+const coverAt=(x,z)=>groundCoverAt(x,z,sampleGorgeLandform(x,z));
+const colonies=[],roadCandidates=[];
+const eligibleGrass=(x,z)=>{
+ const cover=coverAt(x,z);
+ return clear(x,z,true)&&cover.grassPotential>.29&&cover.roadCoverage<.60&&cover.scree<.35?cover:null;
+};
+for(let i=1;i<PATH.length;i++)for(const t of [.25,.65])for(const side of [-1,1]){
  const a=PATH[i-1],b=PATH[i],dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);if(length<.01)continue;
- const px=a.x+dx*t,pz=a.z+dz*t,patch=groundCoverPatch(px-dz/length*side*2.7,pz+dx/length*side*2.7);
- const edge=2.48+(1-patch)*.58,gx=px-dz/length*side*edge,gz=pz+dx/length*side*edge;
- if(patch<.40||!clear(gx,gz,true))continue;
- const scale=.68+patch*.42+rnd()*.13;
- put('grass',grassGeometry,0xffffff,gx,height(gx,gz)+.01,gz,scale,scale*.82,scale,0,rnd()*6,0,true);
- grassCount++;vergeGrassCount++;
+ const px=a.x+dx*t,pz=a.z+dz*t,patch=groundCoverPatch(px,pz),edge=2.76+patch*.33;
+ const x=px-dz/length*side*edge,z=pz+dx/length*side*edge,cover=eligibleGrass(x,z);if(!cover)continue;
+ const route=mainRouteFrameAt(x,z);roadCandidates.push({x,z,along:route.along,tx:dx/length,tz:dz/length,cover,road:true});
+}
+roadCandidates.sort((a,b)=>a.along-b.along);
+for(let i=0;i<20&&roadCandidates.length;i++){
+ const candidate=roadCandidates[Math.min(roadCandidates.length-1,Math.floor((i+.5)*roadCandidates.length/20))];
+ if(colonies.every(c=>Math.hypot(c.x-candidate.x,c.z-candidate.z)>2.15))colonies.push(candidate);
+}
+// Sparse clearing / soil-pocket colonies give depth behind the road-edge masses.
+const pocketCandidates=[];
+for(let z=-105;z<=105;z+=9)for(let x=-100;x<=100;x+=9){
+ const gx=x+Math.sin(z*.61+x*.27)*2.2,gz=z+Math.sin(x*.54-z*.23)*2.2;
+ const cover=eligibleGrass(gx,gz);if(!cover||cover.grassPotential<.56||cover.patch<.43||pathDistance(gx,gz)<4)continue;
+ pocketCandidates.push({x:gx,z:gz,tx:Math.cos(gx*.09+gz*.07),tz:Math.sin(gx*.09+gz*.07),cover,road:false});
+}
+pocketCandidates.sort((a,b)=>b.cover.grassPotential*b.cover.patch-a.cover.grassPotential*a.cover.patch);
+for(const candidate of pocketCandidates){
+ if(colonies.length>=28)break;
+ if(colonies.every(c=>Math.hypot(c.x-candidate.x,c.z-candidate.z)>5))colonies.push(candidate);
+}
+let grassClumps=0;
+for(let pass=0;pass<24&&grassCount<320;pass++)for(let index=0;index<colonies.length&&grassCount<320;index++){
+ const c=colonies[index],angle=pass*2.399+index*1.73,radius=Math.sqrt((pass+.35)/24);
+ const along=Math.cos(angle)*radius*(c.road?1.15:.92),across=Math.sin(angle)*radius*(c.road?.48:.80);
+ const x=c.x+c.tx*along-c.tz*across,z=c.z+c.tz*along+c.tx*across,cover=eligibleGrass(x,z);if(!cover)continue;
+ const edge=1-radius*.25,scale=(1.02+cover.patch*.35+Math.sin(index*7.3+pass*4.1)*.12)*edge;
+ put('grass',grassGeometry,0xffffff,x,height(x,z)+.01,z,scale,scale*(.90+.16*cover.patch),scale,0,angle,0,true);
+ batches.grass.items.at(-1).tint=.89+c.cover.patch*.18+Math.sin(pass*3.1)*.035;
+ if(!c.planted){c.planted=true;grassClumps++;}
+ grassCount++;if(c.road)vergeGrassCount++;
 }
 // Keep the generated placements immutable. Visibility only changes the submitted
 // prefix, with matrix and tint moving together; hidden instances never reach a draw.
@@ -124,7 +155,7 @@ return {group,update(state,activeChunks,activeChunksRevision){
    batch.mesh.count=count;batch.mesh.computeBoundingBox();batch.mesh.computeBoundingSphere();
   }
  }
-},stats:()=>({version:'forest-ground-cover-2',ferns:fernCount,grassTufts:grassCount,vergeGrassTufts:vergeGrassCount,shrubs:shrubCount,stones:stoneCount,logs:logCount,
+},stats:()=>({version:'forest-ground-cover-3',ferns:fernCount,grassTufts:grassCount,grassClumps,vergeGrassTufts:vergeGrassCount,shrubs:shrubCount,stones:stoneCount,logs:logCount,
  triangles:live.reduce((sum,batch)=>sum+batch.trianglesPerInstance*batch.mesh.count,0),capacityTriangles,
  instances:live.reduce((sum,batch)=>sum+batch.mesh.count,0),capacityInstances,
  batches:live.length,shadeThreshold:SHADE_THRESHOLD})};

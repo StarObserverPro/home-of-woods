@@ -17,6 +17,8 @@ export function cutGorgeHeight(x:number,z:number,plateau:(x:number,z:number)=>nu
   if(section.inset<start)return legacyGorgeHeight(x,z,plateau);
   if(section.inset>=section.width)return plateau(x,z);
   const foot=legacyGorgeHeight(section.bank+section.side*start,z,plateau);
-  // Change only the final six metres of the shoulder; the accepted lower gorge/banks stay intact.
+  // Authored layout baseline: preserve established tree/landmark identities.
+  // The final visible/contact surface adds jointed blocks, toe deposits and
+  // erosion in surface.ts; this linear shoulder is not the rendered rock form.
   return foot+(top-foot)*(section.inset-start)/6;
 }

@@ -1,10 +1,11 @@
 import * as T from 'three';
+export {groundCoverPatch} from '../world/ground-cover.ts';
 // Seven folded blades share one rooted crown. The ridge gives a low camera
 // two lit faces without thin crossed cards or a separate stem draw.
 export function grassTuft(){
  const positions=[],colors=[],root=new T.Color('#50603a'),tip=new T.Color('#a4b66c'),color=new T.Color();
  for(let blade=0;blade<7;blade++){
-  const angle=blade*2.399, h=.23+(blade%4)*.045, bend=.09+(blade%3)*.035,halfWidth=.030+(blade%3)*.005;
+  const angle=blade*2.399, h=.28+(blade%4)*.045, bend=.14+(blade%3)*.045,halfWidth=.035+(blade%3)*.006;
   const point=(t,side)=>{
    const width=halfWidth*Math.pow(1-t,.85),ridge=(1-Math.abs(side))*width*.55*Math.sin(t*Math.PI);
    return {position:[Math.cos(angle)*bend*t*t-Math.sin(angle)*width*side,h*(t-.10*t*t)+ridge,Math.sin(angle)*bend*t*t+Math.cos(angle)*width*side],t};
@@ -20,7 +21,6 @@ export function grassTuft(){
 }
 // Coherent patches couple tuft size and broken road-edge coverage; no per-frame
 // noise or new random stream changes the persistent trees or their lifecycles.
-export function groundCoverPatch(x,z){return Math.max(0,Math.min(1,.51+.30*Math.sin(x*.31+Math.sin(z*.17))+.19*Math.cos(z*.38-x*.12)));}
 export const SHADE_THRESHOLD=.42;
 // Elliptical canopy projection with a soft outer boundary; overlapping crowns accumulate.
 export function canopyMask(x,z,crowns){let light=1;for(const c of crowns){const d=Math.hypot((x-c.x)/c.rx,(z-c.z)/c.rz);const t=Math.max(0,Math.min(1,(1-d)/.50));const coverage=t*t*(3-2*t)*.88;light*=1-coverage;}return 1-light;}

@@ -38,10 +38,36 @@ test('ground and stone share one linear mipmapped tile per scene and release the
   assert.equal(released,1);assert.equal(groundSurfaceStats().materials,before);
 });
 
+test('organic fields contain finite blades and leaves rather than recolored earth relief',()=>{
+  const data=groundDetailData(128),count=data.length/4;
+  for(const channel of [2,3]){
+    let empty=0,marked=0,sumR=0,sumC=0,sumRR=0,sumCC=0,sumRC=0;
+    for(let i=0;i<count;i++){
+      const r=data[i*4]/255,c=data[i*4+channel]/255;
+      if(c<.005)empty++;if(c>.15)marked++;
+      sumR+=r;sumC+=c;sumRR+=r*r;sumCC+=c*c;sumRC+=r*c;
+    }
+    const correlation=(sumRC-sumR*sumC/count)/Math.sqrt((sumRR-sumR*sumR/count)*(sumCC-sumC*sumC/count));
+    assert.ok(empty/count>.42&&marked/count>.035,'Finite organic silhouettes keep interstitial ground visible');
+    assert.ok(Math.abs(correlation)<.18,'Organic relief is not the earth pattern with a different tint');
+  }
+});
+
+test('pure stone compilation excludes road and organic inputs',()=>{
+  const owner=new Resources(),stone=createStoneSurface(owner);
+  const shader={vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};
+  stone.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms,{} as THREE.WebGLRenderer);
+  assert.ok(!shader.fragmentShader.includes('roadField=')&&!shader.fragmentShader.includes('coverField='));
+  assert.ok(!shader.fragmentShader.includes('surfaceFields('),'Pure stone keeps only its two G triplanar fields');
+  assert.ok(!shader.vertexShader.includes('attribute vec3 surfaceCover'));
+  assert.equal(stone.userData.groundSurface.textureFetches,6);owner.dispose();
+});
+
 test('painted scenery trails feed the shared surface response and keep separate shader cache keys',()=>{
   const owner=new Resources(),ground=paintSceneryTrails(createGroundMaterial(owner)),stone=createStoneSurface(owner);
   const shader={vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};
   ground.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms,{} as THREE.WebGLRenderer);
+  assert.equal(ground.userData.groundSurface.textureFetches,10);
   assert.ok(shader.fragmentShader.indexOf('float groundRoadWeight=0.')<shader.fragmentShader.indexOf('vec3 sceneryTrail('));
   assert.ok(shader.fragmentShader.indexOf('diffuseColor.rgb=sceneryTrail')<shader.fragmentShader.indexOf('float compacted=surfaceWeights.x'));
   assert.notEqual(ground.customProgramCacheKey(),stone.customProgramCacheKey());

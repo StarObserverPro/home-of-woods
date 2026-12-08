@@ -22,8 +22,8 @@ const createReviewState=()=>({...sceneAppearanceAt(0),offering:'forest' as 'empt
 
 test('adaptive terrain is a closed consistently wound manifold, with fewer triangles and exact near-field ground',()=>{
   const g=buildClosedTerrain(),p=g.getAttribute('position'),ix=g.index!;
-  assert.ok(g.userData.totalTriangles<23000,`${g.userData.totalTriangles} vs original 45000`);
-  assert.ok(g.userData.facetedPatches>30&&g.userData.facetedPatches<450,'sparse real rock chips, not dense subdivision');
+  assert.ok(g.userData.totalTriangles<32000,`${g.userData.totalTriangles} vs original 45000`);
+  assert.ok(g.userData.refinedCells>500&&g.userData.refinedCells<1400,'one-unit detail is confined to rock and working trails');
   const edges=new Map<string,{count:number;orientation:number}>();
   const welded=new Map<string,number>();
   const weld=(id:number)=>{const key=[p.getX(id),p.getY(id),p.getZ(id)].join(':');if(!welded.has(key))welded.set(key,welded.size);return welded.get(key)!;};
@@ -34,14 +34,15 @@ test('adaptive terrain is a closed consistently wound manifold, with fewer trian
   for(let i=0;i<p.count;i++)if(Math.abs(p.getX(i))<89&&Math.abs(p.getZ(i))<89&&p.getY(i)>-40)assert.ok(Math.abs(p.getY(i)-heightAt(p.getX(i),p.getZ(i)))<.0001);
   g.dispose();
 });
-test('the crest has a physical angular shoulder and rock/grass use separate normal domains',()=>{
-  const rim=gorgeSection(riverX(0)+30,0).rim;
-  const inner=(heightAt(rim,0)-heightAt(rim-.4,0))/.4,outer=(heightAt(rim+.4,0)-heightAt(rim,0))/.4;
-  assert.ok(inner-outer>.5&&Math.abs(outer)<.4,'linear rock face ends abruptly at plateau');
+test('jointed rock faces change grade while material coverage stays on one continuous surface',()=>{
+  const section=gorgeSection(riverX(22)+30,22),grades:number[]=[];
+  for(let x=section.bank+2;x<section.rim-1;x+=.25)grades.push((heightAt(x+.2,22)-heightAt(x-.2,22))/.4);
+  assert.ok(Math.min(...grades)<.45&&Math.max(...grades)>2,'the section contains shelves and steep bed faces, not one linear wedge');
   const g=buildClosedTerrain(),groups=g.groups;
-  assert.equal(groups.length,2);assert.ok(groups[1].count>300);
+  assert.equal(groups.length,2);assert.equal(groups[0].count,g.userData.topTriangles*3);assert.ok(groups[1].count>300);
   const used=groups.map(group=>new Set(Array.from({length:group.count},(_,i)=>g.index!.getX(group.start+i))));
-  assert.ok([...used[0]].every(id=>!used[1].has(id)),'grass normals never average cliff normals');g.dispose();
+  assert.ok([...used[0]].every(id=>!used[1].has(id)),'terrain normals never average with the sealed outer/bottom walls');
+  assert.equal(g.getAttribute('groundLandform').count,g.getAttribute('position').count);g.dispose();
 });
 test('altar foundation has a horizontal top above the complete footprint and embeds every perimeter edge into the shared slope',()=>{
   const spec=CAMP_PROPS.altar,plan=planStoneFoundation(spec.x,spec.z),g=buildFoundationGeometry(plan),p=g.getAttribute('position');

@@ -4,9 +4,14 @@ on:
     paths:
       - 'src/content/ground-*.ts'
       - 'src/content/terrain-relief.ts'
+      - 'src/content/gorge-debris.ts'
+      - 'src/content/road-relief.ts'
       - 'src/scene/ground-*.ts'
       - 'src/scene/terrain.ts'
       - 'src/scene/horizon.ts'
+      - 'src/scene/gorge-debris.ts'
+      - 'src/scene/road-debris.ts'
+      - 'src/scene/creek.ts'
       - 'src/scene/trail-material.js'
       - 'src/scene/landscape-props.js'
       - 'src/scene/understory*'
@@ -17,7 +22,13 @@ on:
       - 'src/world/ground-*.ts'
       - 'src/world/terrain-relief.ts'
       - 'src/world/rock-facets.ts'
+      - 'src/world/gorge-*.ts'
+      - 'src/world/road-relief.ts'
+      - 'src/world/terrain-layout.ts'
+      - 'src/world/terrain-normal-domains.ts'
       - 'tools/verification/ground-surfaces-browser.mjs'
+      - 'tools/verification/terrain-landforms-*'
+      - 'tools/verification/debris-contact-audit.mjs'
       - '.github/workflows/ground-surfaces-review.yml'
   workflow_dispatch:
 permissions:
@@ -65,7 +76,16 @@ jobs:
           else
             npm exec -- playwright install --with-deps chromium
           fi
-      - name: Capture the actual game at fixed surface views
+      - name: Record geometry and rock contact
+        if: matrix.revision == 'candidate'
+        working-directory: candidate
+        env:
+          GROUND_EVIDENCE_DIR: ${{ runner.temp }}/how-ground-${{ matrix.revision }}-${{ matrix.viewport }}
+        run: |
+          mkdir -p "$GROUND_EVIDENCE_DIR"
+          node --experimental-strip-types tools/verification/terrain-landforms-metrics.mjs --out "$GROUND_EVIDENCE_DIR/terrain-landforms.json"
+          node --experimental-strip-types tools/verification/debris-contact-audit.mjs --out "$GROUND_EVIDENCE_DIR/debris-contact.json"
+      - name: Capture semantic terrain views and real navigation
         working-directory: candidate
         env:
           GROUND_REVIEW_ROOT: ${{ github.workspace }}/${{ matrix.revision }}

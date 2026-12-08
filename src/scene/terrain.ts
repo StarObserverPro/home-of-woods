@@ -13,29 +13,35 @@ import type { Resources } from "./resources.ts";
 import {createGroundMaterial} from './ground-material.ts';
 import {createStoneSurface} from './ground-surface.ts';
 import {fieldRockGeometry,placeFieldRock} from './ground-rocks.ts';
+import {createGorgeDebris} from './gorge-debris.ts';
+import {createRoadDebris} from './road-debris.ts';
 export function createTerrain(r: Resources) {
   const nx = (WORLD.maxX - WORLD.minX) / WORLD.step,
     nz = (WORLD.maxZ - WORLD.minZ) / WORLD.step;
   const geo = r.geometry('r5-closed-adaptive-terrain',buildClosedTerrain);
   const mat = paintSceneryTrails(createGroundMaterial(r));
   const stone=createStoneSurface(r,0xffffff,true);
-  stone.name='continuous-shallow-rock-relief';
+  stone.name='sealed-rock-volume-sides';
   const ground = new THREE.Mesh(geo, [mat,stone]);
   ground.receiveShadow = true;
+  ground.castShadow = true;
   ground.name = "authoritative-surface";
   const water = new THREE.Mesh(
     r.geometry("stream-water-v2", () => {
       const strip = new THREE.PlaneGeometry(
         WORLD.riverHalfWidth * 2,
         WORLD.maxZ - WORLD.minZ,
-        1,
+        6,
         nz,
       );
-      const vertices = strip.getAttribute("position");
+      const vertices = strip.getAttribute("position"),depths=new Float32Array(vertices.count);
       for (let i = 0; i < vertices.count; i++) {
         const z = -vertices.getY(i) + (WORLD.minZ + WORLD.maxZ) / 2;
-        vertices.setXYZ(i, vertices.getX(i) + riverX(z), 0, z);
+        const x=vertices.getX(i)+riverX(z);
+        vertices.setXYZ(i,x,0,z);
+        depths[i]=Math.max(0,WORLD.waterY-heightAt(x,z));
       }
+      strip.setAttribute("streamDepth",new THREE.BufferAttribute(depths,1));
       strip.computeVertexNormals();
       return strip;
     }),
@@ -69,7 +75,7 @@ export function createScenery(r: Resources) {
   rockInstances.castShadow = true;
   rockInstances.receiveShadow = true;
   rockInstances.computeBoundingSphere();
-  group.add(rockInstances);
+  group.add(rockInstances,createGorgeDebris(r),createRoadDebris(r));
   // Sparse low flower groups, shared geometry/material, no high-frequency leaf textures.
   const flowerGeo = r.geometry(
     "flower",

@@ -14,7 +14,8 @@ export function paintSceneryTrails(material){
    float progress=${number(start)}+t*${number(length/total)};
    float width=${number(route.width)}${route.gate?'*(1.-.70*smoothstep(.82,1.,progress))':''};
    float edge=1.-smoothstep(width-.12,width+.20,length(p-a-v*t));
-   mask=max(mask,edge${route.gate?'*(1.-smoothstep(.78,1.,progress))':''});
+   edge*=${route.gate?'(1.-smoothstep(.78,1.,progress))':'1.'};
+   if(edge>mask){mask=edge;vec2 axis=v/${number(length)};routeFrame=vec4(${number(start*total)}+t*${number(length)},dot(p-a-v*t,vec2(-axis.y,axis.x)),axis);}
   }`;});
   const padding=route.width+.25;
   blocks.push(`if(p.x>${number(Math.min(...xs)-padding)}&&p.x<${number(Math.max(...xs)+padding)}&&p.y>${number(Math.min(...zs)-padding)}&&p.y<${number(Math.max(...zs)+padding)}){${segments.join('\n')}}`);
@@ -22,11 +23,14 @@ export function paintSceneryTrails(material){
  const dirt=new THREE.Color('#b99970');
  const glsl=`
  vec3 sceneryTrail(vec3 ground,vec2 p){
-  float mask=0.;${blocks.join('\n')}
-  groundRoadWeight=max(groundRoadWeight,mask);
-  groundRockWeight*=1.-mask;
+  float mask=0.;vec4 routeFrame=groundRoute;${blocks.join('\n')}
+  if(mask>groundRoadCoverage)groundRoute=routeFrame;
+  float priorRoad=groundRoadCoverage;
+  groundRoadCoverage=max(groundRoadCoverage,mask);
+  groundRoadWeight=max(groundRoadWeight,mask*(.58+.42*(1.-smoothstep(.5,1.4,abs(routeFrame.y)))));
+  groundSurfaceCover*=(1.-groundRoadCoverage)/max(1.-priorRoad,.0001);
   vec3 trail=vec3(${[dirt.r,dirt.g,dirt.b].map(number)});
-  trail*=.97+.06*sin(p.x*.9)*sin(p.y*.83);
+  trail*=.96+.08*patchNoise(vec2(routeFrame.x*.24,routeFrame.y*.58));
   return mix(ground,trail,mask);
  }
  `;
@@ -35,7 +39,7 @@ export function paintSceneryTrails(material){
   shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_pars_fragment>','#include <clipping_planes_pars_fragment>\n'+glsl);
   shader.fragmentShader=shader.fragmentShader.replace('#include <alphamap_fragment>','diffuseColor.rgb=sceneryTrail(diffuseColor.rgb,vGroundXZ);\n#include <alphamap_fragment>');
  };
- const key=priorKey();material.customProgramCacheKey=()=>`${key}-terrain-painted-trails-r3`;
+ const key=priorKey();material.customProgramCacheKey=()=>`${key}-semantic-painted-trails-r4`;
  material.userData.sceneryTrails={registration:'terrain-material',routes:ROUTES.map(route=>route.id),independentRoadMeshes:0};
  return material;
 }

@@ -3,6 +3,7 @@ import type {RegionId} from '../content/regions.ts';
 import {HOME,WORLD} from '../content/world.ts';
 import type {Point} from '../content/world.ts';
 import {riverX} from './river.ts';
+import {sampleGorgeLandform} from './gorge-landform.ts';
 
 export type TravelAccess={openLinks:readonly string[]};
 export const CLOSED_ACCESS:TravelAccess={openLinks:[]};
@@ -12,10 +13,22 @@ export function travelAccess(host:RegionalHost):TravelAccess {
   return {openLinks:REGION_LINKS.filter(link=>(host.workshop?.upgrades[link.id]?.level??0)>0).map(link=>link.id)};
 }
 export function regionAt(x:number,z:number):RegionId|null {
+  const center=riverX(z),shoreMargin=4.6;
   for(const region of REGIONS){
     const bounds=region.bounds;
     if(x<=bounds.minX||x>=bounds.maxX||z<=bounds.minZ||z>=bounds.maxZ)continue;
-    if(region.bank==='west'?x<riverX(z)-4.6:x>riverX(z)+4.6)return region.id;
+    const side=region.bank==='west'?-1:1,distance=(x-center)*side;
+    if(distance>shoreMargin)return region.id;
+    // Only an authored sediment body connected back to this bank can extend
+    // its region into the former river exclusion. This is a semantic candidate:
+    // traversal still rejects submerged or steep parts using the final surface.
+    if(distance<=0||sampleGorgeLandform(x,z).bar<=.25)continue;
+    const steps=Math.ceil((shoreMargin-distance)/.5);let connected=true;
+    for(let step=1;step<=steps;step++){
+      const d=distance+(shoreMargin-distance)*step/steps;
+      if(sampleGorgeLandform(center+side*d,z).bar<=.25){connected=false;break;}
+    }
+    if(connected)return region.id;
   }
   return null;
 }

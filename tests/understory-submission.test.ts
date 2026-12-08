@@ -10,6 +10,8 @@ import {createState} from '../src/domain/state.ts';
 import {treeScaleFactor} from '../src/domain/forestry.ts';
 import {FORESTRY} from '../src/content/forestry.ts';
 import {heightAt,pathDistance} from '../src/world/surface.ts';
+import {groundCoverAt} from '../src/world/ground-cover.ts';
+import {sampleGorgeLandform} from '../src/world/gorge-landform.ts';
 
 function fixture() {
   const resources=new Resources(),trees=makeTrees(),models=new Models(resources);
@@ -104,7 +106,7 @@ test('idle understory does not upload and lifecycle changes take effect with an 
 
 test('low cover follows the shared slope with planted roots and bounded road-edge clumps',t=>{
   const {resources,understory,batches}=fixture();t.after(()=>resources.dispose());
-  const matrix=new THREE.Matrix4(),point=new THREE.Vector3();let roadEdgeTufts=0,rootSpread=0;
+  const matrix=new THREE.Matrix4(),point=new THREE.Vector3(),roots:{x:number;z:number}[]=[];let roadEdgeTufts=0,rootSpread=0;
   for(const {mesh} of batches){
     if(!['understory-grass','understory-litter','understory-stone'].includes(mesh.name))continue;
     const grass=mesh.name==='understory-grass',stone=mesh.name==='understory-stone';
@@ -112,6 +114,11 @@ test('low cover follows the shared slope with planted roots and bounded road-edg
     if(grass){assert.ok(mesh.count<=320);assert.ok(vertices.count/3<=80);assert.ok(mesh.geometry.hasAttribute('color'));}
     for(let instance=0;instance<mesh.count;instance++){
       mesh.getMatrixAt(instance,matrix);let min=Infinity,max=-Infinity;
+      if(grass){
+        const x=matrix.elements[12],z=matrix.elements[14];roots.push({x,z});
+        const cover=groundCoverAt(x,z,sampleGorgeLandform(x,z));
+        assert.ok(cover.grass>.28&&cover.roadCoverage<.61,'Visible tufts follow the same material cover and keep the compacted center clear');
+      }
       if(grass&&pathDistance(matrix.elements[12],matrix.elements[14])<2.8)roadEdgeTufts++;
       for(let i=0;i<vertices.count;i++){
         if(grass&&vertices.getY(i)>.001)continue;
@@ -126,4 +133,6 @@ test('low cover follows the shared slope with planted roots and bounded road-edg
   assert.ok(rootSpread<.06,'the complete tuft root stays near the terrain, not only its center');
   assert.ok(roadEdgeTufts>0,'broken low cover can reach the road shoulder within the existing tuft budget');
   assert.ok(Number(understory.stats().grassTufts)<=320);
+  const grouped=roots.filter((p,i)=>roots.some((q,j)=>i!==j&&Math.hypot(p.x-q.x,p.z-q.z)<.55));
+  assert.ok(grouped.length>roots.length*.8,'The fixed instance budget forms volumes rather than scattered single tufts');
 });
