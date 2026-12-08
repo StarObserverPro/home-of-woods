@@ -1,4 +1,7 @@
 import { CAMP_FOREST_TRAIL } from '../content/forest-expedition.ts';
+import {GROUND_DEBUG_MODES} from '../content/ground-surfaces.ts';
+import type {GroundDebugMode} from '../content/ground-surfaces.ts';
+import {groundSurfaceStats,setGroundDebugMode} from '../scene/ground-surface.ts';
 import { campWithExpedition, nearCampForestTrail, nearExpeditionExit, openCampExpedition, campExpeditionContext } from '../domain/camp-expedition.ts';
 import type { ForestExpeditionState } from '../domain/forest-expedition.ts';
 import { isCarried } from '../domain/transport-location.ts';
@@ -62,8 +65,10 @@ import type {GameState} from '../domain/state.ts';
 import {canFellTree,startChop,cancelChop,advanceForestry,forestrySnapshot,forestryColliders} from '../domain/forestry.ts';
 import {fellingSpaceIsClear,fellingStandCandidates} from '../world/tree-felling-space.ts';
 import type {ForestrySnapshot} from '../domain/forestry.ts';
-import { findPath, move,canStand } from "../domain/navigation.ts";
-import {movementOffset} from '../domain/movement.ts';
+import { findPath, planNavigation, move,canStand } from "../domain/navigation.ts";
+import {movementOffset,routeSteering,movementFacing} from '../domain/movement.ts';
+import {createRouteProgressTracker} from '../domain/route-progress.ts';
+import type {NavigationCue} from '../scene/navigation-feedback.ts';
 import { atCabinEntrance, cabinActionPoint, cabinApproachRoute, makeCabinVisit, nearCabinAction, stepCabinVisit } from '../domain/cabin.ts';
 import type { CabinAction, CabinVisit } from '../domain/cabin.ts';
 import { atTentEntrance, makeTentVisit, nearTentExit, setTentDestination, stepTentVisit, tentApproachRoute } from '../domain/tent.ts';
@@ -126,6 +131,7 @@ export type Snapshot = {
   visited: string[];
   paused: boolean;
   message: string;
+  navigationHint?: string;
   stats: Record<string, unknown>;
   forestry:ForestrySnapshot;
   gathering: GatheringSnapshot;
@@ -179,15 +185,20 @@ export async function createRuntime(
   let reducedMotion=false;
   let reading=false;
   let captureAt:number|null=null;
+  let navigationPreview:(NavigationCue&{reason:string})|null=null;
+  let navigationNotice:NavigationCue|null=null, navigationNoticeRemaining=0;
+  let clickDestination:Point|null=null;
+  const routeProgress=createRouteProgressTracker();
+  let trackedRoute=state.route;
   let captureHoldToken:number|null=null;
   let restoringCaptureHold=false;
   const keys = new Set<string>(),
     stick = { x: 0, z: 0 };
-  let runToggle=false;
+  let runToggle=false,manualMovement=false;
   const running=()=>runToggle||keys.has('ShiftLeft')||keys.has('ShiftRight');
   const indoors=()=>!!cabin||!!tent;
   const inForest=()=>forestTransition||state.expedition?.active===true;
-  const resetMovementInput=()=>{keys.clear();stick.x=stick.z=0;runToggle=false;};
+  const resetMovementInput=()=>{keys.clear();stick.x=stick.z=0;runToggle=false;manualMovement=false;};
   const woodcraft=createWoodcraftSession(state,m=>{message=m;});
   if(state.selected===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===state.selected))woodcraft.activate();
   const activeColliders=()=>[...((state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0?[{id:CAMP_PROPS.dryer.id,x:CAMP_PROPS.dryer.x,z:CAMP_PROPS.dryer.z,radius:.95}]:[]),{id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2},...forestryColliders(colliders,treeById,state.forestry,state.time),...workstationColliders(),...furnitureColliders(state),...seatingColliders()];
@@ -205,15 +216,30 @@ export async function createRuntime(
     tentApproach=false;
     woodcraft.cancelDrop();view.setWoodcraftDrop(false);view.inspectScene(null);
     const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
-    const route = findPath(state.player, p, activeColliders(),travelAccess(state));
-    state.route = route;
-    message = route.length
-      ? "沿小路前往目的地"
-      : "这里暂时无法到达，请选择小路或空地。";
+    const plan = planNavigation(state.player, p, activeColliders(),travelAccess(state));
+    state.route = plan.route;
+    routeProgress.reset();navigationPreview=null;
+    clickDestination=plan.status==='reachable'?{...p}:null;
+    navigationNotice=plan.status==='blocked'?plan:null;
+    navigationNoticeRemaining=2.4;
+    message = plan.status==='reachable' ? '沿地面的箭头前往目的地。' : plan.reason;
+    view.setNavigationFeedback(navigationPreview,navigationNotice);
   };
   const view = await createScene(host, trees, (event) => {
+    if(event.kind==='preview-move'){
+      const p=event.point;
+      if(!p||inputBlocked()||menuOpen||indoors()||placement||woodcraft.isDropping()||state.route.length||state.player.moving){
+        if(navigationPreview){navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);publishSnapshot();}
+        return;
+      }
+      if(navigationPreview&&Math.hypot(p.x-navigationPreview.requested.x,p.z-navigationPreview.requested.z)<.2)return;
+      navigationPreview=planNavigation(state.player,p,activeColliders(),travelAccess(state));
+      view.setNavigationFeedback(navigationPreview,navigationNotice);publishSnapshot();return;
+    }
     const propSelection=inspectionOpen&&event.kind==='select'&&(Object.values(CAMP_PROPS).some(p=>p.id===event.id)||event.id===ALTAR_LAYOUT.oracle.id);
     if (entryLocked || (manualPause || inspectionOpen)&&!propSelection || interfaceOpen || contextLost || destroyed || crossing || inForest()) return;
+    navigationPreview=null;navigationNotice=null;clickDestination=null;routeProgress.reset();
+    view.setNavigationFeedback(null,null);
     if(cabin){
       if(event.kind==='cabin-door')requestCabinAction('exit');
       else if(event.kind==='cabin-lamp')requestCabinAction('lamp');
@@ -506,14 +532,22 @@ export async function createRuntime(
         dz = 0;
       let routeDistance=Infinity;
       if(placement||woodcraft.isDropping()){sx=sz=0;state.route=[];}
-      const movementReady=indoors()||!(sx||sz||state.route.length)||view.prepareForMovement();
-      if (movementReady && (sx || sz)) {
+      if(state.route!==trackedRoute){routeProgress.reset();trackedRoute=state.route;}
+      const manual=!!(sx||sz);
+      if(manual){
+        // A manual intent cancels the route even while the camera is returning.
         if(!indoors()){
           tentApproach=false;
-          view.inspectScene(null);
-          const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
+          if(!manualMovement)view.inspectScene(null);
+          if(workshopBusy(state)||ritualBusy(state)||gatheringBusy(state.gathering)||state.forestry.active?.phase==='chopping'){
+            const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
+          }
         }
-        state.route = [];
+        if(state.route.length)state.route=[];
+      }
+      manualMovement=manual;
+      const movementReady=indoors()||!(sx||sz||state.route.length)||view.prepareForMovement();
+      if (movementReady && (sx || sz)) {
         const length = Math.max(1, Math.hypot(sx, sz));
         sx /= length;
         sz /= length;
@@ -521,14 +555,8 @@ export async function createRuntime(
         dx = sx * Math.cos(yaw) + sz * Math.sin(yaw);
         dz = -sx * Math.sin(yaw) + sz * Math.cos(yaw);
       } else if (movementReady && !indoors() && state.route.length) {
-        const p = state.route[0],
-          distance = Math.hypot(p.x - state.player.x, p.z - state.player.z);
-        if (distance < 0.18) state.route.shift();
-        else {
-          dx = (p.x - state.player.x) / distance;
-          dz = (p.z - state.player.z) / distance;
-          routeDistance=distance;
-        }
+        const steering=routeSteering(state.player,state.route);
+        dx=steering.direction.x;dz=steering.direction.z;routeDistance=steering.remainingDistance;
       }
       const loadSpeed=currentLoad(state.inventory).speed;
       if(cabin){
@@ -544,10 +572,35 @@ export async function createRuntime(
         const travelled = Math.hypot(p.x - old.x, p.z - old.z);
         state.player = {
           ...p,
-          // The exported ranger's face points along local +Z.
-          facing: travelled > 0.001 ? Math.atan2(dx, dz) : old.facing,
-          moving: travelled > 0.001,
+          // Face the actual displacement, including a manual slide along an obstacle.
+          facing: movementFacing(old.facing,{x:p.x-old.x,z:p.z-old.z},MOVEMENT.fixedStep),
+          moving: travelled > 1e-5,
         };
+        if(sx||sz){navigationPreview=null;navigationNotice=null;clickDestination=null;routeProgress.reset();}
+        else if(movementReady&&state.route.length){
+          const progress=routeProgress.observe(old,p,state.route,MOVEMENT.fixedStep);
+          if(progress==='replan'||progress==='blocked'){
+            const goal=state.route[state.route.length-1];
+            const plan=progress==='replan'?planNavigation(p,goal,activeColliders(),travelAccess(state)):null;
+            if(plan?.status==='reachable'){
+              state.route=plan.route;trackedRoute=state.route;message='前方有阻挡，已调整路线。';
+            }else{
+              cancelPlayerAction(state);state.route=[];state.player.moving=false;clickDestination=null;tentApproach=false;
+              navigationNotice={status:'blocked',requested:{...goal}};navigationNoticeRemaining=2.4;
+              message=plan?.reason??'路线被挡住了，请重新选择落点。';
+            }
+          }
+        }
+        if(clickDestination){
+          const goal=state.route[state.route.length-1];
+          if(goal&&Math.hypot(goal.x-clickDestination.x,goal.z-clickDestination.z)>.01)clickDestination=null;
+          else if(!state.route.length){
+            if(Math.hypot(state.player.x-clickDestination.x,state.player.z-clickDestination.z)<.03){
+              navigationNotice={status:'arrived',requested:{...clickDestination}};navigationNoticeRemaining=1.6;message='已到达。';
+            }
+            clickDestination=null;routeProgress.reset();
+          }
+        }
       }
       if(!indoors())neighbour.tick(MOVEMENT.fixedStep);
       const workshopMessage=advanceWorkshop(state);if(workshopMessage)message=workshopMessage;
@@ -574,6 +627,11 @@ export async function createRuntime(
       }
     }
     const crossed=advanceSpaceCrossing(dt);
+    if(navigationNotice){navigationNoticeRemaining-=dt;if(navigationNoticeRemaining<=0)navigationNotice=null;}
+    if(state.player.moving||indoors()||state.route.length)navigationPreview=null;
+    if(!state.route.length)routeProgress.reset();
+    if(indoors()){navigationNotice=null;clickDestination=null;routeProgress.reset();}
+    view.setNavigationFeedback(navigationPreview,navigationNotice);
     view.render(state, dt, dt, grantPreparation);
     if (lastSampleAt!==null && dt > 0) {
       frameTimes.push(now-lastSampleAt);
@@ -606,6 +664,7 @@ export async function createRuntime(
     const sceneStats=view.stats();
     return {
       ...sceneStats,
+      groundSurfaces:groundSurfaceStats(),
       tent:tentSnapshot(),
       tentVisit:tent?{player:{...tent.player,y:TENT_ROOM.floorY},action:tent.action,destination:tent.destination}:null,
       cabinVisit:cabin?{player:{...cabin.player,y:CABIN_ROOM.floorY},action:cabin.action,destination:cabin.destination}:null,
@@ -670,6 +729,7 @@ export async function createRuntime(
       visited: [...state.visited],
       paused: manualPause,
       message,
+      navigationHint:navigationPreview?(navigationPreview.status==='reachable'?'可以到达 · 点击沿箭头行走':navigationPreview.reason):undefined,
       stats: stats(),
       forestry:forestrySnapshot(state,treeById,registry.catalog),
       gathering: gatheringSnapshot(state,registry,activeColliders()),
@@ -698,6 +758,7 @@ export async function createRuntime(
   );
   view.setPresentationScheduler(()=>loop.setMode(desiredFrameMode()));
   const syncPause = () => {
+    navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);
     loop.setMode(desiredFrameMode());
     resetMovementInput();
     state.player.moving = false;
@@ -847,7 +908,7 @@ export async function createRuntime(
   type InspectionWindow=Window&{
     __HOW_ADVANCE_SIMULATION__?:(seconds:number)=>void;
     __HOW_CAPTURE_HOLD__?:ReturnType<typeof createCaptureHoldInspection>;
-    __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;cabinSurface?:CabinSurfaceDebug})=>void};
+    __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;cabinSurface?:CabinSurfaceDebug;ground?:GroundDebugMode})=>void};
     __HOW_FOX_REVIEW__?:{sample:(pose:FoxReviewPose)=>void};
     __HOW_CHARACTER_REVIEW__?:{sample:(pose:{seconds:number})=>void};
   };
@@ -894,6 +955,10 @@ export async function createRuntime(
       if(modes.cabinSurface){
         if(!['beauty','albedo','roughness','normal','identity','clay'].includes(modes.cabinSurface))throw new Error('Unknown cabin surface mode');
         view.setCabinSurfaceMode(modes.cabinSurface);
+      }
+      if(modes.ground){
+        if(!GROUND_DEBUG_MODES.includes(modes.ground))throw new Error('Unknown ground surface mode');
+        setGroundDebugMode(modes.ground);
       }
       view.render(state,0,0,false);publishSnapshot();
     }};
@@ -1251,7 +1316,7 @@ export async function createRuntime(
     captureScene(){const image=view.capture(state),data=stats();const {worldState,...sceneStats}=data;void worldState;return {image,stats:sceneStats};},
     setMenuOpen(value:boolean) {
       menuOpen=value;
-      if(value){resetMovementInput();publishSnapshot();}
+      if(value){navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);resetMovementInput();publishSnapshot();}
     },
     setInterfaceOpen(value: boolean) {
       if(destroyed||inForest()||value&&(indoors()||crossing))return;

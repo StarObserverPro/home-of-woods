@@ -18,6 +18,8 @@
 
 ## 当前实现
 
+点击导航由 `domain/navigation.planNavigation` 同时给出精确目的地、经过检查的路线和不可达原因；已有交互的 `findPath` 复用此规则。`domain/movement` 按真实位移转向并连续消费已到节点，`route-progress` 只在实际移动步内检测停滞，同一意图最多重规划一次。`scene/navigation-feedback` 消费剩余路线及会话内预览/结果，复用 Resources 与现有渲染循环；提示寿命使用未缩放的循环时间，悬停定时器只合并输入，不推进模拟。道路路基、人物接地和箭头均读取同一地表；拒绝水面落点的红叉可显示在水面上，其高度不参与通行判定。范围与验证见 [点击寻路](scopes/readable-navigation.md)。
+
 采集支线新增 content/items、qualities、gatherables、assets，world/gathering-layout，domain/gathering-registry、gathering、gathering-view、inventory，app/player-actions 和 scene/gathering-presentation、interaction-registry。固定来源、库存、动作与恢复记录进入唯一 GameState；枝杈、蘑菇与原木统一由 inventory 按物品和品质持有，forestry 只持有林业额度与树木状态。app 同步复核并提交，场景不发物品。职责、动作契约和正式恢复未启用的边界见 [GATHERING_GUIDE](GATHERING_GUIDE.md)。
 
 | 当前文件 | 已承担的责任 |

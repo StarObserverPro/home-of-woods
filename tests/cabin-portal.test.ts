@@ -13,7 +13,7 @@ import { createAmbientOcclusion } from '../src/scene/lighting/ambient-occlusion.
 import { createOutdoorShadows } from '../src/scene/lighting/outdoor-shadows.ts';
 import { createAtmosphereLite } from '../src/scene/atmosphere-lite.ts';
 import { Resources } from '../src/scene/resources.ts';
-import { canStand, move } from '../src/domain/navigation.ts';
+import { canStand, canWalkSegment, move } from '../src/domain/navigation.ts';
 import { CLOSED_ACCESS } from '../src/world/regions.ts';
 import { makeColliders, makeTrees } from '../src/world/layout.ts';
 
@@ -44,10 +44,12 @@ test('both sides use the actual off-centre doorway, front window and outward nor
 test('outdoor approach follows walkable camp ground and rejects a blocked landing', () => {
   const blockers = makeColliders(makeTrees());
   const route = cabinApproachRoute(START, blockers, CLOSED_ACCESS);
-  assert.ok(route.length > 1);
+  // Exact navigation may reach the landing directly with one destination node.
+  assert.ok(route.length > 0);
   let point = START;
   for (const next of route) {
     assert.ok(canStand(next, blockers, MOVEMENT.radius, CLOSED_ACCESS));
+    assert.ok(canWalkSegment(point, next, blockers, CLOSED_ACCESS));
     const reached = move(point, next.x - point.x, next.z - point.z, blockers, CLOSED_ACCESS);
     close(reached.x, next.x);
     close(reached.z, next.z);

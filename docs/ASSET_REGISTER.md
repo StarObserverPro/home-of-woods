@@ -360,3 +360,7 @@ Three、React、ReactDOM、Scheduler的完整MIT版权与许可文字随[公开�
 烤鲜菌的网面和手持表现共用原创 `src/scene/grilled-mushrooms.ts` 的封闭双菌帽，单个可见位置为一次绘制和 240 个三角形。菌帽底分别落在网杆上，烤色取样现有烹饪进度，持握沿用原有坐姿。几何及各位置的材质由场景 `Resources` 释放。[一轮补给与烤鲜菌](scopes/p3-food-supply.md)
 
 谷物粥与烤鲜菌各有一枚内置 ImageGen 生成的专用图标，火塘的配方、用餐和仓库共用。厚粥用浅色稠面和谷粒辨认，烤鲜菌露出一枚菌帽的放射状菌褶。工具返回两张 1254×1254 透明 PNG，均先缩到 1024×1024，再按统一留边输出 64×64 与 128×128 RGBA PNG。谷物粥源图 SHA-256 为 `4ac38e01288bf2c764ed58317c10c5793db74306dda76a222206a0f4b9ffe11b`，烤鲜菌为 `0bfed152008cf3092dcdf6850352208eb39739e63864425e601f4ee54541b6f3`。[运行产物清单](../public/assets/ui-r3/manifest.json)
+
+## 近身地表程序资产（2026-12-07）
+
+`src/scene/ground-detail-texture.ts` 为本项目新增确定性土石结构数据纹理生成器；固定 seed、世界尺度和通道含义在 `src/content/ground-surfaces.ts`。纹理为程序生成的线性物性场，配色复用既有地景调色，无外部图像输入。`ground-rocks.ts` 的破碎散石和七叶折脊草簇为现有 Three.js 基础几何的程序修整。材质、生成器与最终世界接线见 [本批范围](scopes/close-ground-surfaces.md)；运行时缓存由 `Resources` 释放。

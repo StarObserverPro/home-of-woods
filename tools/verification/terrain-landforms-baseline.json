@@ -1,0 +1,372 @@
+{
+  "revision": "d186cbced188b43fc51e0553a2111ca5a1ea738e",
+  "selection": "All 20 predefined candidate windows at z=4,10,16,22,28,46,52,58,64,70 on both banks. Include a window only when all 561 baseline samples are cliff and the center protection envelope exceeds .9; no roughness statistic participates in selection.",
+  "window": {
+    "zLength": 8,
+    "crossRimWidth": 4,
+    "sampleStep": 0.25,
+    "rimInset": 3,
+    "plane": "ordinary least squares h=a*x+b*z+c in world coordinates; sigmaY is vertical residual RMS; sigmaNormal divides by sqrt(1+a*a+b*b)"
+  },
+  "frame": {
+    "rimWidth": 20,
+    "rimOffsets": [
+      [
+        -150,
+        0
+      ],
+      [
+        -80,
+        1
+      ],
+      [
+        -28,
+        -0.8
+      ],
+      [
+        -4,
+        1.5
+      ],
+      [
+        18,
+        -1.2
+      ],
+      [
+        36,
+        0.8
+      ],
+      [
+        58,
+        0
+      ],
+      [
+        90,
+        -1
+      ],
+      [
+        150,
+        0
+      ]
+    ],
+    "riverKnots": [
+      [
+        -150,
+        180
+      ],
+      [
+        -35,
+        104
+      ],
+      [
+        15,
+        43
+      ],
+      [
+        36,
+        23.4
+      ],
+      [
+        46,
+        14.7
+      ],
+      [
+        57,
+        -0.24
+      ],
+      [
+        62,
+        -12.3
+      ],
+      [
+        95,
+        -67
+      ],
+      [
+        150,
+        -135
+      ]
+    ]
+  },
+  "records": [
+    {
+      "center": {
+        "x": 39.730909090909094,
+        "z": 4
+      },
+      "side": -1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.18016428992795414,
+      "sigmaNormal": 0.06956277349023793,
+      "p95p05": 0.6043114404258638,
+      "peakToPeak": 0.952623378950122
+    },
+    {
+      "center": {
+        "x": 73.93818181818182,
+        "z": 4
+      },
+      "side": 1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.3515724652566553,
+      "sigmaNormal": 0.14398458163305075,
+      "p95p05": 1.135619365218865,
+      "peakToPeak": 1.678588034519084
+    },
+    {
+      "center": {
+        "x": 31.96909090909091,
+        "z": 10
+      },
+      "side": -1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.17911319055516284,
+      "sigmaNormal": 0.08141363210603665,
+      "p95p05": 0.544416271948247,
+      "peakToPeak": 0.8193246872063646
+    },
+    {
+      "center": {
+        "x": 65.88181818181818,
+        "z": 10
+      },
+      "side": 1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.20666167183674072,
+      "sigmaNormal": 0.07584954593443835,
+      "p95p05": 0.6658322182778527,
+      "peakToPeak": 1.2511853372342792
+    },
+    {
+      "center": {
+        "x": 24.493939393939396,
+        "z": 16
+      },
+      "side": -1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.12256299394482711,
+      "sigmaNormal": 0.06706819148748369,
+      "p95p05": 0.4039215076772411,
+      "peakToPeak": 0.8109582607579444
+    },
+    {
+      "center": {
+        "x": 58.11212121212122,
+        "z": 16
+      },
+      "side": 1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.3575365052413432,
+      "sigmaNormal": 0.1492664150636781,
+      "p95p05": 1.2030042712889468,
+      "peakToPeak": 1.5794966299370685
+    },
+    {
+      "center": {
+        "x": 19.013333333333335,
+        "z": 22
+      },
+      "side": -1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.10255514521649813,
+      "sigmaNormal": 0.06334061664198089,
+      "p95p05": 0.34104616631606,
+      "peakToPeak": 0.5474645083577876
+    },
+    {
+      "center": {
+        "x": 52.71111111111111,
+        "z": 22
+      },
+      "side": 1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.29843918185769563,
+      "sigmaNormal": 0.15841027659202264,
+      "p95p05": 1.0744240260989777,
+      "peakToPeak": 1.685416232570045
+    },
+    {
+      "center": {
+        "x": 13.813333333333333,
+        "z": 28
+      },
+      "side": -1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 0.9818239999999999,
+      "sigmaY": 0.09211227576734976,
+      "sigmaNormal": 0.06501543743018406,
+      "p95p05": 0.31291559799576163,
+      "peakToPeak": 0.5566695121296394
+    },
+    {
+      "center": {
+        "x": 47.77777777777778,
+        "z": 28
+      },
+      "side": 1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 0.9818239999999999,
+      "sigmaY": 0.27605384368731994,
+      "sigmaNormal": 0.19514325041898253,
+      "p95p05": 0.9150881597651317,
+      "peakToPeak": 1.5250878655568378
+    },
+    {
+      "center": {
+        "x": -2.038181818181819,
+        "z": 46
+      },
+      "side": -1,
+      "eligible": false,
+      "rockFraction": 0,
+      "protectionEnvelope": 0,
+      "sigmaY": 0.15713830265699325,
+      "sigmaNormal": 0.128350083283866,
+      "p95p05": 0.4630756316850104,
+      "peakToPeak": 0.9137466927141222
+    },
+    {
+      "center": {
+        "x": 32.13636363636364,
+        "z": 46
+      },
+      "side": 1,
+      "eligible": false,
+      "rockFraction": 1,
+      "protectionEnvelope": 0.5299839999999999,
+      "sigmaY": 0.16973671814194774,
+      "sigmaNormal": 0.1155821476079387,
+      "p95p05": 0.5494415580636431,
+      "peakToPeak": 0.986275194821248
+    },
+    {
+      "center": {
+        "x": -10.318181818181817,
+        "z": 52
+      },
+      "side": -1,
+      "eligible": false,
+      "rockFraction": 0,
+      "protectionEnvelope": 0.03524567097852537,
+      "sigmaY": 0.09813240750737107,
+      "sigmaNormal": 0.07134927794875177,
+      "p95p05": 0.28884146317218296,
+      "peakToPeak": 0.6690314628997793
+    },
+    {
+      "center": {
+        "x": 23.76909090909091,
+        "z": 52
+      },
+      "side": 1,
+      "eligible": true,
+      "rockFraction": 1,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.44311765712886203,
+      "sigmaNormal": 0.2462728306873719,
+      "p95p05": 1.3364691755070517,
+      "peakToPeak": 1.9951121455507472
+    },
+    {
+      "center": {
+        "x": -19.652,
+        "z": 58
+      },
+      "side": -1,
+      "eligible": false,
+      "rockFraction": 0,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.7829641607131191,
+      "sigmaNormal": 0.6691124671700205,
+      "p95p05": 2.561595840489949,
+      "peakToPeak": 3.4893038613469454
+    },
+    {
+      "center": {
+        "x": 14.347999999999999,
+        "z": 58
+      },
+      "side": 1,
+      "eligible": false,
+      "rockFraction": 0.8484848484848485,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.21255980147539927,
+      "sigmaNormal": 0.11609423619522168,
+      "p95p05": 0.717703095647563,
+      "peakToPeak": 1.4876391468017367
+    },
+    {
+      "center": {
+        "x": -32.72765151515152,
+        "z": 64
+      },
+      "side": -1,
+      "eligible": false,
+      "rockFraction": 0,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.550572205779882,
+      "sigmaNormal": 0.5424425692926844,
+      "p95p05": 1.6713664375423685,
+      "peakToPeak": 2.3106928814178387
+    },
+    {
+      "center": {
+        "x": 1.197348484848483,
+        "z": 64
+      },
+      "side": 1,
+      "eligible": false,
+      "rockFraction": 0.12121212121212122,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.6748895545467203,
+      "sigmaNormal": 0.5847114590750542,
+      "p95p05": 2.2025120526047597,
+      "peakToPeak": 3.361637937620057
+    },
+    {
+      "center": {
+        "x": -42.785606060606064,
+        "z": 70
+      },
+      "side": -1,
+      "eligible": false,
+      "rockFraction": 0,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.00018901332279864347,
+      "sigmaNormal": 0.00018900566579738238,
+      "p95p05": 0.0005589540225379164,
+      "peakToPeak": 0.001581139950523447
+    },
+    {
+      "center": {
+        "x": -8.935606060606062,
+        "z": 70
+      },
+      "side": 1,
+      "eligible": false,
+      "rockFraction": 0,
+      "protectionEnvelope": 1,
+      "sigmaY": 0.040664677559286454,
+      "sigmaNormal": 0.04066277034165206,
+      "p95p05": 0.11294566038363552,
+      "peakToPeak": 0.30532380592369956
+    }
+  ]
+}
