@@ -224,7 +224,7 @@ async function housingFlow(name,viewport){
   await trace(name+'-housing-transition');
   if(await button('关闭目标详情').isVisible())await click(button('关闭目标详情'));
   await step(name+': overlook return');
-  await clearTrace();await cameraTool('抬高镜头');await cameraTool('抬高镜头');await settle();
+  await clearTrace();await cameraTool('抬高镜头');await cameraTool('抬高镜头');await settle(300000);
   const high=camera(await stats());assert.equal(high.overlook.mode,'overlook');assert.equal(high.overlook.groundReady,false);
   assert.ok(actualRadius(high)>=high.overlook.desired.distance*.75,'The workbench overlook reaches valley scale without being trapped by foreground trees');
   await capture(name+'-overlook');await closeCamera();

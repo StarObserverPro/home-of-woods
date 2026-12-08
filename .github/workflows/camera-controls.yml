@@ -24,6 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         viewport: [desktop, mobile]
+        scenario: [housing, gather]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,11 +38,12 @@ jobs:
       - run: node tools/verification/camera-controls-browser.mjs
         env:
           CAMERA_FLOWS: ${{ matrix.viewport }}
+          CAMERA_CASES: ${{ matrix.scenario }}
           CAMERA_EVIDENCE_DIR: ${{ runner.temp }}/camera-controls
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: camera-controls-${{ matrix.viewport }}
+          name: camera-controls-${{ matrix.viewport }}-${{ matrix.scenario }}
           path: ${{ runner.temp }}/camera-controls
           if-no-files-found: warn
           retention-days: 14
