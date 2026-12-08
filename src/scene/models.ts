@@ -18,6 +18,7 @@ import {usesActionTree} from '../world/tree-dimensions.ts';
 import {makeCampTreeShape} from './camp-tree-shape.ts';
 import type { EntryWarmup } from '../app/entry-warmup.ts';
 import {loadLocalCharacter} from './local-character-model.ts';
+import {createDetailedCabin} from './cabin/exterior.ts';
 
 export class Models {
   barkSurface:ReturnType<typeof createBarkSurface>;
@@ -68,7 +69,10 @@ export class Models {
         }
       });
       if (!failed && !this.r.disposed){
-        this.templates.set(name,gltf.scene);this.animations.set(name,gltf.animations);
+        // The authored cabin still owns the envelope and repair anchors. Compile
+        // close-view construction before cloning, batching and indoor casters.
+        this.templates.set(name,name==='cabin'?createDetailedCabin(this.r,gltf.scene):gltf.scene);
+        this.animations.set(name,gltf.animations);
       }
     };
     const runtime = ENABLED_RUNTIME_MODELS.map(spec => {

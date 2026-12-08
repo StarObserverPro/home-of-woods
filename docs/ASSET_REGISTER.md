@@ -1,5 +1,13 @@
 # 资产登记与批准记录
 
+## 木屋原木、踏步与石基（2026-12-07）
+
+本批在项目原有原创 `public/assets/m0/cabin.glb` 的构件、体量和锚点上生成近景版本。新程序几何和材质位于 `src/scene/cabin/{exterior,geometry,surface}.ts`，参数位于 `src/content/cabin-{detail,surfaces}.ts`。Three.js 的几何、标准材质、合批工具与既有 MIT 软件通知继续沿用；无新增第三方模型、扫描纹理、生成图像或下载依赖。
+
+形态参照 [NPS Longmire 历史建筑](https://www.nps.gov/mora/learn/historyculture/historic-longmire-area.htm) 及 [Longmire Service Station](https://www.nps.gov/places/longmire-service-station.htm) 的原木、半剖木与当地石材构造。外部照片与文本不作为运行时资产分发。程序表面基于构件局部方向和尺寸生成，主体克隆、首阶段修缮和内景屋顶投影从同一模板借用资源。
+
+原 GLB 字节保留，运行时在 Models 注册环节编译新模板；门窗与修缮构件名称沿用。新材质及几何由营地和内景各自的 Resources 缓存与释放，不引入新的资源写入者。参数、主游戏取证入口及实测成本见 [本批范围](scopes/cabin-close-detail.md)。
+
 ## 森林开场画（2026-11-26）
 
 三幅开场画为本次任务使用 OpenAI ImageGen 生成的原创输出。内容为晨光营地、雨后溪谷、金色山脊，使用特纳式雾光、调色刀厚涂和简化的低多边形轮廓。生成输入为文字，参照本项目的林相、地形与帐篷开局设定。输出权利与适用条件见 [OpenAI 使用条款](https://openai.com/policies/terms-of-use/#content)。
