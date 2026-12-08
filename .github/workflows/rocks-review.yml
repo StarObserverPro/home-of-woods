@@ -6,6 +6,14 @@ on:
       - 'src/world/rock-layout.ts'
       - 'src/scene/rock-geometry.ts'
       - 'src/scene/terrain-rocks.ts'
+      - 'src/scene/rock-contact*.ts'
+      - 'src/scene/ground-surface.ts'
+      - 'src/scene/ground-rocks.ts'
+      - 'src/scene/road-debris.ts'
+      - 'src/scene/gorge-debris.ts'
+      - 'src/scene/forest-expedition-scene.ts'
+      - 'src/scene/lighting/outdoor-shadows.ts'
+      - 'src/content/shadows.ts'
       - 'src/scene/terrain.ts'
       - 'src/scene/landscape-props.js'
       - 'src/scene/understory.js'
@@ -39,7 +47,7 @@ jobs:
       - run: npm ci
       - name: Verify rock geometry, terrain contact, clearances and resources
         run: |
-          node --experimental-strip-types --test tests/rock-geometry.test.ts tests/rock-layout.test.ts tests/movement.test.ts tests/terrain.test.ts
+          node --experimental-strip-types --test tests/rock-geometry.test.ts tests/rock-layout.test.ts tests/rock-contact.test.ts tests/ground-surface.test.ts tests/outdoor-shadows.test.ts tests/understory-submission.test.ts tests/movement.test.ts tests/terrain.test.ts
           npm run verify:assets
           npm run build
       - name: Select runner browser and Chinese fonts
@@ -57,6 +65,7 @@ jobs:
         run: node tools/verification/rocks-review.mjs
         env:
           ROCK_REVIEW_SUITE: ${{ matrix.suite }}
+          ROCK_REVIEW_CONTACT: '1'
           ROCK_EVIDENCE_DIR: ${{ runner.temp }}/how-rocks
           SOURCE_REVISION: ${{ github.sha }}
       - name: Upload real game frames and measurements

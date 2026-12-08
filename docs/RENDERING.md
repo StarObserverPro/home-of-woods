@@ -1,6 +1,8 @@
 # 运行时、数据与资源管理
 
-近景散石的固定规划由 `world/rock-layout.ts` 消费现有道路、树位和地表；`scene/terrain-rocks.ts` 对真实几何足迹取样，保持大石的可见轮廓在已有碰撞内，低矮嵌石使用单独露地上限。三类九种形体共享 320/120 三角的模板，静态实例按物理尺寸及内外区域选档，转镜头不换形或重抽。复用原循环、光照、天气与 Resources，不增加纹理或后处理目标。`?inspect=1&rockDebug=wireframe|normals|habitat` 与 `rocksCamp/rocksSlope/rocksBank/rocksDetail/rocksFar` 主游戏观察位用于诊断，`rocksBankPhone/rocksDetailPhone` 提供竖屏构图；`stats.rocks` 记录提交容量和接地值。实际验证与 PR #61 整合边界见[近景散石](scopes/terrain-aware-close-rocks.md)。
+近景散石的固定规划由 `world/rock-layout.ts` 消费现有道路、树位和地表；`scene/terrain-rocks.ts` 对真实几何足迹取样，保持大石的可见轮廓在已有碰撞内，低矮嵌石使用单独露地上限。三类九种形体共享 320/120 三角的模板，静态实例按物理尺寸及内外区域选档，转镜头不换形或重抽。复用原循环、光照、天气与 Resources。`?inspect=1&rockDebug=wireframe|normals|habitat` 与 `rocksCamp/rocksSlope/rocksBank/rocksDetail/rocksFar` 主游戏观察位用于诊断，`rocksBankPhone/rocksDetailPhone` 提供竖屏构图；`stats.rocks` 记录提交容量和接地值。原始形体与分布验证见[近景散石](scopes/terrain-aware-close-rocks.md)。
+
+接地材质使用 `scene/rock-contact.ts` 为真实实例局部采样地表，按已测误差自适应打包为 R16F 高程图集；存相对实例原点的高度，带隔离边，无 mip。石材底边据此混入邻近土、草与枯落物颜色，使用共享细节场打散过渡，细节随屏幕足迹退去；保持不透明几何和原阴影通路。每个地形接触批次保留实例绘制，林下可见前缀重排同步移动高度图集与接地色行。独立林地保留自己的随机位置、地面、水位和色板，调用相同形体/接地实现。`groundSurfaces` 记录图集显存，`ground=contact/contact-off` 检视只用于隔离这层材质效果，不把它当作 AO。地面和石面在共享室外阴影 hook 中使用较小的接收偏移，树木投射参数保持共享基准。当前范围和实机证据见[散石接地与投影](scopes/rock-ground-contact.md)。
 
 人物的 `character-liveliness` 在当前场景时钟内运行：撤销上次叠加后采样原动作/IK，最后添加可用的上半身微动。根与脚底不漂移，工作/持物动作优先，J01 复用原眨眼材质；暂停及减少动态效果沿用既有控制。当前实现与实际验证见 [人物待机](scopes/character-unification.md)。
 

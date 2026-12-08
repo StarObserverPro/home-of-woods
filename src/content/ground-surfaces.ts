@@ -30,5 +30,5 @@ export const GROUND_SURFACE = {
   normalStrength: .72,
 } as const;
 
-export const GROUND_DEBUG_MODES = ['final', 'roughness', 'normal', 'relief', 'moisture', 'identity', 'off'] as const;
+export const GROUND_DEBUG_MODES = ['final', 'roughness', 'normal', 'relief', 'moisture', 'identity', 'off', 'contact', 'contact-off'] as const;
 export type GroundDebugMode = typeof GROUND_DEBUG_MODES[number];

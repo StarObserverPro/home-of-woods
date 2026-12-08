@@ -14,6 +14,15 @@ export const ROCK_SCATTER = {
   palette: {field: '#9ca79b', talus: '#929b91', river: '#7f9590'},
 } as const;
 
+/** Thin material contact, in world units. It follows terrain, not the model's local Y. */
+export const ROCK_CONTACT_SURFACE = {
+  minimumBand: .035,
+  maximumBand: .21,
+  radiusToBand: .15,
+  colorStrength: .76,
+  detailFade: [.035, .12] as const,
+} as const;
+
 /** Fixed main-game inspection views; these are not a second renderer or camera rig. */
 export const ROCK_VIEWS = {
   rocksCamp: {label: '散石 · 营地路肩', target: [-29.5, 22, 14.7], yaw: -.45, elevation: .38, distance: 13, zoom: 1},

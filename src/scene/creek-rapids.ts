@@ -116,7 +116,7 @@ export function createCreekRapids(r: Resources) {
   const group = new THREE.Group(); group.name = 'stone-coupled-creek-rapids';
   const rockGeometry = r.geometry('r5-stream-rock', () => createRockGeometry('river',1));
   const rocks = r.own(new THREE.InstancedMesh(rockGeometry, createStoneSurface(r,'#647b79',true), RAPID_ROCKS.length));
-  rocks.name = 'nine-existing-rapid-stones'; rocks.receiveShadow = true;
+  rocks.name = 'nine-existing-rapid-stones'; rocks.castShadow = true; rocks.receiveShadow = true;
   const transform = new THREE.Object3D();
   const profiles = RAPID_ROCKS.map((rock, i) => {
     transform.position.set(rock.x, 0, rock.z);

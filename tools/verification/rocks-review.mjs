@@ -17,6 +17,7 @@ const suite = process.env.ROCK_REVIEW_SUITE ?? 'all';
 const presets = (process.env.ROCK_REVIEW_VIEWS ?? 'rocksCamp,rocksSlope,rocksBank,rocksDetail,rocksFar').split(',');
 const debugMode = process.env.ROCK_REVIEW_DEBUG ?? 'final';
 const directApp = process.env.ROCK_REVIEW_DIRECT_APP === '1';
+const contactReview=process.env.ROCK_REVIEW_CONTACT==='1';
 const phonePresetOverrides = { rocksDetail: 'rocksDetailPhone', rocksBank: 'rocksBankPhone' };
 assert.ok(['all', 'desktop', 'phone'].includes(suite), 'Unknown review suite');
 assert.ok(out !== root && !out.startsWith(root + path.sep), 'Keep evidence outside the repository');
@@ -24,7 +25,7 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 const canvasSelector = 'canvas[aria-label="森林之家可玩山谷"]';
 const optionalLocalCharacter = url => /^\/__local-character\/(?:j01|villager-j01|villager-j01-02|villager-j02|villager-j02-02)\.glb$/.test(new URL(url || origin, origin).pathname);
 const report = {
-  status: 'running', startedAt: new Date().toISOString(), root, origin, suite, debugMode, directApp,
+  status: 'running', startedAt: new Date().toISOString(), root, origin, suite, debugMode, directApp,contactReview,
   sourceRevision: process.env.SOURCE_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   sourceHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   workingTree: {
@@ -175,15 +176,24 @@ async function inspect(preset) {
   return preset;
 }
 
-async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
+async function capture(name, modes = { atmosphere: 'final', optics: 'final', ground:'final' }) {
+  await waitState(()=>{
+    const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current,h=s.shadows;
+    return !h||!h.inflight&&!h.pending&&!h.ready&&h.committedRevision===h.revision;
+  });
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
     const image = await page.evaluate(({ selector, modes }) => {
+      const previousFrame=JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outsideFrames;
       window.__HOW_RENDER_REVIEW__.set(modes);
       const canvas = document.querySelector(selector), gl = canvas.getContext('webgl2');
       const webgl = gl ? { available: true, error: gl.getError(), contextLost: gl.isContextLost() } : { available: false };
-      return { png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, webgl };
+      return { png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, webgl,previousFrame };
     }, { selector: canvasSelector, modes });
+    await waitState(expected=>{
+      const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+      return s.sceneSpace.outsideFrames>expected.previousFrame&&(!expected.ground||s.groundSurfaces.mode===expected.ground);
+    },{previousFrame:image.previousFrame,ground:modes.ground});
     const s = await state(), bytes = Buffer.from(image.png.split(',')[1], 'base64');
     await fs.writeFile(path.join(out, name + '.png'), bytes);
     assert.equal(s.seed, report.inputs.seed); assert.equal(s.shaderErrors, 0); assert.equal(s.contextLost, false);
@@ -202,7 +212,8 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
     assert.ok(bytes.length > 10000, 'Nonempty PNG; visual inspection remains required');
     report.frames.push({ name, preset: s.scenePreset, modes, viewport: flow.viewport, dpr: 1, seed: s.seed, gameTime: s.gameTime,
       worldSha256: digest(JSON.stringify(s.worldState)), camera: s.sceneSpace.outdoorCamera, model: s.characters.model,
-      appearance: s.appearance, rocks: s.rocks ?? s.scenery?.rocks ?? null, drawCalls: s.drawCalls, triangles: s.triangles,
+      appearance: s.appearance, rocks: s.rocks ?? s.scenery?.rocks ?? null, groundSurfaces:s.groundSurfaces,
+      shadows:s.shadows,drawCalls: s.drawCalls, triangles: s.triangles,
       gpu: s.gpu, resources: s.resources, frameMsP50: s.frameMsP50, frameMsP95: s.frameMsP95,
       graphicsBackend: s.graphicsBackend, shaderErrors: s.shaderErrors, webgl: image.webgl,
       pngBytes: bytes.length, pngSha256: digest(bytes) });
@@ -224,6 +235,19 @@ async function review() {
       const before = await state(); const after = await capture(`${flow.name}-${selected}-no-post`, { atmosphere: 'off', optics: 'off' });
       assert.deepEqual(after.sceneSpace.outdoorCamera, before.sceneSpace.outdoorCamera, 'No-post uses the same camera');
       assert.deepEqual(after.player, before.player, 'No-post preserves player pose');
+    }
+    if(contactReview&&debugMode==='final'&&['rocksCamp','rocksDetail'].includes(preset)){
+      const before=await state();
+      if(preset==='rocksCamp')await capture(`${flow.name}-${selected}-contact-on`,{atmosphere:'off',optics:'off',ground:'final'});
+      for(const ground of ['contact-off','contact']){
+        const after=await capture(`${flow.name}-${selected}-${ground}`,{atmosphere:'off',optics:'off',ground});
+        assert.deepEqual(after.sceneSpace.outdoorCamera,before.sceneSpace.outdoorCamera);
+      }
+      await page.evaluate(()=>{
+        const hold=window.__HOW_CAPTURE_HOLD__.begin();
+        try{window.__HOW_RENDER_REVIEW__.set({atmosphere:'final',optics:'final',ground:'final'});}
+        finally{window.__HOW_CAPTURE_HOLD__.end(hold.token);}
+      });
     }
   }
   if (debugMode === 'final' && presets.includes('rocksCamp')) {

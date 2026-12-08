@@ -9,6 +9,8 @@ export const SHADOW_PROFILES = {
     far: 360,
     normalBiasTexels: .55,
     depthBiasTexels: -.35,
+    // Embedded stone/soil receivers need a tighter contact offset than foliage.
+    groundReceiverBiasScale: .32,
     solidSoftness: .095,
     // Stylised standing-tree coverage by root-relative world height, not receiver distance.
     treeHeightFade: {start:3,end:18,minimumCoverage:.3},
