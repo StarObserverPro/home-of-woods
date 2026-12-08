@@ -132,6 +132,31 @@ function assertTravelAvailable(sample,step){
   error.navigationDiagnostics=diagnostic;throw error;
 }
 
+/** Let the real follow camera catch up after a viewport change before projecting a click. */
+export async function settleCamera(page,{maxSamples=6,tolerance=.002}={}){
+  let sample=await travelSample(page);assertTravelAvailable(sample,'camera-before');
+  assert.equal(sample.state.worldState.route.length,0,'Camera settling requires an idle route');
+  assert.equal(sample.state.player.moving,false,'Camera settling requires a stationary player');
+  const player=sample.state.worldState.player,route=sample.state.worldState.route;
+  let previous=sample.state.sceneSpace.outdoorCamera,stable=0;
+  const samples=[{advancedSeconds:0,camera:previous,gameTime:sample.state.gameTime}];
+  const delta=(a,b)=>Math.hypot(...a.map((value,index)=>value-b[index]));
+  for(let step=1;step<=maxSamples;step++){
+    sample=await travelSample(page,1);assertTravelAvailable(sample,'camera-'+step);
+    assert.deepEqual(sample.state.worldState.player,player,'Camera settling does not move the player');
+    assert.deepEqual(sample.state.worldState.route,route,'Camera settling does not create a route');
+    const camera=sample.state.sceneSpace.outdoorCamera;
+    const changes={position:delta(camera.position,previous.position),target:delta(camera.target,previous.target),
+      fov:Math.abs(camera.fov-previous.fov),aspect:Math.abs(camera.aspect-previous.aspect)};
+    stable=changes.position<tolerance&&changes.target<tolerance&&changes.fov<1e-4&&changes.aspect<1e-6?stable+1:0;
+    samples.push({advancedSeconds:step,camera,changes,stableSamples:stable,gameTime:sample.state.gameTime});
+    if(stable>=2)return {viewport:page.viewportSize(),tolerance,samples,source:'Existing fixed-step inspection owner, one second per sample; camera and player are never injected'};
+    previous=camera;
+  }
+  const error=new Error('Camera failed to settle before pointer projection: '+JSON.stringify(samples));
+  error.cameraSamples=samples;throw error;
+}
+
 /** Sample the existing fixed-step owner; do not interpret these endpoints as a 60 Hz recording. */
 export async function advanceToDestination(page,{target,stepSeconds=5,maxSteps=30}={}){
   assert.ok(stepSeconds>0&&stepSeconds<=5,'Existing inspection accepts at most five seconds');
@@ -204,13 +229,25 @@ export async function runNavigationReview(){
       'Trajectory records are discrete endpoints, not 60 Hz motion evidence; high-frequency turns are covered by domain movement tests.',
       'Capture holds freeze the world. Resizing uses one existing zero-dt renderer call; ordinary captures use the already drawn frame.',
       'SwiftShader and a phone viewport do not establish physical mobile GPU performance. PNGs require visual inspection.'],
-    entryAttempts:[],flows:[],frames:[],holds:[],errors:[],warnings:[],failedRequests:[]};
+    entryAttempts:[],flows:[],frames:[],holds:[],cameraSettles:[],pointerEvents:[],errors:[],warnings:[],failedRequests:[]};
   let server,browser,browserOwner,context,page,phase='startup',serverLog='',closing=false;
   const checkpoint=async()=>{
+    if(page&&!page.isClosed()){
+      try{
+        const observed=await page.evaluate(()=>({
+          pointers:window.__HOW_NAVIGATION_POINTERS__??[],
+          message:document.querySelector('.hud-notices .message')?.textContent?.trim()??'',
+          saveWarning:document.querySelector('.save-warning')?.textContent?.trim()??'',
+          gate:window.__HOW_CAPTURE_HOLD__?.read()??null,
+        }));
+        report.pointerEvents=observed.pointers;report.lastObserved={phase,...observed,pointers:undefined};
+      }catch(error){report.checkpointReadFailure=String(error);}
+    }
     report.phase=phase;await fs.writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));
     console.log(JSON.stringify({status:report.status,phase,frames:report.frames.length}));
   };
   const capture=async(name,options)=>{const result=await captureFrame(page,out,name,options);report.frames.push(result.frame);report.holds.push(result.hold);await checkpoint();return result.state;};
+  const settle=async name=>{phase=name;await checkpoint();report.cameraSettles.push({name,...await settleCamera(page)});await checkpoint();};
   try{
     await checkpoint();
     if(!process.env.HOW_REVIEW_ORIGIN){
@@ -232,6 +269,16 @@ export async function runNavigationReview(){
     report.browser=browser.version();report.probe=await doctor(browser);
     phase='startup';await checkpoint();
     context=await browser.newContext({viewport:report.inputs.startupViewport,deviceScaleFactor:1,hasTouch:true,reducedMotion:'no-preference'});
+    await context.addInitScript(()=>{
+      const events=window.__HOW_NAVIGATION_POINTERS__=[];
+      for(const type of ['pointerdown','pointerup','pointercancel'])document.addEventListener(type,event=>{
+        let camera=null;try{camera=JSON.parse(document.querySelector('#runtime-stats')?.textContent??'{}').current?.sceneSpace?.outdoorCamera??null;}catch{/* diagnostics are optional during entry */}
+        events.push({type:event.type,pointerType:event.pointerType,pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,
+          button:event.button,buttons:event.buttons,at:performance.now(),
+          target:{tag:event.target?.tagName,id:event.target?.id,label:event.target?.getAttribute?.('aria-label')},camera});
+        if(events.length>120)events.shift();
+      },{capture:true,passive:true});
+    });
     page=await context.newPage();page.setDefaultTimeout(90000);page.setDefaultNavigationTimeout(90000);
     page.on('pageerror',error=>report.errors.push({phase,source:'pageerror',message:String(error)}));
     page.on('crash',()=>report.errors.push({phase,source:'crash',message:'Browser tab crashed'}));
@@ -247,10 +294,9 @@ export async function runNavigationReview(){
     assert.equal((await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.read())).owners.manualPause,false);
     await page.locator('details.diagnostics').evaluate(element=>{element.style.display='none';});
     phase='desktop resize';await checkpoint();
-    const resized=await captureFrame(page,out,'desktop-initial',{viewport:report.inputs.desktop});report.frames.push(resized.frame);report.holds.push(resized.hold);
-    await checkpoint();
+    await resizeHeld(page,report.inputs.desktop);await settle('desktop camera settle');await capture('desktop-initial');
 
-    phase='desktop hover';
+    phase='desktop hover';await checkpoint();
     await waitState(page,()=>{
       const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
       return !document.querySelector('#game-entry')&&!s.player.moving&&s.worldState.route.length===0;
@@ -270,33 +316,34 @@ export async function runNavigationReview(){
     assert.ok(distance(state.navigationFeedback.previewTarget,altar)<.08,'Preview matches the real ground ray');
     report.flows.push({name:'desktop-hover',screen,player:state.player,route:state.worldState.route});await capture('desktop-preview');
 
-    phase='desktop click';await page.mouse.click(screen.x,screen.y);
+    phase='desktop click';await checkpoint();await page.mouse.click(screen.x,screen.y);
     await waitState(page,()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.worldState.route.length>0);
     state=await readState(page);const clicked=state.worldState.route.at(-1);assert.ok(distance(clicked,altar)<.08,'Clicked route keeps the requested ground point');
     report.flows.push({name:'desktop-click',clicked,plannedRoute:state.worldState.route});await capture('desktop-route');
-    phase='desktop sampled arrival';await resizeHeld(page,report.inputs.startupViewport);
+    phase='desktop sampled arrival';await checkpoint();await resizeHeld(page,report.inputs.startupViewport);
     report.flows.push({name:'desktop-travel',...await advanceToDestination(page,{target:clicked})});
     await capture('desktop-arrived',{viewport:report.inputs.desktop});
 
-    phase='water refusal';
+    await settle('water camera settle');phase='water refusal';await checkpoint();
     const water=await page.evaluate(async()=>{const {riverX}=await import('/src/world/surface.ts');const {WORLD}=await import('/src/content/world.ts');return {x:riverX(58),y:WORLD.waterY,z:58};});
     const waterScreen=await projectGround(page,water);assert.ok(waterScreen.visible&&waterScreen.canvasHit,'Actual water surface is visible');
     const shore=await readState(page);await page.mouse.click(waterScreen.x,waterScreen.y);
     await waitState(page,()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.navigationFeedback.markers.notice==='blocked');
     state=await readState(page);assert.deepEqual(state.worldState.route,[]);assert.deepEqual(state.worldState.player,shore.worldState.player);
+    assert.ok(state.navigationFeedback.noticeTarget&&distance(state.navigationFeedback.noticeTarget,water)<.08,'Water refusal marks the actual clicked water surface');
     const reason=await page.locator('.hud-notices .message').innerText();assert.match(reason,/水|桥|岸/,'Water refusal explains the cause');
     report.flows.push({name:'water-refusal',point:water,screen:waterScreen,reason,feedback:state.navigationFeedback});await capture('desktop-water-blocked');
 
-    phase='phone resize';
-    const phone=await captureFrame(page,out,'phone-initial',{viewport:report.inputs.phone});report.frames.push(phone.frame);report.holds.push(phone.hold);
+    phase='phone resize';await checkpoint();
+    await resizeHeld(page,report.inputs.phone);await settle('phone camera settle');await capture('phone-initial');
     const phoneGoal={x:-20,z:54},touch=await projectGround(page,phoneGoal);assert.ok(touch.visible&&touch.canvasHit,'Phone road point is visible and unobscured');
-    phase='phone touch';const cdp=await context.newCDPSession(page);
+    phase='phone touch';report.phoneTouchProjection=touch;await checkpoint();const cdp=await context.newCDPSession(page);
     try{await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:touch.x,y:touch.y,radiusX:1,radiusY:1,force:1}]});
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}finally{await cdp.detach();}
     await waitState(page,()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.worldState.route.length>0);
     state=await readState(page);const touched=state.worldState.route.at(-1);assert.ok(distance(touched,phoneGoal)<.08,'Touch keeps the requested ground point');
     report.flows.push({name:'phone-touch',screen:touch,destination:touched,route:state.worldState.route,message:await page.locator('.hud-notices .message').innerText()});await capture('phone-route');
-    phase='phone sampled arrival';await resizeHeld(page,report.inputs.startupViewport);
+    phase='phone sampled arrival';await checkpoint();await resizeHeld(page,report.inputs.startupViewport);
     report.flows.push({name:'phone-travel',...await advanceToDestination(page,{target:touched})});await capture('phone-arrived',{viewport:report.inputs.phone});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal phone overflow');
     const acceptedEntryErrors=report.errors.filter(error=>report.entryAttempts.length===1&&error.phase==='startup'&&error.source!=='crash'&&/山谷的第一帧未能绘制/.test(error.message));
@@ -306,7 +353,8 @@ export async function runNavigationReview(){
   }catch(error){
     report.status='failed';report.failure=String(error);report.stack=error.stack;
     if(error.navigationDiagnostics)report.travelFailure=error.navigationDiagnostics;
-    if(page){try{report.failureState=await readState(page);}catch{/* crash diagnostics remain recorded */}}
+    if(error.cameraSamples)report.failedCameraSamples=error.cameraSamples;
+    if(page){try{const failed=await travelSample(page);report.failureState=failed.state;report.failureUI=failed.notices;report.failureGate=failed.gate;}catch{/* crash diagnostics remain recorded */}}
   }finally{
     closing=true;report.finishedAt=new Date().toISOString();await checkpoint();
     await context?.close().catch(()=>{});await browser?.close().catch(()=>{});await browserOwner?.close().catch(()=>{});server?.kill('SIGTERM');

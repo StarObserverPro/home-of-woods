@@ -51,7 +51,7 @@ test('the real lower red trail has a continuous standing surface and a 2.5-unit 
   assert.equal(plan.status,'reachable');verifyEdges(START,plan.route,blockers);
 });
 
-test('trail grading stays local to the lower path and leaves the actual stream untouched',()=>{
+test('trail grading stays local to the lower path and preserves creek-centre vertices and water access',()=>{
   const source=()=>7.4,grade=createLowerTrailGrader(source);
   for(const point of [{x:-35,z:2},{x:-53,z:45},{x:riverX(50),z:50},{x:riverX(50)-4.5,z:50}]){
     assert.equal(grade(point.x,point.z,source()),source(),JSON.stringify(point));

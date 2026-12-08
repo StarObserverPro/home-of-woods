@@ -654,7 +654,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
       <div className="hud-notices" data-ui-grid="hud">
         {!indoors&&!roomCrossing&&snapshot.neighbour.visible&&!snapshot.neighbour.focused&&!snapshot.selected&&!readerOpen&&!warehouseOpen&&<button className="neighbour-notice context-button" disabled={!ready||snapshot.paused} onClick={()=>runtime.current?.select(RIDGE_NEIGHBOUR.id)}>阿榆 · {snapshot.neighbour.status}</button>}
       {['protected','conflict','failed'].includes(snapshot.save.state) && <aside className="save-warning" role="alert">{snapshot.save.message}</aside>}
-      {(!selected||fireMenuHiddenForMeal) && !mapOpen && !help && !activeAction && !warehouseOpen && !readerOpen && (messageVisible||snapshot.navigationHint) && <div className="message" role="status" aria-live="polite">
+      {(!selected||fireMenuHiddenForMeal) && !mapOpen && !help && !activeAction && !warehouseOpen && !readerOpen && (messageVisible||snapshot.navigationHint) && <div className={snapshot.navigationHint?'message navigation-hint':'message'} role="status" aria-live="polite">
         {snapshot.navigationHint??snapshot.message}
       </div>}
       {activeAction && activeAction.treeId !== treeAction?.id && !mapOpen && !help && (

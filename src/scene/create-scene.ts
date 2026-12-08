@@ -427,6 +427,9 @@ async function buildScene(
   const interactionHit=()=>ray.intersectObjects([...bridge.hits.objects(),...broom.hits.objects(),...housing.hits.objects(),...hauling.hits.objects(),...woodcraft.hits.objects(),...workshop.hits.objects(),...forestry.getPickTargets(),...props.values(),...gathering.hits.objects(),...camp.hits.filter(o=>o.userData.propActive!==false)], true).find(hit=>{let o:THREE.Object3D|null=hit.object;while(o){if(!o.visible)return false;o=o.parent;}return true;});
   const walkableObjects=()=>bridge.built.visible?[ground,bridge.built]:[ground];
   const terrainHit=()=>ray.intersectObjects(walkableObjects(),true)[0];
+  // The hidden source mesh is the exact surface drawn by the creek reflector.
+  // Refusing a water click at the riverbed would displace its visible marker.
+  const navigationSurfaceHit=()=>ray.intersectObjects([...walkableObjects(),water],true)[0];
   const interactionId=(hit:THREE.Intersection):string|null=>{
     const direct=bridge.hits.resolve(hit.object)??hauling.hits.resolve(hit.object)??woodcraft.hits.resolve(hit.object)??
       workshop.hits.resolve(hit.object)??housing.hits.resolve(hit.object)??broom.hits.resolve(hit.object)??
@@ -449,7 +452,7 @@ async function buildScene(
       return;
     }
     const hit = interactionHit(),
-      surfaceHit = terrainHit();
+      surfaceHit = placementMode?terrainHit():navigationSurfaceHit();
     if(woodDropMode){const drop=ray.intersectObjects([...woodcraft.hits.objects(),...walkableObjects()],true)[0];if(drop)intent({kind:'wood-drop',x:drop.point.x,y:drop.point.y,z:drop.point.z});return;}
     if(placementMode){if(surfaceHit)intent({kind:'move',x:surfaceHit.point.x,z:surfaceHit.point.z});return;}
     const doorwayHit=ray.intersectObjects(tent.doorTargets,true)[0];
@@ -501,7 +504,7 @@ async function buildScene(
     if(!sample||destroyed||fadeAmount>0||inside()||woodDropMode||placementMode)return;
     lastPreviewAt=performance.now();
     screenRay(sample.x,sample.y);
-    const surface=terrainHit(),hit=interactionHit();
+    const surface=navigationSurfaceHit(),hit=interactionHit();
     const doorway=ray.intersectObjects(tent.doorTargets,true)[0];
     const doorFirst=doorway&&(!hit||doorway.distance<=hit.distance+.12)&&(!surface||doorway.distance<surface.distance+.2);
     // The same visible surface and object precedence as the click handler.

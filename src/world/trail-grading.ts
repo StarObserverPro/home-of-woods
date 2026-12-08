@@ -6,7 +6,7 @@ const smooth=(a:number,b:number,value:number)=>{
   const t=Math.max(0,Math.min(1,(value-a)/(b-a)));return t*t*(3-2*t);
 };
 
-/** Bench the existing lower trail into the hillside; the creek itself stays untouched. */
+/** Bench the existing lower trail into the hillside without opening the stream to walking. */
 export function createLowerTrailGrader(source:HeightSource){
   const segments=PATH.slice(1).map((b,i)=>{
     const a=PATH[i],dx=b.x-a.x,dz=b.z-a.z,lengthSquared=dx*dx+dz*dz;
