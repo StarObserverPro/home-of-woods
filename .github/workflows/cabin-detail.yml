@@ -20,6 +20,9 @@ on:
         default: main
 permissions:
   contents: read
+concurrency:
+  group: cabin-close-detail-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   cabin-detail:
     runs-on: ubuntu-latest

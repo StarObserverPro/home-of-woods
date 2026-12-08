@@ -198,7 +198,7 @@ async function capture(name, modes = {}, expectedSpace = 'outdoor') {
   await stage(name);
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
-    const value = await page.evaluate(modes => {
+    const pixels = await page.evaluate(modes => {
       window.__HOW_RENDER_REVIEW__.set(modes);
       const canvas = document.querySelector('canvas[aria-label="森林之家可玩山谷"]');
       if (!canvas) throw Error('Actual main-game canvas is missing');
@@ -212,16 +212,22 @@ async function capture(name, modes = {}, expectedSpace = 'outdoor') {
         if (pixels[i] > 5 || pixels[i + 1] > 5 || pixels[i + 2] > 5) nonBlack++;
         colours.add((pixels[i] >> 4) * 256 + (pixels[i + 1] >> 4) * 16 + (pixels[i + 2] >> 4));
       }
-      const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
       return { image: canvas.toDataURL('image/png'), pixels: { width: canvas.width, height: canvas.height, nonBlack, colours: colours.size },
-        webgl: { error: gl.getError(), contextLost: gl.isContextLost(), version: gl.getParameter(gl.VERSION) },
-        seed: s.seed, gameTime: s.gameTime, appearance: s.appearance, player: s.player, scenePreset: s.scenePreset,
-        camera: s.sceneSpace.active === 'cabin' ? s.sceneSpace.cabin.camera : s.sceneSpace.outdoorCamera,
-        cabinInterior: s.sceneSpace.active === 'cabin' ? s.sceneSpace.cabin : null,
-        sceneSpace: s.sceneSpace.active, characters: s.characters?.model,
-        cabinExterior: s.cabinExterior ?? null, shaderErrors: s.shaderErrors, contextLost: s.contextLost,
-        drawCalls: s.drawCalls, triangles: s.triangles, gpu: s.gpu, resources: s.resources, graphicsBackend: s.graphicsBackend };
+        webgl: { error: gl.getError(), contextLost: gl.isContextLost(), version: gl.getParameter(gl.VERSION) } };
     }, modes);
+    // The hook publishes through React. Read the non-preserved drawing buffer
+    // synchronously above, then let that publication reach the diagnostics DOM.
+    // The same capture hold remains active throughout; no extra render is needed.
+    if (!baseline) await wait(mode => JSON.parse(document.querySelector('#runtime-stats').textContent).current
+      .cabinExterior?.surfaceMode === mode, modes.cabinSurface ?? 'beauty');
+    const s = await stats();
+    const value = { ...pixels,
+      seed: s.seed, gameTime: s.gameTime, appearance: s.appearance, player: s.player, scenePreset: s.scenePreset,
+      camera: s.sceneSpace.active === 'cabin' ? s.sceneSpace.cabin.camera : s.sceneSpace.outdoorCamera,
+      cabinInterior: s.sceneSpace.active === 'cabin' ? s.sceneSpace.cabin : null,
+      sceneSpace: s.sceneSpace.active, characters: s.characters?.model,
+      cabinExterior: s.cabinExterior ?? null, shaderErrors: s.shaderErrors, contextLost: s.contextLost,
+      drawCalls: s.drawCalls, triangles: s.triangles, gpu: s.gpu, resources: s.resources, graphicsBackend: s.graphicsBackend };
     const { image, ...details } = value;
     const bytes = Buffer.from(image.split(',')[1], 'base64');
     await fs.writeFile(path.join(out, name + '.png'), bytes);
