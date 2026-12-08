@@ -116,5 +116,8 @@ export function planCampRocks(trees: readonly Pick<Tree, 'x' | 'z' | 'scale'>[] 
     const tangent = Math.atan2(riverX(pz + 1) - riverX(pz - 1), 2);
     cluster('gorge-deposit-' + bank++, x, pz, kind, tangent + (kind === 'talus' ? Math.PI / 2 : 0), true, .75 + rng() * .80);
   }
+  // Keep this small camp composition after random deposits: editing an operating
+  // clearance must not shuffle the rest of the valley just to restore its foreground.
+  ROCK_SCATTER.campShoulder.forEach(([x, z, radius], i) => add('camp-shoulder-' + i, x, z, radius, 'field', .6 + i * 1.4));
   return result;
 }

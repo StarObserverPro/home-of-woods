@@ -180,6 +180,11 @@ test('submitted geometry stays grounded, fits collision bounds and obeys the exp
     assert.ok(placements.filter(p => visible.has(p.id) && Math.hypot(p.x - location.x, p.z - location.z) < 10).length >= 3,
       `a near walking view at ${location.x}, ${location.z} still lacks visible stones`);
   }
+  // The close camp frame needs a readable local group; a count around the distant spawn is insufficient.
+  const campShoulder = placements.filter(p => visible.has(p.id) && ['inset', 'chip'].includes(p.role) &&
+    p.colliderRadius === undefined && Math.hypot(p.x + 30.2, p.z - 13) <= 3);
+  assert.ok(campShoulder.some(p => p.radius >= .45), 'the close camp shoulder retains a visible main stone');
+  assert.ok(campShoulder.filter(p => p.radius < .35).length >= 2, 'the close camp shoulder retains smaller companions');
 });
 
 test('all shared rock GPU objects are owned and disposed exactly once', () => {

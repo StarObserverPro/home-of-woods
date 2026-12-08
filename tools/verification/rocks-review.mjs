@@ -17,6 +17,7 @@ const suite = process.env.ROCK_REVIEW_SUITE ?? 'all';
 const presets = (process.env.ROCK_REVIEW_VIEWS ?? 'rocksCamp,rocksSlope,rocksBank,rocksDetail,rocksFar').split(',');
 const debugMode = process.env.ROCK_REVIEW_DEBUG ?? 'final';
 const directApp = process.env.ROCK_REVIEW_DIRECT_APP === '1';
+const phonePresetOverrides = { rocksDetail: 'rocksDetailPhone', rocksBank: 'rocksBankPhone' };
 assert.ok(['all', 'desktop', 'phone'].includes(suite), 'Unknown review suite');
 assert.ok(out !== root && !out.startsWith(root + path.sep), 'Keep evidence outside the repository');
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -31,7 +32,7 @@ const report = {
     trackedDiffSha256: digest(execFileSync('git', ['diff', 'HEAD', '--', 'src', 'tools/verification/rocks-review.mjs'], { cwd: root })),
   },
   inputs: { seed: 104729, gameTime: 0, hour: 14, weather: 'sunny', dpr: 1, presets,
-    phonePresetOverrides: {rocksDetail: 'rocksDetailPhone'},
+    phonePresetOverrides,
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }] },
   limits: [
     'A deterministic starter world is written through the normal world-save serializer/store; the actual game loads it paused. No replacement scene or renderer is used.',
@@ -47,7 +48,7 @@ const report = {
 let server, browser, context, page, flow, phase = 'startup', serverLog = '', serverError;
 const state = () => page.evaluate(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current);
 const button = name => page.getByRole('button', { name, exact: true });
-const actualPreset = preset => flow.name === 'phone' && preset === 'rocksDetail' ? 'rocksDetailPhone' : preset;
+const actualPreset = preset => flow.name === 'phone' ? phonePresetOverrides[preset] ?? preset : preset;
 const waitState = (fn, arg, timeout = 120000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
 async function checkpoint() { report.phase = phase; await fs.writeFile(path.join(out, 'report.json'), JSON.stringify(report, null, 2)); }
 async function step(name) { phase = name; console.log('ROCK_PHASE', name); await checkpoint(); }
