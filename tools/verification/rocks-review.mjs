@@ -216,14 +216,22 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
     const image = await page.evaluate(({ selector, modes }) => {
+      const previousFrame = JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outsideFrames;
       window.__HOW_RENDER_REVIEW__.set(modes);
       const canvas = document.querySelector(selector), gl = canvas.getContext('webgl2');
       const webgl = gl ? { available: true, error: gl.getError(), contextLost: gl.isContextLost() } : { available: false };
-      return { png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, webgl };
+      return { png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, webgl, previousFrame };
     }, { selector: canvasSelector, modes });
-    const s = await state(), bytes = Buffer.from(image.png.split(',')[1], 'base64');
-    if (modes.ground) assert.equal(s.groundSurfaces?.mode, modes.ground, 'The requested ground diagnostic is active');
+    const bytes = Buffer.from(image.png.split(',')[1], 'base64');
     await fs.writeFile(path.join(out, name + '.png'), bytes);
+    // The render and PNG readback are synchronous; the React diagnostics are
+    // not. Keep the same capture hold while waiting for that rendered snapshot.
+    await waitState(({previousFrame, ground}) => {
+      const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
+      return s?.sceneSpace?.outsideFrames > previousFrame && (!ground || s.groundSurfaces?.mode === ground);
+    }, {previousFrame: image.previousFrame, ground: modes.ground}, 10000);
+    const s = await state();
+    if (modes.ground) assert.equal(s.groundSurfaces?.mode, modes.ground, 'The requested ground diagnostic is active');
     assert.equal(s.seed, report.inputs.seed); assert.equal(s.shaderErrors, 0); assert.equal(s.contextLost, false);
     assert.equal(s.gameTime, report.inputs.gameTime, 'Every visual comparison uses the same time-zero starter state');
     assert.equal(digest(JSON.stringify(s.worldState)), flow.initialWorldSha256, 'Camera and post-process inspection do not change the world');
