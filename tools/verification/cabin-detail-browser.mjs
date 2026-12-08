@@ -208,10 +208,13 @@ async function capture(name, modes = {}, expectedSpace = 'outdoor') {
   await stage(name);
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
-    const pixels = await page.evaluate(modes => {
+    const pixels = await page.evaluate(({ modes, expectedSpace }) => {
       window.__HOW_RENDER_REVIEW__.set(modes);
-      const canvas = document.querySelector('canvas[aria-label="森林之家可玩山谷"]');
-      if (!canvas) throw Error('Actual main-game canvas is missing');
+      const canvases = document.querySelectorAll('.scene-host canvas');
+      if (canvases.length !== 1) throw Error(`Expected one actual main-game canvas, found ${canvases.length}`);
+      const canvas = canvases[0];
+      const expectedLabel = expectedSpace === 'cabin' ? '木屋室内' : '森林之家可玩山谷';
+      if (canvas.getAttribute('aria-label') !== expectedLabel) throw Error(`Main-game canvas label does not match ${expectedSpace}`);
       const gl = canvas.getContext('webgl2');
       if (!gl) throw Error('Actual main-game WebGL2 context is unavailable');
       const sample = document.createElement('canvas'); sample.width = sample.height = 64;
@@ -224,7 +227,7 @@ async function capture(name, modes = {}, expectedSpace = 'outdoor') {
       }
       return { image: canvas.toDataURL('image/png'), pixels: { width: canvas.width, height: canvas.height, nonBlack, colours: colours.size },
         webgl: { error: gl.getError(), contextLost: gl.isContextLost(), version: gl.getParameter(gl.VERSION) } };
-    }, modes);
+    }, { modes, expectedSpace });
     // The hook publishes through React. Read the non-preserved drawing buffer
     // synchronously above, then let that publication reach the diagnostics DOM.
     // The same capture hold remains active throughout; no extra render is needed.
