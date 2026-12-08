@@ -8,11 +8,12 @@ import {
   riverX,
   vertexHeight,
 } from "../world/surface.ts";
-import { random, makeRocks } from "../world/layout.ts";
+import { random } from "../world/layout.ts";
+import type {Tree} from '../world/layout.ts';
+import {createCampRocks} from './terrain-rocks.ts';
 import type { Resources } from "./resources.ts";
 import {createGroundMaterial} from './ground-material.ts';
 import {createStoneSurface} from './ground-surface.ts';
-import {fieldRockGeometry,placeFieldRock} from './ground-rocks.ts';
 import {createGorgeDebris} from './gorge-debris.ts';
 import {createRoadDebris} from './road-debris.ts';
 export function createTerrain(r: Resources) {
@@ -60,22 +61,12 @@ export function createTerrain(r: Resources) {
   water.receiveShadow = true;
   return { ground, water };
 }
-export function createScenery(r: Resources) {
+export function createScenery(r: Resources, trees: readonly Tree[] = []) {
   const group = new THREE.Group(),
     rng = random(20261029);
-  const rock = r.geometry("field-rock-close", fieldRockGeometry);
-  const rockMat = createStoneSurface(r,PALETTE.rock);
   const dummy = new THREE.Object3D();
-  const rocks = makeRocks();
-  const rockInstances = r.own(new THREE.InstancedMesh(rock, rockMat, rocks.length));
-  rocks.forEach((p, i) => {
-    placeFieldRock(dummy,p.x,p.z,p.scale,p.rotation,heightAt);
-    rockInstances.setMatrixAt(i, dummy.matrix);
-  });
-  rockInstances.castShadow = true;
-  rockInstances.receiveShadow = true;
-  rockInstances.computeBoundingSphere();
-  group.add(rockInstances,createGorgeDebris(r),createRoadDebris(r));
+  const rocks = createCampRocks(r, trees);
+  group.add(rocks.group,createGorgeDebris(r),createRoadDebris(r));
   // Sparse low flower groups, shared geometry/material, no high-frequency leaf textures.
   const flowerGeo = r.geometry(
     "flower",
@@ -99,5 +90,5 @@ export function createScenery(r: Resources) {
   }
   flowers.count = flowerCount;
   group.add(flowers);
-  return { group };
+  return { group, rocks: rocks.stats };
 }

@@ -111,6 +111,8 @@ test('low cover follows the shared slope with planted roots and bounded road-edg
     if(!['understory-grass','understory-litter','understory-stone'].includes(mesh.name))continue;
     const grass=mesh.name==='understory-grass',stone=mesh.name==='understory-stone';
     const vertices=mesh.geometry.getAttribute('position');
+    mesh.geometry.computeBoundingBox();const bounds=mesh.geometry.boundingBox!;
+    const lowerHull=bounds.min.y+(bounds.max.y-bounds.min.y)*.34;
     if(grass){assert.ok(mesh.count<=320);assert.ok(vertices.count/3<=80);assert.ok(mesh.geometry.hasAttribute('color'));}
     for(let instance=0;instance<mesh.count;instance++){
       mesh.getMatrixAt(instance,matrix);let min=Infinity,max=-Infinity;
@@ -124,9 +126,23 @@ test('low cover follows the shared slope with planted roots and bounded road-edg
         if(grass&&vertices.getY(i)>.001)continue;
         point.fromBufferAttribute(vertices,i).applyMatrix4(matrix);
         const gap=point.y-heightAt(point.x,point.z);min=Math.min(min,gap);max=Math.max(max,gap);
+        if(stone&&vertices.getY(i)<=lowerHull)assert.ok(gap<=-.017+3e-5,'the complete lower stone hull is embedded, not balanced on one lowest point');
       }
-      const expected=stone?-.035:grass?-.008:.004;
-      assert.ok(Math.abs(min-expected)<3e-5,`${mesh.name} contact ${min}`);
+      if(stone){
+        // The shared rock seating contract buries the lower hull and caps its
+        // whole exposed surface; it no longer pins one bottom point to -.035u.
+        const index=mesh.geometry.index,count=index?.count??vertices.count;
+        const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+        for(let face=0;face<count;face+=3){
+          a.fromBufferAttribute(vertices,index?index.getX(face):face).applyMatrix4(matrix);
+          b.fromBufferAttribute(vertices,index?index.getX(face+1):face+1).applyMatrix4(matrix);
+          c.fromBufferAttribute(vertices,index?index.getX(face+2):face+2).applyMatrix4(matrix);
+          for(let u=0;u<=4;u++)for(let v=0;v<=4-u;v++){
+            point.copy(a).multiplyScalar(1-(u+v)/4).addScaledVector(b,u/4).addScaledVector(c,v/4);
+            assert.ok(point.y-heightAt(point.x,point.z)<=.13+3e-5,'understory stones stay below their explicit .13u exposure cap across faces');
+          }
+        }
+      }else assert.ok(Math.abs(min-(grass?-.008:.004))<3e-5,`${mesh.name} contact ${min}`);
       if(grass)rootSpread=Math.max(rootSpread,max-min);
     }
   }

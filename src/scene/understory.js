@@ -8,10 +8,12 @@ import {treeScaleFactor} from '../domain/forestry.ts';
 import {applyGroundSurface} from './ground-surface.ts';
 import {groundCoverAt,mainRouteFrameAt} from '../world/ground-cover.ts';
 import {sampleGorgeLandform} from '../world/gorge-landform.ts';
+import {createRockGeometry} from './rock-geometry.ts';
+import {seatTerrainRock} from './terrain-rocks.ts';
 export function createUnderstory(r,trees,selections){
 let seed=731;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
 const sphere=new T.IcosahedronGeometry(1,1),leaf=new T.OctahedronGeometry(1,0),rod=new T.CylinderGeometry(1,1,1,7),dummy=new T.Object3D();
-const grassGeometry=grassTuft();const box=new T.BoxGeometry(1,1,1);const rock=new T.IcosahedronGeometry(1,0);rock.scale(1,.64,.85);rock.computeVertexNormals();
+const grassGeometry=grassTuft();const box=new T.BoxGeometry(1,1,1);const rock=createRockGeometry('field',2,'far');rock.scale(1,.64,.85);
 const shrub=new T.IcosahedronGeometry(1,1);const sp=shrub.attributes.position;for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i);sp.setXYZ(i,x*(1+.17*Math.sin(y*5+z*3)),y*.72,z*(1+.13*Math.cos(x*6)));}shrub.computeVertexNormals();
 const fallen=new T.BufferGeometry();fallen.setAttribute('position',new T.Float32BufferAttribute([0,.10,0,-.6,0,-.35,0,.03,-1,0,.10,0,0,.03,-1,.6,.02,-.35,0,.10,0,.6,.02,-.35,.4,.05,.6,0,.10,0,.4,.05,.6,0,.18,1,0,.10,0,0,.18,1,-.5,0,.5,0,.10,0,-.5,0,.5,-.6,0,-.35],3));fallen.computeVertexNormals();
 const broken=new T.CylinderGeometry(.83,1,1,7,1);const bp=broken.attributes.position;for(let i=0;i<bp.count;i++){const y=bp.getY(i);bp.setY(i,y+(y>0?.12*Math.sin(bp.getX(i)*13+bp.getZ(i)*9):.04*Math.cos(bp.getX(i)*8)));}broken.computeVertexNormals();
@@ -21,7 +23,8 @@ const height=heightAt;
 const up=new T.Vector3(0,1,0),normal=new T.Vector3(),support=new T.Vector3(),yaw=new T.Quaternion();
 function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,grounded=false){
  if(!batches[name])batches[name]={g,color,items:[]};dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(rx,ry,rz);
- if(grounded){
+ if(name==='stone')seatTerrainRock(dummy,g,{id:`understory-stone-${stoneCount}`,x,z,radius:sx,height:sy,aspect:sz/sx,yaw:ry,kind:'field',variant:2,tint:1,role:'inset',maxExposure:.13},height);
+ else if(grounded){
   const e=.26;normal.set(height(x-e,z)-height(x+e,z),e*2,height(x,z-e)-height(x,z+e)).normalize();
   dummy.quaternion.setFromUnitVectors(up,normal).multiply(yaw.setFromAxisAngle(up,ry));dummy.updateMatrix();
   const vertices=g.getAttribute('position');let lift=-Infinity;
@@ -30,8 +33,8 @@ function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,grounded=false){
    support.fromBufferAttribute(vertices,i).applyMatrix4(dummy.matrix);
    lift=Math.max(lift,height(support.x,support.z)-support.y);
   }
-  // Grass roots and pebbles are slightly buried; leaf litter rests above soil.
-  dummy.position.y+=lift+(name==='stone'?-.035:name==='grass'?-.008:.004);
+  // Grass roots are slightly buried; leaf litter rests above soil.
+  dummy.position.y+=lift+(name==='grass'?-.008:.004);
  }
  dummy.updateMatrix();batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey({x,z}),tint:.88+rnd()*.24});
 }

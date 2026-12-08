@@ -79,6 +79,7 @@ import { createScene } from "../scene/create-scene.ts";
 import type {AtmosphereDebug} from '../scene/atmosphere-lite.ts';
 import type {CabinSurfaceDebug} from '../scene/cabin/surface.ts';
 import type {FoxReviewPose} from '../scene/fox-expression.ts';
+import type {CreekDebugMode} from '../scene/creek-surface.ts';
 import type {OverlookOpticsMode} from '../content/overlook-optics.ts';
 import { createLoop, requiredFrameMode } from "./runtime-loop.ts";
 import type { FrameMode } from "./runtime-loop.ts";
@@ -913,6 +914,7 @@ export async function createRuntime(
     __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;cabinSurface?:CabinSurfaceDebug;ground?:GroundDebugMode})=>void};
     __HOW_FOX_REVIEW__?:{sample:(pose:FoxReviewPose)=>void};
     __HOW_CHARACTER_REVIEW__?:{sample:(pose:{seconds:number})=>void};
+    __HOW_WATER_REVIEW__?:{sample:(pose:{seconds:number;mode:CreekDebugMode})=>void};
   };
   const inspectionWindow=window as InspectionWindow;
   let advanceInspection:((seconds:number)=>void)|undefined;
@@ -920,7 +922,14 @@ export async function createRuntime(
   let renderInspection:InspectionWindow['__HOW_RENDER_REVIEW__'];
   let foxInspection:InspectionWindow['__HOW_FOX_REVIEW__'];
   let characterInspection:InspectionWindow['__HOW_CHARACTER_REVIEW__'];
+  let waterInspection:InspectionWindow['__HOW_WATER_REVIEW__'];
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).has('inspect')){
+    waterInspection={sample(pose){
+      if(destroyed||contextLost||!inspectionOpen||captureHoldToken===null||!Number.isFinite(pose?.seconds)||pose.seconds<0||pose.seconds>600||
+        !['final','normals','crest','foam','flow'].includes(pose.mode))throw Error('Water sample requires a capture hold, scene inspection and 0..600 seconds');
+      view.sampleWater(pose);view.render(state,0,0,false);publishSnapshot();
+    }};
+    inspectionWindow.__HOW_WATER_REVIEW__=waterInspection;
     characterInspection={sample(pose){
       const seconds=pose?.seconds;
       if(destroyed||contextLost||!inspectionOpen||captureHoldToken===null||!Number.isFinite(seconds)||seconds<0||seconds>60)
@@ -1378,6 +1387,7 @@ export async function createRuntime(
       if(import.meta.env.DEV&&inspectionWindow.__HOW_CAPTURE_HOLD__===captureInspection)delete inspectionWindow.__HOW_CAPTURE_HOLD__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_FOX_REVIEW__===foxInspection)delete inspectionWindow.__HOW_FOX_REVIEW__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_CHARACTER_REVIEW__===characterInspection)delete inspectionWindow.__HOW_CHARACTER_REVIEW__;
+      if(import.meta.env.DEV&&inspectionWindow.__HOW_WATER_REVIEW__===waterInspection)delete inspectionWindow.__HOW_WATER_REVIEW__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_RENDER_REVIEW__===renderInspection)delete inspectionWindow.__HOW_RENDER_REVIEW__;
       captureHoldToken=null;
       unsubscribeSave();

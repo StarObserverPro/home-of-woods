@@ -38,7 +38,7 @@ export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree
   // Creek owns presentation of every segment and shares its reflection/lighting uniforms.
   const riverExtensions=[[-720,WORLD.minZ],[WORLD.maxZ,720]].map(([start,end])=>r.own(buildRiver(start,end).translate(0,-WORLD.waterY,0)));
   let disposed=false;
-  return {group,riverExtensions,canopySeeds:forest.userData.canopySeeds as CanopySeed[],surfaceAt:sample,
+  return {group,groundGeometry:geometry,riverExtensions,canopySeeds:forest.userData.canopySeeds as CanopySeed[],surfaceAt:sample,
     stats(){
       let meshes=0,triangles=0;group.traverse(object=>{if(object instanceof THREE.Mesh){meshes++;triangles+=(object.geometry.index?.count??object.geometry.getAttribute('position').count)/3*(object instanceof THREE.InstancedMesh?object.count:1);}});
       const {canopySeeds:_,...forestSummary}=forest.userData;

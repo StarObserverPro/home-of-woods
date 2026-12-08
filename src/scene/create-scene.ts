@@ -76,6 +76,7 @@ import {createWeatherPresentation} from './weather-presentation.ts';
 import {weatherSnapshot} from '../domain/weather.ts';
 import {createHorizon} from './horizon.ts';
 import {createCreek} from './creek.ts';
+import type {CreekDebugMode} from './creek-surface.ts';
 import {createCampProps} from './camp-props.ts';
 import {createSelectionMarker} from './selection-marker.ts';
 import {createCabinRepair} from './cabin-repair.ts';
@@ -242,7 +243,7 @@ async function buildScene(
   // Batches are registered before their shared atlas, so teardown releases users first.
   if(forestAtlas)r.own(forestAtlas);
   scene.add(horizon.group);
-  const river=createCreek(r,water,horizon.riverExtensions),camp=createCampProps(r,models.clone('drying-vessels'));
+  const river=createCreek(r,water,horizon.riverExtensions,{ground:ground.geometry,apron:horizon.groundGeometry}),camp=createCampProps(r,models.clone('drying-vessels'));
   const bridge=createCreekBridge(r);
   scene.add(river.group,camp.group,bridge.group);
   const auditParams=new URLSearchParams(window.location.search),auditHour=auditParams.has('inspect')&&auditParams.has('hour')?Number(auditParams.get('hour')):NaN;
@@ -266,7 +267,7 @@ async function buildScene(
   let sceneCamera:{yaw:number;elevation:number;zoom:number;target:THREE.Vector3}|null=null;
   scene.add(ground, water);
   if (entry) await entry.stage('forest');
-  const scenery = createScenery(r);
+  const scenery = createScenery(r, trees);
   scene.add(scenery.group);
   const forest = models.createForest(trees,true);
   const cameraTreeReveal=createCameraTreeReveal();cameraTreeReveal.bind(forest.group);
@@ -787,12 +788,13 @@ async function buildScene(
       foxReview={...pose};
     },
     sampleCharacter(seconds:number){characters.sampleIdle(seconds);},
+    sampleWater(pose:{seconds:number;mode:CreekDebugMode}){river.setReview(pose.seconds,pose.mode);},
     inspectScene(preset:SceneViewPreset|null,overrides:Partial<SceneAppearance>={}){
       // Resetting a room camera must keep its borrowed camp rig untouched.
       if(inside())return;
       if(preset&&!sceneCamera)sceneCamera={yaw,elevation,zoom,target:target.clone()};
       if(!preset&&sceneCamera){({yaw,elevation,zoom}=sceneCamera);target.copy(sceneCamera.target);sceneCamera=null;}
-      scenePreset=preset;sceneOverrides=preset?{...overrides}:{};
+      scenePreset=preset;sceneOverrides=preset?{...overrides}:{};river.clearReview();
       overlook.setBorrower(preset?'scene':characters.getInspection()!==null?'character':null);
       if(preset){const p=VIEWS[preset];yaw=p.yaw;elevation=p.elevation;zoom=p.zoom;target.fromArray(p.target);}river.invalidate();
     },
@@ -1154,7 +1156,7 @@ async function buildScene(
       else if((guidedCraft||sweeping)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
       else if((readingMode||mealFraming||focusHousing||framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*((readingMode||mealFraming) ? .25 : (guidedCraft||sweeping)&&framed ? .22 : .16),host.clientWidth,host.clientHeight);}
       else camera.clearViewOffset();
-      if(['wildlife','stagVista','goatVista'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
+      if(['wildlife','stagVista','goatVista','creekBank'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
       camera.fov=40;
       if(cameraOwner==='navigation')applyNavigationOptics(camera,cameraPlan.current,mobile);
       cameraHandoff.apply(camera,target,presentationDt);
@@ -1163,7 +1165,7 @@ async function buildScene(
       camera.updateProjectionMatrix();
       environment.update(ambientTime,dt,camera.position,reducedMotion);
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
-      river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500);
+      river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light);
       const selected = state.selected
         ? ((state.selected===RIDGE_NEIGHBOUR.id?neighbour.point():null) ?? (state.selected===CREEK_BRIDGE.id?CREEK_BRIDGE.stand:null) ?? broom.point(state.selected) ?? housing.point(state.selected) ?? hauling.point(state.selected) ?? woodcraft.point(state.selected) ?? workshop.point(state.selected) ?? (state.selected===CAMP_VISITOR.id?CAMP_VISITOR:null) ?? gatheringRegistry.sources.get(state.selected) ?? treeById.get(state.selected) ??
           (state.selected === "cabin"
@@ -1239,7 +1241,7 @@ async function buildScene(
       const {cookingSteam,grillFood}=campExteriors.stats();
       return {
         life:life.stats(),broom:broom.stats(),housing:housing.stats(),woodcraft:woodcraft.stats(),workshop:workshop.stats(),understory:understory.stats(),treeShapes:trees.reduce((counts,t)=>{const name=treeVisual(t).name;counts[name]=(counts[name]??0)+1;return counts;},{} as Record<string,number>),appearance:{...appearance},scenePreset,camp:camp.stats(),terrain:ground.geometry.userData,shaderErrors,
-        cookingSteam,grillFood,
+        cookingSteam,grillFood,rocks:scenery.rocks(),
         resources: r.stats(),
         navigationFeedback:navigationFeedback.stats(),
         occlusion:(activeInterior()?.occlusion??localOcclusion).stats(),

@@ -1,0 +1,60 @@
+name: Close River Water Review
+on:
+  pull_request:
+    paths:
+      - 'src/content/creek*.ts'
+      - 'src/content/scene-props.ts'
+      - 'src/scene/creek*.ts'
+      - 'src/scene/terrain.ts'
+      - 'src/scene/horizon.ts'
+      - 'src/world/creek*.ts'
+      - 'src/world/river-water*.ts'
+      - 'tests/creek*.test.ts'
+      - 'tools/verification/creek-browser.mjs'
+      - 'tools/verification/river-shore-metrics.mjs'
+      - '.github/workflows/creek-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: creek-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  water:
+    name: water (${{ matrix.flow }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        flow: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - name: Verify wet shoreline, rock contact, wave and lifecycle invariants
+        run: node --experimental-strip-types --test --test-concurrency=4 tests/creek*.test.ts tests/rock-geometry.test.ts tests/rock-layout.test.ts tests/terrain-relief.test.ts tests/gravel-bar-traversal.test.ts tests/understory-submission.test.ts
+      - run: npm run build
+      - name: Install WebGL browser
+        run: npx playwright install --with-deps chromium
+      - name: Inspect river waves and rapids in the actual game
+        run: |
+          node tools/verification/creek-browser.mjs
+          node --experimental-strip-types tools/verification/river-shore-metrics.mjs --out "$EVIDENCE_DIR/shore-metrics.json" --actor-report "$EVIDENCE_DIR/report.json"
+        env:
+          SOURCE_REVISION: ${{ github.sha }}
+          REVIEW_FLOW: ${{ matrix.flow }}
+          EVIDENCE_DIR: /tmp/how-creek-review
+      - name: Keep images, sampled motion and runtime report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: creek-review-${{ matrix.flow }}
+          path: /tmp/how-creek-review/
+          if-no-files-found: warn
+          retention-days: 14

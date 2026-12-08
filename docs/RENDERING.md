@@ -2,6 +2,8 @@
 
 人物表面由 `content/character-surfaces.ts` 定义衣料、皮革、皮肤、头发和扣件的反射参数，`scene/character-surfaces.ts` 生成并缓存微结构贴图。导入模型保留原色图、顶点色和蒙皮；织纹使用绑定姿态的独立 UV，皮肤和五金保留原始顶点序。模板、换装附件、营地/林地装备与室内材质副本共用该物料身份，所有 GPU 资源仍归原场景 `Resources`。实现、诊断脚本与成本见[人物衣料](scopes/character-cloth-surfaces.md)。
 
+近景散石的固定规划由 `world/rock-layout.ts` 消费现有道路、树位和地表；`scene/terrain-rocks.ts` 对真实几何足迹取样，保持大石的可见轮廓在已有碰撞内，低矮嵌石使用单独露地上限。三类九种形体共享 320/120 三角的模板，静态实例按物理尺寸及内外区域选档，转镜头不换形或重抽。复用原循环、光照、天气与 Resources，不增加纹理或后处理目标。`?inspect=1&rockDebug=wireframe|normals|habitat` 与 `rocksCamp/rocksSlope/rocksBank/rocksDetail/rocksFar` 主游戏观察位用于诊断，`rocksBankPhone/rocksDetailPhone` 提供竖屏构图；`stats.rocks` 记录提交容量和接地值。实际验证与 PR #61 整合边界见[近景散石](scopes/terrain-aware-close-rocks.md)。
+
 人物的 `character-liveliness` 在当前场景时钟内运行：撤销上次叠加后采样原动作/IK，最后添加可用的上半身微动。根与脚底不漂移，工作/持物动作优先，J01 复用原眨眼材质；暂停及减少动态效果沿用既有控制。当前实现与实际验证见 [人物待机](scopes/character-unification.md)。
 
 2026-11-23 Rainier 山麓表现接入：地域权重仍消费唯一地表；空气透视消费共享太阳、天光与天气；高位导航镜头加入按画幅适配的广角和克制的前后焦外。默认远林仍为 `mass`，`farForest=impostor` 提供图集 A/B。实现、成本估算、诊断入口及实际 GPU 验证状态统一维护在 [Rainier 渲染实现](RAINIER_RENDERING.md)；生态来源及美术缩尺见 [生态原型](RAINIER_ECOLOGY.md)。本轮不改变经营树 ID、资源和存档所有权。
@@ -168,6 +170,8 @@ start/resume 不叠加帧链；pause 取消待执行帧；destroy 幂等且销�
 地面每处只有一份基础表面事实；道路、河岸、地表材质、角色落地和建造查询共用。水体是显式的独立水层，不以额外地面贴片修补缝隙。普通实体根位置来自 world，模型在根下使用局部坐标。
 
 `scene/creek.ts` 的中段与上下游延长段共享反射纹理及投影矩阵。每次主场景更新只开放一次反射刷新，由最先绘制的可见河段执行，随后各段消费同一份结果，避免近端延长段先读到上一帧缓存。保留桌面每 3 帧、手机每 4 帧的节流及失效刷新；反射期间不重复更新阴影，不增加渲染循环。
+
+近身波面由 `scene/creek-surface.ts` 在原水条边界内细分；解析波高、法线与泡沫接触共用波参数，细小法线随像素足迹渐退。`scene/creek-rapids.ts` 从九块现有河石的实际三角网格求水线，生成绕石白沫、顺流尾迹与有生命周期的水滴。水体受光读取场景共享光照，细波对水体明暗作适度平均，完整法线继续参与反射与有限高光。它们使用原视觉时钟；减少动态冻结波面和水花，移动相机仍按原间隔刷新倒影，固定时间检视结束后恢复原冻结相位。暂停和资源所有权沿用营地。`?inspect=1` 增加 `creekNear` 和 `creekBank`，开发检视提供固定水面时间与法线、波峰、泡沫、流向诊断。设计、实测与剩余边界见[近身河水](scopes/creek-close-water.md)。
 
 固定经营树位、家园空地、道路、河道与巨木 footprint 预先排除冲突。采伐暂空树位仍属森林再生范围。新增建筑不能靠删除树位或景观来获得空间。
 
