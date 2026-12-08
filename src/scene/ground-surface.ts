@@ -91,7 +91,10 @@ export function applyGroundSurface(material: THREE.MeshStandardMaterial, owner: 
       float lowStone=stone*(1.-smoothstep(surfaceWaterY+.18,surfaceWaterY+2.,vSurfaceWorld.y));
       float moisture=clamp(max(surfaceWeights.y,lowStone)*(.55+.45*structure),0.,1.);
       float broadStoneHeight=(broad.g-.5)*${number(S.stoneRelief)}*stone;
-      float aggregateHeight=(aggregate.r-.5)*mix(mix(${number(S.soilRelief)},${number(S.compactedRelief)},compacted),${number(S.stoneRelief*.17)},stone);
+      float soilHeight=(aggregate.r-.5)*mix(${number(S.soilRelief)},${number(S.compactedRelief)},compacted);
+      float stoneGrain=mix(${range(S.stoneGrainRelief)}.x,${range(S.stoneGrainRelief)}.y,structure);
+      float weatheredStoneHeight=(aggregate.a-.5)*${number(S.stoneWeatheringRelief)}+(aggregate.r-.5)*stoneGrain;
+      float aggregateHeight=mix(soilHeight,weatheredStoneHeight,stone);
       float grainHeight=(grain.r-.5)*${number(S.grainRelief)}*(1.-compacted*.5)*(1.-stone*.35);
       float relief=broadStoneHeight+aggregateHeight*aggregateVisibility+grainHeight*grainVisibility;
       // Differentiate the fields before applying derivative-based filters. Nested derivatives are undefined in GLSL ES.
@@ -104,7 +107,7 @@ export function applyGroundSurface(material: THREE.MeshStandardMaterial, owner: 
       // Bounded unresolved-band energy broadens distant highlights without differentiating a perturbed normal again.
       float variance=.025*(1.-grainVisibility)+.035*(1.-aggregateVisibility);
       surfaceRoughness=clamp(sqrt(surfaceRoughness*surfaceRoughness+variance),.25,1.);
-      float aggregateTone=(aggregate.r-.5)*mix(mix(.34,.24,compacted),.12,stone);
+      float aggregateTone=mix((aggregate.r-.5)*mix(.34,.24,compacted),(aggregate.a-.5)*.26+(aggregate.r-.5)*.16,stone);
       float tone=1.+(broad.a-.5)*.25+(broad.g-.5)*.52*stone+aggregateTone*aggregateVisibility+(grain.b-.12)*.1*grainVisibility;
       float mineral=aggregate.b*aggregateVisibility*mix(.13,.21,stone)*(1.-compacted*.55);
       vec3 surfaceColor=diffuseColor.rgb*tone;

@@ -157,21 +157,27 @@ async function capture(name, modes) {
         (!expected.ground || s.groundSurfaces?.mode === expected.ground);
     }, { previousFrame: result.previousFrame, ground: modes.ground }, { timeout: 10000, polling: 50 });
     result.stats = await state();
-    assert.equal(result.glError, 0); assert.equal(result.stats.shaderErrors, 0); assert.equal(result.stats.contextLost, false);
-    assert.ok(result.stats.drawCalls > 0 && result.stats.triangles > 0);
-    assert.ok(result.image.nonblack > result.width * result.height * .05, 'Capture must contain rendered pixels');
-    if (!baseline) {
-      assert.ok(result.stats.groundSurfaces?.materials > 0, 'Shared surface system must be attached to actual scene materials');
-      if (modes.ground) assert.equal(result.stats.groundSurfaces.mode, modes.ground, 'Requested ground diagnostic is active');
-    }
+    // Preserve the exact failing image as well as passing frames for diagnosis.
     const file = name + '.png'; await fs.writeFile(path.join(out, file), Buffer.from(result.png.split(',')[1], 'base64'));
     const s = result.stats;
-    report.frames.push({ name, file, modes, width: result.width, height: result.height, renderer: result.renderer,
+    const frame = { name, file, modes, validated: false, width: result.width, height: result.height, renderer: result.renderer,
       image: result.image, imageSha256: digest(result.png), drawAndReadbackWallMs: result.drawAndReadbackWallMs, worldSha256: digest(hold.before.world),
       camera: s.sceneSpace.outdoorCamera, seed: s.seed, gameTime: s.gameTime, appearance: s.appearance,
       drawCalls: s.drawCalls, triangles: s.triangles, geometries: s.gpu.geometries, textures: s.gpu.textures,
       terrain: s.terrain, ground: s.ground, surface: s.surface, groundSurfaces: s.groundSurfaces,
-      understory: s.understory, atmosphere: s.atmosphere, optics: s.optics });
+      understory: s.understory, atmosphere: s.atmosphere, optics: s.optics };
+    report.frames.push(frame);
+    assert.equal(result.glError, 0); assert.equal(s.shaderErrors, 0); assert.equal(s.contextLost, false);
+    assert.ok(s.drawCalls > 0 && s.triangles > 0);
+    assert.ok(result.image.opaque > result.width * result.height * .95, 'Capture must contain opaque game pixels');
+    // Dry ground has zero moisture: a valid moisture diagnostic may be black.
+    if (modes.ground !== 'moisture')
+      assert.ok(result.image.nonblack > result.width * result.height * .05, 'Capture must contain rendered pixels');
+    if (!baseline) {
+      assert.ok(s.groundSurfaces?.materials > 0, 'Shared surface system must be attached to actual scene materials');
+      if (modes.ground) assert.equal(s.groundSurfaces.mode, modes.ground, 'Requested ground diagnostic is active');
+    }
+    frame.validated = true;
     return result;
   } finally {
     const released = await page.evaluate(token => window.__HOW_CAPTURE_HOLD__.end(token), hold.token);

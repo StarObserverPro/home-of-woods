@@ -10,6 +10,8 @@ export const GROUND_SURFACE = {
   soilRelief: .085,
   compactedRelief: .026,
   stoneRelief: .14,
+  stoneWeatheringRelief: .11,
+  stoneGrainRelief: [.018, .07],
   grainRelief: .009,
   aggregateFade: [.09, .42],
   grainFade: [.008, .055],
