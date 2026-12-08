@@ -1,7 +1,9 @@
 import {gorgeSection} from './gorge-profile.ts';
 import type {SurfaceVertex} from './rim-triangles.ts';
+import {TERRAIN_RELIEF} from '../content/terrain-relief.ts';
+import {terrainReliefEnvelope} from './terrain-relief.ts';
 /** Sparse shallow chips inside rock faces; all original edges and the accepted crest stay fixed. */
-export function facetRockTriangle(triangle:SurfaceVertex[],allowed:(x:number,z:number)=>boolean){
+export function facetRockTriangle(triangle:SurfaceVertex[],allowed:(x:number,z:number)=>boolean,detail=true){
   const [a,b,c]=triangle,x=(a.x+b.x+c.x)/3,z=(a.z+b.z+c.z)/3;
   const area=Math.abs((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x))*.5;
   if(area<.35||area>3||!allowed(x,z))return [triangle];
@@ -14,7 +16,10 @@ export function facetRockTriangle(triangle:SurfaceVertex[],allowed:(x:number,z:n
   // Shallow relief stays inside a continuous bank. Deep random points made
   // adjacent faces read as intersecting shards, especially along the crest.
   const random=(salt:number)=>{let n=Math.imul(hash^salt,1597334677);n=Math.imul(n^(n>>>15),2246822519);return ((n^(n>>>13))>>>0)/4294967296;};
-  const bump=(random(31)<.53?1:-1)*Math.min(.35,(.045+random(79)*.055)/Math.max(.25,up));
+  const localWeight=detail?terrainReliefEnvelope(x,z):0,spread=random(79);
+  const amplitude=.045+spread*.055+localWeight*(TERRAIN_RELIEF.rock.chipMin-.045+spread*spread*(TERRAIN_RELIEF.rock.chipSpread-.055));
+  const limit=.35+(TERRAIN_RELIEF.rock.chipMax-.35)*localWeight;
+  const bump=(random(31)<.53?1:-1)*Math.min(limit,amplitude/Math.max(.25,up));
   const weights=[.26+random(137)*.74,.26+random(251)*.74,.26+random(419)*.74],sum=weights.reduce((a,b)=>a+b);
   const [wa,wb,wc]=weights.map(w=>w/sum);
   const m={x:a.x*wa+b.x*wb+c.x*wc,y:a.y*wa+b.y*wb+c.y*wc+bump,z:a.z*wa+b.z*wb+c.z*wc};

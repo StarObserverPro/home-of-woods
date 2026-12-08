@@ -1,4 +1,7 @@
 import { CAMP_FOREST_TRAIL } from '../content/forest-expedition.ts';
+import {GROUND_DEBUG_MODES} from '../content/ground-surfaces.ts';
+import type {GroundDebugMode} from '../content/ground-surfaces.ts';
+import {groundSurfaceStats,setGroundDebugMode} from '../scene/ground-surface.ts';
 import { campWithExpedition, nearCampForestTrail, nearExpeditionExit, openCampExpedition, campExpeditionContext } from '../domain/camp-expedition.ts';
 import type { ForestExpeditionState } from '../domain/forest-expedition.ts';
 import { isCarried } from '../domain/transport-location.ts';
@@ -605,6 +608,7 @@ export async function createRuntime(
     const sceneStats=view.stats();
     return {
       ...sceneStats,
+      groundSurfaces:groundSurfaceStats(),
       tent:tentSnapshot(),
       tentVisit:tent?{player:{...tent.player,y:TENT_ROOM.floorY},action:tent.action,destination:tent.destination}:null,
       cabinVisit:cabin?{player:{...cabin.player,y:CABIN_ROOM.floorY},action:cabin.action,destination:cabin.destination}:null,
@@ -846,7 +850,7 @@ export async function createRuntime(
   type InspectionWindow=Window&{
     __HOW_ADVANCE_SIMULATION__?:(seconds:number)=>void;
     __HOW_CAPTURE_HOLD__?:ReturnType<typeof createCaptureHoldInspection>;
-    __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode})=>void};
+    __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;ground?:GroundDebugMode})=>void};
     __HOW_FOX_REVIEW__?:{sample:(pose:FoxReviewPose)=>void};
     __HOW_CHARACTER_REVIEW__?:{sample:(pose:{seconds:number})=>void};
   };
@@ -889,6 +893,10 @@ export async function createRuntime(
       if(modes.optics){
         if(!['final','off','depth','coc'].includes(modes.optics))throw new Error('Unknown optics mode');
         view.setOpticsMode(modes.optics);
+      }
+      if(modes.ground){
+        if(!GROUND_DEBUG_MODES.includes(modes.ground))throw new Error('Unknown ground surface mode');
+        setGroundDebugMode(modes.ground);
       }
       view.render(state,0,0,false);publishSnapshot();
     }};

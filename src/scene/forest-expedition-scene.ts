@@ -15,6 +15,8 @@ import {populateExpeditionProduce} from './expedition-produce.ts';
 import {createForestExpeditionLighting} from './lighting/forest-expedition-lighting.ts';
 import {createExpeditionWorkPresentation} from './expedition-work-presentation.ts';
 import {createExpeditionWorkObject,placeExpeditionGroundObject} from './expedition-work-item.ts';
+import {applyGroundSurface,createStoneSurface,groundSurfaceStats} from './ground-surface.ts';
+import {fieldRockGeometry,placeFieldRock} from './ground-rocks.ts';
 import type {ExpeditionWorkView} from './expedition-work-view.ts';
 
 export type ExpeditionPick = {kind: 'source' | 'landmark'; id: string} | {kind: 'drop'; key: string} | {kind: 'supply'} | {kind: 'ground'; point: ExpeditionPoint};
@@ -72,7 +74,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
   function terrainMesh(current: ExpeditionLayout, resources: Resources) {
     const geometry = resources.own(new THREE.BufferGeometry());
     geometry.setAttribute('position', new THREE.BufferAttribute(current.grid.positions, 3)); geometry.setIndex(new THREE.BufferAttribute(current.grid.indices, 1));
-    const colors = new Float32Array(current.grid.positions.length), palette = current.definition.palette;
+    const colors = new Float32Array(current.grid.positions.length), habitats = new Float32Array(colors.length), palette = current.definition.palette;
     const base = new THREE.Color(palette.ground), shade = new THREE.Color(palette.shade), path = new THREE.Color(palette.path), color = new THREE.Color();
     for (let i = 0; i < colors.length; i += 3) {
       const x = current.grid.positions[i], z = current.grid.positions[i + 2], habitat = expeditionHabitatAt(current, x, z);
@@ -81,9 +83,16 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       const pathDistance = Math.min(expeditionPathDistance(current, x, z), Math.hypot(x - current.spawn.x, z - current.spawn.z) * .53,
         Math.hypot(x - current.supply.x, z - current.supply.z) * .5);
       color.lerp(path, 1 - THREE.MathUtils.smoothstep(pathDistance, 1.2, 3.8)); color.toArray(colors, i);
+      habitats[i]=1-THREE.MathUtils.smoothstep(pathDistance,1.2,3.8);
+      habitats[i+1]=habitat.moisture*.42;
+      habitats[i+2]=0;
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3)); geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, resources.own(new THREE.MeshStandardMaterial({vertexColors: true, roughness: .97}))); mesh.receiveShadow = true; mesh.name = 'authoritative-terrain';
+    const normals=geometry.getAttribute('normal');
+    for(let i=0;i<normals.count;i++)habitats[i*3+2]=(1-THREE.MathUtils.smoothstep(Math.abs(normals.getY(i)),.5,.86))*(1-habitats[i*3]);
+    geometry.setAttribute('surfaceHabitat',new THREE.BufferAttribute(habitats,3));
+    const material=applyGroundSurface(resources.own(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92})),resources,{habitatAttribute:true,waterLevel:-1000});
+    const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.name = 'authoritative-terrain';
     return mesh;
   }
   function waterMesh(current: ExpeditionLayout, resources: Resources) {
@@ -108,15 +117,17 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     }
   }
   function decorations(current: ExpeditionLayout, resources: Resources) {
-    const random = seeded(current.definition.seed + 91), rockGeometry = resources.geometry('expedition-rock', () => new THREE.IcosahedronGeometry(1, 0));
-    const rocks = resources.own(new THREE.InstancedMesh(rockGeometry, resources.material(current.definition.palette.rock, .94), 145));
+    const random = seeded(current.definition.seed + 91), rockGeometry = resources.geometry('expedition-rock-close', fieldRockGeometry);
+    const rocks = resources.own(new THREE.InstancedMesh(rockGeometry, createStoneSurface(resources,current.definition.palette.rock), 145));
     const matrix = new THREE.Object3D(); let count = 0;
     for (let i = 0; i < 200; i++) {
       const x = (random() - .5) * 169, z = (random() - .5) * 169;
       if (expeditionPathDistance(current, x, z) < 4 || current.resourceSites.some(s => Math.hypot(s.x - x, s.z - z) < 3)) continue;
       if (count >= 145) break;
-      const size = .35 + random() * .8; matrix.position.set(x, expeditionHeightAt(current.id, x, z) + .08, z);
-      matrix.scale.set(size * 1.5, size * .65, size); matrix.rotation.set(random(), random() * TAU, random() * .3); matrix.updateMatrix(); rocks.setMatrixAt(count++, matrix.matrix);
+      const size = .35 + random() * .8;
+      random(); const yaw=random()*TAU; random(); // Keep the established deterministic decoration roster.
+      placeFieldRock(matrix,x,z,size,yaw,(x,z)=>expeditionHeightAt(current.id,x,z));
+      rocks.setMatrixAt(count++, matrix.matrix);
     }
     rocks.count = count; rocks.castShadow = true; rocks.receiveShadow = true; rocks.computeBoundingSphere(); mapRoot.add(rocks);
     const features: THREE.Group[] = [];
@@ -339,7 +350,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       if(first)return first.object.userData.expeditionPick as ExpeditionPick;
       const ground = ray.intersectObject(terrain)[0]; return ground ? {kind: 'ground', point: {x: ground.point.x, z: ground.point.z}} : null;
     },
-    stats: () => ({...stats, shaderErrors, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
+    stats: () => ({...stats, shaderErrors, groundSurfaces:groundSurfaceStats(), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
       viewport: {width, height, dpr: renderer.getPixelRatio()}, camera: {position: camera.position.toArray(), target: cameraTarget.toArray(), distance, yaw, pitch}, renderer: renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL', postProcessing: false,
       lighting:lighting?.stats(),footAnchors:actor.footStats(),character:actor.stats(),work:work.stats(),
       sourceVisuals:Object.fromEntries([...sources].map(([id,root])=>[id,root.userData.visualPoint]))}),

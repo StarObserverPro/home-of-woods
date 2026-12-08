@@ -23,6 +23,8 @@ export function paintSceneryTrails(material){
  const glsl=`
  vec3 sceneryTrail(vec3 ground,vec2 p){
   float mask=0.;${blocks.join('\n')}
+  groundRoadWeight=max(groundRoadWeight,mask);
+  groundRockWeight*=1.-mask;
   vec3 trail=vec3(${[dirt.r,dirt.g,dirt.b].map(number)});
   trail*=.97+.06*sin(p.x*.9)*sin(p.y*.83);
   return mix(ground,trail,mask);
@@ -30,10 +32,10 @@ export function paintSceneryTrails(material){
  `;
  material.onBeforeCompile=function(shader,...args){
   previous.call(this,shader,...args);
-  shader.fragmentShader=glsl+shader.fragmentShader;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_pars_fragment>','#include <clipping_planes_pars_fragment>\n'+glsl);
   shader.fragmentShader=shader.fragmentShader.replace('#include <alphamap_fragment>','diffuseColor.rgb=sceneryTrail(diffuseColor.rgb,vGroundXZ);\n#include <alphamap_fragment>');
  };
- const key=priorKey();material.customProgramCacheKey=()=>`${key}-terrain-painted-trails-r2`;
+ const key=priorKey();material.customProgramCacheKey=()=>`${key}-terrain-painted-trails-r3`;
  material.userData.sceneryTrails={registration:'terrain-material',routes:ROUTES.map(route=>route.id),independentRoadMeshes:0};
  return material;
 }

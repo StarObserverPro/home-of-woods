@@ -11,12 +11,14 @@ import {
 import { random, makeRocks } from "../world/layout.ts";
 import type { Resources } from "./resources.ts";
 import {createGroundMaterial} from './ground-material.ts';
+import {createStoneSurface} from './ground-surface.ts';
+import {fieldRockGeometry,placeFieldRock} from './ground-rocks.ts';
 export function createTerrain(r: Resources) {
   const nx = (WORLD.maxX - WORLD.minX) / WORLD.step,
     nz = (WORLD.maxZ - WORLD.minZ) / WORLD.step;
   const geo = r.geometry('r5-closed-adaptive-terrain',buildClosedTerrain);
   const mat = paintSceneryTrails(createGroundMaterial(r));
-  const stone=r.own(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.94,metalness:0,flatShading:false}));
+  const stone=createStoneSurface(r,0xffffff,true);
   stone.name='continuous-shallow-rock-relief';
   const ground = new THREE.Mesh(geo, [mat,stone]);
   ground.receiveShadow = true;
@@ -55,20 +57,18 @@ export function createTerrain(r: Resources) {
 export function createScenery(r: Resources) {
   const group = new THREE.Group(),
     rng = random(20261029);
-  const rock = r.geometry("rock", () => new THREE.IcosahedronGeometry(1, 0));
-  const rockMat = r.material(PALETTE.rock, 0.8);
+  const rock = r.geometry("field-rock-close", fieldRockGeometry);
+  const rockMat = createStoneSurface(r,PALETTE.rock);
   const dummy = new THREE.Object3D();
   const rocks = makeRocks();
-  const rockInstances = new THREE.InstancedMesh(rock, rockMat, rocks.length);
+  const rockInstances = r.own(new THREE.InstancedMesh(rock, rockMat, rocks.length));
   rocks.forEach((p, i) => {
-    dummy.position.set(p.x, heightAt(p.x, p.z) - 0.3, p.z);
-    dummy.rotation.set(0.1, p.rotation, 0.1);
-    dummy.scale.set(p.scale, p.scale * 0.65, p.scale * 0.8);
-    dummy.updateMatrix();
+    placeFieldRock(dummy,p.x,p.z,p.scale,p.rotation,heightAt);
     rockInstances.setMatrixAt(i, dummy.matrix);
   });
   rockInstances.castShadow = true;
   rockInstances.receiveShadow = true;
+  rockInstances.computeBoundingSphere();
   group.add(rockInstances);
   // Sparse low flower groups, shared geometry/material, no high-frequency leaf textures.
   const flowerGeo = r.geometry(

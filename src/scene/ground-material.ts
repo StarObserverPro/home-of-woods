@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {GROUND_PLAN} from '../content/biomes.ts';
-import {PALETTE,PATH,RIVER_KNOTS} from '../content/world.ts';
+import {PALETTE,PATH,RIVER_KNOTS,WORLD} from '../content/world.ts';
 import type {Resources} from './resources.ts';
+import {applyGroundSurface} from './ground-surface.ts';
 
 const number=(v:number)=>v.toFixed(5);
 const rgb=(hex:string)=>{
@@ -23,6 +24,9 @@ export function createGroundMaterial(r:Resources){
 varying vec2 vGroundXZ;
 varying float vGroundUp;
 varying vec3 vGroundWorld;
+float groundRoadWeight=0.;
+float groundMoistureWeight=0.;
+float groundRockWeight=0.;
 float patchHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float patchNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(patchHash(i),patchHash(i+vec2(1.,0.)),f.x),mix(patchHash(i+vec2(0.,1.)),patchHash(i+vec2(1.,1.)),f.x),f.y);}
 float segmentD(vec2 p,vec2 a,vec2 b){vec2 v=b-a;return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));}
@@ -31,27 +35,30 @@ vec3 groundCover(vec2 p){
  ${zones(GROUND_PLAN.woodland,'forest')}
  ${zones(GROUND_PLAN.clearings,'clearing')}
  forest*=1.-clearing;
- // Quantized cells inside broad coherent fields produce planned digital edges, not noisy grain.
- vec2 tiles=floor(p/${number(GROUND_PLAN.tileSize)});
+ // Preserve the authored meadow/woodland masses, with continuous boundaries at walking distance.
+ vec2 tiles=p/${number(GROUND_PLAN.tileSize)};
  float cellTone=patchNoise(tiles/${number(GROUND_PLAN.patternSpan)});
- vec3 meadow=mix(${rgb(GROUND_PLAN.meadow[0])},${rgb(GROUND_PLAN.meadow[1])},step(.38,cellTone));
- meadow=mix(meadow,${rgb(GROUND_PLAN.meadow[2])},step(.64,cellTone));
- vec3 litter=mix(${rgb(GROUND_PLAN.understory[0])},${rgb(GROUND_PLAN.understory[1])},step(.37,cellTone));
- litter=mix(litter,${rgb(GROUND_PLAN.understory[2])},step(.66,cellTone));
+ vec3 meadow=mix(${rgb(GROUND_PLAN.meadow[0])},${rgb(GROUND_PLAN.meadow[1])},smoothstep(.24,.53,cellTone));
+ meadow=mix(meadow,${rgb(GROUND_PLAN.meadow[2])},smoothstep(.55,.79,cellTone));
+ vec3 litter=mix(${rgb(GROUND_PLAN.understory[0])},${rgb(GROUND_PLAN.understory[1])},smoothstep(.22,.52,cellTone));
+ litter=mix(litter,${rgb(GROUND_PLAN.understory[2])},smoothstep(.55,.80,cellTone));
  vec3 cover=mix(meadow,litter,forest);
  float bedX=0.;${river}
  float bankD=abs(p.x-bedX);
  cover=mix(cover,${rgb(GROUND_PLAN.verge)},(1.-smoothstep(7.,14.,bankD))*.54);
  cover=mix(cover,${rgb(GROUND_PLAN.bank)},1.-smoothstep(4.3,7.2,bankD));
  float steep=1.-smoothstep(.45,.72,vGroundUp);
- cover=mix(cover,${rgb(GROUND_PLAN.scree)}*(.94+.06*step(.54,cellTone)),steep*.78);
+ groundRockWeight=steep*.88;
+ groundMoistureWeight=(1.-smoothstep(4.3,11.,bankD))*(1.-smoothstep(${number(WORLD.waterY+.2)},${number(WORLD.waterY+3)},vGroundWorld.y));
+ cover=mix(cover,${rgb(GROUND_PLAN.scree)}*(.91+.13*cellTone),steep*.78);
  float roadD=10000.;${roads}
  float vergeNoise=(patchNoise(p*.65)-.5)*.24;
  float road=1.-smoothstep(2.24+vergeNoise,2.55+vergeNoise,roadD);
  float centerWear=1.-smoothstep(.7,1.9,roadD);
- float gravel=step(.92,patchHash(floor(p*7.)))*.10;
+ groundRoadWeight=road*(.62+.38*centerWear);
+ groundRockWeight*=1.-road;
  vec3 trail=mix(${rgb(PALETTE.path)},${rgb('#c5a077')},centerWear*.38);
- trail*=.97+patchNoise(p*2.4)*.06+gravel;
+ trail*=.94+patchNoise(p*.37)*.12;
  return mix(cover,trail,road);
 }`;
   material.onBeforeCompile=shader=>{
@@ -62,6 +69,6 @@ vec3 groundCover(vec2 p){
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=groundCover(vGroundXZ);');
   };
   material.customProgramCacheKey=()=>`r5-faceted-trail-${JSON.stringify(GROUND_PLAN)}-${JSON.stringify(PATH)}-${JSON.stringify(RIVER_KNOTS)}`;
-  material.name='planned-understory-meadow-digital-blocks';
-  return material;
+  material.name='layered-soil-litter-and-trail';
+  return applyGroundSurface(material,r,{weights:'vec3(groundRoadWeight,groundMoistureWeight,groundRockWeight)'});
 }

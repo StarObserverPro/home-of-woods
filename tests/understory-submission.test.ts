@@ -9,6 +9,7 @@ import {chunkKey} from '../src/world/regions.ts';
 import {createState} from '../src/domain/state.ts';
 import {treeScaleFactor} from '../src/domain/forestry.ts';
 import {FORESTRY} from '../src/content/forestry.ts';
+import {heightAt,pathDistance} from '../src/world/surface.ts';
 
 function fixture() {
   const resources=new Resources(),trees=makeTrees(),models=new Models(resources);
@@ -99,4 +100,30 @@ test('idle understory does not upload and lifecycle changes take effect with an 
   understory.update(createState(trees),active,7);
   assert.ok(batches.every(({mesh,count})=>mesh.count===count),'replacing the world at the same revision restores living hosts');
   const stable=versions();understory.update(createState(trees),active,7);assert.deepEqual(versions(),stable);
+});
+
+test('low cover follows the shared slope with planted roots and bounded road-edge clumps',t=>{
+  const {resources,understory,batches}=fixture();t.after(()=>resources.dispose());
+  const matrix=new THREE.Matrix4(),point=new THREE.Vector3();let roadEdgeTufts=0,rootSpread=0;
+  for(const {mesh} of batches){
+    if(!['understory-grass','understory-litter','understory-stone'].includes(mesh.name))continue;
+    const grass=mesh.name==='understory-grass',stone=mesh.name==='understory-stone';
+    const vertices=mesh.geometry.getAttribute('position');
+    if(grass){assert.ok(mesh.count<=320);assert.ok(vertices.count/3<=80);assert.ok(mesh.geometry.hasAttribute('color'));}
+    for(let instance=0;instance<mesh.count;instance++){
+      mesh.getMatrixAt(instance,matrix);let min=Infinity,max=-Infinity;
+      if(grass&&pathDistance(matrix.elements[12],matrix.elements[14])<2.8)roadEdgeTufts++;
+      for(let i=0;i<vertices.count;i++){
+        if(grass&&vertices.getY(i)>.001)continue;
+        point.fromBufferAttribute(vertices,i).applyMatrix4(matrix);
+        const gap=point.y-heightAt(point.x,point.z);min=Math.min(min,gap);max=Math.max(max,gap);
+      }
+      const expected=stone?-.035:grass?-.008:.004;
+      assert.ok(Math.abs(min-expected)<3e-5,`${mesh.name} contact ${min}`);
+      if(grass)rootSpread=Math.max(rootSpread,max-min);
+    }
+  }
+  assert.ok(rootSpread<.06,'the complete tuft root stays near the terrain, not only its center');
+  assert.ok(roadEdgeTufts>0,'broken low cover can reach the road shoulder within the existing tuft budget');
+  assert.ok(Number(understory.stats().grassTufts)<=320);
 });

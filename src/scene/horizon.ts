@@ -25,7 +25,8 @@ export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree
       float exposed=(1.-smoothstep(.49,.73,vGroundUp))*smoothstep(151.,177.,outerDistance);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.30,.28)*(.92+.08*sin(vGroundWorld.y*.23+vGroundWorld.x*.04)),exposed*.88);`);
   };
-  material.customProgramCacheKey=()=> 'continuous-horizon-ground-r2';
+  const groundKey=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=> `${groundKey}:continuous-horizon-ground-r3`;
   paintSceneryTrails(material);
   const apron=new THREE.Mesh(geometry,material);apron.name='continuous-exterior-apron';apron.receiveShadow=true;
   const sample=createTerrainSampler([ground,geometry]),forest=createOuterForest(r,sample,trees,{mode:visual,atlas});

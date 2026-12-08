@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {heightAt,cliffFaceAt,vertexHeight} from './surface.ts';
 import {splitRimTriangle} from './rim-triangles.ts';
 import {facetRockTriangle} from './rock-facets.ts';
+import {TERRAIN_RELIEF} from '../content/terrain-relief.ts';
 /** Zippered square rings: all adjoining edges share identical vertex indices. */
 export function buildClosedTerrain(){
   const p:number[]=[],ix:number[]=[],top=new Map<string,number>();let facetedPatches=0;
@@ -36,5 +37,5 @@ export function buildClosedTerrain(){
   }
   const positions:number[]=[],colors:number[]=[],indices:number[]=[],split=new Map<string,number>();
   for(const [kind,list] of [grass,rock].entries())for(const id of list){const key=`${id}:${kind}`;let next=split.get(key);if(next===undefined){next=positions.length/3;split.set(key,next);positions.push(p[id*3],p[id*3+1],p[id*3+2]);const color=new THREE.Color(kind?'#a0aa9b':'#ffffff');color.multiplyScalar(kind?.94+.06*Math.sin(p[id*3]*.21+p[id*3+2]*.13):1);colors.push(color.r,color.g,color.b);}indices.push(next);}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.addGroup(0,grass.length,0);g.addGroup(grass.length,rock.length,1);g.computeVertexNormals();g.computeBoundingSphere();g.userData={topTriangles,totalTriangles:ix.length/3,closed:true,hardRim:true,rockTriangles:rock.length/3,facetedPatches};return g;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.addGroup(0,grass.length,0);g.addGroup(grass.length,rock.length,1);g.computeVertexNormals();g.computeBoundingSphere();g.userData={topTriangles,totalTriangles:ix.length/3,closed:true,hardRim:true,rockTriangles:rock.length/3,facetedPatches,relief:{version:TERRAIN_RELIEF.version,seed:TERRAIN_RELIEF.seed,nearGridStep:step}};return g;
 }
