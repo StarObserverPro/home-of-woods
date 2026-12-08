@@ -77,6 +77,8 @@ import {createCampProps} from './camp-props.ts';
 import {createSelectionMarker} from './selection-marker.ts';
 import {createCabinRepair} from './cabin-repair.ts';
 import {createCabinRoom} from './cabin/room.ts';
+import {setCabinSurfaceDebug} from './cabin/surface.ts';
+import type {CabinSurfaceDebug} from './cabin/surface.ts';
 import {createTentExterior} from './tent/exterior.ts';
 import {tentLocalGround} from './tent/grounding.ts';
 import {createTentRoom} from './tent/room.ts';
@@ -237,6 +239,8 @@ async function buildScene(
   const bridge=createCreekBridge(r);
   scene.add(river.group,camp.group,bridge.group);
   const auditParams=new URLSearchParams(window.location.search),auditHour=auditParams.has('inspect')&&auditParams.has('hour')?Number(auditParams.get('hour')):NaN;
+  const cabinSurfaceParam=auditParams.has('inspect')?auditParams.get('cabinSurface'):null;
+  let cabinSurfaceMode:CabinSurfaceDebug=(['beauty','albedo','roughness','normal','identity','clay'].includes(cabinSurfaceParam??'')?cabinSurfaceParam:'beauty') as CabinSurfaceDebug;
   let appearance=sceneAppearanceAt(0),scenePreset:SceneViewPreset|null=null,sceneOverrides:Partial<SceneAppearance>={};
   let foxReview:FoxReviewPose={seconds:0,blink:0,gaze:[0,0]};
   let cabinRoom:ReturnType<typeof createCabinRoom>|null=null;
@@ -340,6 +344,7 @@ async function buildScene(
     });
     propFades.set(root, { center, radius, materials });
   });
+  setCabinSurfaceDebug(props.get('cabin')!,cabinSurfaceMode);
   const gathering = createGatheringPresentation(r, models, gatheringRegistry);
   const characters=createCharacters(r,models,trees,forest.selections,gathering.work),player=characters.player;
   const neighbour=createNeighbourPresentation(r,models);scene.add(neighbour.group);
@@ -751,6 +756,12 @@ async function buildScene(
     setCharacterContacts:(enabled:boolean)=>characterContacts.setEnabled(enabled),
     setAtmosphereMode:(mode:AtmosphereDebug)=>{atmosphere.setDebug(mode);river.invalidate();requestPresentation();},
     setOpticsMode:(mode:OverlookOpticsMode)=>{optics.setMode(mode);requestPresentation();},
+    setCabinSurfaceMode:(mode:CabinSurfaceDebug)=>{
+      cabinSurfaceMode=mode;
+      setCabinSurfaceDebug(props.get('cabin')!,mode);
+      if(cabinRoom)setCabinSurfaceDebug(cabinRoom.scene,mode);
+      requestPresentation();
+    },
     getAppearance:()=>({...appearance}),
     wildlifeAvailable:()=>wildlife.available(),
     wildlifeObserved:()=>wildlife.observedIds(),
@@ -819,15 +830,14 @@ async function buildScene(
     prepareCabin(){
       if(cabinRoom)return;
       cabinRoom=createCabinRoom(models.templates.get('cabin')!);
+      setCabinSurfaceDebug(cabinRoom.scene,cabinSurfaceMode);
       cabinRoom.camera.aspect=camera.aspect;
       cabinRoom.camera.updateProjectionMatrix();
       cabinRoom.occlusion.setEnabled(auditParams.get('ao')!=='off');
     },
     enterCabin(pose:CabinPlayer,state:GameState){
       if(!cabinRoom)return;
-      atmosphere.unbind(player);
-      localOcclusion.unbind(player);
-      outdoorShadows.unbind(player);
+      cabinRoom.bindActor(player);
       cabinRoom.scene.add(player);
       characters.resetLocomotion();
       cabinPlayer=pose;
@@ -840,7 +850,7 @@ async function buildScene(
     },
     leaveCabin(focusDoor=false){
       if(!cabinPlayer||!cabinRoom)return;
-      cabinRoom.occlusion.unbind(player);
+      cabinRoom.releaseActor();
       scene.add(player);
       outdoorShadows.bind(player);
       localOcclusion.bind(player);
@@ -956,7 +966,7 @@ async function buildScene(
           lastCabinLightAt=state.time;
         }
         characters.updateInCabin(state,cabinPlayer,CABIN_ROOM.floorY,reducedMotion,cabinTime);
-        cabinRoom.occlusion.bind(player);
+        cabinRoom.bindActor(player);
         cabinRoom.update(state.workshop.upgrades.cabin?.level??0);
         renderer.toneMappingExposure=cabinRoom.exposure;
         renderer.info.reset();renderer.info.autoReset=false;
@@ -1215,6 +1225,7 @@ async function buildScene(
         navigationFeedback:navigationFeedback.stats(),
         occlusion:(activeInterior()?.occlusion??localOcclusion).stats(),
         tentExterior:{...tent.stats(),doorHitPoint:doorHitPoint.toArray(),doorScreenPoint},
+        cabinExterior:{...models.templates.get('cabin')!.userData.cabinDetail,surfaceMode:cabinSurfaceMode},
         sceneSpace:{active:tentPlayer?'tent':cabinPlayer?'cabin':'outdoor',outsideFrames,fade:fadeAmount,cabin:cabinRoom?.stats()??null,
           tent:tentRoom?{...tentRoom.stats(),floorTapScreenPoint:floorNdc?{x:(floorNdc.x+1)*canvas.clientWidth/2,y:(1-floorNdc.y)*canvas.clientHeight/2}:null}:null,
           outdoorCamera:{yaw,elevation,zoom,target:target.toArray(),position:camera.position.toArray(),fov:camera.getEffectiveFOV(),aspect:camera.aspect,owner:cameraOwner,overlook:overlook.plan()}},
