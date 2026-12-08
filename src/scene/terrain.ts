@@ -8,7 +8,9 @@ import {
   riverX,
   vertexHeight,
 } from "../world/surface.ts";
-import { random, makeRocks } from "../world/layout.ts";
+import { random } from "../world/layout.ts";
+import type {Tree} from '../world/layout.ts';
+import {createCampRocks} from './terrain-rocks.ts';
 import type { Resources } from "./resources.ts";
 import {createGroundMaterial} from './ground-material.ts';
 export function createTerrain(r: Resources) {
@@ -52,24 +54,12 @@ export function createTerrain(r: Resources) {
   water.receiveShadow = true;
   return { ground, water };
 }
-export function createScenery(r: Resources) {
+export function createScenery(r: Resources, trees: readonly Tree[] = []) {
   const group = new THREE.Group(),
     rng = random(20261029);
-  const rock = r.geometry("rock", () => new THREE.IcosahedronGeometry(1, 0));
-  const rockMat = r.material(PALETTE.rock, 0.8);
   const dummy = new THREE.Object3D();
-  const rocks = makeRocks();
-  const rockInstances = new THREE.InstancedMesh(rock, rockMat, rocks.length);
-  rocks.forEach((p, i) => {
-    dummy.position.set(p.x, heightAt(p.x, p.z) - 0.3, p.z);
-    dummy.rotation.set(0.1, p.rotation, 0.1);
-    dummy.scale.set(p.scale, p.scale * 0.65, p.scale * 0.8);
-    dummy.updateMatrix();
-    rockInstances.setMatrixAt(i, dummy.matrix);
-  });
-  rockInstances.castShadow = true;
-  rockInstances.receiveShadow = true;
-  group.add(rockInstances);
+  const rocks = createCampRocks(r, trees);
+  group.add(rocks.group);
   // Sparse low flower groups, shared geometry/material, no high-frequency leaf textures.
   const flowerGeo = r.geometry(
     "flower",
@@ -93,5 +83,5 @@ export function createScenery(r: Resources) {
   }
   flowers.count = flowerCount;
   group.add(flowers);
-  return { group };
+  return { group, rocks: rocks.stats };
 }

@@ -251,7 +251,7 @@ async function buildScene(
   let sceneCamera:{yaw:number;elevation:number;zoom:number;target:THREE.Vector3}|null=null;
   scene.add(ground, water);
   if (entry) await entry.stage('forest');
-  const scenery = createScenery(r);
+  const scenery = createScenery(r, trees);
   scene.add(scenery.group);
   const forest = models.createForest(trees,true);
   const smallTrees = trees.filter(tree=>tree.regeneration);
@@ -1178,7 +1178,7 @@ async function buildScene(
       const {cookingSteam,grillFood}=campExteriors.stats();
       return {
         life:life.stats(),broom:broom.stats(),housing:housing.stats(),woodcraft:woodcraft.stats(),workshop:workshop.stats(),understory:understory.stats(),treeShapes:trees.reduce((counts,t)=>{const name=treeVisual(t).name;counts[name]=(counts[name]??0)+1;return counts;},{} as Record<string,number>),appearance:{...appearance},scenePreset,camp:camp.stats(),terrain:ground.geometry.userData,shaderErrors,
-        cookingSteam,grillFood,
+        cookingSteam,grillFood,rocks:scenery.rocks(),
         resources: r.stats(),
         occlusion:(activeInterior()?.occlusion??localOcclusion).stats(),
         tentExterior:{...tent.stats(),doorHitPoint:doorHitPoint.toArray(),doorScreenPoint},

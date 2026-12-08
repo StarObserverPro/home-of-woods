@@ -4,6 +4,7 @@ import {WORLD} from '../content/world.ts';
 import {WATER_BUDGET} from '../content/scene-props.ts';
 import {riverX} from '../world/surface.ts';
 import type {Resources} from './resources.ts';
+import {createRockGeometry} from './rock-geometry.ts';
 const shader={name:'R5 faceted reflective creek',uniforms:{color:{value:new THREE.Color()},tDiffuse:{value:null},textureMatrix:{value:new THREE.Matrix4()},time:{value:0},day:{value:1},hasReflection:{value:1}},
 vertexShader:`uniform mat4 textureMatrix;varying vec4 reflectionUv;varying vec3 w;varying vec2 riverUv;void main(){reflectionUv=textureMatrix*vec4(position,1.);w=(modelMatrix*vec4(position,1.)).xyz;riverUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
 fragmentShader:`uniform sampler2D tDiffuse;uniform float time,day,hasReflection;varying vec4 reflectionUv;varying vec3 w;varying vec2 riverUv;
@@ -43,8 +44,8 @@ export function createCreek(r:Resources,surface:THREE.Mesh,extensions:THREE.Buff
   };
   reflector.onBeforeRender=beforeWater;
   for(const mesh of extensionMeshes)mesh.onBeforeRender=beforeWater;
-  const rockGeo=r.geometry('r5-stream-rock',()=>new THREE.IcosahedronGeometry(1,0)),rockMat=r.material('#647b79',.86);
-  const rocks=new THREE.InstancedMesh(rockGeo,rockMat,WATER_BUDGET.rapidRocks),dummy=new THREE.Object3D();
+  const rockGeo=r.geometry('r5-stream-rock',()=>createRockGeometry('river',1)),rockMat=r.own(new THREE.MeshStandardMaterial({color:'#647b79',roughness:.86,vertexColors:true}));
+  const rocks=r.own(new THREE.InstancedMesh(rockGeo,rockMat,WATER_BUDGET.rapidRocks)),dummy=new THREE.Object3D();
   const centers=[{z:36,offset:-1.1},{z:54,offset:.7},{z:77,offset:-.8}];
   for(let i=0;i<9;i++){const c=centers[Math.floor(i/3)],z=c.z+(i%3-1)*1.4,x=riverX(z)+c.offset+(i%3-1)*1.2;dummy.position.set(x,WORLD.waterY-.15,z);dummy.rotation.set(.2,i*1.7,.1);dummy.scale.set(.6+(i%3)*.18,.65,.95);dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix);}rocks.receiveShadow=true;group.add(rocks);
   const foamMat=r.own(new THREE.MeshBasicMaterial({color:'#d7f0e7',transparent:true,opacity:.64,depthWrite:false}));

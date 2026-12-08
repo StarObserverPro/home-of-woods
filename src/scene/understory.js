@@ -5,17 +5,24 @@ import {heightAt,pathDistance,riverX,slopeAt} from '../world/surface.ts';
 import {HOME,CABIN,TENT,WORLD} from '../content/world.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {treeScaleFactor} from '../domain/forestry.ts';
+import {createRockGeometry} from './rock-geometry.ts';
+import {seatTerrainRock} from './terrain-rocks.ts';
 export function createUnderstory(r,trees,selections){
 let seed=731;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
 const sphere=new T.IcosahedronGeometry(1,1),leaf=new T.OctahedronGeometry(1,0),rod=new T.CylinderGeometry(1,1,1,7),dummy=new T.Object3D();
-const grassGeometry=grassTuft();const box=new T.BoxGeometry(1,1,1);const rock=new T.IcosahedronGeometry(1,0);rock.scale(1,.64,.85);rock.computeVertexNormals();
+const grassGeometry=grassTuft();const box=new T.BoxGeometry(1,1,1);const rock=createRockGeometry('field',2,'far');rock.scale(1,.64,.85);
 const shrub=new T.IcosahedronGeometry(1,1);const sp=shrub.attributes.position;for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i);sp.setXYZ(i,x*(1+.17*Math.sin(y*5+z*3)),y*.72,z*(1+.13*Math.cos(x*6)));}shrub.computeVertexNormals();
 const fallen=new T.BufferGeometry();fallen.setAttribute('position',new T.Float32BufferAttribute([0,.10,0,-.6,0,-.35,0,.03,-1,0,.10,0,0,.03,-1,.6,.02,-.35,0,.10,0,.6,.02,-.35,.4,.05,.6,0,.10,0,.4,.05,.6,0,.18,1,0,.10,0,0,.18,1,-.5,0,.5,0,.10,0,-.5,0,.5,-.6,0,-.35],3));fallen.computeVertexNormals();
 const broken=new T.CylinderGeometry(.83,1,1,7,1);const bp=broken.attributes.position;for(let i=0;i<bp.count;i++){const y=bp.getY(i);bp.setY(i,y+(y>0?.12*Math.sin(bp.getX(i)*13+bp.getZ(i)*9):.04*Math.cos(bp.getX(i)*8)));}broken.computeVertexNormals();
 
 const group=new T.Group();group.name='integrated-understory';let batches={},host=null;
 const height=heightAt;
-function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0){if(!batches[name])batches[name]={g,color,items:[]};dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(rx,ry,rz);dummy.updateMatrix();batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey({x,z}),tint:.88+rnd()*.24});}
+function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0){
+ if(!batches[name])batches[name]={g,color,items:[]};
+ if(name==='stone')seatTerrainRock(dummy,g,{id:`understory-stone-${stoneCount}`,x,z,radius:sx,height:sy,aspect:sz/sx,yaw:ry,kind:'field',variant:2,tint:1,role:'inset',maxExposure:.13},height);
+ else{dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(rx,ry,rz);dummy.updateMatrix();}
+ batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey({x,z}),tint:.88+rnd()*.24});
+}
 function fern(x,z,size){const y=height(x,z);for(let f=0;f<7;f++){const a=f*Math.PI*2/7+rnd()*.3;for(let j=1;j<=6;j++){const t=j/7,r=t*size;const cy=y+Math.sin(t*Math.PI*.8)*size*.65;for(const side of [-1,1]){const spread=(1-t)*size*.23;put('fern',leaf,0x39744b,x+Math.cos(a)*r+Math.cos(a+1.4)*spread*side,cy,z+Math.sin(a)*r+Math.sin(a+1.4)*spread*side,.075*size,.027*size,spread+.04,0,-a+side*.75,side*.15);}}
 put('stem',rod,0x678347,x+Math.cos(a)*size*.37,y+size*.30,z+Math.sin(a)*size*.37,.012,size*.88,.012,Math.sin(a)*.9,0,-Math.cos(a)*.9);}}
 
@@ -43,7 +50,7 @@ for(let pass=0;pass<160;pass++)for(const tree of eligible){
 // prefix, with matrix and tint moving together; hidden instances never reach a draw.
 const live=[],hosts=new Map(),chunks=new Map(),color=new T.Color();let capacityTriangles=0,capacityInstances=0;
 for(const [name,b] of Object.entries(batches)){
- const geometry=r.own(b.g.clone()),material=r.own(new T.MeshStandardMaterial({color:b.color,roughness:.85,side:T.DoubleSide}));
+ const geometry=r.own(b.g.clone()),material=r.own(new T.MeshStandardMaterial({color:b.color,roughness:.85,side:T.DoubleSide,vertexColors:name==='stone'}));
  const mesh=r.own(new T.InstancedMesh(geometry,material,b.items.length));mesh.name=`understory-${name}`;mesh.receiveShadow=true;
  const submitted=new Int32Array(b.items.length),trianglesPerInstance=(geometry.index?.count??geometry.attributes.position.count)/3;
  b.items.forEach((v,i)=>{

@@ -1,5 +1,7 @@
 # 运行时、数据与资源管理
 
+近景散石的固定规划由 `world/rock-layout.ts` 消费现有道路、树位和地表；`scene/terrain-rocks.ts` 对真实几何足迹取样，保持大石的可见轮廓在已有碰撞内，低矮嵌石使用单独露地上限。三类九种形体共享 320/120 三角的模板，静态实例按物理尺寸及内外区域选档，转镜头不换形或重抽。复用原循环、光照、天气与 Resources，不增加纹理或后处理目标。`?inspect=1&rockDebug=wireframe|normals|habitat` 与 `rocksCamp/rocksSlope/rocksBank/rocksDetail/rocksFar` 主游戏观察位用于诊断；`stats.rocks` 记录提交容量和接地值。实际验证与 PR #61 整合边界见[近景散石](scopes/terrain-aware-close-rocks.md)。
+
 人物的 `character-liveliness` 在当前场景时钟内运行：撤销上次叠加后采样原动作/IK，最后添加可用的上半身微动。根与脚底不漂移，工作/持物动作优先，J01 复用原眨眼材质；暂停及减少动态效果沿用既有控制。当前实现与实际验证见 [人物待机](scopes/character-unification.md)。
 
 2026-11-23 Rainier 山麓表现接入：地域权重仍消费唯一地表；空气透视消费共享太阳、天光与天气；高位导航镜头加入按画幅适配的广角和克制的前后焦外。默认远林仍为 `mass`，`farForest=impostor` 提供图集 A/B。实现、成本估算、诊断入口及实际 GPU 验证状态统一维护在 [Rainier 渲染实现](RAINIER_RENDERING.md)；生态来源及美术缩尺见 [生态原型](RAINIER_ECOLOGY.md)。本轮不改变经营树 ID、资源和存档所有权。

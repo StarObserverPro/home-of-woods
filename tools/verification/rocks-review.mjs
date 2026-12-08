@@ -1,0 +1,278 @@
+/** Deterministic close-rock review in the actual main game. Images stay outside git. */
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+import { isGraphicsFailure } from './tent-portal-browser.mjs';
+
+const toolRoot = fileURLToPath(new URL('../../', import.meta.url));
+const root = path.resolve(process.env.ROCK_REVIEW_ROOT ?? toolRoot);
+const origin = process.env.ROCK_REVIEW_ORIGIN ?? `http://127.0.0.1:${process.env.ROCK_REVIEW_PORT ?? '5196'}`;
+const out = path.resolve(process.env.ROCK_EVIDENCE_DIR ?? '/tmp/how-rocks-evidence');
+const suite = process.env.ROCK_REVIEW_SUITE ?? 'all';
+const presets = (process.env.ROCK_REVIEW_VIEWS ?? 'rocksCamp,rocksSlope,rocksBank,rocksDetail,rocksFar').split(',');
+const debugMode = process.env.ROCK_REVIEW_DEBUG ?? 'final';
+const directApp = process.env.ROCK_REVIEW_DIRECT_APP === '1';
+assert.ok(['all', 'desktop', 'phone'].includes(suite), 'Unknown review suite');
+assert.ok(out !== root && !out.startsWith(root + path.sep), 'Keep evidence outside the repository');
+const digest = value => createHash('sha256').update(value).digest('hex');
+const canvasSelector = 'canvas[aria-label="森林之家可玩山谷"]';
+const optionalLocalCharacter = url => /^\/__local-character\/(?:j01|villager-j01|villager-j01-02|villager-j02|villager-j02-02)\.glb$/.test(new URL(url || origin, origin).pathname);
+const report = {
+  status: 'running', startedAt: new Date().toISOString(), root, origin, suite, debugMode, directApp,
+  sourceRevision: process.env.SOURCE_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+  inputs: { seed: 104729, gameTime: 0, hour: 14, weather: 'sunny', dpr: 1, presets,
+    viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }] },
+  limits: [
+    'A deterministic starter world is written through the normal world-save serializer/store; the actual game loads it paused. No replacement scene or renderer is used.',
+    'Scene bookmarks, close/open inspectors and camera turns are selected through the real UI. Capture hold checks world, fixed-step remainder and inputs.',
+    'The adjacent-view sequence samples paused camera turns; it cannot establish continuous temporal shimmer or physical mobile GPU performance.',
+    'SwiftShader and a phone viewport provide functional WebGL evidence. CPU frame time is not GPU time.',
+    'The public checkout can use the shipped KayKit fallback when optional private characters are absent; the actual model is recorded.',
+    'Every PNG must still be inspected for composition, visible count, scale and ground contact.',
+  ],
+  flows: [], frames: [], holds: [], errors: [], warnings: [], failedRequests: [], optionalAssets: [],
+};
+let server, browser, context, page, flow, phase = 'startup', serverLog = '', serverError;
+const state = () => page.evaluate(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current);
+const button = name => page.getByRole('button', { name, exact: true });
+const waitState = (fn, arg, timeout = 120000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
+async function checkpoint() { report.phase = phase; await fs.writeFile(path.join(out, 'report.json'), JSON.stringify(report, null, 2)); }
+async function step(name) { phase = name; console.log('ROCK_PHASE', name); await checkpoint(); }
+
+async function startServer() {
+  if (!process.env.ROCK_REVIEW_ORIGIN) {
+    const url = new URL(origin);
+    server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', url.hostname, '--port', url.port, '--strictPort'],
+      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { serverLog = (serverLog + chunk).slice(-60000); });
+    server.on('error', error => { serverError = String(error); });
+  }
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    if (serverError || server && server.exitCode !== null) throw Error('Vite failed: ' + (serverError ?? serverLog));
+    try { if ((await fetch(origin, { signal: AbortSignal.timeout(1500) })).ok) return; } catch { /* bounded readiness retry */ }
+    await delay(200);
+  }
+  throw Error('Vite readiness timeout: ' + serverLog);
+}
+
+function observe() {
+  const observed = flow;
+  page.setDefaultTimeout(60000); page.setDefaultNavigationTimeout(120000);
+  page.on('pageerror', error => report.errors.push({ phase, source: 'pageerror', message: String(error) }));
+  page.on('crash', () => report.errors.push({ phase, source: 'crash', message: 'Page crashed' }));
+  page.on('console', entry => {
+    const message = entry.text(), url = entry.location().url;
+    if (entry.type() === 'error' && optionalLocalCharacter(url) && /Failed to load resource.*404/.test(message)) return;
+    if (entry.type() === 'error' || isGraphicsFailure(message)) report.errors.push({ phase, source: 'console', message });
+    else if (entry.type() === 'warning') report.warnings.push({ phase, message });
+  });
+  page.on('requestfailed', request => {
+    if (!observed.closing && !request.failure()?.errorText.includes('ERR_ABORTED')) report.failedRequests.push({ phase, url: request.url(), failure: request.failure() });
+  });
+  page.on('response', response => {
+    if (!response.url().startsWith(origin)) return;
+    if (optionalLocalCharacter(response.url()) && [204, 404].includes(response.status())) { report.optionalAssets.push({ url: response.url(), status: response.status() }); return; }
+    if (response.status() >= 400) report.failedRequests.push({ phase, url: response.url(), status: response.status() });
+  });
+}
+
+async function fresh(viewport) {
+  flow = { name: viewport.width < 600 ? 'phone' : 'desktop', viewport, checks: [] }; report.flows.push(flow);
+  await step(flow.name + ': starter save');
+  context = await browser.newContext({ viewport: { width: 160, height: 120 }, deviceScaleFactor: 1,
+    hasTouch: flow.name === 'phone', isMobile: flow.name === 'phone' });
+  page = await context.newPage(); observe();
+  await page.route('**/__rocks-starter-fixture', route => route.fulfill({ contentType: 'text/html',
+    body: '<!doctype html><link rel="icon" href="data:,"><title>Rock review starter world</title>' }));
+  await page.goto(origin + '/__rocks-starter-fixture', { waitUntil: 'domcontentloaded' });
+  flow.fixture = await page.evaluate(async () => {
+    const { createStarterState } = await import('/src/domain/state.ts');
+    const { createWeather } = await import('/src/domain/weather.ts');
+    const { createSaveContext } = await import('/src/domain/save-context.ts');
+    const { serializeWorldSave } = await import('/src/domain/world-save.ts');
+    const { createBrowserWorldSaveStore } = await import('/src/app/world-save-store.ts');
+    const current = createStarterState(), store = createBrowserWorldSaveStore();
+    current.weather = { ...createWeather(current.time), kind: 'sunny', auto: false };
+    const raw = await serializeWorldSave(current, createSaveContext(), { sequence: 1, savedAt: 0 });
+    if (!await store.compareAndSwap(await store.read(), { primary: raw, backup: raw })) throw Error('Starter save was not committed');
+    return { seed: current.seed, gameTime: current.time, player: current.player };
+  });
+  await step(flow.name + ': load actual camp');
+  if (directApp) {
+    // This mounts the shipped App and runtime unchanged. It only omits the optional entry
+    // presentation, whose 15-second GPU fence can time out on software WebGL runners.
+    await page.route('**/__rocks-main-fixture?*', route => route.fulfill({ contentType: 'text/html', body:
+      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/src/ui/timber/theme.css"><div id="root"></div><script type="module">import {mountGame} from "/src/main.tsx";mountGame(document.querySelector("#root"),undefined);</script>' }));
+    report.limits.push('This run mounts the actual main App with its existing optional entry presentation omitted. It verifies the game scene and UI, not standard startup or its GPU-fence deadline.');
+  }
+  await page.goto(`${origin}/${directApp ? '__rocks-main-fixture' : ''}?inspect=1&hour=14&rockDebug=${encodeURIComponent(debugMode)}`, { waitUntil: 'domcontentloaded' });
+  await waitState(() => {
+    if (document.querySelector('.entry-error:not([hidden])')?.textContent) return true;
+    const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
+    return window.__HOW_CAPTURE_HOLD__ && window.__HOW_RENDER_REVIEW__ && s?.frameWork.pending === 0 && s.drawCalls > 0 &&
+      window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+  });
+  const startupFailure = await page.evaluate(() => document.querySelector('.entry-error:not([hidden])')?.textContent ?? null);
+  if (startupFailure) throw Error('Actual entry failed: ' + startupFailure);
+  console.log('ROCK_READY', flow.name);
+  const initial = await state();
+  assert.equal(initial.seed, report.inputs.seed); assert.equal(initial.gameTime, 0); assert.equal(initial.appearance.hour, 14);
+  flow.model = initial.characters.model; flow.initialWorldSha256 = digest(JSON.stringify(initial.worldState));
+  // The loader remains paused; selecting a real scene bookmark borrows that same renderer.
+  await page.locator('.game-entry').waitFor({state: 'hidden', timeout: 90000});
+  await page.setViewportSize({width: 550, height: 380});
+  await waitState(() => window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped');
+  const transfer = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
+  if (await button('回到山谷').isVisible()) await button('回到山谷').click();
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = ''; element.open = true; });
+  await page.getByLabel('场景观察位置').selectOption(presets[0]);
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
+  console.log('ROCK_INSPECTOR', flow.name, presets[0]);
+  const transferred = await page.evaluate(token => window.__HOW_CAPTURE_HOLD__.end(token), transfer.token);
+  assert.equal(transferred.held.world, transfer.before.world, 'Loading-pause to scene-inspection handoff preserves time zero');
+  await page.setViewportSize(viewport);
+  await waitState(({ width, height, selector }) => {
+    const c = document.querySelector(selector), s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+    return c?.width === width && c?.height === height && s.frameWork.pending === 0 && window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+  }, { ...viewport, selector: canvasSelector });
+}
+
+async function inspect(preset) {
+  await step(flow.name + ': ' + preset);
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = ''; element.open = true; });
+  await page.getByLabel('场景观察位置').selectOption(preset);
+  await waitState(expected => {
+    const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+    return s.scenePreset === expected && s.frameWork.pending === 0 && window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+  }, preset);
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
+}
+
+async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
+  const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
+  try {
+    const image = await page.evaluate(({ selector, modes }) => {
+      window.__HOW_RENDER_REVIEW__.set(modes);
+      const canvas = document.querySelector(selector), gl = canvas.getContext('webgl2');
+      const webgl = gl ? { available: true, error: gl.getError(), contextLost: gl.isContextLost() } : { available: false };
+      return { png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, webgl };
+    }, { selector: canvasSelector, modes });
+    const s = await state(), bytes = Buffer.from(image.png.split(',')[1], 'base64');
+    await fs.writeFile(path.join(out, name + '.png'), bytes);
+    assert.equal(s.seed, report.inputs.seed); assert.equal(s.shaderErrors, 0); assert.equal(s.contextLost, false);
+    assert.equal(s.sceneSpace.active, 'outdoor'); assert.ok(s.drawCalls > 0 && s.triangles > 0);
+    if (s.rocks) {
+      assert.equal(s.rocks.debugMode, debugMode, 'The requested diagnostic changes the actual stone batches');
+      assert.ok(s.rocks.instances > 59 && s.rocks.instances <= 720, 'The main scene submits the bounded new scatter');
+      assert.ok(s.rocks.maximumLowerHullClearance <= 1e-5, 'Every sampled lower hull meets terrain');
+      assert.ok(s.rocks.maximumFootprintOverrun <= 1e-5, 'Visible obstacles fit their collision footprint');
+      assert.ok(s.rocks.maxInsetExposure <= .22001, 'Traversable inset stones remain low');
+    }
+    assert.equal(image.webgl.available, true); assert.equal(image.webgl.error, 0); assert.equal(image.webgl.contextLost, false);
+    assert.deepEqual([image.width, image.height], [flow.viewport.width, flow.viewport.height]);
+    assert.ok(bytes.length > 10000, 'Nonempty PNG; visual inspection remains required');
+    report.frames.push({ name, preset: s.scenePreset, modes, viewport: flow.viewport, dpr: 1, seed: s.seed, gameTime: s.gameTime,
+      worldSha256: digest(JSON.stringify(s.worldState)), camera: s.sceneSpace.outdoorCamera, model: s.characters.model,
+      appearance: s.appearance, rocks: s.rocks ?? s.scenery?.rocks ?? null, drawCalls: s.drawCalls, triangles: s.triangles,
+      gpu: s.gpu, resources: s.resources, frameMsP50: s.frameMsP50, frameMsP95: s.frameMsP95,
+      graphicsBackend: s.graphicsBackend, shaderErrors: s.shaderErrors, webgl: image.webgl,
+      pngBytes: bytes.length, pngSha256: digest(bytes) });
+    console.log('ROCK_FRAME', name, JSON.stringify({ drawCalls: s.drawCalls, triangles: s.triangles, bytes: bytes.length }));
+    await checkpoint(); return s;
+  } finally {
+    const release = await page.evaluate(token => window.__HOW_CAPTURE_HOLD__.end(token), hold.token);
+    assert.equal(release.released, true); assert.equal(release.held.world, hold.before.world);
+    assert.equal(release.held.accumulator, hold.before.accumulator); assert.deepEqual(release.held.input, hold.before.input);
+    assert.equal(release.held.loop.frames, hold.before.loop.frames, 'No extra RAF during held capture');
+    report.holds.push({ name, worldSha256: digest(hold.before.world), beforeFrames: hold.before.loop.frames, heldFrames: release.held.loop.frames });
+  }
+}
+
+async function review() {
+  for (const preset of presets) {
+    await inspect(preset); await capture(`${flow.name}-${preset}-${debugMode}`);
+    if (preset === 'rocksDetail' && debugMode === 'final') {
+      const before = await state(); const after = await capture(`${flow.name}-${preset}-no-post`, { atmosphere: 'off', optics: 'off' });
+      assert.deepEqual(after.sceneSpace.outdoorCamera, before.sceneSpace.outdoorCamera, 'No-post uses the same camera');
+      assert.deepEqual(after.player, before.player, 'No-post preserves player pose');
+    }
+  }
+  if (debugMode === 'final' && presets.includes('rocksCamp')) {
+    await inspect('rocksCamp');
+    const before = await state();
+    if (await button('镜头').getAttribute('aria-expanded') !== 'true') await button('镜头').click();
+    const right = page.getByRole('button', { name: '镜头右转', exact: true });
+    assert.equal(await right.count(), 1, 'Actual camera right-turn control exists');
+    {
+      for (let i = 1; i <= 2; i++) {
+        await right.click(); await capture(`${flow.name}-rocksCamp-turn-${i}`);
+      }
+      const after = await state();
+      assert.equal(after.gameTime, before.gameTime); assert.deepEqual(after.player, before.player);
+      assert.notEqual(after.sceneSpace.outdoorCamera.yaw, before.sceneSpace.outdoorCamera.yaw);
+      flow.checks.push({ name: 'paused-adjacent-camera-turns', before: before.sceneSpace.outdoorCamera, after: after.sceneSpace.outdoorCamera });
+    }
+  }
+}
+
+async function movementSmoke() {
+  if (flow.name !== 'desktop' || debugMode !== 'final' || process.env.ROCK_REVIEW_MOVEMENT === '0') return;
+  await step('desktop: leave inspection and walk');
+  if (await button('镜头').getAttribute('aria-expanded') === 'true') await button('镜头').click();
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = ''; element.open = true; });
+  await button('结束场景检视').click();
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
+  await page.setViewportSize({ width: 550, height: 380 });
+  const before = await state();
+  await page.keyboard.down('w');
+  let moved;
+  try {
+    await waitState(start => {
+      const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+      return s.scenePreset === null && s.player.moving && Math.hypot(s.player.x - start.x, s.player.z - start.z) > .05;
+    }, before.player, 60000);
+    moved = await state();
+  } finally { await page.keyboard.up('w'); }
+  await button('暂停').click();
+  await waitState(() => window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped');
+  const after = await state();
+  assert.equal(after.shaderErrors, 0); assert.equal(after.contextLost, false);
+  assert.ok(after.gameTime > before.gameTime, 'The normal simulation resumed');
+  flow.checks.push({ name: 'normal-keyboard-movement-after-inspection', from: before.player, moving: moved.player,
+    stopped: after.player, gameTimes: [before.gameTime, after.gameTime], sceneOwner: moved.sceneSpace.outdoorCamera.owner });
+}
+
+await fs.mkdir(out, { recursive: true });
+try {
+  await startServer();
+  browser = await chromium.launch({ headless: true,
+    ...(process.env.HOW_BROWSER_EXECUTABLE ? { executablePath: process.env.HOW_BROWSER_EXECUTABLE } : {}),
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  report.browser = browser.version();
+  const viewports = report.inputs.viewports.filter(v => suite === 'all' || (suite === 'desktop') === (v.width > 600));
+  for (const viewport of viewports) {
+    await fresh(viewport); await review(); await movementSmoke();
+    assert.deepEqual(report.errors, []); assert.deepEqual(report.failedRequests, []);
+    flow.status = 'passed'; flow.closing = true; await context.close(); context = null; page = null;
+  }
+  report.status = 'passed-automated';
+} catch (error) {
+  report.status = 'failed'; report.failure = String(error); report.stack = error.stack; process.exitCode = 1;
+  if (page) {
+    try { report.failureState = await state(); } catch { /* preserve earlier evidence */ }
+    try { await page.screenshot({ path: path.join(out, 'failure.png'), timeout: 10000 }); } catch { /* browser failure */ }
+  }
+} finally {
+  if (flow) flow.closing = true;
+  await context?.close().catch(() => {}); await browser?.close().catch(() => {}); server?.kill('SIGTERM');
+  report.finishedAt = new Date().toISOString(); await checkpoint();
+  await fs.writeFile(path.join(out, 'vite.log'), serverLog);
+  console.log(JSON.stringify({ status: report.status, failure: report.failure, out, frames: report.frames.length }));
+}
