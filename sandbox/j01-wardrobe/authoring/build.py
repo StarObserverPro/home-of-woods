@@ -61,7 +61,7 @@ def arrange_view(rig):
 
 
 def keep_cloth_tints(path, fabric):
-    """The Blender exporter carries the three neutral weave maps. Retain their material multipliers."""
+    """Retain linear dye multipliers; shared runtime surfaces own the textile maps."""
     original=path.read_bytes()
     size,kind=struct.unpack_from('<I4s',original,12)
     if kind!=b'JSON':

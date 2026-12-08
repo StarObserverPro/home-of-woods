@@ -1,0 +1,103 @@
+name: Ground Surfaces Review
+on:
+  pull_request:
+    paths:
+      - 'src/content/ground-*.ts'
+      - 'src/content/terrain-relief.ts'
+      - 'src/content/gorge-debris.ts'
+      - 'src/content/road-relief.ts'
+      - 'src/scene/ground-*.ts'
+      - 'src/scene/terrain.ts'
+      - 'src/scene/horizon.ts'
+      - 'src/scene/gorge-debris.ts'
+      - 'src/scene/road-debris.ts'
+      - 'src/scene/creek.ts'
+      - 'src/scene/trail-material.js'
+      - 'src/scene/landscape-props.js'
+      - 'src/scene/understory*'
+      - 'src/scene/forest-expedition-scene.ts'
+      - 'src/scene/expedition-vegetation.ts'
+      - 'src/world/surface.ts'
+      - 'src/world/closed-terrain.ts'
+      - 'src/world/ground-*.ts'
+      - 'src/world/terrain-relief.ts'
+      - 'src/world/rock-facets.ts'
+      - 'src/world/gorge-*.ts'
+      - 'src/world/road-relief.ts'
+      - 'src/world/terrain-layout.ts'
+      - 'src/world/terrain-normal-domains.ts'
+      - 'tools/verification/ground-surfaces-browser.mjs'
+      - 'tools/verification/terrain-landforms-*'
+      - 'tools/verification/debris-contact-audit.mjs'
+      - '.github/workflows/ground-surfaces-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ground-surfaces-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  surfaces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [baseline, candidate]
+        viewport: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: matrix.revision == 'baseline'
+        with:
+          ref: dcc113518573801d785d72627112232a568a68b6
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: candidate/.nvmrc
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - run: npm ci
+        working-directory: candidate
+      - name: Share the unchanged dependencies with the baseline
+        if: matrix.revision == 'baseline'
+        run: ln -s "$GITHUB_WORKSPACE/candidate/node_modules" "$GITHUB_WORKSPACE/baseline/node_modules"
+      - name: Locate Chromium
+        timeout-minutes: 5
+        working-directory: candidate
+        run: |
+          if review_browser=$(command -v google-chrome || command -v chromium); then
+            echo "CHROMIUM_EXECUTABLE=$review_browser" >> "$GITHUB_ENV"
+            "$review_browser" --version
+          else
+            npm exec -- playwright install --with-deps chromium
+          fi
+      - name: Record geometry and rock contact
+        if: matrix.revision == 'candidate'
+        working-directory: candidate
+        env:
+          GROUND_EVIDENCE_DIR: ${{ runner.temp }}/how-ground-${{ matrix.revision }}-${{ matrix.viewport }}
+        run: |
+          mkdir -p "$GROUND_EVIDENCE_DIR"
+          node --experimental-strip-types tools/verification/terrain-landforms-metrics.mjs --out "$GROUND_EVIDENCE_DIR/terrain-landforms.json"
+          node --experimental-strip-types tools/verification/debris-contact-audit.mjs --out "$GROUND_EVIDENCE_DIR/debris-contact.json"
+      - name: Capture semantic terrain views and real navigation
+        working-directory: candidate
+        env:
+          GROUND_REVIEW_ROOT: ${{ github.workspace }}/${{ matrix.revision }}
+          GROUND_REVIEW_BASELINE: ${{ matrix.revision == 'baseline' && '1' || '0' }}
+          GROUND_REVIEW_FLOW: ${{ matrix.viewport }}
+          GROUND_EVIDENCE_DIR: ${{ runner.temp }}/how-ground-${{ matrix.revision }}-${{ matrix.viewport }}
+        run: node tools/verification/ground-surfaces-browser.mjs
+      - name: Keep captures and the runtime report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ground-surfaces-${{ matrix.revision }}-${{ matrix.viewport }}
+          path: ${{ runner.temp }}/how-ground-${{ matrix.revision }}-${{ matrix.viewport }}/
+          if-no-files-found: warn
+          retention-days: 14

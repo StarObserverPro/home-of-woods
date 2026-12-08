@@ -1,5 +1,33 @@
 # 资产登记与批准记录
 
+## 人物衣料表面与做工（2026-12-07）
+
+`src/scene/character-surfaces.ts` 的小型织物/皮革贴图由项目代码生成，颜色、法线与粗糙度消费同一结构场，不引入外部图库。KayKit、NP120 及背包装备保留各自已有来源和许可；这次表面适配不改变原资产权属。`character-garment-details.ts` 为既有程序衣装补充门襟、袋口、扣子和宽褶。主游戏沿现有 Models/Resources 加载与回收，未修改已登记 GLB 的字节或 hash。
+
+J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；导出材质增加 `clothSurface` 标记，运行时提供同一套表面。旧版色图织纹的兼容处理、用户提供运行件的实际核验及公开 CI 的覆盖范围见[人物衣料与细节](scopes/character-cloth-surfaces.md)。这不表示 24 件样衣已进入主游戏衣柜。
+
+## 主角背包与亚麻领巾（2026-12-07）
+
+背包实际采用 **Quaternius Ultimate RPG Pack / Backpack**。原作者[套件页](https://quaternius.com/packs/ultimaterpg.html)明确标注 CC0；本次使用固定 Git 提交中的 FBX 转换 GLB，[来源记录与原件](../sources/quaternius/rpg-backpack/README.md)以及[完整许可](../public/assets/licenses/Quaternius-RPG-Pack-CC0-1.0.txt)随仓库保留。未采用其他来源不明的角色资源。
+
+[处理脚本](../tools/prepare-field-pack.mjs)烘焙源模型的旋转和缩放，统一到 +Y 向上、角色 +Z 向前的坐标。原包体、包盖、左右侧袋、提手及扣具的 3,576 个三角面保持形状；原本过浅的两条肩带改为绕肩、贴胸并从下侧回接的薄带，每条沿用 192 个三角面的预算，总计仍为 3,960 面。肩带按已准入 KayKit 站姿衣服表面适配，旅行包另收紧肩带深度。帆布、皮带与扣具改为与场景一致的哑光配色，全部非金属，不引入纹理依赖。两套装备与两种角色使用同一模板，尺寸、深度和前后朝向由[装配参数](../src/content/character-equipment.ts)与[装配模块](../src/scene/character-equipment.ts)控制，实例不改共享几何或材质。
+
+领巾为[本项目原创网格](../tools/build-field-scarf.mjs)，没有找到形态合适的独立开放领巾后按胸部尺寸制作；它不标为第三方 CC0。围颈布带、两条不等长折叠布尾和搭接折布共 940 三角面、4 个闭合薄壳、1 个顶点色材质；布厚 0.006 胸骨局部单位。生成脚本使用已准入的 `player.glb` 与 `motions.glb`，按 KayKit 的 `Idle_A` 0.01 秒站姿衣服表面裁剪布尾与围领，保留向外的布厚与折起余量，平滑跨过原衣领凹槽。旧多面球与圆锥占位物已移除。
+
+运行件为 `public/assets/characters/field-pack.glb` 和 `field-scarf.glb`，逐文件字节数、SHA-256 与源件校验值以 [manifest](../public/assets/manifest.json) 为准。营地通过 Models 加载；林地通过自己的同源 GLTFLoader 加载并交由同一场景 Resources 管理。穿戴只跟随既有胸骨挂点，不新增骨架、碰撞、命中体或库存物品；卸下与退出只拆实例，GPU 资源由所属 Resources 统一释放。
+
+本轮同时修正两包重叠、旅行包前后朝向与林地漏装装备。公开 KayKit、私有 J01 挂点协议和实机画面的验证范围分别记录在[本批范围与验证](scopes/character-equipment.md)，实现交付不等于合并或部署。
+
+## 木屋原木、踏步与石基（2026-12-07）
+
+本批在项目原有原创 `public/assets/m0/cabin.glb` 的构件、体量和锚点上生成近景版本。新程序几何和材质位于 `src/scene/cabin/{exterior,geometry,surface}.ts`，参数位于 `src/content/cabin-{detail,surfaces}.ts`。Three.js 的几何、标准材质、合批工具与既有 MIT 软件通知继续沿用；无新增第三方模型、扫描纹理、生成图像或下载依赖。
+
+形态参照 [NPS Longmire 历史建筑](https://www.nps.gov/mora/learn/historyculture/historic-longmire-area.htm) 及 [Longmire Service Station](https://www.nps.gov/places/longmire-service-station.htm) 的原木、半剖木与当地石材构造。外部照片与文本不作为运行时资产分发。程序表面基于构件局部方向和尺寸生成，主体克隆、首阶段修缮和内景屋顶投影从同一模板借用资源。
+
+原 GLB 字节保留，运行时在 Models 注册环节编译新模板；门窗与修缮构件名称沿用。新材质及几何由营地和内景各自的 Resources 缓存与释放，不引入新的资源写入者。参数、主游戏取证入口及实测成本见 [本批范围](scopes/cabin-close-detail.md)。
+
+2026-12-08 继续使用同一原创生成器为踏板、屋面板增加上表面磨损和少量端角损失，保持底部承托。外景的 34 块室内拼板及底板合为 12 面封闭板，独立室内的地板仍由 room 构建；外景模板由 17,656 降至 14,948 三角形，无新增资产或依赖。
+
 ## 森林开场画（2026-11-26）
 
 三幅开场画为本次任务使用 OpenAI ImageGen 生成的原创输出。内容为晨光营地、雨后溪谷、金色山脊，使用特纳式雾光、调色刀厚涂和简化的低多边形轮廓。生成输入为文字，参照本项目的林相、地形与帐篷开局设定。输出权利与适用条件见 [OpenAI 使用条款](https://openai.com/policies/terms-of-use/#content)。
@@ -352,3 +380,14 @@ Three、React、ReactDOM、Scheduler的完整MIT版权与许可文字随[公开�
 烤鲜菌的网面和手持表现共用原创 `src/scene/grilled-mushrooms.ts` 的封闭双菌帽，单个可见位置为一次绘制和 240 个三角形。菌帽底分别落在网杆上，烤色取样现有烹饪进度，持握沿用原有坐姿。几何及各位置的材质由场景 `Resources` 释放。[一轮补给与烤鲜菌](scopes/p3-food-supply.md)
 
 谷物粥与烤鲜菌各有一枚内置 ImageGen 生成的专用图标，火塘的配方、用餐和仓库共用。厚粥用浅色稠面和谷粒辨认，烤鲜菌露出一枚菌帽的放射状菌褶。工具返回两张 1254×1254 透明 PNG，均先缩到 1024×1024，再按统一留边输出 64×64 与 128×128 RGBA PNG。谷物粥源图 SHA-256 为 `4ac38e01288bf2c764ed58317c10c5793db74306dda76a222206a0f4b9ffe11b`，烤鲜菌为 `0bfed152008cf3092dcdf6850352208eb39739e63864425e601f4ee54541b6f3`。[运行产物清单](../public/assets/ui-r3/manifest.json)
+
+## 近身地表程序资产（2026-12-07）
+
+`src/scene/ground-detail-texture.ts` 为本项目新增确定性土石结构数据纹理生成器；固定 seed、世界尺度和通道含义在 `src/content/ground-surfaces.ts`。纹理为程序生成的线性物性场，配色复用既有地景调色，无外部图像输入。`ground-rocks.ts` 的破碎散石和七叶折脊草簇为现有 Three.js 基础几何的程序修整。材质、生成器与最终世界接线见 [本批范围](scopes/close-ground-surfaces.md)；运行时缓存由 `Resources` 释放。
+
+
+## 帐篷接地与木构细节（2026-12-07）
+
+`scene/tent/grounding.ts`、`structure.ts`、`timber.ts`、`rigging.ts` 为本批原创代码。长杆和削尖木桩采用确定性截面放样，纹理延用已准入的 `scene/wood-grain.ts` 顺纹、端纹和稳定色阶，追加顶点色与有足迹过滤的木疤；不新增下载图片、第三方模型或纹理内存。每个完整杆／桩分别为 280／300 三角面，独立帐内采用每件 128 三角面的简化截面。
+
+悬链线的数学推导参考 [Cornell Physics 3318, Lecture 14](https://uuuuuu.lassp.cornell.edu/sites/default/files/lec14.pdf)，只引用理论来源，未将讲义、图片或源代码复制入库。几何和材质由既有 `Resources` 所有者统一释放，升级物件沿用现有身份与制作事务。集成、数值检查和主游戏画面见 [本批范围](scopes/tent-grounded-joinery.md)。

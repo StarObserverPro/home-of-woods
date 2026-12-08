@@ -27,11 +27,12 @@ const near=(a:THREE.Vector3,b:THREE.Vector3,limit:number,label:string)=>{
 };
 
 test('public expedition rig reaches the real fruit and sap work contacts and clears interrupted props',async t=>{
-  const [player,motions]=await Promise.all([
+  const [player,motions,fieldPack,fieldScarf]=await Promise.all([
     'public/assets/characters/player.glb','public/assets/characters/motions.glb',
+    'public/assets/characters/field-pack.glb','public/assets/characters/field-scarf.glb',
   ].map(parseGeometryFile));
   const resources=new Resources();
-  for(const model of [player,motions])model.scene.traverse(object=>{
+  for(const model of [player,motions,fieldPack,fieldScarf])model.scene.traverse(object=>{
     if(object instanceof THREE.SkinnedMesh)resources.own(object.skeleton);
     if(object instanceof THREE.Mesh){
       resources.own(object.geometry);
@@ -39,7 +40,7 @@ test('public expedition rig reaches the real fruit and sap work contacts and cle
     }
   });
   const decoration={...motions,scene:new THREE.Group()};
-  const actor=buildExpeditionActor(resources,{player,motions,mushrooms:decoration,branches:decoration,j01:null},
+  const actor=buildExpeditionActor(resources,{player,motions,mushrooms:decoration,branches:decoration,j01:null,fieldPack,fieldScarf},
     {instances:[],reducedMotion:false});
   const vegetationViews:ReturnType<typeof createExpeditionVegetation>[]=[];
   t.after(()=>{

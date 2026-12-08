@@ -6,10 +6,12 @@ import {Resources} from '../src/scene/resources.ts';
 import {createStreamedForest} from '../src/scene/streamed-forest.ts';
 import {createForestryPresentation} from '../src/scene/forestry-presentation.ts';
 import {buildBridgeDeck} from '../src/scene/creek-bridge.ts';
+import {createCharacters} from '../src/scene/characters.ts';
+import {characterModels} from './glb-fixtures.ts';
 import {createTerrainSampler} from '../src/world/terrain-sampler.js';
 import {CREEK_BRIDGE,WORLD_STREAMING} from '../src/content/regions.ts';
 import {FORESTRY} from '../src/content/forestry.ts';
-import {START,HOME,WORLD} from '../src/content/world.ts';
+import {START,HOME,WORLD,MOVEMENT} from '../src/content/world.ts';
 import {CAMP_PROPS} from '../src/content/scene-props.ts';
 import {createState} from '../src/domain/state.ts';
 import type {GameState} from '../src/domain/state.ts';
@@ -25,15 +27,17 @@ import {createSaveContext} from '../src/domain/save-context.ts';
 import {serializeWorldSave,prepareWorldSave} from '../src/domain/world-save.ts';
 import {saveDigest} from '../src/domain/save-digest.ts';
 import {canStand,findPath,move} from '../src/domain/navigation.ts';
+import {movementOffset} from '../src/domain/movement.ts';
 import {makeTrees,makeColliders} from '../src/world/layout.ts';
 import {travelAccess,blessingAt,regionAt} from '../src/world/regions.ts';
 import {travelHeightAt,onBridge} from '../src/world/traversal.ts';
 import {riverX,heightAt} from '../src/world/surface.ts';
 import {WEATHER_RULES} from '../src/content/weather.ts';
 import {CAMP_LEAF_PATCHES} from '../src/content/broom.ts';
+import {BENCH_SEATING} from '../src/content/seating.ts';
 import {createGeometrySpec} from '../src/domain/parametric-crafting.ts';
 import {benchReadingSpot,safeBenchReadingSpot} from '../src/domain/housing.ts';
-import {furnitureColliders,placementReason} from '../src/domain/furniture-placement.ts';
+import {furnitureColliders,furnitureRadius,placementReason,placeFurniture} from '../src/domain/furniture-placement.ts';
 import {approachBroomPatch} from '../src/domain/broom.ts';
 
 const trees=makeTrees(),byId=new Map(trees.map(tree=>[tree.id,tree])),colliders=makeColliders(trees);
@@ -163,22 +167,66 @@ test('the preceding playable valley gains the eastern roster and bridge plan wit
   assert.deepEqual(result.value.weather,s.weather,'expansion must retain the current weather ledger');
 });
 
-test('opened east-bank furniture seating and return-to-camp household routes share regional traversal',()=>{
-  const s=buildBridge(),id='east-bank-bench',point={x:59,z:64};
-  s.inventory.instances=[{instanceId:id,definitionId:'furniture.guest-bench',blueprintId:'blueprint.guest-bench',createdAt:0,
-    geometry:createGeometrySpec('bench.supported',{length:1.6,width:.55,height:.85}),location:{kind:'world',...point,rotation:0}}];
-  const spot=benchReadingSpot(s,id)!;Object.assign(s.player,spot.stand);
-  const blockers=[...colliders,...furnitureColliders(s)];
-  assert.equal(regionAt(point.x,point.z),'east-woodland');
-  assert.equal(placementReason(s,id,point,blockers),'');
-  const before=structuredClone(s);
-  assert.equal(safeBenchReadingSpot(s,id,blockers).code,'ready');assert.deepEqual(s,before);
-  const patch=CAMP_LEAF_PATCHES.find(p=>p.id==='camp-leaves:clearing')!;
-  assert.match(approachBroomPatch(s,patch.id,blockers),/正在走到/);
-  assert.ok(s.route.some(p=>onBridge(p.x,p.z)),'the household approach returns across the constructed bridge');
-  for(const node of s.route)assert.ok(canStand(node,blockers,undefined,travelAccess(s)));
-  const locked=createState();locked.inventory.instances=structuredClone(s.inventory.instances);Object.assign(locked.player,spot.stand);
-  assert.equal(safeBenchReadingSpot(locked,id,blockers).code,'blocked','the same target stays unavailable without its regional link');
+test('opened east-bank furniture placement, seated contact and return-to-camp routes share the final ground',async()=>{
+  const {resources,models}=await characterModels();
+  try{
+    // The old (59,64) support footprint now spans .240u, correctly exceeding the
+    // existing .2u limit. These nearby clearings exercise the unchanged rule.
+    for(const point of [{x:57.5,z:65},{x:56,z:64.5},{x:59,z:67}]){
+      const s=buildBridge(),id='east-bank-bench';
+      s.inventory.instances=[{instanceId:id,definitionId:'furniture.guest-bench',blueprintId:'blueprint.guest-bench',createdAt:0,
+        geometry:createGeometrySpec('bench.supported',{length:1.6,width:.55,height:.85}),location:{kind:'inventory'}}];
+      const radius=furnitureRadius(s.inventory.instances[0]);
+      s.player={x:point.x,z:point.z+(radius+BENCH_SEATING.standMargin),facing:0,moving:false};
+      assert.equal(regionAt(point.x,point.z),'east-woodland');
+      assert.equal(placementReason(s,id,point,colliders),'',JSON.stringify(point));
+      assert.match(placeFurniture(s,id,point,0,colliders),/已经摆好/);
+      assert.deepEqual(s.inventory.instances[0].location,{kind:'world',...point,rotation:0});
+      const spot=benchReadingSpot(s,id)!,blockers=[...colliders,...furnitureColliders(s)];
+      s.player.facing=spot.seat.facing;
+      assert.deepEqual({x:s.player.x,z:s.player.z},spot.stand);
+      const before=structuredClone(s);
+      assert.equal(safeBenchReadingSpot(s,id,blockers).code,'ready');assert.deepEqual(s,before);
+      const characters=createCharacters(resources,models,[],new Map(),()=>undefined);
+      try{
+        characters.setReading(true,spot.seat);
+        const hips=characters.player.children[0].getObjectByName('hips')!;
+        assert.ok(hips instanceof THREE.Bone);
+        assert.equal(spot.seat.surfaceY,heightAt(point.x,point.z)+BENCH_SEATING.baseOffset+.85);
+        for(const time of [0,.1,.5,1,2]){
+          characters.update(s,true,time);characters.player.updateMatrixWorld(true);
+          const offset=hips.getWorldPosition(new THREE.Vector3()).y-spot.seat.surfaceY;
+          assert.ok(Math.abs(offset)<.15,`seated contact at ${JSON.stringify(point)}: ${offset}`);
+        }
+        characters.setReading(false);characters.update(s,true,2);
+        assert.deepEqual(characters.player.position.toArray(),[s.player.x,heightAt(s.player.x,s.player.z),s.player.z]);
+        assert.deepEqual(s,before,'sitting and standing preserve the collision-valid world state');
+      }finally{characters.dispose();}
+      const patch=CAMP_LEAF_PATCHES.find(p=>p.id==='camp-leaves:clearing')!;
+      assert.match(approachBroomPatch(s,patch.id,blockers),/正在走到/);
+      assert.ok(s.route.some(p=>onBridge(p.x,p.z)),'the household approach returns across the constructed bridge');
+      const access=travelAccess(s);
+      let position={x:s.player.x,z:s.player.z};
+      for(const node of s.route){
+        assert.ok(canStand(node,blockers,undefined,access));
+        // Re-aim after each collision-resolved step, as the runtime does when
+        // walking around a bench from a stand that is off the navigation grid.
+        // Exact-path simplification may span the full bridge in one leg.
+        const frameLimit=300+Math.ceil(Math.hypot(node.x-position.x,node.z-position.z)/movementOffset({x:1,z:0},1,false,MOVEMENT.fixedStep).x);
+        for(let frame=0;frame<frameLimit;frame++){
+          const dx=node.x-position.x,dz=node.z-position.z,distance=Math.hypot(dx,dz);
+          if(distance<.03)break;
+          const step=movementOffset({x:dx/distance,z:dz/distance},1,false,MOVEMENT.fixedStep,distance);
+          position=move(position,step.x,step.z,blockers,access);
+          assert.ok(canStand(position,blockers,undefined,access));
+        }
+        assert.ok(Math.hypot(position.x-node.x,position.z-node.z)<.03,JSON.stringify({point,position,node}));
+      }
+      assert.ok(Math.hypot(position.x-patch.stand.x,position.z-patch.stand.z)<.03);
+      const locked=createState();locked.inventory.instances=structuredClone(s.inventory.instances);Object.assign(locked.player,spot.stand);
+      assert.equal(safeBenchReadingSpot(locked,id,blockers).code,'blocked','the same target stays unavailable without its regional link');
+    }
+  }finally{models.clear();resources.dispose();}
 });
 
 test('chunk trips release detailed meshes and hit mappings, submit only visible instances, and never change the world',()=>{

@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { TENT_SHAPE as S, TENT_CLOTH as C, TENT_HANGING_SOCKETS } from '../../content/tent.ts';
+import { TENT_SHAPE as S, TENT_CLOTH as C, TENT_JOINERY as J, TENT_HANGING_SOCKETS } from '../../content/tent.ts';
 import type { TentCanvasVariant, TentDebugMode } from '../../content/tent.ts';
 import type { Resources } from '../resources.ts';
 import { createTentMaterials } from './material.ts';
 import { createTentFurnishings } from './props.ts';
-import { mergeTentParts, tentCurtainGeometry, tentDoorOutline, tentEndGeometry, tentRod, tentRoofGeometry, tentRoofPoint, tentTube } from './geometry.ts';
+import { mergeTentParts, tentCurtainGeometry, tentDoorOutline, tentEndGeometry, tentRoofGeometry, tentRoofPoint, tentTube } from './geometry.ts';
+import { tentGroundsheetGeometry } from './grounding.ts';
+import type { TentGround } from './grounding.ts';
+import { createTentStructure } from './structure.ts';
 
 export type TentFrame = {
   time: number; delta: number; reducedMotion: boolean;
@@ -14,7 +17,8 @@ export type TentFrame = {
 
 /** One small, thick canvas shell. The caller owns placement, its clock and all
  * Resources; this module creates no loop, renderer, lights or persistent state. */
-export function createTentExterior(r: Resources) {
+export function createTentExterior(r: Resources, options: { groundAt?: TentGround } = {}) {
+  const ground = options.groundAt;
   const group = new THREE.Group(); group.name = 'felt-camp-tent'; group.userData.authoredTent = true;
   const materials = createTentMaterials(r), originals = new Map<THREE.Mesh, THREE.Material>();
   const make = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D = group) => {
@@ -23,41 +27,30 @@ export function createTentExterior(r: Resources) {
     mesh.userData.tentDynamicMaterial = true; return mesh;
   };
   const panels = {
-    left: make('felt-canvas:left', tentRoofGeometry(-1), materials.cloth),
-    right: make('felt-canvas:right', tentRoofGeometry(1), materials.cloth),
-    front: make('felt-canvas:front-open-arch', tentEndGeometry(true), materials.cloth),
-    back: make('felt-canvas:back', tentEndGeometry(false), materials.cloth),
+    left: make('felt-canvas:left', tentRoofGeometry(-1, ground), materials.cloth),
+    right: make('felt-canvas:right', tentRoofGeometry(1, ground), materials.cloth),
+    front: make('felt-canvas:front-open-arch', tentEndGeometry(true, ground), materials.cloth),
+    back: make('felt-canvas:back', tentEndGeometry(false, ground), materials.cloth),
   };
   for (const [side, mesh] of Object.entries(panels)) mesh.userData.tentPanel = side;
-  const floor = make('groundsheet', new RoundedBoxGeometry(S.halfWidth * 2, .08, S.halfDepth * 2, 1, .028), materials.floor);
-  floor.position.y = S.floorY - .04;
-
-  const supportGeometry: THREE.BufferGeometry[] = [];
-  for (const z of [-S.halfDepth - .04, S.halfDepth + .04]) for (const side of [-1, 1] as const) {
-    supportGeometry.push(tentRod([side * 2.70, .10, z], [0, 3.94, z], .069));
-  }
-  supportGeometry.push(tentRod([0, 3.94, -2.75], [0, 3.94, 2.75], .075));
-  supportGeometry.push(tentRod([0, 0, -3.7], [0, .34, -3.62], .05));
-  make('tent:fixed-timber-frame-and-pegs', mergeTentParts(supportGeometry), materials.wood);
+  const floor = make('groundsheet', ground ? tentGroundsheetGeometry(ground)
+    : new RoundedBoxGeometry(S.halfWidth * 2, .08, S.halfDepth * 2, 1, .028), materials.floor);
+  if (!ground) floor.position.y = S.floorY - .04;
+  const structure = createTentStructure(r, ground); group.add(structure.group);
+  structure.group.traverse(object => { if (object instanceof THREE.Mesh) originals.set(object, object.material as THREE.Material); });
 
   const bindings: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1] as const) {
     for (const along of [0, 1]) {
-      const points = Array.from({ length: 11 }, (_, i) => tentRoofPoint(side, i / 10, along)
+      const points = Array.from({ length: 11 }, (_, i) => tentRoofPoint(side, i / 10, along, ground)
         .add(new THREE.Vector3(0, .012, along ? .014 : -.014)).toArray());
       bindings.push(tentTube(points, .022, 14));
     }
-    bindings.push(tentTube(Array.from({ length: 17 }, (_, i) => tentRoofPoint(side, 1, i / 16).toArray()), .022, 16));
+    bindings.push(tentTube(Array.from({ length: 17 }, (_, i) => tentRoofPoint(side, 1, i / 16, ground).toArray()), .022, 16));
   }
-  const archPoints = tentDoorOutline().getPoints(8).slice(0, -1).map(p => [p.x, p.y, S.doorZ + .007] as const);
+  const archPoints = tentDoorOutline(ground).getPoints(8).slice(0, -1).map(p => [p.x, p.y, S.doorZ + .007] as const);
   bindings.push(tentTube(archPoints, .024, 32));
   make('tent:stitched-bindings', mergeTentParts(bindings), materials.binding);
-
-  const ropes: THREE.BufferGeometry[] = [];
-  // The front A-frame carries the entrance; only the rear ridge needs a guy.
-  // There is no waist-height line or peg crossing the walk-in doorway.
-  ropes.push(tentTube([[0, 3.91, -2.70], [0, 1.82, -3.24], [0, .23, -3.75]], .016, 8));
-  make('tent:ridge-guy-lines', mergeTentParts(ropes), materials.binding);
 
   const sockets = new Map<string, THREE.Object3D>(), loops: THREE.BufferGeometry[] = [];
   for (const definition of TENT_HANGING_SOCKETS) {
@@ -71,15 +64,16 @@ export function createTentExterior(r: Resources) {
   }
   make('tent:three-empty-hanging-loops', mergeTentParts(loops), materials.binding);
 
-  const curtain = make('tent:door-curtain-lowered', tentCurtainGeometry(), materials.cloth);
+  const curtain = make('tent:door-curtain-lowered', tentCurtainGeometry(ground), materials.cloth);
   const raised = make('tent:door-curtain-gathered', tentTube([[-.73, 2.68, 2.53], [-.40, 2.94, 2.53],
     [0, 3.06, 2.53], [.40, 2.94, 2.53], [.73, 2.68, 2.53]], .115, 24), materials.lining);
-  const doorway = new THREE.Mesh(r.own(new THREE.ShapeGeometry(tentDoorOutline(), 6)), r.own(new THREE.MeshBasicMaterial({
+  const doorway = new THREE.Mesh(r.own(new THREE.ShapeGeometry(tentDoorOutline(ground), 6)), r.own(new THREE.MeshBasicMaterial({
     transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide,
   })));
   doorway.name = 'tent:door-hit-target'; doorway.position.z = S.doorZ + .10;
   doorway.userData.tentDoor = true; doorway.userData.tentDynamicMaterial = true; group.add(doorway);
   const furnishings = createTentFurnishings(r); group.add(furnishings);
+  if (ground) furnishings.position.y = ground(0, 0) + J.sheetClearance + J.sheetThickness - S.floorY;
   furnishings.traverse(object => { if (object instanceof THREE.Mesh) { originals.set(object, object.material as THREE.Material); object.userData.tentDynamicMaterial = true; } });
 
   const clothMeshes = [panels.left, panels.right];
@@ -95,8 +89,9 @@ export function createTentExterior(r: Resources) {
     open = value; curtain.visible = !open; raised.visible = open;
   }
   return {
-    group, panels, furnishings, sockets, doorTargets: [doorway],
+    group, panels, furnishings, sockets, structure, doorTargets: [doorway],
     setDoorOpen,
+    setStructure: structure.setState,
     setCanvasVariant(value: TentCanvasVariant) { variant = value; materials.setVariant(value); },
     setDebugMode(value: TentDebugMode) {
       debugMode = value;
@@ -129,12 +124,20 @@ export function createTentExterior(r: Resources) {
       }
     },
     stats() {
-      let triangles = 0, meshes = 0;
+      let triangles = 0, meshes = 0, visibleTriangles = 0, visibleMeshes = 0;
       group.traverse(object => {
         if (!(object instanceof THREE.Mesh)) return;
         meshes++; triangles += (object.geometry.index?.count ?? object.geometry.getAttribute('position').count) / 3;
       });
+      group.traverseVisible(object => { if (object instanceof THREE.Mesh) {
+        visibleMeshes++; visibleTriangles += (object.geometry.index?.count ?? object.geometry.getAttribute('position').count) / 3;
+      } });
       return { doorOpen: open, variant, debugMode, triangles, meshes, textureCount: materials.textureCount,
+        visibleTriangles, visibleMeshes, structure: structure.stats(),
+        corners: ([-1, 1] as const).flatMap(side => [0, 1].map(along => {
+          const p = tentRoofPoint(side, 1, along, ground);
+          return { side, along, point: p.toArray(), hemBottomGap: ground ? p.y - .022 - ground(p.x, p.z) : null };
+        })),
         textureBytes: materials.textureBytes, windDisplacement: displacement, sampledWindStrength,
         maxWindDisplacement: C.maxWindDisplacement, windVertices: rest.reduce((sum, vertices) => sum + vertices.length / 3, 0),
         hangingSlots: [...sockets.keys()], furnishings: ['sleeping-bag', 'small-drum', 'singing-bowl'] };

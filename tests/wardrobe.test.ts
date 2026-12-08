@@ -8,7 +8,7 @@ import {validateInventory} from '../src/domain/inventory.ts';
 import {serializeInventory,prepareInventoryPersistence} from '../src/domain/inventory-persistence.ts';
 import {itemProperties} from '../src/domain/item-properties.ts';
 import {createWardrobeVisual} from '../src/scene/wardrobe-visual.ts';
-import {Resources} from '../src/scene/resources.ts';
+import {characterModels} from './glb-fixtures.ts';
 
 test('new world grants exactly one common starter item in each wearable slot',()=>{
   assert.equal(createState().inventory.instances,undefined,'generic state must stay empty for old tests and migration');
@@ -72,12 +72,12 @@ test('replacement moves old clothes to inventory, preserves traits, rejects wron
   assert.throws(()=>changeWardrobe(next,{kind:'equip',slotId:'player:feet',instanceId:top.instanceId}),/不能穿/);
   assert.deepEqual(next,frozen);
 });
-test('starter overlays use named bones and hide instantly when independently unequipped',()=>{
-  const resources=new Resources(),body=new THREE.Group();
+test('starter overlays use named bones and hide instantly when independently unequipped',async()=>{
+  const {resources,models}=await characterModels(),body=new THREE.Group();
   for(const name of ['head','chest','handslotl','handslotr']){
     const bone=new THREE.Bone();bone.name=name;body.add(bone);
   }
-  const visual=createWardrobeVisual(resources,body);
+  const visual=createWardrobeVisual(resources,body,models);
   const hats=body.getObjectByName('starter-soft-cap')!;
   const pack=body.getObjectByName('starter-small-pack')!;
   let s=createStarterState();

@@ -85,17 +85,17 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const localFeet=localPlayer&&createFootContactAnchors(localPlayer.root,{idPrefix:'player',toePrefix:'ball'});
   actions.idle.play();mixer.update(0);
   const actionFeet=createFootContactAnchors(procedural.body,{idPrefix:'player:action'});
-  const standardClothes=createCharacterWardrobe(r,body,localPlayer?.travelPackMount);
-  const actionClothes=createCharacterWardrobe(r,procedural.body);
-  const clothing=createWardrobeVisual(r,body,localPlayer?.accessoryMounts);
-  const actionClothing=createWardrobeVisual(r,procedural.body);
+  const standardClothes=createCharacterWardrobe(r,body,models,localPlayer?.travelPackMount);
+  const actionClothes=createCharacterWardrobe(r,procedural.body,models);
+  const clothing=createWardrobeVisual(r,body,models,localPlayer?.accessoryMounts);
+  const actionClothing=createWardrobeVisual(r,procedural.body,models);
   let previewLook:WardrobeLook={...DEFAULT_WARDROBE},lastLookKey='';
   function updateWardrobe(state:GameState,reducedMotion:boolean,moving:boolean){
     const next=wardrobeForMountedItems(previewLook,state.inventory.instances??[]);
     const key=JSON.stringify(next);
     if(key!==lastLookKey){standardClothes.apply(next);actionClothes.apply(next);lastLookKey=key;}
-    clothing.update(state.inventory,localPlayer!==null&&next.back==='pack');
-    actionClothing.update(state.inventory);
+    clothing.update(state.inventory,next.back==='pack',next.top);
+    actionClothing.update(state.inventory,next.back==='pack',next.top);
     localPlayer?.clothes(state.inventory,next,inspection==='wardrobe');
     standardClothes.update(state.time,moving,reducedMotion);
     actionClothes.update(state.time,moving,reducedMotion);

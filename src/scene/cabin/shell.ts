@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {Resources} from '../resources.ts';
-import {woodCoordinates,woodMaterial} from '../wood-grain.ts';
+import {cabinWoodCoordinates,cabinWoodMaterial,cabinStoneCoordinates,cabinStoneMaterial} from './surface.ts';
+import {createCabinTimberGeometry} from './geometry.ts';
 import {panelWithHoles,cleanMesh,toGeometry} from './geometry-quality-kit/procedural-mesh.js';
 import {auditMeshData} from './geometry-quality-kit/mesh-topology-audit.js';
 
@@ -47,9 +48,9 @@ export function createCabinShell(r:Resources,options:{room:CabinDimensions;plan:
   const {room:CABIN,plan:plans}=options;
   const {width:W,depth:D,height:H,wallThickness:T,doorX}=CABIN;
   const root=new THREE.Group();root.name='cabin-shell';
-  const wood=woodMaterial(r,WOOD_TONES.warm.face,.87),trim=woodMaterial(r,WOOD_TONES.dark.face,.84),pale=woodMaterial(r,WOOD_TONES.light.face,.84);
-  const floorMaterial=woodMaterial(r,WOOD_TONES.neutral.face,.84);
-  const roofMaterial=r.material('#435a4b',.92),stone=r.material('#756f60',.96),iron=r.material('#443e35',.65);
+  const wood=cabinWoodMaterial(r,WOOD_TONES.warm.face,'sawn'),trim=cabinWoodMaterial(r,WOOD_TONES.dark.face,'weathered'),pale=cabinWoodMaterial(r,WOOD_TONES.light.face,'sawn');
+  const floorMaterial=cabinWoodMaterial(r,WOOD_TONES.neutral.face,'deck');
+  const roofMaterial=cabinWoodMaterial(r,'#435a4b','weathered'),stone=cabinStoneMaterial(r,'#756f60'),iron=r.material('#443e35',.65);
   const glass=r.own(new THREE.MeshStandardMaterial({color:'#9db3b3',transparent:true,opacity:.20,roughness:.36,metalness:0,depthWrite:false}));
   const geometryReports:{id:string;ok:boolean;faces:number}[]=[];
   function mesh(parent:THREE.Object3D,name:string,g:THREE.BufferGeometry,m:THREE.Material){
@@ -57,7 +58,14 @@ export function createCabinShell(r:Resources,options:{room:CabinDimensions;plan:
   }
   function box(parent:THREE.Object3D,name:string,size:readonly[number,number,number],p:readonly[number,number,number],m:THREE.Material,bevel=.012){
     const key=`cabin-box:${size.join(',')}:${bevel}:${name}`;
-    const g=r.geometry(key,()=>woodCoordinates(new RoundedBoxGeometry(...size,1,Math.min(bevel,...size.map(v=>v/4))), 'board',undefined,name));
+    const g=r.geometry(key,()=>{
+      const radius=Math.min(bevel,...size.map(v=>v/4));
+      if(m.userData.cabinSurface?.kind==='stone')return cabinStoneCoordinates(new RoundedBoxGeometry(...size,1,radius),{seed:name});
+      const shape=m.userData.cabinSurface?.kind==='wood'
+        ?createCabinTimberGeometry(size,{seed:name,bevel:radius,edgeWear:.002,cup:0,flatTop:true})
+        :new RoundedBoxGeometry(...size,1,radius);
+      return cabinWoodCoordinates(shape,{seed:name});
+    });
     const obj=mesh(parent,name,g,m);obj.position.set(...p);return obj;
   }
   const platform=new THREE.Group();platform.name='continuous-floor-and-porch';root.add(platform);
@@ -71,7 +79,8 @@ export function createCabinShell(r:Resources,options:{room:CabinDimensions;plan:
       const ends=row%2===0?[-width/2,-width/6,width/6,width/2]:[-width/2,-width*.30,width*.04,width*.36,width/2];
       for(let part=0;part<ends.length-1;part++){
         const a=ends[part],b=ends[part+1];
-        const g=woodCoordinates(new RoundedBoxGeometry(b-a-.008,.08,pitch-.006,1,.007),'board','x',`${name}:${row}:${part}`);
+        const seed=`${name}:${row}:${part}`;
+        const g=cabinWoodCoordinates(createCabinTimberGeometry([b-a-.008,.08,pitch-.006],{seed,axis:'x',bevel:.006,edgeWear:.002,cup:0,flatTop:true}),{axis:'x',seed});
         g.translate(x+(a+b)/2,-.04,z-depth/2+(row+.5)*pitch);boards.push(g);
       }
     }
@@ -90,7 +99,12 @@ export function createCabinShell(r:Resources,options:{room:CabinDimensions;plan:
     const report=auditMeshData(design,{maxComponents:4});
     geometryReports.push({id:`${plan.id}:${y0}`,ok:report.ok,faces:design.faces.length});
     if(!report.ok)throw new Error(`Invalid cabin wall topology: ${plan.id}: ${JSON.stringify(report.issues)}`);
-    const g=woodCoordinates(toGeometry(design),'board','x',`wall:${plan.id}`);g.translate(0,y0,0);return r.own(g);
+    const g=toGeometry(design);g.translate(0,y0,0);
+    // The cutaway divides geometry, not the wood. Both pieces retain the same
+    // whole-wall material frame so lowering a wall does not shift its grain.
+    cabinWoodCoordinates(g,{axis:'x',seed:`wall:${plan.id}`,
+      bounds:new THREE.Box3(new THREE.Vector3(0,0,0),new THREE.Vector3(plan.length,H,T))});
+    return r.own(g);
   };
   const wallSolids:THREE.Mesh[]=[];
   for(const plan of plans){
@@ -161,7 +175,7 @@ export function createCabinShell(r:Resources,options:{room:CabinDimensions;plan:
     for(const z of [-D/2+.18,0,D/2-.18])box(roof,`tie-beam:${z}`,[W,.20,.19],[0,H-.16,z],trim,.016);
     for(const z of [-D/2-T/2,D/2+T/2]){
       const outline=new THREE.Shape();outline.moveTo(-W/2,0);outline.lineTo(W/2,0);outline.lineTo(0,rise-.03);outline.closePath();
-      const g=r.own(woodCoordinates(new THREE.ExtrudeGeometry(outline,{depth:T,bevelEnabled:false,steps:1,curveSegments:1})));
+      const g=r.own(cabinWoodCoordinates(new THREE.ExtrudeGeometry(outline,{depth:T,bevelEnabled:false,steps:1,curveSegments:1}),{axis:'x',seed:`gable:${z}`}));
       const gable=mesh(roof,`closed-gable:${z}`,g,wood);gable.position.set(0,H,z-T/2);
     }
   }

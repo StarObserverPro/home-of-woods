@@ -15,7 +15,7 @@ import { Resources } from '../src/scene/resources.ts';
 import { makeColliders, makeTrees } from '../src/world/layout.ts';
 import { bankDistance, bridgeClearance } from '../src/world/camp-woodland.ts';
 import { makeGatheringSources } from '../src/world/gathering-layout.ts';
-import { pathDistance, slopeAt } from '../src/world/surface.ts';
+import { pathDistance, layoutBaseSlopeAt } from '../src/world/surface.ts';
 import { campTreeDimensions, treeTrunkRadius } from '../src/world/tree-dimensions.ts';
 import { fellingSpaceIsClear, fellingStandCandidates } from '../src/world/tree-felling-space.ts';
 
@@ -40,7 +40,7 @@ test('seeded recruitment stays in the registered habitats and only grants a mino
       assert.ok(strip.mixture.some(([species])=>species===t.woodland!.species) || strip.existing?.some(anchor=>anchor.id===t.id));
       assert.ok(blockers.has(t.id));
       assert.ok(!bridgeClearance(t.x,t.z) && pathDistance(t.x,t.z)>4.1);
-      assert.ok(bankDistance(t.x,t.z)>7.4 && slopeAt(t.x,t.z)<=.73);
+      assert.ok(bankDistance(t.x,t.z)>7.4 && layoutBaseSlopeAt(t.x,t.z)<=.73);
     }
   }
   for (const tree of candidates) {
