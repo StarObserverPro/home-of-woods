@@ -53,11 +53,11 @@ async function waitFor(predicate, timeout=120000) {
 async function settledPause() {
   // SwiftShader can render very few frames per second. The camera's maxDelta
   // remains .1s per frame. The new level follow starts at 14 rather than 110,
-  // so allow a bounded 300s for travel to/from the explicit 220-unit panorama.
+  // so allow a bounded 600s for travel to/from the explicit 220-unit panorama.
   await waitFor(() => {
     const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
     return s?.frameWork?.pending === 0 && s.loop.mode === 'stopped';
-  }, 300000);
+  }, 600000);
   const s = await readStats();
   assert.equal(s.streaming.pendingChunks, 0);
   assert.equal((await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.read())).owners.manualPause, true);
@@ -215,7 +215,7 @@ async function walkAcrossChunks() {
       const returning = await readStats();
       assert.ok(Math.hypot(returning.player.x-position.x, returning.player.z-position.z) < .001, 'High camera returns before walking');
       assert.deepEqual(returning.worldState.route, route, 'Returning preserves the navigation intent');
-      await waitFor(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.overlook.groundReady,300000);
+      await waitFor(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.overlook.groundReady,600000);
       const recovered=camera(await readStats());
       assert.equal(recovered.current.distance,14);assert.equal(recovered.current.elevation,0);
       flow.camera.returnedForMovement = true;

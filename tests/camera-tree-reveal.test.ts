@@ -21,13 +21,22 @@ test('foreground wood and crowns reveal the whole body while background and side
   assert.equal(cameraTreeRevealCoverage(eye.clone().lerp(center,.5),camera,center,false),1,'inspection can disable the reveal completely');
 });
 
-test('the near-eye reveal clears every direction and restores coverage smoothly by three units',()=>{
+test('the near-eye reveal clears every direction and restores coverage smoothly by six units',()=>{
   const center=new THREE.Vector3(0,1.2,0),eye=new THREE.Vector3(0,4,20),camera=cameraAt(eye,center);
   const coverage=(radius:number)=>cameraTreeRevealCoverage(eye.clone().add(new THREE.Vector3(radius*.8,0,-radius*.6)),camera,center);
-  assert.equal(coverage(.5),0);assert.ok(coverage(1)<1e-10);assert.equal(coverage(3),1);
-  const values=[1,1.25,1.5,2,2.5,2.75,3].map(coverage);
+  assert.equal(coverage(.5),0);assert.ok(coverage(3)<1e-10);assert.equal(coverage(6),1);
+  const values=[3,3.5,4,4.5,5,5.5,6].map(coverage);
   for(let i=1;i<values.length;i++)assert.ok(values[i]>=values[i-1]);
   assert.ok(values[3]>.4&&values[3]<.6,'the rim provides partial coverage rather than an abrupt visibility switch');
+});
+
+test('near foreground bark clears the level view beyond the small body window',()=>{
+  const eye=new THREE.Vector3(0,1.65,14),center=new THREE.Vector3(0,1.2,0),camera=cameraAt(eye,new THREE.Vector3(0,1.65,0));
+  // The workbench walk regression put a broad trunk roughly 2–3 units from
+  // the eye. Its edge lies well outside the projected actor silhouette.
+  assert.equal(cameraTreeRevealCoverage(new THREE.Vector3(1.2,1.65,11.5),camera,center),0);
+  assert.ok(cameraTreeRevealCoverage(new THREE.Vector3(1.5,1.65,10.9),camera,center)<.08);
+  assert.equal(cameraTreeRevealCoverage(new THREE.Vector3(4,1.65,8),camera,center),1,'side trees beyond the foreground clearance remain solid');
 });
 
 test('the reveal follows the displayed camera, including translated and rotated views',()=>{

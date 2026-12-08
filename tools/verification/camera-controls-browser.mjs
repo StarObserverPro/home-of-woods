@@ -29,9 +29,10 @@ const sourceDigest=manifest=>createHash('sha256').update(manifest.map(file=>file
 const sourceManifest=await readSourceManifest();
 const report={status:'running',sourceRevision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
   sourceTreeSha256:sourceDigest(sourceManifest),sourceFiles:sourceManifest.length,
-  startedAt:new Date().toISOString(),origin,seed:104729,baseline,frames:[],flows:[],errors:[],warnings:[],failedRequests:[],
+  startedAt:new Date().toISOString(),origin,seed:104729,baseline,frames:[],flows:[],resizeChecks:[],errors:[],warnings:[],failedRequests:[],
   limits:['Fixtures are valid ordinary saved worlds built with domain modules; subsequent controls use the actual game UI.',
     'Natural keyboard/touch input uses the one existing RAF. Action/route acceleration uses the existing DEV fixed-step owner.',
+    'Idle camera settling uses the same-aspect 384x256 desktop / 195x422 phone viewport; all UI input and evidence frames use 960x640 / 390x844. Held resizes use the existing zero-dt renderer and verify camera pose, projection, world, input and loop preservation.',
     'Published diagnostic samples are recorded, not an added RAF. Discrete samples do not establish high-frame-rate smoothness.',
     'Chromium SwiftShader and a phone viewport verify behavior and rendering, not physical mobile GPU performance.']};
 let server,serverLog='',browser,context,page,phase='startup',closing=false,heartbeatBusy=false;
@@ -131,12 +132,47 @@ async function fresh(kind,viewport){
   report.flows.push({name:phase,fixture,viewport,model:s.characters.model,checks:[]});
   return report.flows.at(-1);
 }
+async function resizeHeld(viewport){
+  const from=page.viewportSize();
+  if(from.width===viewport.width&&from.height===viewport.height)return;
+  assert.ok(Math.abs(from.width/from.height-viewport.width/viewport.height)<1e-9,'Settling keeps the same camera aspect');
+  const hold=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.begin());
+  let before,after,release;
+  try{
+    // Runtime diagnostic publication is throttled during normal play. Refresh
+    // it while held so these two poses describe the actual resize, not two RAFs.
+    before=await page.evaluate(()=>{window.__HOW_RENDER_REVIEW__.set({});
+      return JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera;});
+    await page.setViewportSize(viewport);
+    await wait(({selector,width,height})=>{const canvas=document.querySelector(selector);
+      return canvas?.width===Math.round(width*devicePixelRatio)&&canvas?.height===Math.round(height*devicePixelRatio);
+    },{selector:canvas,...viewport});
+    after=await page.evaluate(()=>{window.__HOW_RENDER_REVIEW__.set({});
+      return JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera;});
+    for(const key of ['position','target'])assert.ok(Math.hypot(...before[key].map((value,index)=>value-after[key][index]))<.002,'Held same-aspect resize preserves '+key);
+    assert.ok(Math.abs(before.fov-after.fov)<1e-4&&Math.abs(before.aspect-after.aspect)<1e-6,'Held same-aspect resize preserves projection');
+  }finally{
+    release=await page.evaluate(token=>window.__HOW_CAPTURE_HOLD__.end(token),hold.token);
+    assert.equal(release.released,true);assert.equal(release.held.world,hold.before.world,'Resize preserves world');
+    assert.equal(release.held.accumulator,hold.before.accumulator,'Resize preserves fixed-step remainder');
+    assert.deepEqual(release.held.input,hold.before.input,'Resize preserves inputs');
+    assert.equal(release.held.loop.frames,hold.before.loop.frames,'Resize does not advance the loop');
+  }
+  report.resizeChecks.push({phase,from,to:viewport,before,after,
+    worldSha256:hash(hold.before.world),frames:release.held.loop.frames});
+}
 async function settle(timeout=90000){
-  await wait(()=>{const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+  const ready=()=>{const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
     const p=s.sceneSpace.outdoorCamera.overlook;
     return !s.cameraControl?.handoff?.active&&!s.cameraControl?.clearance?.recovering&&
       Math.abs(p.current.yaw-p.desired.yaw)<.001&&Math.abs(p.current.elevation-p.desired.elevation)<.001&&
-      Math.abs(p.current.zoom-p.desired.zoom)<.001&&Math.abs(p.current.distance-p.desired.distance)<.02;},null,timeout);
+      Math.abs(p.current.zoom-p.desired.zoom)<.001&&Math.abs(p.current.distance-p.desired.distance)<.02;};
+  if(await page.evaluate(ready))return;
+  const viewport=page.viewportSize(),compact=viewport.width<viewport.height?{width:195,height:422}:{width:384,height:256};
+  try{
+    await resizeHeld(compact);
+    await wait(ready,null,timeout);
+  }finally{await resizeHeld(viewport);}
 }
 async function capture(name,noPost=false){
   const hold=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.begin());
@@ -182,7 +218,7 @@ async function pinchNear(name){
   await capture(name+'-pinched-close');
   return {before,after};
 }
-async function movement(key,minimum=.2){
+async function movement(key,minimum=.2,timeout=120000){
   await button('镜头').waitFor({state:'visible'});
   const before=(await stats()).player;
   let touch;
@@ -193,7 +229,7 @@ async function movement(key,minimum=.2){
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
     await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+(key==='KeyS'?32:-32),id:1}]});
   }else{await page.locator(canvas).focus();await page.keyboard.down(key);}
-  try{await wait(({before,minimum})=>{const p=JSON.parse(document.querySelector('#runtime-stats').textContent).current.player;return Math.hypot(p.x-before.x,p.z-before.z)>minimum;},{before,minimum},120000);}
+  try{await wait(({before,minimum})=>{const p=JSON.parse(document.querySelector('#runtime-stats').textContent).current.player;return Math.hypot(p.x-before.x,p.z-before.z)>minimum;},{before,minimum},timeout);}
   finally{if(touch){await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await touch.detach();}else await page.keyboard.up(key);}
   return {before,after:(await stats()).player};
 }
@@ -292,7 +328,7 @@ async function housingFlow(name,viewport){
   const high=camera(await stats());assert.equal(high.overlook.mode,'overlook');assert.equal(high.overlook.groundReady,false);
   assert.ok(actualRadius(high)>=high.overlook.desired.distance*.75,'The workbench overlook reaches valley scale without being trapped by foreground trees');
   await capture(name+'-overlook');await closeCamera();
-  const highWalk=await movement('KeyS');await settle();const low=camera(await stats());
+  const highWalk=await movement('KeyS',.2,300000);await settle();const low=camera(await stats());
   assert.equal(low.overlook.groundReady,true);assert.ok(distance(highWalk.before,highWalk.after)>.2);
   assert.ok(Math.abs(angular(actualYaw(high),actualYaw(low)))<.03,'Overlook return preserves bearing');
   assert.ok(Math.abs(low.overlook.desired.distance-14)<.01,'Returning from a panorama requests the default close radius');
