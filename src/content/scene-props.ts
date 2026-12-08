@@ -38,6 +38,8 @@ export const VIEWS = {
   regenerationTerrace:{label:'溪谷台地 · 针阔交接',target:[-5,18,33.1],yaw:-2.16,elevation:.09,distance:9.7,zoom:.80},
   overview:{label:'山谷全景',target:[-5,24,15],yaw:-.13,elevation:.28,distance:120,zoom:.76},
   creek:{label:'溪流反光',target:[12,3,48],yaw:2.3,elevation:.36,distance:48,zoom:1},
+  creekNear:{label:'河石与细波 · 近景',target:[4.6,1.45,54],yaw:-.94,elevation:.52,distance:5,zoom:1},
+  creekBank:{label:'人物与急流 · 河岸',target:[5,2,51.5],yaw:-1.05,elevation:.28,distance:14,zoom:1},
   camp:{label:'营地篝火',target:[-35,22,3],yaw:-.75,elevation:.38,distance:38,zoom:1},
   meal:{label:'篝火边读故事',target:[DINING_SEAT.x,22.5,DINING_SEAT.z],yaw:-.55,elevation:.30,distance:11,zoom:1},
   fire:{label:'火焰近景',target:[CAMP_PROPS.fire.x,22.6,CAMP_PROPS.fire.z],yaw:-.75,elevation:.30,distance:11,zoom:1},
@@ -49,5 +51,5 @@ export const VIEWS = {
 } as const;
 export type SceneViewPreset=keyof typeof VIEWS;
 export const INSPECTABLE_VIEWS=Object.entries(VIEWS).filter(([id])=>id!=='goatVista'||runtimeModelEnabled('mountain-goat'));
-export const WATER_BUDGET={desktopSize:512,mobileSize:256,interval:3,mobileInterval:4,splashCount:48,rapidRocks:9};
+export const WATER_BUDGET={desktopSize:512,mobileSize:256,interval:3,mobileInterval:4,splashCount:54,rapidRocks:9};
 

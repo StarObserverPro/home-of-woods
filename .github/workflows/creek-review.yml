@@ -1,0 +1,54 @@
+name: Close River Water Review
+on:
+  pull_request:
+    paths:
+      - 'src/content/creek*.ts'
+      - 'src/content/scene-props.ts'
+      - 'src/scene/creek*.ts'
+      - 'src/world/creek*.ts'
+      - 'tests/creek.test.ts'
+      - 'tools/verification/creek-browser.mjs'
+      - '.github/workflows/creek-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: creek-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  water:
+    name: water (${{ matrix.flow }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        flow: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - name: Verify wave, contact and lifecycle invariants
+        run: node --experimental-strip-types --test tests/creek.test.ts
+      - run: npm run build
+      - name: Install WebGL browser
+        run: npx playwright install --with-deps chromium
+      - name: Inspect river waves and rapids in the actual game
+        run: node tools/verification/creek-browser.mjs
+        env:
+          SOURCE_REVISION: ${{ github.sha }}
+          REVIEW_FLOW: ${{ matrix.flow }}
+          EVIDENCE_DIR: /tmp/how-creek-review
+      - name: Keep images, sampled motion and runtime report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: creek-review-${{ matrix.flow }}
+          path: /tmp/how-creek-review/
+          if-no-files-found: warn
+          retention-days: 14

@@ -73,6 +73,7 @@ import {createWeatherPresentation} from './weather-presentation.ts';
 import {weatherSnapshot} from '../domain/weather.ts';
 import {createHorizon} from './horizon.ts';
 import {createCreek} from './creek.ts';
+import type {CreekDebugMode} from './creek-surface.ts';
 import {createCampProps} from './camp-props.ts';
 import {createSelectionMarker} from './selection-marker.ts';
 import {createCabinRepair} from './cabin-repair.ts';
@@ -731,12 +732,13 @@ async function buildScene(
       foxReview={...pose};
     },
     sampleCharacter(seconds:number){characters.sampleIdle(seconds);},
+    sampleWater(pose:{seconds:number;mode:CreekDebugMode}){river.setReview(pose.seconds,pose.mode);},
     inspectScene(preset:SceneViewPreset|null,overrides:Partial<SceneAppearance>={}){
       // Resetting a room camera must keep its borrowed camp rig untouched.
       if(inside())return;
       if(preset&&!sceneCamera)sceneCamera={yaw,elevation,zoom,target:target.clone()};
       if(!preset&&sceneCamera){({yaw,elevation,zoom}=sceneCamera);target.copy(sceneCamera.target);sceneCamera=null;}
-      scenePreset=preset;sceneOverrides=preset?{...overrides}:{};
+      scenePreset=preset;sceneOverrides=preset?{...overrides}:{};river.clearReview();
       overlook.setBorrower(preset?'scene':characters.getInspection()!==null?'character':null);
       if(preset){const p=VIEWS[preset];yaw=p.yaw;elevation=p.elevation;zoom=p.zoom;target.fromArray(p.target);}river.invalidate();
     },
@@ -1081,7 +1083,7 @@ async function buildScene(
       else if((guidedCraft||sweeping)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
       else if((readingMode||mealFraming||focusHousing||(guidedCraft||sweeping)&&framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*((readingMode||mealFraming) ? .25 : (guidedCraft||sweeping)&&framed ? .22 : .16),host.clientWidth,host.clientHeight);}
       else camera.clearViewOffset();
-      if(['wildlife','stagVista','goatVista'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
+      if(['wildlife','stagVista','goatVista','creekBank'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
       camera.fov=40;
       if(cameraOwner==='navigation')applyNavigationOptics(camera,cameraPlan.current,mobile);
       camera.updateProjectionMatrix();
