@@ -48,6 +48,9 @@ vec3 groundCover(vec2 p){
  float roadD=10000.;${roads}
  float vergeNoise=(patchNoise(p*.65)-.5)*.24;
  float road=1.-smoothstep(2.24+vergeNoise,2.55+vergeNoise,roadD);
+ // The lower trail narrows above the creek bank; its paint does not promise
+ // a walkable shoulder down the wet/steep edge beside the real road bench.
+ road*=smoothstep(6.8,8.0,bankD);
  float centerWear=1.-smoothstep(.7,1.9,roadD);
  float gravel=step(.92,patchHash(floor(p*7.)))*.10;
  vec3 trail=mix(${rgb(PALETTE.path)},${rgb('#c5a077')},centerWear*.38);

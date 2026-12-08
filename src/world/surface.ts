@@ -8,6 +8,7 @@ import {gorgeSection,cutGorgeHeight} from './gorge-profile.ts';
 import {splitRimTriangle} from './rim-triangles.ts';
 import type {SurfaceVertex} from './rim-triangles.ts';
 import {facetRockTriangle} from './rock-facets.ts';
+import {createLowerTrailGrader} from './trail-grading.ts';
 import type { Point } from "../content/world.ts";
 import valley from "../content/valley-r3.json" with { type: "json" };
 export const clamp = (v: number, a: number, b: number) =>
@@ -26,11 +27,13 @@ function plateauHeight(x: number, z: number) {
   return h * (1 - camp) + 21.5 * camp;
 }
 function preserveTrail(x:number,z:number){return pathDistance(x,z)<7||Math.hypot(x-HOME.x,z-HOME.z)<22;}
-function baseHeight(x:number,z:number){
+function ungradedHeight(x:number,z:number){
   const river=1-smooth(3.2,20,Math.abs(x-riverX(z))),legacy=plateauHeight(x,z)*(1-river)+.7*river;
   const weight=Math.min(smooth(7,10,pathDistance(x,z)),smooth(22,27,Math.hypot(x-HOME.x,z-HOME.z)));
   return legacy*(1-weight)+cutGorgeHeight(x,z,plateauHeight)*weight;
 }
+const gradeLowerTrail=createLowerTrailGrader(ungradedHeight);
+function baseHeight(x:number,z:number){return gradeLowerTrail(x,z,ungradedHeight(x,z));}
 export function cliffFaceAt(x:number,z:number){
   if(preserveTrail(x,z))return false;
   const s=gorgeSection(x,z);
