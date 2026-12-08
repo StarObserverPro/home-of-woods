@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {Resources} from './resources.ts';
+import type {TentStructureState} from './tent/structure.ts';
 import {isGrillMeal} from '../domain/food.ts';
 import type {CookingJob} from '../domain/food.ts';
 import type {WorkshopState} from '../domain/workshop.ts';
@@ -51,7 +52,8 @@ function createCookingSteam(r:Resources){
  * All parts are original, low-poly geometry; the Resources owner releases GPU data.
  * No replacement building, interior scene or independent simulation loop is created.
  */
-export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Group,fire:THREE.Group,setTentCanvas?:(changed:boolean)=>void){
+export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Group,fire:THREE.Group,
+  setTentCanvas?:(changed:boolean)=>void,setTentStructure?:(state:TentStructureState)=>void){
   const groups=new Map<string,THREE.Group>();
   const owners=[tent,cabin,fire].map(root=>{const g=new THREE.Group();g.name='exterior-fittings';root.add(g);return g;});
   const part=(id:string,parent:Parent)=>{
@@ -85,12 +87,12 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
   }
 
   const ropes=part('tent:ropes',owners[0]);
-  for(const x of [-1,1])for(const z of [-1,1]){
+  if(!setTentStructure)for(const x of [-1,1])for(const z of [-1,1]){
     rod(ropes,'taut-guy-line',[x*2.36,2.25,z*2.18],[x*4.03,.18,z*3.65],.047,'#ded2a5');
     rod(ropes,'wooden-tent-peg',[x*4.03,.04,z*3.65],[x*4.03,.60,z*3.65],.12,'#88643e');
   }
   const poles=part('tent:poles',owners[0]);
-  for(const z of [-2.54,2.54]){
+  if(!setTentStructure)for(const z of [-2.54,2.54]){
     rod(poles,'reinforced-side-pole',[-2.59,.21,z],[0,3.87,z],.13,'#95734b');
     rod(poles,'reinforced-side-pole',[2.59,.21,z],[0,3.87,z],.13,'#95734b');
     box(poles,'ridge-binding',[0,3.84,z],[.54,.17,.38],'#c2a079');
@@ -216,6 +218,7 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
       if(mushrooms.visible)setGrilledMushroomDoneness(mushrooms,doneness);
       const changed=fitted('tent:canvas');
       setTentCanvas?.(changed);
+      setTentStructure?.({ropes:fitted('tent:ropes'),poles:fitted('tent:poles')});
       for(const mesh of baseCanvas)mesh.visible=!changed;
       for(const mesh of newCanvas)mesh.visible=changed;
     },

@@ -352,3 +352,10 @@ Three、React、ReactDOM、Scheduler的完整MIT版权与许可文字随[公开�
 烤鲜菌的网面和手持表现共用原创 `src/scene/grilled-mushrooms.ts` 的封闭双菌帽，单个可见位置为一次绘制和 240 个三角形。菌帽底分别落在网杆上，烤色取样现有烹饪进度，持握沿用原有坐姿。几何及各位置的材质由场景 `Resources` 释放。[一轮补给与烤鲜菌](scopes/p3-food-supply.md)
 
 谷物粥与烤鲜菌各有一枚内置 ImageGen 生成的专用图标，火塘的配方、用餐和仓库共用。厚粥用浅色稠面和谷粒辨认，烤鲜菌露出一枚菌帽的放射状菌褶。工具返回两张 1254×1254 透明 PNG，均先缩到 1024×1024，再按统一留边输出 64×64 与 128×128 RGBA PNG。谷物粥源图 SHA-256 为 `4ac38e01288bf2c764ed58317c10c5793db74306dda76a222206a0f4b9ffe11b`，烤鲜菌为 `0bfed152008cf3092dcdf6850352208eb39739e63864425e601f4ee54541b6f3`。[运行产物清单](../public/assets/ui-r3/manifest.json)
+
+
+## 帐篷接地与木构细节（2026-12-07）
+
+`scene/tent/grounding.ts`、`structure.ts`、`timber.ts`、`rigging.ts` 为本批原创代码。长杆和削尖木桩采用确定性截面放样，纹理延用已准入的 `scene/wood-grain.ts` 顺纹、端纹和稳定色阶，追加顶点色与有足迹过滤的木疤；不新增下载图片、第三方模型或纹理内存。每个完整杆／桩分别为 280／300 三角面，独立帐内采用每件 128 三角面的简化截面。
+
+悬链线的数学推导参考 [Cornell Physics 3318, Lecture 14](https://uuuuuu.lassp.cornell.edu/sites/default/files/lec14.pdf)，只引用理论来源，未将讲义、图片或源代码复制入库。几何和材质由既有 `Resources` 所有者统一释放，升级物件沿用现有身份与制作事务。集成、数值检查和主游戏画面见 [本批范围](scopes/tent-grounded-joinery.md)。
