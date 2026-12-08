@@ -180,6 +180,7 @@ export function createDetailedCabin(resources: Resources, source: THREE.Object3D
   const plan = createCabinDetailPlan(source, options), root = new THREE.Group();
   root.name = 'cabin';
   let triangles = 0;
+  const trianglesByRole: Record<string, number> = {};
   for (const part of plan.parts) {
     let geometry: THREE.BufferGeometry, material: THREE.Material;
     if (part.kind === 'log' || part.kind === 'timber' || part.kind === 'stringer') {
@@ -201,13 +202,15 @@ export function createDetailedCabin(resources: Resources, source: THREE.Object3D
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.cabinPart = { role: part.role, kind: part.kind, seed: part.seed, course: part.course };
     root.add(mesh);
-    triangles += geometry.index ? geometry.index.count / 3 : geometry.getAttribute('position').count / 3;
+    const count = geometry.index ? geometry.index.count / 3 : geometry.getAttribute('position').count / 3;
+    triangles += count;
+    trianglesByRole[part.role] = (trianglesByRole[part.role] ?? 0) + count;
   }
   root.userData.cabinPlan = plan;
   root.userData.cabinDetail = {
     seed: plan.seed,
     metrics: {
-      parts: plan.parts.length, triangles,
+      parts: plan.parts.length, triangles, trianglesByRole,
       logs: plan.parts.filter(p => p.kind === 'log').length,
       foundationStones: plan.parts.filter(p => p.role.startsWith('foundation-') && p.kind === 'stone').length,
       treads: plan.stairs.length, treadBoards: plan.parts.filter(p => p.role === 'stair-tread').length,

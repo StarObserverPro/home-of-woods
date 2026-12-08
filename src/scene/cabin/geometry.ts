@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CABIN_DETAIL } from '../../content/cabin-detail.ts';
 
 export type CabinAxis = 'x' | 'y' | 'z';
 export type CabinSize = readonly [number, number, number];
@@ -97,13 +98,19 @@ export function createCabinTimberGeometry(size: CabinSize, options: CabinTimberO
   const bevel = Math.min(options.bevel ?? .014, thin * .16, length * .08);
   const wear = Math.min(options.edgeWear ?? .008, thin * .065);
   const cup = Math.min(options.cup ?? .0015, thin * .025);
-  const count = Math.max(3, Math.min(18, Math.ceil(length / .55)));
+  const tessellation = CABIN_DETAIL.tessellation;
+  const count = (options.flatTop ? tessellation.flatTimberStations : tessellation.shapedTimberStations) - 3;
   const end = Math.min(.075, bevel / length);
   const stations = [0, end, ...Array.from({ length: count - 1 }, (_, i) => (i + 1) / count), 1 - end, 1];
   const sorted = [...new Set(stations)].sort((u, v) => u - v);
   const corner = Math.floor(cabinRandom(seed, 1) * 4), scarAt = .12 + cabinRandom(seed, 2) * .72;
-  const profile = clippedRectangle(size[b] / 2, size[c] / 2, bevel);
-  const rings = sorted.map((t, row) => profile.map(([u, v], j) => {
+  const keepCup = cup > 0 && !options.flatTop && b === 1;
+  // Keep the original corner identity when dropping flat-face midpoints.
+  // Only the upper midpoint contributes to the shallow cup on horizontal boards.
+  const profile = clippedRectangle(size[b] / 2, size[c] / 2, bevel)
+    .map(([u, v], index) => ({ u, v, index }))
+    .filter(({ index }) => index % 3 !== 1 || keepCup && index === 4);
+  const rings = sorted.map((t, row) => profile.map(({ u, v, index: j }) => {
     const endInset = row === 0 || row === sorted.length - 1 ? bevel * .56 : 0;
     const slow = Math.sin(t * Math.PI) * (.35 + .65 * Math.sin(t * 3.1 + cabinRandom(seed, 3) * 6.28) ** 2);
     const edge = j % 3 !== 1;
@@ -120,14 +127,16 @@ export function createCabinTimberGeometry(size: CabinSize, options: CabinTimberO
     return mapped((t - .5) * length, ub, vc, a);
   }));
   const geometry = closedSweep(rings);
-  geometry.userData.cabinGeometry = { type: 'sawn', axis: axes[a], seed, bevel, edgeWear: wear, cup, stations: sorted.length };
+  geometry.userData.cabinGeometry = { type: 'sawn', axis: axes[a], seed, bevel, edgeWear: wear, cup, stations: sorted.length, sides: profile.length };
   return geometry;
 }
 
 /** Broad log facets, flattened bedding faces, and slow changes in girth; no fine crack geometry. */
 export function createCabinLogGeometry(size: CabinSize, options: Pick<CabinTimberOptions, 'seed' | 'axis'>): THREE.BufferGeometry {
   const { a, b, c, length } = dimensions(size, options.axis), seed = cabinSeed(options.seed);
-  const count = Math.max(5, Math.min(20, Math.ceil(length / .5))), sides = 12;
+  const tessellation = CABIN_DETAIL.tessellation;
+  const count = (length < tessellation.shortLogLength ? tessellation.shortLogStations : tessellation.longLogStations) - 3;
+  const sides = tessellation.logSides;
   const endBevel = Math.min(.025, Math.min(size[b], size[c]) * .05);
   const stations = [0, endBevel / length, ...Array.from({ length: count - 1 }, (_, i) => (i + 1) / count), 1 - endBevel / length, 1];
   const slim = .92 + cabinRandom(seed, 1) * .015, broad = .98 + cabinRandom(seed, 2) * .015;

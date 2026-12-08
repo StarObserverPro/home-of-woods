@@ -1,6 +1,11 @@
 /** Local building units; the exterior instance applies CABIN_EXTERIOR.scale once. */
 export const CABIN_DETAIL = {
   seed: 19710429,
+  tessellation: {
+    maxTriangles: 18000,
+    logSides: 12, shortLogLength: 3, shortLogStations: 6, longLogStations: 8,
+    flatTimberStations: 5, shapedTimberStations: 6,
+  },
   foundation: {
     halfWidth: 4.6, halfDepth: 3.4, top: .56, course: .275,
     stoneDepth: .48, joint: .022, embed: .07,

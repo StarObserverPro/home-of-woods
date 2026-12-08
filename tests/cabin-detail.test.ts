@@ -123,6 +123,9 @@ test('generated timber and stone are closed finite solids with outward faces, an
   for (const g of [
     createCabinLogGeometry([7, .43, .52], { axis: 'x', seed: 23 }),
     createCabinTimberGeometry([2.2, .075, .24], { axis: 'x', seed: 23, flatTop: true }),
+    createCabinTimberGeometry([2.2, .075, .24], { axis: 'x', seed: 23, cup: .0015 }),
+    createCabinTimberGeometry([.18, 2.4, .22], { axis: 'y', seed: 24 }),
+    createCabinTimberGeometry([.24, .075, 2.2], { axis: 'z', seed: 25, flatTop: true }),
     createCabinStoneGeometry([.9, .25, .48], 23),
   ]) {
     const position = g.getAttribute('position'), normal = g.getAttribute('normal');
@@ -145,7 +148,8 @@ test('generated timber and stone are closed finite solids with outward faces, an
   const detailed = createDetailedCabin(resources, source); models.templates.set('cabin', detailed);
   const repair = createCabinRepair(models), placement = models.staticClone('cabin');
   const metrics = detailed.userData.cabinDetail.metrics;
-  assert.ok(metrics.triangles < 45000 && metrics.materialSlots <= 18);
+  assert.ok(metrics.triangles <= CABIN_DETAIL.tessellation.maxTriangles, `cabin template exceeds its ${CABIN_DETAIL.tessellation.maxTriangles} triangle budget: ${metrics.triangles}`);
+  assert.ok(metrics.materialSlots <= 18);
   assert.equal(placement.children.length, metrics.materialSlots);
   assert.ok(buildingOcclusionVolumes('cabin', detailed, placement).some(p => p.id === 'cabin:foundation-contact'));
   for (const mesh of placement.children as THREE.Mesh[]) if ((mesh.material as THREE.Material).userData.cabinSurface) assert.ok(mesh.geometry.hasAttribute('cabinCoord'));
