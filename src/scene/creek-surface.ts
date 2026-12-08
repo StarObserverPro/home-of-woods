@@ -218,7 +218,7 @@ void main() {
   vec2 slope=baseSlope+macro.yz*macroResolution+microGradient*(.45+.55*creekFade(c.x,3.55,4.5).x);
   vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
   vec3 viewDirection=normalize(cameraPosition-w);
-  float fresnel=.0204+.9796*pow(1.-max(0.,dot(normal,viewDirection)),5.);
+  float fresnel=.0204+.9796*pow(1.-clamp(dot(normal,viewDirection),0.,1.),5.);
   vec3 deltaNormal=mat3(viewMatrix)*(normal-vec3(0.,1.,0.));
   vec4 q=reflectionUv;
   q.xy+=clamp(deltaNormal.xy*.020,vec2(-.007),vec2(.007))*q.w;
@@ -234,8 +234,8 @@ void main() {
   vec3 water=mix(base,reflected,hasReflection*(.29+.47*fresnel));
   // Only steep resolved crests carry sparse aeration. Stone wakes are owned by creek-rapids.
   float crest=smoothstep(.115,.23,length(macro.yz))*smoothstep(.008,.034,macro.x);
-  float patch=creekNoise(vec2(c.x*3.1,(c.y-time*1.04)*1.9));
-  float foam=crest*smoothstep(.72,.93,patch)*.18*macroResolution;
+  float crestBreakup=creekNoise(vec2(c.x*3.1,(c.y-time*1.04)*1.9));
+  float foam=crest*smoothstep(.72,.93,crestBreakup)*.18*macroResolution;
   water=mix(water,vec3(.68,.82,.76)*(.28+.72*day),foam);
   if(debugMode>.5&&debugMode<1.5)water=normal*.5+.5;
   else if(debugMode<2.5&&debugMode>1.5)water=vec3(crest);

@@ -31,6 +31,7 @@ const report = {
   flows:[], frames:[], holds:[], errors:[], warnings:[], failedRequests:[], optionalAssets:[],
 };
 let server, serverLog = '', serverFailure, browser, context, page, flow, phase = 'startup';
+let pageFailure, rejectPageFailure;
 const state = () => page.evaluate(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current);
 const optionalCharacter = url => /^\/__local-character\/(?:j01|villager-j01|villager-j01-02|villager-j02|villager-j02-02)\.glb$/.test(new URL(url, origin).pathname);
 const wait = (predicate, argument, timeout = 120000) => page.waitForFunction(predicate, argument, {timeout, polling:100});
@@ -78,12 +79,18 @@ async function fresh(viewport) {
   context = await browser.newContext({viewport, deviceScaleFactor:1, hasTouch:viewport.width < 600});
   page = await context.newPage(); page.setDefaultTimeout(60000);
   const observed = flow;
-  page.on('pageerror', error => report.errors.push({flow:observed.name, phase, message:String(error)}));
+  const rejectObservedFailure = rejectPageFailure;
+  const failBrowser = message => {
+    report.errors.push({flow:observed.name, phase, message});
+    if (!observed.closing) rejectObservedFailure(new Error(observed.name + ': ' + message));
+  };
+  page.on('pageerror', error => failBrowser(String(error)));
+  page.on('crash', () => failBrowser('Browser page crashed'));
   page.on('console', entry => {
     const message = entry.text(), url = entry.location().url;
     if (entry.type() === 'error' && optionalCharacter(url || origin) && /404/.test(message)) return;
     if (entry.type() === 'error' || /GL_INVALID|WebGL.*(?:error|lost)|shader.*(?:ERROR|failed)|VALIDATE_STATUS false/i.test(message))
-      report.errors.push({flow:observed.name, phase, message});
+      failBrowser(message);
     else if (entry.type() === 'warning') report.warnings.push({flow:observed.name, phase, message});
   });
   page.on('requestfailed', request => {
@@ -114,7 +121,12 @@ async function fresh(viewport) {
     return {seed:state.seed, time:state.time, player:state.player, weather:state.weather};
   }, report.inputs);
   await page.goto(origin + '/?inspect=1&hour=14', {waitUntil:'domcontentloaded'});
-  await page.locator('.loading').waitFor({state:'hidden', timeout:180000});
+  await wait(() => {
+    const failed = document.querySelector('#game-entry[data-entry-phase="error"]');
+    if (failed) throw Error('Game entry failed: ' + (failed.querySelector('.entry-error')?.textContent ?? failed.textContent));
+    return ![...document.querySelectorAll('.loading')].some(element =>
+      element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
+  }, undefined, 180000);
   await wait(() => {
     const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
     return !!window.__HOW_CAPTURE_HOLD__ && !!window.__HOW_WATER_REVIEW__ && s?.frameWork?.pending === 0 && s.loop.mode === 'stopped';
@@ -251,7 +263,12 @@ try {
   report.browser = browser.version();
   for (const viewport of report.inputs.viewports) {
     if (selection === 'desktop' && viewport.width < 600 || selection === 'mobile' && viewport.width >= 600) continue;
-    await fresh(viewport); await review();
+    // Console shader failures and page exceptions abort a pending entry/wait
+    // immediately. Keep their actual diagnostic instead of a later timeout.
+    pageFailure = new Promise((_, reject) => { rejectPageFailure = reject; });
+    pageFailure.catch(() => {});
+    await Promise.race([fresh(viewport), pageFailure]);
+    await Promise.race([review(), pageFailure]);
     flow.closing = true; await context.close(); context = null; page = null;
   }
   assert.deepEqual(report.errors, []); assert.deepEqual(report.failedRequests, []);
