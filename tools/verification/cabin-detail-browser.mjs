@@ -150,14 +150,19 @@ async function fresh(viewport) {
   report.flow.initialInventory = digest(JSON.stringify(s.worldState.inventory));
 }
 
-async function approach() {
-  await stage(report.flow.name + ': UI walk to cabin');
+async function selectCabinTarget() {
   await act(button('路线'));
   const route = page.getByRole('dialog', { name: '路线', exact: true });
   await act(route.getByRole('button', { name: '营地', exact: true }));
   const cabin = route.getByRole('button', { name: '旧木屋', exact: true });
   if (!await cabin.isVisible()) await act(route.getByRole('button', { name: '下一页', exact: true }));
   await act(cabin); await act(route.getByRole('button', { name: '查看', exact: true }));
+  await page.getByRole('dialog', { name: '当前目标', exact: true }).waitFor({ state: 'visible' });
+}
+
+async function approach() {
+  await stage(report.flow.name + ': UI walk to cabin');
+  await selectCabinTarget();
   await act(button('走到木屋门前'));
   let arrived = false;
   for (let index = 0; index < 24; index++) {
@@ -178,11 +183,16 @@ async function approach() {
   assert.equal(arrived, true, 'Normal navigation must reach the cabin landing');
   await button('进屋').waitFor({ state: 'visible' });
   assert.equal(digest(JSON.stringify((await stats()).worldState.inventory)), report.flow.initialInventory);
+  // The normal outside-click owner would otherwise swallow the inspector's
+  // time button and clear its newly selected camera bookmark.
+  await act(button('关闭目标详情'));
+  await page.getByRole('dialog', { name: '当前目标', exact: true }).waitFor({ state: 'hidden' });
   await page.setViewportSize(report.flow.viewport);
   await checkpoint();
 }
 
 async function inspect(preset, hour = 14) {
+  await stage(`${report.flow.name}: inspect ${preset} at ${hour}`);
   const diagnostic = page.locator('details.diagnostics');
   await diagnostic.evaluate(element => { element.style.display = ''; element.open = true; });
   await page.getByLabel('场景观察位置').selectOption(preset);
@@ -256,6 +266,12 @@ async function capture(name, modes = {}, expectedSpace = 'outdoor') {
   }
 }
 
+async function restoreBeauty() {
+  const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
+  try { await page.evaluate(() => window.__HOW_RENDER_REVIEW__.set({ cabinSurface: 'beauty', atmosphere: 'final', optics: 'final' })); }
+  finally { await page.evaluate(token => window.__HOW_CAPTURE_HOLD__.end(token), hold.token); }
+}
+
 async function views() {
   const flow = report.flow.name, noPost = { atmosphere: 'off', optics: 'off' };
   await inspect('cabinNear'); await capture(`${flow}-near`, { atmosphere: 'final', optics: 'final' });
@@ -266,11 +282,12 @@ async function views() {
   await inspect('cabinRoof', 18); await capture(`${flow}-roof-grazing-no-post`, noPost);
   await inspect('cabinFar'); await capture(`${flow}-far`, { atmosphere: 'final', optics: 'final' });
   if (!baseline) {
+    await inspect('cabinJoinery'); await capture(`${flow}-joinery-albedo`, { ...noPost, cabinSurface: 'albedo' });
+    await inspect('cabinSteps'); await capture(`${flow}-steps-albedo`, { ...noPost, cabinSurface: 'albedo' });
+    await restoreBeauty();
     await inspect('cabinNear');
     await capture(`${flow}-clay-no-post`, { ...noPost, cabinSurface: 'clay' });
-    const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
-    try { await page.evaluate(() => window.__HOW_RENDER_REVIEW__.set({ cabinSurface: 'beauty', atmosphere: 'final', optics: 'final' })); }
-    finally { await page.evaluate(token => window.__HOW_CAPTURE_HOLD__.end(token), hold.token); }
+    await restoreBeauty();
   }
 }
 
@@ -282,6 +299,9 @@ async function portal() {
   const outside = await stats();
   const spaces = [];
   for (let visit = 0; visit < 2; visit++) {
+    // Entering and leaving the room both clear the outdoor target selection.
+    // Use the same accessible route UI on desktop and touch before each visit.
+    await selectCabinTarget();
     await act(button('进屋'));
     await wait(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.active === 'cabin');
     const inside = await stats();

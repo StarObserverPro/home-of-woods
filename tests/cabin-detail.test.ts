@@ -86,6 +86,37 @@ test('bedded masonry follows actual sloping ground and alternating log corners h
       assert.ok(overlap.x * overlap.y * overlap.z < 1e-6, 'a corner belongs to one crossing log in each course');
     }
   }
+  for (const seam of plan.parts.filter(p => p.role === 'log-joint')) {
+    const log = plan.parts.find(p => p.name === seam.name.replace('chinking-', ''))!;
+    const axis = log.axis === 'x' ? 0 : 2, half = axis === 0 ? CABIN_DETAIL.logs.sideInnerX : CABIN_DETAIL.logs.frontInnerZ;
+    const lo = seam.position[axis] - seam.size[axis] / 2, hi = seam.position[axis] + seam.size[axis] / 2;
+    assert.ok(lo >= -half && hi <= half, 'no chinking continues onto a free corner tail');
+    const wallLo = Math.max(-half, log.position[axis] - log.size[axis] / 2);
+    const wallHi = Math.min(half, log.position[axis] + log.size[axis] / 2);
+    assert.ok(lo >= wallLo && hi <= wallHi, 'the same doorway aperture stays open');
+    assert.ok(seam.size[axis] >= wallHi - wallLo - .031, 'the remaining wall joint stays continuous across its full core');
+  }
+});
+
+test('slow log shape changes remain inside the structural envelope and keep horizontal bedding planes', () => {
+  for (const seed of [23, 24, 25, 26]) {
+    const g = createCabinLogGeometry([7, .43, .52], { axis: 'x', seed });
+    try {
+      const p = g.getAttribute('position'), sections = new Map<string, { lo: number; hi: number; bottom: number; top: number }>();
+      for (let i = 0; i < p.count; i++) {
+        assert.ok(Math.abs(p.getX(i)) <= 3.500001 && Math.abs(p.getY(i)) <= .215001 && Math.abs(p.getZ(i)) <= .260001);
+        if (Math.abs(p.getX(i)) > 3.49) continue; // The end chamfer intentionally leaves the contact beds.
+        const key = p.getX(i).toFixed(5), section = sections.get(key) ?? { lo: Infinity, hi: -Infinity, bottom: Infinity, top: -Infinity };
+        section.lo = Math.min(section.lo, p.getZ(i)); section.hi = Math.max(section.hi, p.getZ(i));
+        section.bottom = Math.min(section.bottom, p.getY(i)); section.top = Math.max(section.top, p.getY(i));
+        sections.set(key, section);
+      }
+      const widths = [...sections.values()].map(s => s.hi - s.lo);
+      const variation = Math.max(...widths) / Math.min(...widths) - 1;
+      assert.ok(variation > .05 && variation < .085, 'the visible broad changes remain restrained, rather than identically straight or wavy');
+      for (const section of sections.values()) { close(section.bottom, -.215); close(section.top, .215); }
+    } finally { g.dispose(); }
+  }
 });
 
 test('generated timber and stone are closed finite solids with outward faces, and detail survives shared resource lifetime', async () => {

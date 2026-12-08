@@ -19,7 +19,7 @@
 
 ## 施工与验证状态
 
-实现位于 `codex/cabin-close-detail`，审阅与实际画面记录见 [PR #66](https://github.com/StarObserverPro/home-of-woods/pull/66)。本地生产构建、资产注册检查以及构造、材质、进出屋、室内和修缮相关的 29 项测试已通过。
+实现位于 `codex/cabin-close-detail`，审阅与实际画面记录见 [PR #66](https://github.com/StarObserverPro/home-of-woods/pull/66)。本地生产构建、资产注册检查以及构造、材质、进出屋、室内和修缮相关的 30 项测试已通过。
 
 `Cabin Close Detail` 在主游戏中分别运行基线和候选版本，输出同机位桌面/手机截图、纯色形体检查、实际步行及两次进出屋记录。截图、人为画面评价与远端检查的最终结论记录在 PR；自动检查通过本身不代表画面验收完成。
 

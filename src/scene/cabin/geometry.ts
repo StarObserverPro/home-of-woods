@@ -130,25 +130,40 @@ export function createCabinLogGeometry(size: CabinSize, options: Pick<CabinTimbe
   const count = Math.max(5, Math.min(20, Math.ceil(length / .5))), sides = 12;
   const endBevel = Math.min(.025, Math.min(size[b], size[c]) * .05);
   const stations = [0, endBevel / length, ...Array.from({ length: count - 1 }, (_, i) => (i + 1) / count), 1 - endBevel / length, 1];
-  const girthA = .945 + cabinRandom(seed, 1) * .04, girthB = .945 + cabinRandom(seed, 2) * .04;
+  const slim = .92 + cabinRandom(seed, 1) * .015, broad = .98 + cabinRandom(seed, 2) * .015;
+  const reversed = cabinRandom(seed, 5) > .5;
+  const girthA = reversed ? broad : slim, girthB = reversed ? slim : broad;
   const swellingAt = .2 + cabinRandom(seed, 3) * .6;
+  const asymmetric = cabinRandom(seed, 6) < .30, bulgeSide = cabinRandom(seed, 7) > .5 ? 1 : -1;
   const rings = stations.map((t, row) => Array.from({ length: sides }, (_, j) => {
     const angle = (j + .5) * Math.PI * 2 / sides;
-    const swelling = .016 * Math.exp(-(((t - swellingAt) / .22) ** 2));
-    const girth = girthA * (1 - t) + girthB * t + swelling;
+    const envelope = Math.sin(t * Math.PI);
+    const swelling = .023 * envelope * Math.exp(-(((t - swellingAt) / .25) ** 2));
+    const girth = Math.min(.995, girthA * (1 - t) + girthB * t + swelling);
     const endLoss = row === 0 || row === stations.length - 1 ? endBevel : 0;
     let u = Math.cos(angle) * size[b] / 2;
     let v = Math.sin(angle) * size[c] / 2;
     // Horizontal top/bottom beds meet the same course datum. The exposed flanks keep their volume.
     if (b === 1) u = Math.max(-.88, Math.min(.88, Math.cos(angle))) * size[b] / 1.76;
     if (c === 1) v = Math.max(-.88, Math.min(.88, Math.sin(angle))) * size[c] / 1.76;
-    const bend = Math.sin(t * Math.PI) * Math.min(.007, length * .001) * (cabinRandom(seed, 4) - .5);
-    const ub = u * girth - Math.sign(u) * endLoss + (b === 1 ? 0 : bend);
-    const vc = v * girth - Math.sign(v) * endLoss + (c === 1 ? 0 : bend);
+    const bend = envelope * Math.min(.014, length * .002) * (cabinRandom(seed, 4) - .5);
+    const shape = (value: number, coordinate: number) => {
+      const half = size[coordinate] / 2;
+      // Keep both horizontal bedding planes fixed while the exposed flank changes in girth.
+      // This preserves a continuous joint instead of opening larger gaps between courses.
+      if (coordinate === 1) {
+        const bed = Math.abs(value) >= half - 1e-8;
+        return value * (bed ? 1 : 1 - (1 - girth) * .30) - Math.sign(value) * endLoss;
+      }
+      const oneSided = asymmetric && Math.sign(value) === bulgeSide
+        ? bulgeSide * half * .035 * envelope * Math.exp(-(((t - swellingAt) / .25) ** 2)) : 0;
+      return Math.max(-half, Math.min(half, value * girth - Math.sign(value) * endLoss + bend + oneSided));
+    };
+    const ub = shape(u, b), vc = shape(v, c);
     return mapped((t - .5) * length, ub, vc, a);
   }));
   const geometry = closedSweep(rings, true);
-  geometry.userData.cabinGeometry = { type: 'hewn-log', axis: axes[a], seed, stations: stations.length, sides };
+  geometry.userData.cabinGeometry = { type: 'hewn-log', axis: axes[a], seed, stations: stations.length, sides, asymmetric };
   return geometry;
 }
 

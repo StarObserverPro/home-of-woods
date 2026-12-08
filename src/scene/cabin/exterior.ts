@@ -84,9 +84,15 @@ export function createCabinDetailPlan(source: THREE.Object3D, options: PlanOptio
     }
     if (course < 6) {
       const seam = [...part.size] as Triple, at = [...part.position] as Triple;
+      const lengthAxis = part.axis === 'x' ? 0 : 2;
+      const commonHalfSpan = part.axis === 'x' ? CABIN_DETAIL.logs.sideInnerX : CABIN_DETAIL.logs.frontInnerZ;
+      // Chinking belongs to the wall shared by adjoining courses, not the free log tails.
+      // Intersecting with this particular member also retains the open doorway intervals.
+      const lo = Math.max(-commonHalfSpan, part.position[lengthAxis] - part.size[lengthAxis] / 2) + .015;
+      const hi = Math.min(commonHalfSpan, part.position[lengthAxis] + part.size[lengthAxis] / 2) - .015;
+      seam[lengthAxis] = hi - lo; at[lengthAxis] = (lo + hi) / 2;
       seam[1] = .067; at[1] += CABIN_DETAIL.logs.coursePitch / 2;
       seam[part.axis === 'x' ? 2 : 0] *= .40;
-      seam[part.axis === 'x' ? 0 : 2] -= .13;
       add(`chinking-${object.name}`, 'mortar', seam, at, '#756a56', { role: 'log-joint' });
     }
   });
