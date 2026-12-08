@@ -707,6 +707,79 @@
         "evidence": "public/assets/licenses/Camp-Props-CC0-1.0.txt"
       },
       "adaptation": "Removed emissive liquid, loose tags and polka-dot accessories; simplified to matte shared palette without texture atlas, merged surfaces by material and normalized size, pivot and shelf clearance."
+    },
+    {
+      "assetId": "how-character-field-pack",
+      "batchId": "HOW-CHARACTER-EQUIPMENT-1",
+      "role": "runtime",
+      "status": "integrated",
+      "file": "public/assets/characters/field-pack.glb",
+      "bytes": 216492,
+      "sha256": "65047cd0aa29e55f183f1b2cbf5a4b7105066c186ff62b0826656449ed24d812",
+      "source": {
+        "title": "Ultimate RPG Pack / Backpack",
+        "author": "Quaternius",
+        "url": "https://quaternius.com/packs/ultimaterpg.html",
+        "files": [
+          {
+            "file": "sources/quaternius/rpg-backpack/backpack.glb",
+            "bytes": 217084,
+            "sha256": "404af15a4bc0a955d9d8133d16de7a4b900663f3a11f5364624ab8e7e9b6f68a",
+            "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/rpg_items_pack/Backpack.glb"
+          }
+        ]
+      },
+      "license": {
+        "id": "CC0-1.0",
+        "evidence": "public/assets/licenses/Quaternius-RPG-Pack-CC0-1.0.txt"
+      },
+      "adaptation": "Baked source transforms, normalized height and +Z wearer-facing frame; fitted the two original shoulder loops to the clothed torso while preserving the shell, pockets, handle and buckle topology; matte canvas/leather palette. Rebuild with tools/prepare-field-pack.mjs.",
+      "integration": {
+        "loader": [
+          "src/scene/models.ts",
+          "src/scene/expedition-actor.ts"
+        ],
+        "render": "src/scene/character-equipment.ts",
+        "disposal": "src/scene/resources.ts"
+      },
+      "metrics": {
+        "triangles": 3960,
+        "meshes": 4,
+        "materials": 3,
+        "images": 0
+      }
+    },
+    {
+      "assetId": "how-character-field-scarf",
+      "batchId": "HOW-CHARACTER-EQUIPMENT-1",
+      "role": "runtime",
+      "status": "integrated",
+      "file": "public/assets/characters/field-scarf.glb",
+      "bytes": 28120,
+      "sha256": "0be2b9a22a4692aab6e0c9e9500fb80463a0438b713cf28e9a01eac71d1b9628",
+      "source": {
+        "author": "Home of Woods original folded-cloth mesh",
+        "script": "tools/build-field-scarf.mjs"
+      },
+      "license": {
+        "id": "Project-original",
+        "evidence": "tools/build-field-scarf.mjs"
+      },
+      "adaptation": "Closed 0.006-unit cloth shells: flared neck wrap, two unequal folded tails and a cloth overlap; vertex-colored warm linen, without sphere or cone primitives.",
+      "integration": {
+        "loader": [
+          "src/scene/models.ts",
+          "src/scene/expedition-actor.ts"
+        ],
+        "render": "src/scene/character-equipment.ts",
+        "disposal": "src/scene/resources.ts"
+      },
+      "metrics": {
+        "triangles": 940,
+        "meshes": 4,
+        "materials": 1,
+        "images": 0
+      }
     }
   ],
   "worldSource": {

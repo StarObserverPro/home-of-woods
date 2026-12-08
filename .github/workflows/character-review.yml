@@ -1,13 +1,21 @@
-name: Character Idle Motion
+name: Character Equipment and Motion
 on:
   pull_request:
     paths:
       - 'src/content/character-*.ts'
+      - 'src/content/assets.ts'
       - 'src/scene/character*.ts'
+      - 'src/scene/wardrobe-visual.ts'
+      - 'src/scene/expedition-actor.ts'
       - 'src/scene/j01-player.ts'
       - 'src/scene/neighbour.ts'
       - 'src/scene/villagers.ts'
       - 'tests/character-*.test.ts'
+      - 'tests/wardrobe.test.ts'
+      - 'tests/forest-expedition-work-contact.test.ts'
+      - 'public/assets/characters/**'
+      - 'public/assets/manifest.json'
+      - 'public/assets/licenses/**'
       - 'tools/verification/character-browser.mjs'
       - '.github/workflows/character-review.yml'
   workflow_dispatch:
@@ -32,11 +40,22 @@ jobs:
       - name: Check existing characters and motion ownership
         run: |
           npm run verify:assets
-          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/neighbour*.test.ts
+          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts
       - run: npm run build
-      - name: Install the WebGL browser
-        run: npx playwright install --with-deps chromium
-      - name: Review desktop and mobile idle in the main game
+      - name: Use the runner browser and install Chinese fonts
+        timeout-minutes: 5
+        run: |
+          if review_browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser); then
+            echo "HOW_BROWSER_EXECUTABLE=$review_browser" >> "$GITHUB_ENV"
+            "$review_browser" --version
+          else
+            echo "The runner must provide Google Chrome or Chromium for this review." >&2
+            exit 1
+          fi
+          if [[ -z "$(fc-list :lang=zh -f '%{family}')" ]]; then
+            sudo apt-get install -y -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 fonts-noto-cjk
+          fi
+      - name: Review desktop and mobile characters and equipment in the main game
         run: npm run verify:character-browser
         env:
           SOURCE_REVISION: ${{ github.sha }}

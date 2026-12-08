@@ -1,5 +1,17 @@
 # 资产登记与批准记录
 
+## 主角背包与亚麻领巾（2026-12-07）
+
+背包实际采用 **Quaternius Ultimate RPG Pack / Backpack**。原作者[套件页](https://quaternius.com/packs/ultimaterpg.html)明确标注 CC0；本次使用固定 Git 提交中的 FBX 转换 GLB，[来源记录与原件](../sources/quaternius/rpg-backpack/README.md)以及[完整许可](../public/assets/licenses/Quaternius-RPG-Pack-CC0-1.0.txt)随仓库保留。未采用其他来源不明的角色资源。
+
+[处理脚本](../tools/prepare-field-pack.mjs)烘焙源模型的旋转和缩放，统一到 +Y 向上、角色 +Z 向前的坐标。保留原包体、包盖、左右侧袋、提手及扣具的 3,960 个三角面；识别两条原始肩带的连通部件并撑开佩戴空间。帆布、皮带与扣具改为与场景一致的哑光配色，全部非金属，不引入纹理依赖。两套装备与两种角色使用同一模板，尺寸、深度和前后朝向由[装配参数](../src/content/character-equipment.ts)与[装配模块](../src/scene/character-equipment.ts)控制，实例不改共享几何或材质。
+
+领巾为[本项目原创网格](../tools/build-field-scarf.mjs)，没有找到形态合适的独立开放领巾后按胸部尺寸制作；它不标为第三方 CC0。围颈布带、两条不等长折叠布尾和搭接折布共 940 三角面、4 个闭合薄壳、1 个顶点色材质；布厚 0.006 胸骨局部单位。旧多面球与圆锥占位物已移除。
+
+运行件为 `public/assets/characters/field-pack.glb` 和 `field-scarf.glb`，逐文件字节数、SHA-256 与源件校验值以 [manifest](../public/assets/manifest.json) 为准。营地通过 Models 加载；林地通过自己的同源 GLTFLoader 加载并交由同一场景 Resources 管理。穿戴只跟随既有胸骨挂点，不新增骨架、碰撞、命中体或库存物品；卸下与退出只拆实例，GPU 资源由所属 Resources 统一释放。
+
+本轮同时修正两包重叠、旅行包前后朝向与林地漏装装备。公开 KayKit、私有 J01 挂点协议和实机画面的验证范围分别记录在[本批范围与验证](scopes/character-equipment.md)，实现交付不等于合并或部署。
+
 ## 森林开场画（2026-11-26）
 
 三幅开场画为本次任务使用 OpenAI ImageGen 生成的原创输出。内容为晨光营地、雨后溪谷、金色山脊，使用特纳式雾光、调色刀厚涂和简化的低多边形轮廓。生成输入为文字，参照本项目的林相、地形与帐篷开局设定。输出权利与适用条件见 [OpenAI 使用条款](https://openai.com/policies/terms-of-use/#content)。

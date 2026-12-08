@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import type {Resources} from './resources.ts';
 import {DEFAULT_WARDROBE, WARDROBE_OPTIONS, WARDROBE_SLOTS, resolveWardrobe} from '../content/wardrobe-preview.ts';
 import type {WardrobeLook, WardrobeSlot} from '../content/wardrobe-preview.ts';
+import {createFieldPack} from './character-equipment.ts';
+import type {EquipmentModels} from './character-equipment.ts';
 
 /** Low-poly modular accessories and bone-following clothing, without another skeleton or mixer.
  * Everything is an optional cover over the reviewed KayKit model; the original remains selectable.
  * This does NOT claim cloth simulation or the skinning fidelity of a fully tailored garment.
  */
-export function createCharacterWardrobe(resources:Resources, actor:THREE.Object3D, packMount?:THREE.Object3D) {
+export function createCharacterWardrobe(resources:Resources, actor:THREE.Object3D, models:EquipmentModels, packMount?:THREE.Object3D) {
   const bones=new Map<string,THREE.Bone>();
   for(const name of ['head','chest','hips','upperarml','upperarmr','lowerarml','lowerarmr',
     'upperlegl','upperlegr','lowerlegl','lowerlegr','footl','footr']) {
@@ -143,17 +145,11 @@ export function createCharacterWardrobe(resources:Resources, actor:THREE.Object3
 
   {
     const pack=mount('back','pack','chest');
-    put(pack,cuboid(.49,.51,.28),'#8b7455',[0,-.19,.29]);
-    put(pack,cuboid(.48,.12,.31),'#a48a65',[0,.075,.28]);
-    put(pack,cuboid(.42,.07,.07),'#6a5137',[0,-.05,.48]);
-    for(const sx of [-1,1])put(pack,cuboid(.07,.49,.07),'#65543e',[sx*.23,-.17,.04]);
+    pack.add(createFieldPack(resources,models,{variant:'travel',localMount:!!packMount}));
     // Exact item-local-motion anchors; trait X93 remains planned, so no automatic bow animation.
     for(const side of ['left','right'] as const){
       const wing=new THREE.Group();wing.name='bow-'+side;
-      wing.position.set(side==='left'?-.045:.045,.04,.44);pack.add(wing);
-      const leaf=put(wing,ellipsoid(),'#d1b782',
-        [side==='left'?-.075:.075,0,0],[.11,.04,.045]);
-      leaf.rotation.z=side==='left'?-.3:.3;
+      wing.position.set(side==='left'?-.045:.045,.04,packMount ? .44 : -.44);pack.add(wing);
     }
   }
 

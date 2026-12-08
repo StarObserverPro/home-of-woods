@@ -6,6 +6,8 @@ export const RUNTIME_MODELS = [
   { name: 'visitor', assetId: 'how-character-visitor', url: '/assets/characters/visitor.glb' },
   { name: 'axe', assetId: 'how-character-axe', url: '/assets/characters/axe.glb' },
   { name: 'motions', assetId: 'how-character-motions', url: '/assets/characters/motions.glb' },
+  { name: 'field-pack', assetId: 'how-character-field-pack', url: '/assets/characters/field-pack.glb' },
+  { name: 'field-scarf', assetId: 'how-character-field-scarf', url: '/assets/characters/field-scarf.glb' },
   { name: 'pine', assetId: 'how-m0-pine', url: '/assets/m0/pine.glb' },
   { name: 'broadleaf', assetId: 'how-m0-broadleaf', url: '/assets/m0/broadleaf.glb' },
   { name: 'branches', assetId: 'how-gathering-branches', url: '/assets/gathering/branches.glb' },

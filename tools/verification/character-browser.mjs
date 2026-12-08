@@ -1,4 +1,4 @@
-/** Focused main-game character review: short natural motion plus explicitly sampled paused poses. */
+/** Main-game character review: natural motion and fixed poses, equipment views and render isolation. */
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -23,12 +23,16 @@ const report = {
   status: 'running', origin, startedAt: new Date().toISOString(),
   sourceRevision: process.env.SOURCE_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   captureInputs: { seed: 104729, hour: 14, dpr: 1, naturalViewport: { width: 550, height: 380 }, naturalDeltaSeconds: .5,
-    viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }], sampledSeconds: [0, 25.5], naturalTimeoutMs: naturalTimeout },
+    viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }], sampledSeconds: [0, 25.5], naturalTimeoutMs: naturalTimeout,
+    equipmentViews: { sideRightClicks: 5, rearRightClicks: 10, zoomClicks: 2, rotationStepRadians: .35, zoomStep: 1.18,
+      noPost: { atmosphere: 'off', optics: 'off' } } },
   limits: [
     'Fresh browser contexts enter the real new-game flow. No runtime state, save record or model is injected.',
     'Two compact-viewport snapshots establish 0.5 seconds of natural animation progress. No game-clock advance or second RAF is used.',
-    'All PNGs are explicitly sampled paused views of the actual game: wardrobe seconds 0 and 25.5, reduced motion, and the existing horizontal contact inspector.',
+    'All PNGs are explicitly sampled paused views of the actual game: wardrobe seconds 0 and 25.5, equipment camera views, reduced motion, and the existing horizontal contact inspector.',
     'Sampling changes only the hero presentation pose. The capture hold verifies that GameState and its clock remain unchanged.',
+    'Side/rear and near/far scale views use the visible camera controls. Near/far change optical zoom at the existing inspector radius, not the character or world scale.',
+    'The no-post comparison disables the existing atmosphere and optics modes, captures the same front pose, and restores both modes to final.',
     'Private J01 may be absent. The report names the actual loaded model and does not claim acceptance of missing local assets.',
     'SwiftShader and a phone viewport provide functional evidence, not physical mobile GPU performance. Actual PNGs still require visual inspection.',
   ],
@@ -126,7 +130,8 @@ function observePage() {
   });
 }
 
-async function capture(name, reviewPose = null) {
+async function capture(name, reviewPose = null, { renderModes = null, bookmark = null,
+    source = 'Actual main-game character inspector; existing paused pose sampler' } = {}) {
   const viewport = page.viewportSize(), dpr = report.captureInputs.dpr;
   const expectedPixels = { width: Math.round(viewport.width * dpr), height: Math.round(viewport.height * dpr) };
   // Resizing schedules the game's own render. Wait for its backing buffer before holding or sampling it.
@@ -138,9 +143,10 @@ async function capture(name, reviewPose = null) {
   }, { selector: canvasSelector, ...expectedPixels }, 90000);
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
-    const pixels = await page.evaluate(async ({ selector, reviewPose }) => {
+    const pixels = await page.evaluate(async ({ selector, reviewPose, renderModes }) => {
+      if (renderModes) window.__HOW_RENDER_REVIEW__.set(renderModes);
       if (reviewPose) window.__HOW_CHARACTER_REVIEW__.sample(reviewPose);
-      else window.__HOW_RENDER_REVIEW__.set({});
+      else if (!renderModes) window.__HOW_RENDER_REVIEW__.set({});
       const canvas = document.querySelector(selector), gl = canvas.getContext('webgl2');
       const webgl = gl ? { available: true, error: gl.getError(), contextLost: gl.isContextLost() } : { available: false };
       // Read immediately after the existing zero-dt render, before a non-preserved drawing buffer can clear.
@@ -154,7 +160,7 @@ async function capture(name, reviewPose = null) {
         colors.add((rgba[i] >> 4) * 256 + (rgba[i + 1] >> 4) * 16 + (rgba[i + 2] >> 4));
       }
       return { width: sample.width, height: sample.height, nonblackSamples: nonblack, colorBins: colors.size, webgl };
-    }, { selector: canvasSelector, reviewPose });
+    }, { selector: canvasSelector, reviewPose, renderModes });
     await waitState(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.loop.mode === 'stopped');
     const s = await state(); checkScene(s, name);
     assert.equal(pixels.width, expectedPixels.width, name + ': canvas width matches the requested viewport and DPR');
@@ -167,21 +173,27 @@ async function capture(name, reviewPose = null) {
     finally { await cdp.detach(); }
     const bytes = Buffer.from(shot.data, 'base64'); assert.ok(bytes.length > 10000, name + ': nonempty screenshot');
     await fs.writeFile(path.join(out, name + '.png'), bytes);
-    report.frames.push({ name, sampled: true, requested: reviewPose ?? { inspection: s.characters.inspection },
+    report.frames.push({ name, sampled: true, source, bookmark,
+      requested: { ...(reviewPose ?? { inspection: s.characters.inspection }), ...(renderModes ? { renderModes } : {}) },
       viewport: page.viewportSize(), dpr: 1, seed: s.seed, gameTime: s.gameTime,
       camera: s.sceneSpace.outdoorCamera, characters: s.characters, merchant: s.merchant,
+      render: { atmosphere: s.atmosphere, optics: s.optics },
       shaderErrors: s.shaderErrors, drawCalls: s.drawCalls, triangles: s.triangles, graphicsBackend: s.graphicsBackend,
       pixels, pngBytes: bytes.length, pngSha256: digest(bytes) });
     console.log('CHARACTER_FRAME', name, JSON.stringify({ gameTime: s.gameTime, seconds: rig(s).seconds, gesture: rig(s).gesture }));
     await checkpoint();
     return s;
   } finally {
-    const release = await page.evaluate(token => window.__HOW_CAPTURE_HOLD__.end(token), hold.token);
-    assert.equal(release.released, true); assert.equal(release.held.world, hold.before.world, name + ': capture freezes world');
-    assert.equal(release.held.accumulator, hold.before.accumulator, name + ': capture preserves fixed-step remainder');
-    assert.deepEqual(release.held.input, hold.before.input, name + ': capture preserves inputs');
-    assert.equal(release.held.loop.frames, hold.before.loop.frames, name + ': no extra frame owner ran during capture');
-    report.holds.push({ name, worldSha256: digest(hold.before.world), frames: release.held.loop.frames });
+    try {
+      if (renderModes) await page.evaluate(() => window.__HOW_RENDER_REVIEW__.set({ atmosphere: 'final', optics: 'final' }));
+    } finally {
+      const release = await page.evaluate(token => window.__HOW_CAPTURE_HOLD__.end(token), hold.token);
+      assert.equal(release.released, true); assert.equal(release.held.world, hold.before.world, name + ': capture freezes world');
+      assert.equal(release.held.accumulator, hold.before.accumulator, name + ': capture preserves fixed-step remainder');
+      assert.deepEqual(release.held.input, hold.before.input, name + ': capture preserves inputs');
+      assert.equal(release.held.loop.frames, hold.before.loop.frames, name + ': no extra frame owner ran during capture');
+      report.holds.push({ name, worldSha256: digest(hold.before.world), frames: release.held.loop.frames });
+    }
   }
 }
 
@@ -277,7 +289,64 @@ async function wardrobeReview() {
   assert.deepEqual(gesture.player, base.player); assert.equal(gesture.gameTime, base.gameTime);
   flow.checks.push({ name: 'sampled-gesture', source: 'Paused wardrobe review of the actual loaded hero',
     gameTime: gesture.gameTime, baseline: rig(base), gesture: rig(gesture) });
+  await equipmentViews(base);
   await checkpoint();
+}
+
+async function equipmentViews(front) {
+  await enterPhase(flow.name + ': equipment camera and no-post views');
+  const inputs = report.captureInputs.equipmentViews;
+  flow.cameraControls = [];
+  async function pressCamera(name, count) {
+    if (await button('镜头').getAttribute('aria-expanded') !== 'true') await act(button('镜头'));
+    const control = button(name);
+    assert.equal(await control.isVisible(), true, name + ': real camera control is visible');
+    assert.equal(await control.isEnabled(), true, name + ': camera control is enabled in wardrobe inspection');
+    const before = await state(), camera = before.sceneSpace.outdoorCamera;
+    const yaw = camera.yaw + (name === '镜头右转' ? 1 : name === '镜头左转' ? -1 : 0) * inputs.rotationStepRadians * count;
+    const zoom = camera.zoom * Math.pow(inputs.zoomStep, (name === '放大' ? 1 : name === '缩小' ? -1 : 0) * count);
+    for (let i = 0; i < count; i++) await act(control);
+    await waitState(({ yaw, zoom }) => {
+      const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+      const c = s.sceneSpace.outdoorCamera;
+      return s.characters.inspection === 'wardrobe' && c.owner === 'character' &&
+        Math.abs(c.yaw - yaw) < 1e-8 && Math.abs(c.zoom - zoom) < 1e-8 &&
+        s.frameWork.pending === 0 && window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+    }, { yaw, zoom }, 90000);
+    const after = await state();
+    assert.equal(after.gameTime, front.gameTime, 'Camera inspection leaves game time unchanged');
+    assert.deepEqual(after.player, front.player, 'Camera inspection never turns or rescales the character');
+    flow.cameraControls.push({ name, count, before: camera, after: after.sceneSpace.outdoorCamera });
+    await act(button('镜头'));
+  }
+  const shot = (label, bookmark) => capture(flow.name + '-equipment-' + label + '-sampled', { seconds: 0 }, {
+    bookmark, source: 'Actual main-game starter equipment; visible camera button presses; paused at zero seconds',
+  });
+  await pressCamera('镜头右转', inputs.sideRightClicks);
+  const side = await shot('side', 'side: five right turns from the front inspector');
+  await pressCamera('镜头右转', inputs.rearRightClicks - inputs.sideRightClicks);
+  const rear = await shot('rear', 'rear: ten right turns from the front inspector');
+  await pressCamera('放大', inputs.zoomClicks);
+  const near = await shot('near', 'rear near scale: two zoom-in presses');
+  await pressCamera('缩小', inputs.zoomClicks * 2);
+  const far = await shot('far', 'rear far scale: two zoom-out presses from design scale');
+  await pressCamera('放大', inputs.zoomClicks);
+  await pressCamera('镜头左转', inputs.rearRightClicks);
+  const noPost = await capture(flow.name + '-equipment-no-post-sampled', { seconds: 0 }, {
+    renderModes: inputs.noPost, bookmark: 'front: same camera and pose as the initial idle frame',
+    source: 'Actual main-game starter equipment; existing atmosphere/optics inspection modes disabled',
+  });
+  assert.equal(noPost.atmosphere.mode, 'off'); assert.equal(noPost.optics.mode, 'off');
+  assert.ok(near.sceneSpace.outdoorCamera.fov < rear.sceneSpace.outdoorCamera.fov, 'Near scale narrows the actual effective FOV');
+  assert.ok(far.sceneSpace.outdoorCamera.fov > rear.sceneSpace.outdoorCamera.fov, 'Far scale widens the actual effective FOV');
+  const restored = await state();
+  assert.equal(restored.atmosphere.mode, 'final'); assert.equal(restored.optics.mode, 'final');
+  for (const key of ['yaw', 'elevation', 'zoom', 'fov']) assert.ok(
+    Math.abs(noPost.sceneSpace.outdoorCamera[key] - front.sceneSpace.outdoorCamera[key]) < 1e-8,
+    'No-post comparison restores the original front camera ' + key);
+  flow.checks.push({ name: 'equipment-camera-envelope', source: 'Actual UI camera controls and existing render review modes',
+    gameTime: front.gameTime, side: side.sceneSpace.outdoorCamera, rear: rear.sceneSpace.outdoorCamera,
+    near: near.sceneSpace.outdoorCamera, far: far.sceneSpace.outdoorCamera, noPost: noPost.sceneSpace.outdoorCamera });
 }
 
 async function reducedMotion() {
@@ -339,7 +408,7 @@ try {
   browser = await chromium.launch({ headless: true,
     ...(process.env.HOW_BROWSER_EXECUTABLE ? { executablePath: process.env.HOW_BROWSER_EXECUTABLE } : {}),
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  report.browser = browser.version(); await doctor();
+  report.browser = browser.version(); report.browserExecutable = process.env.HOW_BROWSER_EXECUTABLE ?? 'Playwright-managed Chromium'; await doctor();
   for (const viewport of report.captureInputs.viewports) {
     await fresh(viewport); await idlePair(); await pauseFreeze(); await wardrobeReview(); await reducedMotion();
     if (!flow.mobile) await desktopActions();
@@ -347,7 +416,14 @@ try {
     flow.samples = await page.evaluate(() => window.__HOW_CHARACTER_OBSERVATION__.samples);
     flow.status = 'passed'; flow.closing = true; await context.close(); context = null; page = null;
   }
-  assert.deepEqual(report.errors, []); assert.deepEqual(report.failedRequests, []); assert.equal(report.frames.length, 7);
+  assert.deepEqual(report.errors, []); assert.deepEqual(report.failedRequests, []);
+  const expectedFrames = report.flows.flatMap(({ name, mobile }) => [
+    name + '-idle-sampled', name + '-gesture-sampled', name + '-reduced-sampled',
+    ...['side', 'rear', 'near', 'far', 'no-post'].map(view => name + '-equipment-' + view + '-sampled'),
+    ...(!mobile ? ['desktop-action-sampled'] : []),
+  ]);
+  assert.deepEqual(report.frames.map(frame => frame.name).sort(), expectedFrames.sort(), 'Every original and equipment frame exists once');
+  report.expectedFrames = expectedFrames.length;
   report.status = 'passed';
 } catch (error) {
   report.status = 'failed'; report.phase = phase; report.failure = String(error); report.stack = error.stack; process.exitCode = 1;
