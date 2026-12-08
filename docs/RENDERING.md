@@ -1,5 +1,13 @@
 # 运行时、数据与资源管理
 
+## 近景资源需求（2026-12-08）
+
+首帧准备先解析最终相机、灯光与当前状态，再清空共用的分帧准备队列；区块提交后的可见集再次核对，随后按当前可见对象及需要的水面镜像选择 shader，调用 `compileAsync` 时仍使用正式场景的灯光和环境。`stats.entryWarmup` 记录选择数量、准备切片和墙钟等待，不将等待时间称为 GPU 时间。本地主角与存档时刻已排班村民属于首帧必需；未来村民外观在 GPU 首帧完成后串行加载，出场时才实例化。四种动物仍遵守原来的同步准入。
+
+林下植被在最终相机姿态确定后，根据当前、短前瞻、需要的水面镜像及实体阴影视锥压紧提交。蕨叶与细茎共享整株包围体，枯木各部件共享完整边界；转镜不重抽布局或颜色，静止视野不重复上传实例属性。站立树缓存只保留原有外部几何；真正的采伐树仍包含切口、纤维和倒伏解算。
+
+`surface-view-demand` 从实际水面三角构造保守分段边界，覆盖顶点波的高度余量；它仅判断资源需求，不替代水面几何、拾取或地形事实。不在视锥内的河段不触发整场倒影，关闭倒影时森林规划不再保留镜像集合。阴影所需的离屏树仍保留。细节与对照记录见[近景绘制范围](scopes/close-view-render-budget.md)。
+
 人物表面由 `content/character-surfaces.ts` 定义衣料、皮革、皮肤、头发和扣件的反射参数，`scene/character-surfaces.ts` 生成并缓存微结构贴图。导入模型保留原色图、顶点色和蒙皮；织纹使用绑定姿态的独立 UV，皮肤和五金保留原始顶点序。模板、换装附件、营地/林地装备与室内材质副本共用该物料身份，所有 GPU 资源仍归原场景 `Resources`。实现、诊断脚本与成本见[人物衣料](scopes/character-cloth-surfaces.md)。
 
 近景散石的固定规划由 `world/rock-layout.ts` 消费现有道路、树位和地表；`scene/terrain-rocks.ts` 对真实几何足迹取样，保持大石的可见轮廓在已有碰撞内，低矮嵌石使用单独露地上限。三类九种形体共享 320/120 三角的模板，静态实例按物理尺寸及内外区域选档，转镜头不换形或重抽。复用原循环、光照、天气与 Resources，不增加纹理或后处理目标。`?inspect=1&rockDebug=wireframe|normals|habitat` 与 `rocksCamp/rocksSlope/rocksBank/rocksDetail/rocksFar` 主游戏观察位用于诊断，`rocksBankPhone/rocksDetailPhone` 提供竖屏构图；`stats.rocks` 记录提交容量和接地值。实际验证与 PR #61 整合边界见[近景散石](scopes/terrain-aware-close-rocks.md)。

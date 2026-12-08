@@ -13,6 +13,10 @@ on:
       - 'src/scene/anchored-overlook.ts'
       - 'src/scene/camera-forecast.ts'
       - 'src/scene/forest-view-plan.ts'
+      - 'src/scene/surface-view-demand.ts'
+      - 'src/scene/entry-shader-warmup.ts'
+      - 'src/scene/actions/tree.js'
+      - 'src/scene/models.ts'
       - 'src/scene/understory*'
       - 'src/scene/expedition-vegetation.ts'
       - 'src/scene/forestry-presentation.ts'
@@ -26,6 +30,10 @@ on:
       - 'tests/expedition-crown-opacity.test.ts'
       - 'tests/anchored-overlook.test.ts'
       - 'tests/forest-view-plan.test.ts'
+      - 'tests/surface-view-demand.test.ts'
+      - 'tests/entry-shader-warmup.test.ts'
+      - 'tests/static-tree-surface.test.ts'
+      - 'tests/entry-models.test.ts'
       - 'tools/verification/frame-budget-review.mjs'
       - 'package.json'
       - 'package-lock.json'
@@ -64,6 +72,10 @@ jobs:
           tests/lifecycle.test.ts
           tests/understory-submission.test.ts
           tests/expedition-crown-opacity.test.ts
+          tests/surface-view-demand.test.ts
+          tests/entry-shader-warmup.test.ts
+          tests/static-tree-surface.test.ts
+          tests/entry-models.test.ts
       - name: Anchored camera behavior when included in this revision
         run: |
           if test -f tests/anchored-overlook.test.ts; then
@@ -84,5 +96,58 @@ jobs:
         with:
           name: frame-budget-review-evidence
           path: ${{ env.EVIDENCE_DIR }}/
+          if-no-files-found: warn
+          retention-days: 7
+  close-views:
+    name: close views (${{ matrix.revision }}, ${{ matrix.viewport }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [baseline, candidate]
+        viewport: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: matrix.revision == 'baseline'
+        with:
+          path: baseline
+          ref: ${{ github.event.pull_request.base.sha || 'main' }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: source/.nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        working-directory: source
+      - run: npm ci
+        if: matrix.revision == 'baseline'
+        working-directory: baseline
+      - name: Install WebGL browser and Chinese fonts
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+        working-directory: source
+      - name: Compare first view, close forest, creek and overview in the real game
+        run: node tools/verification/rocks-review.mjs
+        working-directory: source
+        env:
+          ROCK_REVIEW_ROOT: ${{ github.workspace }}/${{ matrix.revision == 'baseline' && 'baseline' || 'source' }}
+          ROCK_REVIEW_SUITE: ${{ matrix.viewport }}
+          ROCK_REVIEW_VIEWS: understory,creekNear,overview
+          ROCK_REVIEW_NO_POST_VIEW: understory
+          ROCK_REVIEW_TURN_VIEW: understory
+          ROCK_REVIEW_MOVEMENT: '0'
+          ROCK_EVIDENCE_DIR: ${{ runner.temp }}/close-view-budget
+      - name: Preserve paired images and exact resource counts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: close-view-budget-${{ matrix.revision }}-${{ matrix.viewport }}
+          path: ${{ runner.temp }}/close-view-budget/
           if-no-files-found: warn
           retention-days: 7

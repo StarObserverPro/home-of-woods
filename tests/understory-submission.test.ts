@@ -152,3 +152,68 @@ test('low cover follows the shared slope with planted roots and bounded road-edg
   const grouped=roots.filter((p,i)=>roots.some((q,j)=>i!==j&&Math.hypot(p.x-q.x,p.z-q.z)<.55));
   assert.ok(grouped.length>roots.length*.8,'The fixed instance budget forms volumes rather than scattered single tufts');
 });
+
+test('near views submit complete plants without losing in-frame parts, and rotating restores exact placements',t=>{
+  const {resources,understory,state,batches}=fixture();t.after(()=>resources.dispose());
+  const fern=batches.find(({mesh})=>mesh.name==='understory-fern')!,stems=batches.find(({mesh})=>mesh.name==='understory-stem')!;
+  const target=new THREE.Vector3(fern.matrices[12],fern.matrices[13],fern.matrices[14]);
+  const camera=new THREE.PerspectiveCamera(42,1.6,.1,80);
+  camera.position.copy(target).add(new THREE.Vector3(6,2,4));camera.lookAt(target);camera.updateMatrixWorld();
+  const sourceKeys=new Map(batches.map(batch=>[batch.mesh,Array.from({length:batch.count},(_,i)=>
+    Array.from(batch.matrices.slice(i*16,i*16+16)).join(',')+'|'+Array.from(batch.colors.slice(i*3,i*3+3)).join(','))]));
+  const matrix=new THREE.Matrix4(),bounds=new THREE.Sphere();
+  const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  understory.update(state,undefined,1,{camera,guard:2});
+  assert.ok(Number(understory.stats().instances)>0&&Number(understory.stats().instances)<Number(understory.stats().capacityInstances));
+  assert.equal(fern.mesh.count%84,0,'fern leaflets are retained by the complete plant bound');
+  assert.equal(stems.mesh.count%7,0);assert.equal(fern.mesh.count/84,stems.mesh.count/7,'retained fern leaves and stems belong to the same number of complete plants');
+  for(const batch of batches){
+    const actual=new Set(Array.from({length:batch.mesh.count},(_,i)=>Array.from(batch.mesh.instanceMatrix.array.slice(i*16,i*16+16)).join(',')+'|'+Array.from(batch.mesh.instanceColor!.array.slice(i*3,i*3+3)).join(',')));
+    for(const key of actual)assert.ok(sourceKeys.get(batch.mesh)!.includes(key),'view compaction preserves authored geometry transforms and tint pairs');
+    batch.mesh.geometry.computeBoundingSphere();
+    for(let i=0;i<batch.count;i++){
+      matrix.fromArray(batch.matrices,i*16);bounds.copy(batch.mesh.geometry.boundingSphere!).applyMatrix4(matrix);
+      if(frustum.intersectsSphere(bounds))assert.ok(actual.has(sourceKeys.get(batch.mesh)![i]),`${batch.mesh.name} keeps every possibly visible part`);
+    }
+  }
+  const counts=batches.map(({mesh})=>mesh.count),versions=batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version]);
+  for(let frame=0;frame<20;frame++)understory.update(state,undefined,1,{camera,guard:2});
+  assert.deepEqual(batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version]),versions,'unchanged visibility does not upload instance attributes');
+  const previous=camera.clone();camera.lookAt(camera.position.clone().multiplyScalar(2).sub(target));camera.updateMatrixWorld();
+  understory.update(state,undefined,1,{camera,guard:2});assert.notDeepEqual(batches.map(({mesh})=>mesh.count),counts);
+  understory.update(state,undefined,1,{camera,forecastCameras:[previous],guard:2});
+  batches.forEach(({mesh},i)=>assert.ok(mesh.count>=counts[i],'the bounded upcoming view is prepared before its plants enter the frame'));
+  understory.group.position.x=1000;understory.update(state,undefined,1,{camera:previous,guard:0});
+  assert.equal(understory.stats().instances,0,'parent transforms participate in the view bound');
+  understory.group.position.x=0;understory.update(state,undefined,1);
+  for(const batch of batches){
+    assert.equal(batch.mesh.count,batch.count);
+    assert.deepEqual(Float32Array.from(batch.mesh.instanceMatrix.array),batch.matrices);
+    assert.deepEqual(Float32Array.from(batch.mesh.instanceColor!.array),batch.colors);
+  }
+});
+
+test('understory view keeps reflected plants and offscreen casters while honoring lifecycle and residency',t=>{
+  const {resources,understory,state,batches}=fixture();t.after(()=>resources.dispose());
+  const fern=batches.find(({mesh})=>mesh.name==='understory-fern')!,stems=batches.find(({mesh})=>mesh.name==='understory-stem')!;
+  const target=new THREE.Vector3(fern.matrices[12],fern.matrices[13],fern.matrices[14]);
+  const camera=new THREE.PerspectiveCamera(30,1,.1,250);
+  camera.position.set(target.x+3,0,target.z+3);camera.lookAt(target.x,-target.y,target.z);camera.updateMatrixWorld();
+  understory.update(state,undefined,1,{camera,guard:0});
+  const direct=fern.mesh.count;understory.update(state,undefined,1,{camera,mirrorY:0,guard:0});
+  assert.ok(fern.mesh.count>direct,'the below-water view retains the reflected source plants');
+  assert.equal(fern.mesh.count%84,0);assert.equal(fern.mesh.count/84,stems.mesh.count/7);
+  const shadowCamera=new THREE.OrthographicCamera(-2,2,2,-2,.1,100);
+  shadowCamera.position.copy(target).add(new THREE.Vector3(0,30,0));shadowCamera.lookAt(target);shadowCamera.updateMatrixWorld();
+  fern.mesh.castShadow=stems.mesh.castShadow=true;
+  understory.update(state,undefined,1,{camera,shadowCamera,guard:0});
+  assert.ok(fern.mesh.count>direct,'solid shadow casters survive a color-frustum rejection');
+  const withShadow=fern.mesh.count;
+  fern.mesh.castShadow=stems.mesh.castShadow=false;understory.update(state,undefined,1,{camera,shadowCamera,guard:0});
+  assert.ok(fern.mesh.count<withShadow,'non-casters do not occupy the shadow-only submission');
+  understory.update(state,new Set(),2,{camera,mirrorY:0,guard:0});
+  assert.equal(understory.stats().instances,0,'view visibility does not resurrect unloaded chunks');
+  for(const life of Object.values(state.forestry.slots))life.status='falling';
+  understory.update(state,undefined,3,{camera,mirrorY:0,guard:0});
+  assert.equal(fern.mesh.count,0);assert.equal(stems.mesh.count,0,'view visibility cannot restore an inactive host');
+});

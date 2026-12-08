@@ -148,10 +148,13 @@ async function fresh(viewport) {
   assert.equal(initial.seed, flow.fixture.seed);
   const samples = await page.evaluate(() => window.__HOW_FRAME_REVIEW__.samples);
   const preparing = samples.filter(s => s.paused && s.loop.mode === 'presentation' && s.frameWork.pending > 0);
-  assert.ok(preparing.length > 0, 'Restoring the actual world must show queued work progressing while paused');
-  assert.ok(initial.frameWork.totalSteps > preparing[0].frameWork.totalSteps, 'Paused frames actually execute queued steps');
+  // Entry may finish the initial visible set before revealing the paused world.
+  // A successful preload must not be required to leave obsolete work behind.
+  assert.ok(initial.frameWork.totalSteps > 0, 'Startup actually executes its preparation queue');
+  if (preparing.length) assert.ok(initial.frameWork.totalSteps > preparing[0].frameWork.totalSteps, 'Remaining paused work executes queued steps');
   assert.ok(samples.filter(s => s.paused).every(s => s.worldUnchanged), 'Paused preparation never changes the world');
-  flow.pausedStartup = {samples:preparing.length, from:preparing[0].frameWork, to:initial.frameWork, worldSha256:digest(await readWorld())};
+  flow.pausedStartup = {samples:preparing.length, from:preparing[0]?.frameWork ?? null, to:initial.frameWork,
+    entryWarmup:initial.entryWarmup ?? null, worldSha256:digest(await readWorld())};
   console.log('PAUSED_CONVERGED', flow.name, JSON.stringify(flow.pausedStartup));
   await resume();
   await capture(flow.name + '-camp');

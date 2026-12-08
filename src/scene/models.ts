@@ -8,7 +8,8 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import {geometryContactTarget} from './axe-contact.ts';
 import {heightAt} from '../world/surface.ts';
 import { ENABLED_RUNTIME_MODELS } from '../content/assets.ts';
-import { LOCAL_CHARACTER_MODELS } from '../content/characters.ts';
+import { LOCAL_CHARACTER_MODELS, LOCAL_PLAYER } from '../content/characters.ts';
+import { scheduledVillager } from '../domain/village-visit.ts';
 import type { Tree } from "../world/layout.ts";
 import type { Resources } from "./resources.ts";
 import {makeTree} from './forest-shapes.js';
@@ -20,6 +21,12 @@ import type { EntryWarmup } from '../app/entry-warmup.ts';
 import {loadLocalCharacter} from './local-character-model.ts';
 import {applyCharacterSurfaces} from './character-surfaces.ts';
 import {createDetailedCabin} from './cabin/exterior.ts';
+
+/** Current player and any already scheduled visitor must be complete at reveal. */
+export function entryCharacterModels(time: number) {
+  const visitor = scheduledVillager(time);
+  return new Set<string>([LOCAL_PLAYER.model, ...(visitor ? [visitor.model] : [])]);
+}
 
 export class Models {
   barkSurface:ReturnType<typeof createBarkSurface>;
@@ -46,14 +53,23 @@ export class Models {
   templates = new Map<string, THREE.Group>();
   animations = new Map<string, THREE.AnimationClip[]>();
   private r: Resources;
+  private loadAbort = new AbortController();
+  private deferredCharacters: Array<() => Promise<void>> = [];
+  private deferredLoad: Promise<void> | null = null;
+  private deferredPending = 0;
+  private deferredTotal = 0;
   constructor(r: Resources) {
     this.r = r;
     this.barkSurface=createBarkSurface(r);
   }
-  async load(entry?: EntryWarmup) {
+  async load(entry?: EntryWarmup, initialTime = 0) {
+    entry?.signal.throwIfAborted();
+    this.loadAbort.signal.throwIfAborted();
     const loader = new GLTFLoader(new THREE.LoadingManager());
     const abortLoads = () => loader.manager.abort();
-    entry?.signal.addEventListener('abort', abortLoads, { once: true });
+    const abortEntry = () => this.loadAbort.abort(entry?.signal.reason);
+    entry?.signal.addEventListener('abort', abortEntry, { once: true });
+    this.loadAbort.signal.addEventListener('abort', abortLoads, { once: true });
     let failed = false;
     const register=(name:string,gltf:GLTF)=>{
       gltf.scene.traverse((o) => {
@@ -69,7 +85,7 @@ export class Models {
           o.receiveShadow = true;
         }
       });
-      if (!failed && !this.r.disposed){
+      if (!failed && !this.r.disposed && !this.loadAbort.signal.aborted){
         if(name==='ranger'||name==='visitor')applyCharacterSurfaces(this.r,gltf.scene,'kaykit');
         else if(name==='j01')applyCharacterSurfaces(this.r,gltf.scene,'j01');
         else if(name.startsWith('villager-'))applyCharacterSurfaces(this.r,gltf.scene,'np120');
@@ -93,14 +109,17 @@ export class Models {
         },
       };
     });
-    const local = import.meta.env?.DEV ? LOCAL_CHARACTER_MODELS.map(name => async () => {
+    const local = import.meta.env?.DEV ? LOCAL_CHARACTER_MODELS.map(name => ({name,load:async () => {
       try {
-        const model=await loadLocalCharacter(loader,name,entry?.signal);
+        const model=await loadLocalCharacter(loader,name,this.loadAbort.signal);
         if(model)register(name,model);
       } catch (error) {
-        if (!entry?.signal.aborted) console.warn(`Local character unavailable: ${name}`, error);
+        if (!this.loadAbort.signal.aborted) console.warn(`Local character unavailable: ${name}`, error);
       }
-    }) : [];
+    }})) : [];
+    const firstCharacters = entryCharacterModels(initialTime);
+    this.deferredCharacters = entry ? local.filter(job => !firstCharacters.has(job.name)).map(job => job.load) : [];
+    this.deferredTotal = this.deferredPending = this.deferredCharacters.length;
     async function loadBatch(tasks: Array<() => Promise<void>>) {
       let loaded = 0;
       await Promise.all(tasks.map(async load => {
@@ -114,10 +133,10 @@ export class Models {
         await entry.stage('campModels');
         await loadBatch(runtime.filter(job => !job.optional).map(job => job.load));
         await entry.stage('wildlifeModels');
-        await loadBatch([...runtime.filter(job => job.optional).map(job => job.load), ...local]);
+        await loadBatch([...runtime.filter(job => job.optional).map(job => job.load), ...local.filter(job => firstCharacters.has(job.name)).map(job => job.load)]);
         entry.signal.throwIfAborted();
       } else {
-        await loadBatch([...runtime.map(job => job.load), ...local]);
+        await loadBatch([...runtime.map(job => job.load), ...local.map(job => job.load)]);
       }
     } catch (error) {
       failed = true;
@@ -125,8 +144,25 @@ export class Models {
       this.animations.clear();
       throw error;
     } finally {
-      entry?.signal.removeEventListener('abort', abortLoads);
+      entry?.signal.removeEventListener('abort', abortEntry);
     }
+  }
+  loadDeferredCharacters(onLoaded: () => void = () => {}) {
+    if (!this.deferredLoad) this.deferredLoad = (async () => {
+      while (this.deferredCharacters.length && !this.r.disposed && !this.loadAbort.signal.aborted) {
+        // One optional file at a time, yielding between parses. Do not launch
+        // four unrelated skins against the first visible frame's GPU work.
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        if (this.r.disposed || this.loadAbort.signal.aborted) break;
+        await this.deferredCharacters.shift()!();
+        this.deferredPending = Math.max(0, this.deferredPending - 1);
+        if (!this.r.disposed && !this.loadAbort.signal.aborted) onLoaded();
+      }
+    })();
+    return this.deferredLoad;
+  }
+  loadStats() {
+    return {loaded:[...this.templates.keys()],deferredCharacters:this.deferredTotal,pendingCharacters:this.deferredPending,aborted:this.loadAbort.signal.aborted};
   }
   clone(name: string) {
     const source=this.templates.get(name);
@@ -146,7 +182,7 @@ export class Models {
     });root.updateWorldMatrix(true,false);return geometryContactTarget(geometry,root.matrixWorld);
   }
 
-  clear(){this.shapeTemplates.clear();this.templates.clear();this.animations.clear();}
+  clear(){this.loadAbort.abort();this.deferredCharacters=[];this.deferredPending=0;this.shapeTemplates.clear();this.templates.clear();this.animations.clear();}
   staticClone(name: string) {
     const source = this.templates.get(name)!;
     source.updateMatrixWorld(true);
@@ -184,7 +220,7 @@ export class Models {
   treeGeometry(kind: "pine" | "broadleaf", medium=true, tree?:Tree,distant=false) {
     return this.r.geometry(`merged-${kind}-${medium}-${tree?treeVisual(tree).key:"legacy"}-${distant}`, () => {
       const source=tree?this.sourceForTree(tree,distant):this.templates.get(kind)!;
-      const composed=medium&&(!tree||usesActionTree(tree))?createTree(source,kind):null;composed?.update(0,'climb',true,false);
+      const composed=medium&&(!tree||usesActionTree(tree))?createTree(source,kind,{staticOnly:true}):null;composed?.update(0,'climb',true,false);
       const treeRoot=composed?.root??source;treeRoot.updateMatrixWorld(true);
       const parts: THREE.BufferGeometry[] = [];
       treeRoot.traverse((o) => {

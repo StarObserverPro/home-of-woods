@@ -4,6 +4,7 @@ import { WATER_BUDGET } from '../content/scene-props.ts';
 import type { Resources } from './resources.ts';
 import { buildCreekSurfaceGeometry, buildCreekWaterSurfaces, createCreekShader, CREEK_DEBUG_MODES, type CreekDebugMode } from './creek-surface.ts';
 import { createCreekRapids } from './creek-rapids.ts';
+import { createSurfaceViewDemand } from './surface-view-demand.ts';
 
 type CreekLighting = {sunDirection: THREE.Vector3; sunColor: THREE.Color; sunIntensity: number};
 
@@ -31,13 +32,23 @@ export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE
     mesh.name = i === 0 ? 'upstream-continuation' : 'downstream-continuation'; group.add(mesh); return mesh;
   });
   const rapids = createCreekRapids(r); group.add(rapids.group);
+  const reflectionDemand = createSurfaceViewDemand([reflector, ...extensionMeshes]);
   const original = reflector.onBeforeRender;
   let frame = 0, passes = 0, enabled = true, reduced = false, disposed = false, mobile = false;
   let visualTime = 0, invalidated = true, lastDay = 1, reflectionPending = true;
+  let reflectionInView: boolean | null = null;
   let reviewTime: number | null = null, reviewResumeTime = 0, debugMode: CreekDebugMode = 'final';
   const reflectedCameraWorld = new THREE.Matrix4(), reflectedProjection = new THREE.Matrix4();
   let hasReflectedCamera = false;
   const surfaceTriangles = [geometry, ...extensionMeshes.map(mesh => mesh.geometry)].reduce((n, g) => n + (g.index?.count ?? 0) / 3, 0);
+  const updateReflectionView = (camera: THREE.Camera) => {
+    const visible = reflectionDemand.visibleFrom(camera);
+    // No water callback runs when the entire river is frustum-culled. The real
+    // frame owner also calls this, so its next visible frame refreshes at once.
+    if (!visible || reflectionInView === false && visible) invalidated = true;
+    reflectionInView = visible;
+    return visible;
+  };
   // All reaches share one mean-plane reflection, refreshed by the first visible
   // draw. Small geometric waves perturb its lookup; there is no second mirror.
   const beforeWater: THREE.Object3D['onBeforeRender'] = function(renderer, scene, camera, geometry, mat, group) {
@@ -47,7 +58,7 @@ export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE
     // Compare the actual draw camera so routes, orbit interpolation and zoom all
     // refresh the same bounded mirror cache without bypassing its frame budget.
     const cameraChanged = !hasReflectedCamera || !reflectedCameraWorld.equals(camera.matrixWorld) || !reflectedProjection.equals(camera.projectionMatrix);
-    if (!enabled || (!invalidated && ((reduced && !cameraChanged) || frame % (mobile ? WATER_BUDGET.mobileInterval : WATER_BUDGET.interval) !== 0))) return;
+    if (!enabled || !updateReflectionView(camera) || (!invalidated && ((reduced && !cameraChanged) || frame % (mobile ? WATER_BUDGET.mobileInterval : WATER_BUDGET.interval) !== 0))) return;
     invalidated = false;
     const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
     try {
@@ -64,9 +75,11 @@ export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE
   for (const mesh of extensionMeshes) mesh.onBeforeRender = beforeWater;
   return {
     group, reflectionTarget,
-    update(time: number, day: number, reduce: boolean, reflect: boolean, isMobile: boolean, light?: CreekLighting) {
+    reflectionVisibleFrom: (camera: THREE.Camera) => !disposed && reflectionDemand.visibleFrom(camera),
+    update(time: number, day: number, reduce: boolean, reflect: boolean, isMobile: boolean, light?: CreekLighting, camera?: THREE.Camera) {
       if (disposed) return;
       reflectionPending = true;
+      if (camera) updateReflectionView(camera);
       if (reviewTime !== null) visualTime = reviewTime;
       else if (!reduce) visualTime = time;
       reduced = reduce;
@@ -99,7 +112,7 @@ export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE
     invalidate() { invalidated = true; },
     stats: () => ({ reflectionSize: mobile ? WATER_BUDGET.mobileSize : WATER_BUDGET.desktopSize,
       interval: mobile ? WATER_BUDGET.mobileInterval : WATER_BUDGET.interval, reflectionPasses: passes,
-      renderTargets: 1, surfaceTriangles, waterDomain:waterDomain?.stats??null, rocks: rapids.stats().rocks, spray: rapids.stats().spray,
+      renderTargets: 1, surfaceTriangles, reflectionBounds: reflectionDemand.bounds, reflectionInView, waterDomain:waterDomain?.stats??null, rocks: rapids.stats().rocks, spray: rapids.stats().spray,
       foam: rapids.stats().foam, rapids: rapids.stats(), visualTime, debugMode, enabled, disposed }),
     dispose() {
       if (disposed) return; disposed = true; surface.visible = true; group.removeFromParent(); group.clear();

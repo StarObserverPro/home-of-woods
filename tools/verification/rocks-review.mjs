@@ -17,6 +17,8 @@ const suite = process.env.ROCK_REVIEW_SUITE ?? 'all';
 const presets = (process.env.ROCK_REVIEW_VIEWS ?? 'rocksCamp,rocksSlope,rocksBank,rocksDetail,rocksFar').split(',');
 const debugMode = process.env.ROCK_REVIEW_DEBUG ?? 'final';
 const directApp = process.env.ROCK_REVIEW_DIRECT_APP === '1';
+const noPostView = process.env.ROCK_REVIEW_NO_POST_VIEW ?? 'rocksDetail';
+const turnView = process.env.ROCK_REVIEW_TURN_VIEW ?? 'rocksCamp';
 const phonePresetOverrides = { rocksDetail: 'rocksDetailPhone', rocksBank: 'rocksBankPhone' };
 assert.ok(['all', 'desktop', 'phone'].includes(suite), 'Unknown review suite');
 assert.ok(out !== root && !out.startsWith(root + path.sep), 'Keep evidence outside the repository');
@@ -203,6 +205,8 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
     report.frames.push({ name, preset: s.scenePreset, modes, viewport: flow.viewport, dpr: 1, seed: s.seed, gameTime: s.gameTime,
       worldSha256: digest(JSON.stringify(s.worldState)), camera: s.sceneSpace.outdoorCamera, model: s.characters.model,
       appearance: s.appearance, rocks: s.rocks ?? s.scenery?.rocks ?? null, drawCalls: s.drawCalls, triangles: s.triangles,
+      entryWarmup: s.entryWarmup ?? null, streaming: s.streaming, understory: s.understory, forestView: s.forestView,
+      river: s.river, optics: s.optics, frameWork: s.frameWork,
       gpu: s.gpu, resources: s.resources, frameMsP50: s.frameMsP50, frameMsP95: s.frameMsP95,
       graphicsBackend: s.graphicsBackend, shaderErrors: s.shaderErrors, webgl: image.webgl,
       pngBytes: bytes.length, pngSha256: digest(bytes) });
@@ -220,21 +224,21 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
 async function review() {
   for (const preset of presets) {
     const selected = await inspect(preset); await capture(`${flow.name}-${selected}-${debugMode}`);
-    if (preset === 'rocksDetail' && debugMode === 'final') {
+    if (preset === noPostView && debugMode === 'final') {
       const before = await state(); const after = await capture(`${flow.name}-${selected}-no-post`, { atmosphere: 'off', optics: 'off' });
       assert.deepEqual(after.sceneSpace.outdoorCamera, before.sceneSpace.outdoorCamera, 'No-post uses the same camera');
       assert.deepEqual(after.player, before.player, 'No-post preserves player pose');
     }
   }
-  if (debugMode === 'final' && presets.includes('rocksCamp')) {
-    await inspect('rocksCamp');
+  if (debugMode === 'final' && presets.includes(turnView)) {
+    await inspect(turnView);
     const before = await state();
     if (await button('镜头').getAttribute('aria-expanded') !== 'true') await button('镜头').click();
     const right = page.getByRole('button', { name: '镜头右转', exact: true });
     assert.equal(await right.count(), 1, 'Actual camera right-turn control exists');
     {
       for (let i = 1; i <= 2; i++) {
-        await right.click(); await capture(`${flow.name}-rocksCamp-turn-${i}`);
+        await right.click(); await capture(`${flow.name}-${turnView}-turn-${i}`);
       }
       const after = await state();
       assert.equal(after.gameTime, before.gameTime); assert.deepEqual(after.player, before.player);
