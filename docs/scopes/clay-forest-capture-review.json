@@ -1,0 +1,973 @@
+{
+  "schemaVersion": 1,
+  "stage": "First integrated geometry before the action crown normal preservation fix",
+  "workflowRun": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48184290845",
+  "candidateBranchHead": "979c298af90271447aa9fac895bf91288645cab3",
+  "captureAndPairingStatus": "passed",
+  "pairCount": 22,
+  "scope": "Real main game, shared runtime and renderer; matching starter state, lighting, viewport and authored bookmarks.",
+  "limitations": [
+    "This capture predates the action crown normal preservation fix and the dedicated shrub bookmark. Final revision status is maintained in PR #74.",
+    "Software WebGL and phone viewport emulation do not establish physical GPU performance.",
+    "Paused adjacent camera poses do not establish continuous-motion shimmer.",
+    "The close root bookmark crops two front root tips; root shoulders retain some polygonal joints."
+  ],
+  "reports": {
+    "desktop": {
+      "baselineRevision": "4c3af725b7151dece4769a92cd4b2fdcffa70c9d",
+      "candidateMergeRevision": "b5df0deccbced67be61e2d5221bb475ebac94a29",
+      "inputs": {
+        "seed": 104729,
+        "gameTime": 0,
+        "hour": 14,
+        "weather": "sunny",
+        "dpr": 1,
+        "presets": [
+          "understory",
+          "branches",
+          "rocksDetail",
+          "regenerationEdge",
+          "overview"
+        ],
+        "phonePresetOverrides": {
+          "rocksDetail": "rocksDetailPhone",
+          "rocksBank": "rocksBankPhone"
+        },
+        "cameraBookmarks": {
+          "understory": {
+            "target": [
+              -10.25,
+              0.3,
+              13.8
+            ],
+            "heightAnchor": [
+              -10.25,
+              13.8
+            ],
+            "yaw": 0.45,
+            "elevation": 0.23,
+            "distance": 6.5,
+            "zoom": 1,
+            "review": "The existing camp-edge fern colony: connected curved fronds, rounded thick leaflets and planted roots."
+          },
+          "branches": {
+            "target": [
+              -54,
+              1.8,
+              6
+            ],
+            "heightAnchor": [
+              -54,
+              6
+            ],
+            "yaw": 1,
+            "elevation": 0.12,
+            "distance": 8,
+            "zoom": 1,
+            "review": "The tent-slope Douglas fir: broad trunk depressions and rounded root attachment without changing the tree identity."
+          },
+          "rocksDetail": {
+            "target": [
+              -27.4,
+              0.25,
+              20.7
+            ],
+            "heightAnchor": [
+              -27.4,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "distance": 5.2,
+            "zoom": 1,
+            "review": "Existing path-edge grass and ground: grouped clay forms, readable soil and living cover, no fine gritty noise."
+          },
+          "rocksDetailPhone": {
+            "target": [
+              -27.4,
+              0.25,
+              20.7
+            ],
+            "heightAnchor": [
+              -27.4,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "distance": 5.2,
+            "zoom": 1,
+            "review": "The same ground bookmark in the phone viewport."
+          }
+        },
+        "groundView": "rocksDetail",
+        "viewports": [
+          {
+            "width": 1100,
+            "height": 760
+          },
+          {
+            "width": 390,
+            "height": 844
+          }
+        ]
+      },
+      "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+      "model": "KayKit R3",
+      "captureStatus": "passed-automated",
+      "errors": [],
+      "warnings": [],
+      "failedRequests": [],
+      "checks": [
+        {
+          "name": "paused-adjacent-camera-turns",
+          "result": "passed"
+        },
+        {
+          "name": "normal-keyboard-movement-after-inspection",
+          "result": "passed"
+        }
+      ],
+      "pairs": [
+        {
+          "name": "desktop-default-follow-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -36.814877996675726,
+              23.15,
+              15.881866512007031
+            ],
+            "target": [
+              -35,
+              23.15,
+              2
+            ],
+            "yaw": -0.13,
+            "elevation": 0,
+            "zoom": 0.76,
+            "fov": 51.18028538031172,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 732,
+            "candidate": 732
+          },
+          "triangles": {
+            "baseline": 1722291,
+            "candidate": 1782303
+          },
+          "pngSha256": {
+            "baseline": "c88dfecb53bb0c39834c8f0f2537436b00b55399c156f2b2e24ffb0d352850d3",
+            "candidate": "76281609b6453af2a064356894ca190645a4811d16cbd57477f1720adcb47541"
+          }
+        },
+        {
+          "name": "desktop-understory-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -7.497176396927152,
+              24.25881792703201,
+              19.498778046264984
+            ],
+            "target": [
+              -10.25,
+              22.776964024053285,
+              13.8
+            ],
+            "yaw": 0.45,
+            "elevation": 0.23,
+            "zoom": 1,
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 554,
+            "candidate": 554
+          },
+          "triangles": {
+            "baseline": 1026495,
+            "candidate": 1062897
+          },
+          "pngSha256": {
+            "baseline": "91ccb33173942330fe240e6130400b7ec0c5364bf0f3664235c9cb6f2fd6d571",
+            "candidate": "2cbe676e48482ec76a2e427dfa15a38c96087fcab33f19c6adf1b86197ff07b9"
+          }
+        },
+        {
+          "name": "desktop-understory-no-post",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -7.497176396927152,
+              24.25881792703201,
+              19.498778046264984
+            ],
+            "target": [
+              -10.25,
+              22.776964024053285,
+              13.8
+            ],
+            "yaw": 0.45,
+            "elevation": 0.23,
+            "zoom": 1,
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 554,
+            "candidate": 554
+          },
+          "triangles": {
+            "baseline": 1026495,
+            "candidate": 1062897
+          },
+          "pngSha256": {
+            "baseline": "4aa6d3c9ceb70cccb5d3b71e98e013d803357907a8ea0a4dafdad5e2f12ea607",
+            "candidate": "08134d0e3bf6c572fc39de38986c94402a9244e76926c85372e0c64581ce5bb8"
+          }
+        },
+        {
+          "name": "desktop-branches-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -47.3166427156981,
+              24.875959177009353,
+              10.29133436190117
+            ],
+            "target": [
+              -54,
+              23.918261518698,
+              6
+            ],
+            "yaw": 1,
+            "elevation": 0.12,
+            "zoom": 1,
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 482,
+            "candidate": 482
+          },
+          "triangles": {
+            "baseline": 958866,
+            "candidate": 989654
+          },
+          "pngSha256": {
+            "baseline": "b39510f3860995e9bf4b8478477864aab3bc0fb11e644e7798198203777e3003",
+            "candidate": "2335a83fad74f9a49dc99946d2490f54aeeba81de75e25b30eda71a243734008"
+          }
+        },
+        {
+          "name": "desktop-rocksDetail-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -24.2201259224579,
+              21.387887331089267,
+              24.475279525753216
+            ],
+            "target": [
+              -27.4,
+              19.752141215885455,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "zoom": 1,
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 554,
+            "candidate": 554
+          },
+          "triangles": {
+            "baseline": 1018327,
+            "candidate": 1049703
+          },
+          "pngSha256": {
+            "baseline": "b51ec30720adeaf5b95373cbabf69a75538c802ca2c878bc4d75093f36b0c6a5",
+            "candidate": "c25a686e62a3ba9844e445e4fb3cbb92f09dbe6a55ee20d81a665e604475394f"
+          }
+        },
+        {
+          "name": "desktop-rocksDetail-ground-normal",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -24.2201259224579,
+              21.387887331089267,
+              24.475279525753216
+            ],
+            "target": [
+              -27.4,
+              19.752141215885455,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "zoom": 1,
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 554,
+            "candidate": 554
+          },
+          "triangles": {
+            "baseline": 1018327,
+            "candidate": 1049703
+          },
+          "pngSha256": {
+            "baseline": "c3429683b0da7063f26222ccf80203be683f1a0a91c42dcb989b784d7a86743c",
+            "candidate": "439383e22349c5053fb2818a531c65c25ec2f6422f5d118584fcca76067994f3"
+          }
+        },
+        {
+          "name": "desktop-rocksDetail-ground-identity",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -24.2201259224579,
+              21.387887331089267,
+              24.475279525753216
+            ],
+            "target": [
+              -27.4,
+              19.752141215885455,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "zoom": 1,
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 554,
+            "candidate": 554
+          },
+          "triangles": {
+            "baseline": 1018327,
+            "candidate": 1049703
+          },
+          "pngSha256": {
+            "baseline": "d017361162d1373b5760bf5125785b8ed5add6af4b2d1fdbbfcab0adda13e9fd",
+            "candidate": "e835533ee27d12d53005b7569b3e3b46f1d8cef8d464375e6d161d810c1c4a90"
+          }
+        },
+        {
+          "name": "desktop-regenerationEdge-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -31.595947254216142,
+              22.280201136213734,
+              20.07471229240141
+            ],
+            "target": [
+              -22,
+              20.7,
+              29
+            ],
+            "yaw": -2.32,
+            "elevation": 0.12,
+            "zoom": 0.84,
+            "fov": 46.85396692251245,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 679,
+            "candidate": 679
+          },
+          "triangles": {
+            "baseline": 1594822,
+            "candidate": 1633294
+          },
+          "pngSha256": {
+            "baseline": "538fb9929f9e98c1f1897840a6a0ae76536306e2a7e529c16f0ec4477eaa6fdc",
+            "candidate": "79307552e4d6fa57f7f5c57644238d41acaacc139dc37708d4e2906b49205cd7"
+          }
+        },
+        {
+          "name": "desktop-overview-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -19.95027173064942,
+              57.16267782769365,
+              129.35351404515885
+            ],
+            "target": [
+              -5,
+              24,
+              15
+            ],
+            "yaw": -0.13,
+            "elevation": 0.28,
+            "zoom": 0.76,
+            "fov": 51.18028538031172,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 1340,
+            "candidate": 1340
+          },
+          "triangles": {
+            "baseline": 2532545,
+            "candidate": 2643233
+          },
+          "pngSha256": {
+            "baseline": "2caa414a748aa39be7694c845b233f58e907c0aad16ed6c8bcd847c86d96fd3e",
+            "candidate": "91053cacdf3ab3734702c2062ae3ecb5c169112eba1839b2e33d8c47d1b969af"
+          }
+        },
+        {
+          "name": "desktop-understory-turn-1",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -5.709974126751638,
+              24.25881792703201,
+              18.209339415429728
+            ],
+            "target": [
+              -10.25,
+              22.776964024053285,
+              13.8
+            ],
+            "yaw": 0.8,
+            "elevation": 0.23,
+            "zoom": 1,
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 599,
+            "candidate": 599
+          },
+          "triangles": {
+            "baseline": 1046727,
+            "candidate": 1082475
+          },
+          "pngSha256": {
+            "baseline": "0b49e0bbc5c704bd1efeb174022d2920b9513a9d505e9aea43b29b85663b4a87",
+            "candidate": "ceb0d33ef931ad548bf0bfda8dffe39acec6deeec6fc5ee7fdba8ca4599656c7"
+          }
+        },
+        {
+          "name": "desktop-understory-turn-2",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -4.473270761171642,
+              24.25881792703201,
+              16.385248210809216
+            ],
+            "target": [
+              -10.25,
+              22.776964024053285,
+              13.8
+            ],
+            "yaw": 1.15,
+            "elevation": 0.23,
+            "zoom": 1,
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "drawCalls": {
+            "baseline": 636,
+            "candidate": 636
+          },
+          "triangles": {
+            "baseline": 1072783,
+            "candidate": 1111137
+          },
+          "pngSha256": {
+            "baseline": "ea0fcc71ed28c760d680aa8a84f79edbfd0ae6525afef7eadca613402da1cf5e",
+            "candidate": "8d3f4b2b89c205364522af43bd2a3e9d3317dad334c93933fd3b1daf7dff2f92"
+          }
+        }
+      ]
+    },
+    "phone": {
+      "baselineRevision": "4c3af725b7151dece4769a92cd4b2fdcffa70c9d",
+      "candidateMergeRevision": "b5df0deccbced67be61e2d5221bb475ebac94a29",
+      "inputs": {
+        "seed": 104729,
+        "gameTime": 0,
+        "hour": 14,
+        "weather": "sunny",
+        "dpr": 1,
+        "presets": [
+          "understory",
+          "branches",
+          "rocksDetail",
+          "regenerationEdge",
+          "overview"
+        ],
+        "phonePresetOverrides": {
+          "rocksDetail": "rocksDetailPhone",
+          "rocksBank": "rocksBankPhone"
+        },
+        "cameraBookmarks": {
+          "understory": {
+            "target": [
+              -10.25,
+              0.3,
+              13.8
+            ],
+            "heightAnchor": [
+              -10.25,
+              13.8
+            ],
+            "yaw": 0.45,
+            "elevation": 0.23,
+            "distance": 6.5,
+            "zoom": 1,
+            "review": "The existing camp-edge fern colony: connected curved fronds, rounded thick leaflets and planted roots."
+          },
+          "branches": {
+            "target": [
+              -54,
+              1.8,
+              6
+            ],
+            "heightAnchor": [
+              -54,
+              6
+            ],
+            "yaw": 1,
+            "elevation": 0.12,
+            "distance": 8,
+            "zoom": 1,
+            "review": "The tent-slope Douglas fir: broad trunk depressions and rounded root attachment without changing the tree identity."
+          },
+          "rocksDetail": {
+            "target": [
+              -27.4,
+              0.25,
+              20.7
+            ],
+            "heightAnchor": [
+              -27.4,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "distance": 5.2,
+            "zoom": 1,
+            "review": "Existing path-edge grass and ground: grouped clay forms, readable soil and living cover, no fine gritty noise."
+          },
+          "rocksDetailPhone": {
+            "target": [
+              -27.4,
+              0.25,
+              20.7
+            ],
+            "heightAnchor": [
+              -27.4,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "distance": 5.2,
+            "zoom": 1,
+            "review": "The same ground bookmark in the phone viewport."
+          }
+        },
+        "groundView": "rocksDetail",
+        "viewports": [
+          {
+            "width": 1100,
+            "height": 760
+          },
+          {
+            "width": 390,
+            "height": 844
+          }
+        ]
+      },
+      "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+      "model": "KayKit R3",
+      "captureStatus": "passed-automated",
+      "errors": [],
+      "warnings": [],
+      "failedRequests": [],
+      "checks": [
+        {
+          "name": "paused-adjacent-camera-turns",
+          "result": "passed"
+        }
+      ],
+      "pairs": [
+        {
+          "name": "phone-default-follow-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -36.814877996675726,
+              23.15,
+              15.881866512007031
+            ],
+            "target": [
+              -35,
+              23.15,
+              2
+            ],
+            "yaw": -0.13,
+            "elevation": 0,
+            "zoom": 0.76,
+            "fov": 36.55486910083039,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 556,
+            "candidate": 556
+          },
+          "triangles": {
+            "baseline": 1056982,
+            "candidate": 1091654
+          },
+          "pngSha256": {
+            "baseline": "03381eb7848052fe923eb4a2844d479b8d82ef16781f4ffb9631bad28c6110eb",
+            "candidate": "fa1025887393506d672f4936eff6e699560c8814f25fbb48f5b80ef48667a652"
+          }
+        },
+        {
+          "name": "phone-understory-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -7.497176396927152,
+              24.25881792703201,
+              19.498778046264984
+            ],
+            "target": [
+              -10.25,
+              22.776964024053285,
+              13.8
+            ],
+            "yaw": 0.45,
+            "elevation": 0.23,
+            "zoom": 1,
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 559,
+            "candidate": 559
+          },
+          "triangles": {
+            "baseline": 1068999,
+            "candidate": 1111839
+          },
+          "pngSha256": {
+            "baseline": "75f35ff38db4f1df9f7f0783ca7c83182fa642bd7f2ee1d68353b11e5a82a073",
+            "candidate": "5c4e5bf9298d5012d240f5603331427a4c47a5f24daaf6f095b74a8bae962ff9"
+          }
+        },
+        {
+          "name": "phone-understory-no-post",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -7.497176396927152,
+              24.25881792703201,
+              19.498778046264984
+            ],
+            "target": [
+              -10.25,
+              22.776964024053285,
+              13.8
+            ],
+            "yaw": 0.45,
+            "elevation": 0.23,
+            "zoom": 1,
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 559,
+            "candidate": 559
+          },
+          "triangles": {
+            "baseline": 1068999,
+            "candidate": 1111839
+          },
+          "pngSha256": {
+            "baseline": "3c5f761d0daa5fae742272e71709ffd3d21924b8639d19d8fbeb03adccf27b13",
+            "candidate": "8a7742edf437f770d10f7bbb99963a8a5e555165d715afc40eedf4bd9c2572ed"
+          }
+        },
+        {
+          "name": "phone-branches-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -47.3166427156981,
+              24.875959177009353,
+              10.29133436190117
+            ],
+            "target": [
+              -54,
+              23.918261518698,
+              6
+            ],
+            "yaw": 1,
+            "elevation": 0.12,
+            "zoom": 1,
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 480,
+            "candidate": 480
+          },
+          "triangles": {
+            "baseline": 952364,
+            "candidate": 984004
+          },
+          "pngSha256": {
+            "baseline": "b1f7a4a9cd7544410d7a5814545308150403a5fdf21c832581afd484f2d8d13e",
+            "candidate": "36da89b4bb99d61afb1a8133092e80839851d3a5bdd5f1e2bca770e20d917c71"
+          }
+        },
+        {
+          "name": "phone-rocksDetailPhone-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -24.2201259224579,
+              21.387887331089267,
+              24.475279525753216
+            ],
+            "target": [
+              -27.4,
+              19.752141215885455,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "zoom": 1,
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 520,
+            "candidate": 520
+          },
+          "triangles": {
+            "baseline": 992395,
+            "candidate": 1023431
+          },
+          "pngSha256": {
+            "baseline": "d5f9244b61c3c962451e944346e089e897eb3fd8f7df95ed340bf08ee3fb4cf9",
+            "candidate": "5164a7fe40a3339eb5f9f04e0254501ccba492479cac541660bce9521dc90b89"
+          }
+        },
+        {
+          "name": "phone-rocksDetailPhone-ground-normal",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -24.2201259224579,
+              21.387887331089267,
+              24.475279525753216
+            ],
+            "target": [
+              -27.4,
+              19.752141215885455,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "zoom": 1,
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 520,
+            "candidate": 520
+          },
+          "triangles": {
+            "baseline": 992395,
+            "candidate": 1023431
+          },
+          "pngSha256": {
+            "baseline": "843ce80951ab43f1614cc1a872ef02bdf20714008e07f4fbcad99e84c4536a32",
+            "candidate": "f0282199e52424e1730a6b2b884f653231cbb4df947460a92af41c319ba113bd"
+          }
+        },
+        {
+          "name": "phone-rocksDetailPhone-ground-identity",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -24.2201259224579,
+              21.387887331089267,
+              24.475279525753216
+            ],
+            "target": [
+              -27.4,
+              19.752141215885455,
+              20.7
+            ],
+            "yaw": 0.7,
+            "elevation": 0.32,
+            "zoom": 1,
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 520,
+            "candidate": 520
+          },
+          "triangles": {
+            "baseline": 992395,
+            "candidate": 1023431
+          },
+          "pngSha256": {
+            "baseline": "96f094b5d3d9c46778aad8f22160aeb6fa7240bc9f1fcf792b60d31fa6a60092",
+            "candidate": "961322ab6de3a3a6cf7295b07e8c103437ed93f90cd4aec1da289ab21afedab1"
+          }
+        },
+        {
+          "name": "phone-regenerationEdge-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -31.595947254216142,
+              22.280201136213734,
+              20.07471229240141
+            ],
+            "target": [
+              -22,
+              20.7,
+              29
+            ],
+            "yaw": -2.32,
+            "elevation": 0.12,
+            "zoom": 0.84,
+            "fov": 56.88193284015862,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 625,
+            "candidate": 625
+          },
+          "triangles": {
+            "baseline": 1517170,
+            "candidate": 1555006
+          },
+          "pngSha256": {
+            "baseline": "94d5b0ec2cde496cee1939354e9de2332650f6aab18cc42e04f35febefb8bb20",
+            "candidate": "733f9e4d183e330a11da5eff207f3a72d7c9763305e1707b0ea8c6170b62002a"
+          }
+        },
+        {
+          "name": "phone-overview-final",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -19.95027173064942,
+              57.16267782769365,
+              129.35351404515885
+            ],
+            "target": [
+              -5,
+              24,
+              15
+            ],
+            "yaw": -0.13,
+            "elevation": 0.28,
+            "zoom": 0.76,
+            "fov": 61.81245235259392,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 1110,
+            "candidate": 1110
+          },
+          "triangles": {
+            "baseline": 2112311,
+            "candidate": 2189119
+          },
+          "pngSha256": {
+            "baseline": "ef86fb0dc8954314e039094ab8b3e7954ee7b711da6aa5b12169b26afa46adff",
+            "candidate": "10e92cf9223784ab2c2794e099eb997fdd8f35e9d866396b856984ff7329a01e"
+          }
+        },
+        {
+          "name": "phone-understory-turn-1",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -5.709974126751638,
+              24.25881792703201,
+              18.209339415429728
+            ],
+            "target": [
+              -10.25,
+              22.776964024053285,
+              13.8
+            ],
+            "yaw": 0.8,
+            "elevation": 0.23,
+            "zoom": 1,
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 595,
+            "candidate": 595
+          },
+          "triangles": {
+            "baseline": 1067693,
+            "candidate": 1111207
+          },
+          "pngSha256": {
+            "baseline": "9bc49cdc79a56bf933f9c37b316a26ac628b476027ed6cb08190db5f03c01f07",
+            "candidate": "25ffb8450b6f772e78aed859b8b79db745b072d32fd64f0722334f52d6f471cc"
+          }
+        },
+        {
+          "name": "phone-understory-turn-2",
+          "exactCameraPose": true,
+          "camera": {
+            "position": [
+              -4.473270761171642,
+              24.25881792703201,
+              16.385248210809216
+            ],
+            "target": [
+              -10.25,
+              22.776964024053285,
+              13.8
+            ],
+            "yaw": 1.15,
+            "elevation": 0.23,
+            "zoom": 1,
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "drawCalls": {
+            "baseline": 583,
+            "candidate": 583
+          },
+          "triangles": {
+            "baseline": 1045241,
+            "candidate": 1084699
+          },
+          "pngSha256": {
+            "baseline": "d086ba64d418c5e539fd8492eb49070228c4b156fbbff12b8581a31003918779",
+            "candidate": "cf8fec8f6c0cb9b7beaa8256e216d0909ce2c8a34ab9448edb7f80d14bd51a3b"
+          }
+        }
+      ]
+    }
+  }
+}
