@@ -178,7 +178,7 @@ test('droplets emerge next to real transformed stone waterlines and remain posit
   } finally { resources.dispose(); }
 });
 
-test('reduced motion freezes water, foam and spray together while lighting and reflection quality remain responsive', () => {
+test('reduced motion freezes the water field while moving cameras refresh one budgeted reflection and stationary cameras reuse it', () => {
   const { resources, creek } = creekFixture();
   try {
     const water = mesh<THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>(creek.group, 'bounded-planar-river-reflection');
@@ -186,19 +186,87 @@ test('reduced motion freezes water, foam and spray together while lighting and r
     const drops = mesh<THREE.InstancedMesh>(creek.group, 'rock-shoulder-spray');
     creek.update(.9, 1, false, true, false);
     const before = Array.from(drops.instanceMatrix.array);
-    creek.update(9, .4, true, true, true);
-    assert.equal(water.material.uniforms.time.value, .9);
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1.4, .1, 1000);
+    scene.add(creek.group); scene.updateMatrixWorld(true);
+    camera.position.set(2, 4, 57); camera.lookAt(4.6, WORLD.waterY, 54); camera.updateMatrixWorld();
+    let currentTarget: THREE.WebGLRenderTarget | null = null, renders = 0, clock = 2;
+    // Exercise Three's real Reflector callback and projection update. Only its
+    // GPU submission is replaced, so this tests camera-driven cache behavior
+    // rather than duplicating the scheduling predicate in the assertion.
+    const renderer = {
+      autoClear: true, xr: { enabled: true }, shadowMap: { autoUpdate: true },
+      state: { buffers: { depth: { setMask() {} } } },
+      getRenderTarget: () => currentTarget,
+      setRenderTarget(target: THREE.WebGLRenderTarget | null) { currentTarget = target; },
+      render(actualScene: THREE.Scene, reflectedCamera: THREE.Camera) {
+        assert.equal(actualScene, scene);
+        assert.equal(currentTarget, creek.reflectionTarget);
+        close(reflectedCamera.position.y, 2 * WORLD.waterY - camera.position.y, 1e-8, 'actual mirrored camera height');
+        renders++;
+      },
+    };
+    for (const mobile of [false, true]) {
+      const interval = mobile ? WATER_BUDGET.mobileInterval : WATER_BUDGET.interval;
+      const draw = () => {
+        clock += 1 / 60; camera.updateMatrixWorld();
+        creek.update(clock, .4, true, true, mobile);
+        water.onBeforeRender(renderer as unknown as THREE.WebGLRenderer, scene, camera, water.geometry, water.material, creek.group);
+        const afterFirstDraw = renders;
+        water.onBeforeRender(renderer as unknown as THREE.WebGLRenderer, scene, camera, water.geometry, water.material, creek.group);
+        assert.equal(renders, afterFirstDraw, 'multiple water draws share one reflection update');
+        assert.equal(currentTarget, null);
+        assert.equal(renderer.xr.enabled, true);
+        assert.equal(renderer.shadowMap.autoUpdate, true);
+      };
+      const frames = (count: number) => { for (let i = 0; i < count; i++) draw(); };
+      draw(); // Initial lighting/quality changes invalidate the cached mirror.
+      const initial = renders;
+      frames(interval * 2);
+      assert.equal(renders, initial, 'a stationary reduced-motion camera reuses its reflection');
+      const previousProjection = water.material.uniforms.textureMatrix.value.clone() as THREE.Matrix4;
+      camera.position.x += .7; camera.lookAt(4.6, WORLD.waterY, 54);
+      frames(interval);
+      assert.equal(renders, initial + 1, 'translation/orbit refreshes within the existing interval');
+      assert.ok(!previousProjection.equals(water.material.uniforms.textureMatrix.value), 'the actual projected reflection follows the new view');
+      frames(interval * 2);
+      assert.equal(renders, initial + 1, 'the refreshed stationary view is cached again');
+      camera.zoom += .15; camera.updateProjectionMatrix();
+      frames(interval);
+      assert.equal(renders, initial + 2, 'zoom alone also invalidates the view-dependent cache');
+      for (let i = 0; i < interval * 2; i++) { camera.position.x += .02; draw(); }
+      assert.equal(renders, initial + 4, 'continuous camera movement preserves the 3/4-frame reflection budget');
+      assert.equal(water.material.uniforms.time.value, .9);
+      assert.equal(foam.material.uniforms.time.value, .9);
+      assert.deepEqual(Array.from(drops.instanceMatrix.array), before, 'camera refresh does not animate spray');
+      assert.equal(water.material.uniforms.day.value, .4);
+      assert.equal(foam.material.uniforms.day.value, .4);
+      assert.equal(creek.reflectionTarget.width, mobile ? WATER_BUDGET.mobileSize : WATER_BUDGET.desktopSize);
+    }
+    for (const [time, mode] of [[1.5, 'foam'], [5.4, 'normals']] as const) {
+      creek.setReview(time, mode);
+      creek.update(8, .4, true, true, false);
+      assert.equal(water.material.uniforms.time.value, time);
+      assert.equal(foam.material.uniforms.time.value, time);
+      assert.equal(creek.stats().debugMode, mode);
+      assert.equal(drops.visible, false);
+    }
+    creek.clearReview(); creek.clearReview();
+    creek.update(8.5, .4, true, true, false);
+    assert.equal(water.material.uniforms.time.value, .9, 'leaving review restores the original reduced-motion phase');
     assert.equal(foam.material.uniforms.time.value, .9);
-    assert.deepEqual(Array.from(drops.instanceMatrix.array), before);
-    assert.equal(water.material.uniforms.day.value, .4);
-    assert.equal(foam.material.uniforms.day.value, .4);
-    assert.equal(creek.reflectionTarget.width, WATER_BUDGET.mobileSize);
+    assert.deepEqual(Array.from(drops.instanceMatrix.array), before, 'review exit restores the exact frozen spray pose');
+    assert.equal(creek.stats().debugMode, 'final');
+    assert.equal(foam.visible, true);
+    assert.equal(drops.visible, true);
     creek.update(9.2, .4, false, false, false);
     assert.equal(water.material.uniforms.time.value, 9.2);
     assert.equal(foam.material.uniforms.time.value, 9.2);
     assert.notDeepEqual(Array.from(drops.instanceMatrix.array), before);
     assert.equal(water.material.uniforms.hasReflection.value, 0);
     assert.equal(creek.reflectionTarget.width, WATER_BUDGET.desktopSize);
+    creek.clearReview();
+    creek.update(10, .4, true, false, false);
+    assert.equal(water.material.uniforms.time.value, 9.2, 'an ordinary inspector exit cannot restore a stale sampled phase');
   } finally { creek.dispose(); resources.dispose(); }
 });
 

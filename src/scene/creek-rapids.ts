@@ -81,14 +81,20 @@ float noise21(vec2 p) {
 }
 void main() {
   // Breakup is advected by the same positive downstream flow as the wakes.
-  vec2 p=vec2(vFoam.x*5.8, (vFoam.y-time*(.85+.18*vFoam.w))*3.5)+vFoam.w*17.;
+  vec2 p=vec2(vFoam.x*7.2, (vFoam.y-time*(.85+.18*vFoam.w))*2.8)+vFoam.w*17.;
   float patches=noise21(p*.72)*.65+noise21(p*1.71+8.3)*.35;
   float footprint=max(length(dFdx(p)),length(dFdy(p)));
   float detail=1.-smoothstep(.3,1.3,footprint);
-  float bubbles=mix(.64,noise21(p*3.2+2.7),detail);
-  float edge=max(.025,fwidth(patches));
-  float mask=smoothstep(.34-edge,.69+edge,patches)*mix(.6,1.,smoothstep(.25,.7,bubbles));
-  float alpha=clamp(vFoam.z*mask,0.,.88);
+  float bubbles=noise21(p*3.2+2.7);
+  float density=clamp(vFoam.z,0.,1.);
+  // Lose coverage downstream instead of spreading a translucent grey sheet.
+  // Fine cells can open all the way to water; subpixel cells converge to coverage.
+  float edge=max(.018,fwidth(patches)*.75);
+  float threshold=mix(.78,.44,sqrt(density));
+  float islands=smoothstep(threshold-edge,threshold+edge,patches);
+  float cellEdge=max(.025,fwidth(bubbles));
+  float cells=mix(.66,smoothstep(.38-cellEdge,.58+cellEdge,bubbles),detail);
+  float alpha=.78*islands*cells*smoothstep(0.,.12,density);
   if(alpha<.008)discard;
   vec3 color=mix(vec3(.10,.19,.22),vec3(.78,.91,.86),day);
   color*=.84+.16*bubbles;
@@ -132,7 +138,7 @@ export function createCreekRapids(r: Resources) {
       const width = .11 + front * .19 + .035 * Math.sin(angle * 3 + ri);
       for (let band = 0; band <= bands; band++) {
         const t = band / bands, distance = radius * .97 + width * t;
-        const mask = Math.sin(Math.PI * t) * (.27 + .74 * front);
+        const mask = Math.sin(Math.PI * t) * (.10 + .90 * front);
         vertex(rock.x + ox * distance, rock.z + oz * distance, .018 + front * Math.sin(Math.PI * t) * .075,
           (ox * nx + oz * nz) * distance, (ox * direction.x + oz * direction.z) * distance, mask, seed);
       }
@@ -143,19 +149,19 @@ export function createCreekRapids(r: Resources) {
     // Two shoulder strands merge into a broken widening lee. The whole patch
     // fades to zero at its boundary and moves with the local bent river track.
     start = vertices.length;
-    const rows = 22, cols = 12, length = 3.8 + seed * 1.8;
+    const rows = 22, cols = 12, length = 2.8 + seed * 1.5;
     for (let j = 0; j <= rows; j++) {
       const progress = j / rows, distance = .3 + progress * length;
       const z = rock.z + distance * direction.z;
       const local = creekDirection(z, 1.2), normal = { x: local.z, z: -local.x };
       const centerX = riverX(z) + rock.x - riverX(rock.z);
       const radius = radialContact(profiles[ri], rock.x, rock.z, nx, nz);
-      const halfWidth = radius + .35 + progress * .45;
+      const halfWidth = radius + .18 + progress * .30;
       for (let k = 0; k <= cols; k++) {
         const cross = k / cols * 2 - 1, lateral = cross * halfWidth;
-        const shoulder = Math.exp(-Math.pow((Math.abs(cross) - (.58 - progress * .15)) / (.2 + progress * .35), 2));
+        const shoulder = Math.exp(-Math.pow((Math.abs(cross) - (.60 - progress * .38)) / (.17 + progress * .22), 2));
         const fade = clamp01(progress * 5) * Math.pow(1 - progress, 1.5);
-        const mask = Math.pow(Math.max(0, 1 - cross * cross), 1.5) * (.2 + .8 * shoulder) * fade * .96;
+        const mask = Math.pow(Math.max(0, 1 - cross * cross), 1.5) * (.04 + .96 * shoulder) * fade * .96;
         vertex(centerX + normal.x * lateral, z + normal.z * lateral, .021,
           lateral, distance, mask, seed);
       }
@@ -171,8 +177,8 @@ export function createCreekRapids(r: Resources) {
   const foamMaterial = r.own(new THREE.ShaderMaterial({ name: 'advected-stone-foam', vertexShader: foamVertexShader, fragmentShader: foamFragmentShader,
     uniforms: { time: { value: 0 }, day: { value: 1 }, debugMode: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   const foam = new THREE.Mesh(foamGeometry, foamMaterial); foam.name = 'waterline-collars-and-lee-foam'; group.add(foam);
-  const sprayMaterial = r.own(new THREE.MeshStandardMaterial({ name: 'small-translucent-water-drops', color: '#c8e5df', roughness: .19,
-    metalness: 0, transparent: true, opacity: .73, depthWrite: false }));
+  const sprayMaterial = r.own(new THREE.MeshStandardMaterial({ name: 'small-translucent-water-drops', color: '#a5d4d4', roughness: .10,
+    metalness: 0, transparent: true, opacity: .46, depthWrite: false }));
   const spray = r.own(new THREE.InstancedMesh(r.geometry('creek-rounded-drops', () => new THREE.SphereGeometry(1, 7, 5)), sprayMaterial, DROP_COUNT));
   spray.instanceMatrix.setUsage(THREE.DynamicDrawUsage); spray.name = 'rock-shoulder-spray'; group.add(spray);
   const emitters = Array.from({ length: DROP_COUNT }, (_, i) => {
@@ -184,8 +190,9 @@ export function createCreekRapids(r: Resources) {
     return { rock: ri, x: rock.x + ox * (radius + .025), z: rock.z + oz * (radius + .025),
       vx: ox * (.35 + hash(i + 81) * .35) + direction.x * .7,
       vz: oz * (.35 + hash(i + 81) * .35) + direction.z * .7,
-      life: .48 + hash(i + 27) * .3, phase: hash(i + 42), radius: .017 + hash(i + 17) * .018 };
+      life: .48 + hash(i + 27) * .3, phase: hash(i + 42), radius: (.017 + hash(i + 17) * .018) * .68 };
   });
+  const dropUp = new THREE.Vector3(0, 1, 0), dropVelocity = new THREE.Vector3();
   let time = 0, mode: CreekDebugMode = 'final';
   function update(seconds: number, day: number) {
     time = seconds; foamMaterial.uniforms.time.value = seconds; foamMaterial.uniforms.day.value = day;
@@ -195,9 +202,11 @@ export function createCreekRapids(r: Resources) {
       const height = .5 * 4.8 * e.life * e.life * phase * (1 - phase);
       const envelope = Math.min(1, phase * 12, (1 - phase) * 10);
       transform.position.set(x, WORLD.waterY + sampleCreekWave(x, z, seconds).height + .018 + height, z);
-      transform.rotation.set(.28 * Math.sin(i), Math.atan2(e.vx, e.vz), .25 * Math.cos(i));
+      const verticalSpeed = 2.4 * e.life * (1 - 2 * phase);
+      dropVelocity.set(e.vx, verticalSpeed, e.vz).normalize();
+      transform.quaternion.setFromUnitVectors(dropUp, dropVelocity);
       const radius = e.radius * Math.max(.001, envelope);
-      transform.scale.set(radius, radius * (1.4 + Math.abs(.5 - phase) * 2.8), radius); transform.updateMatrix();
+      transform.scale.set(radius, radius * (1 + Math.min(.8, Math.abs(verticalSpeed) * .5)), radius); transform.updateMatrix();
       spray.setMatrixAt(i, transform.matrix);
     }
     spray.instanceMatrix.needsUpdate = true;

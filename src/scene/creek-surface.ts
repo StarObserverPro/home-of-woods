@@ -174,7 +174,8 @@ export function createCreekShader() {
   return {
     name: 'Flow-aligned creek waves',
     uniforms: {color: {value: new THREE.Color()}, tDiffuse: {value: null}, textureMatrix: {value: new THREE.Matrix4()},
-      time: {value: 0}, day: {value: 1}, hasReflection: {value: 1}, debugMode: {value: 0}},
+      time: {value: 0}, day: {value: 1}, hasReflection: {value: 1}, debugMode: {value: 0},
+      sunDirection: {value: new THREE.Vector3(0, 1, 0)}, sunColor: {value: new THREE.Color(1, 1, 1)}, sunIntensity: {value: 0}},
     vertexShader: `
 uniform mat4 textureMatrix;
 uniform float time;
@@ -196,6 +197,8 @@ void main() {
     fragmentShader: `
 uniform sampler2D tDiffuse;
 uniform float time,day,hasReflection,debugMode;
+uniform vec3 sunDirection,sunColor;
+uniform float sunIntensity;
 varying vec4 reflectionUv;
 varying vec3 w;
 varying vec2 riverUv;
@@ -203,6 +206,10 @@ varying vec2 baseSlope;
 ${sharedWaves}
 float creekNoise(vec2 p) {
   return .5+.25*sin(p.x*1.71+sin(p.y*.73))+.25*sin(p.y*2.17+sin(p.x*.91));
+}
+float creekGgx(float normalHalf,float alphaSquared) {
+  float denominator=normalHalf*normalHalf*(alphaSquared-1.)+1.;
+  return alphaSquared/(3.14159265*denominator*denominator);
 }
 void main() {
   vec4 c=creekCoordinates(w.xz);
@@ -230,8 +237,27 @@ void main() {
   vec3 base=mix(deep,shallow,pow(across,2.)*.8);
   float softRidge=clamp(.5+macro.x*7.+slope.y*.35,0.,1.);
   base*=.96+.08*softRidge;
+  // Read the same sky light as the scene. Subtract the undeformed surface's
+  // response so waves gain restrained directional relief without lifting the whole river.
+  vec3 lightDirection=sunDirection*inversesqrt(max(dot(sunDirection,sunDirection),.0001));
+  float lightStrength=clamp(sunIntensity*.45,0.,1.);
+  vec3 referenceNormal=normalize(vec3(-baseSlope.x,1.,-baseSlope.y));
+  float facetLighting=clamp((dot(normal,lightDirection)-dot(referenceNormal,lightDirection))*1.8,-.12,.12);
+  base*=vec3(1.)+sunColor*(facetLighting*lightStrength);
   // Preserve the accepted stylised reflection balance; Fresnel responds to the actual surface normal.
   vec3 water=mix(base,reflected,hasReflection*(.29+.47*fresnel));
+  // A broad, capped highlight uses that same normal and light. Only the extra
+  // response above the flat surface is added; reflected sky remains the dominant specular cue.
+  vec3 halfSum=lightDirection+viewDirection;
+  vec3 halfDirection=halfSum*inversesqrt(max(dot(halfSum,halfSum),.0001));
+  float normalHalf=clamp(dot(normal,halfDirection),0.,1.);
+  float referenceHalf=clamp(dot(referenceNormal,halfDirection),0.,1.);
+  vec3 normalDx=dFdx(normal),normalDy=dFdy(normal);
+  float alphaSquared=.09+min(.12,dot(normalDx,normalDx)+dot(normalDy,normalDy));
+  float extraLobe=max(0.,creekGgx(normalHalf,alphaSquared)-creekGgx(referenceHalf,alphaSquared));
+  float halfFresnel=.0204+.9796*pow(1.-clamp(dot(viewDirection,halfDirection),0.,1.),5.);
+  float broadHighlight=min(.012,extraLobe*halfFresnel*clamp(dot(normal,lightDirection),0.,1.)*lightStrength*.08);
+  water+=sunColor*broadHighlight;
   // Only steep resolved crests carry sparse aeration. Stone wakes are owned by creek-rapids.
   float crest=smoothstep(.115,.23,length(macro.yz))*smoothstep(.008,.034,macro.x);
   float crestBreakup=creekNoise(vec2(c.x*3.1,(c.y-time*1.04)*1.9));
