@@ -31,10 +31,18 @@
 
 ## 渲染成本与取证
 
-外景同时保存两个互斥木架和待装绳桩，共 18,343 三角面／29 个 Mesh；基础态实际可见 12,239／23，加固并装绳后为 15,535／26。新增木构无图像纹理；沿用的帐篷四张布面纹理基础像素量仍为 2,621,440 bytes（不含 mip）。这些是模型自身的存储／可见数量，不替代场景真实提交或 GPU 计时。
+以 `createTentExterior` 返回的本体计，外景同时保存两个互斥木架和待装绳桩，共 18,343 三角面／29 个 Mesh；基础态实际可见 12,239／23，加固并装绳后为 15,535／26。主游戏随后挂接营地升级附件，手机加固帧的根节点总量为 18,451／34，可见量仍为 15,535／26。新增木构无图像纹理；沿用的帐篷四张布面纹理基础像素量仍为 2,621,440 bytes（不含 mip）。这些是模型自身的存储／可见数量，不替代场景真实提交或 GPU 计时。
 
-`tools/verification/tent-detail-browser.mjs` 与 `Tent Ground Contact and Joinery` 工作流对基线和候选使用相同固定机位、seed、视口和时刻；候选另拍 DEV 加固外观预览。每帧保持世界、库存、升级表、输入和累加器不变。原始 PNG 和 JSON 放临时目录／CI artifact，不提交源码树。最终实机结果在看图后补充。
+`tools/verification/tent-detail-browser.mjs` 与 `Tent Ground Contact and Joinery` 工作流对基线和候选使用相同固定机位、seed、视口和日照时刻；候选另拍 DEV 加固外观预览。每帧保持世界、库存、升级表、输入和累加器不变。原始 PNG 和 JSON 放临时目录／CI artifact，不提交源码树。
+
+最终源码的本地手机加固预览已完成 5 帧：近景、后侧、最终材质、关闭后处理及白模。人工看图确认桩头切面、端纹、绳槽、接地、后梁系点和杆件轮廓；自动记录无浏览器错误、shader 错误或失败请求。出现 4 条 SwiftShader 渲染队列性能警告，不能据此推断实体手机性能。源码输入摘要 `56d6407a2e99190c08851cd839fdcbf6939188c0c56fb1b3fad3fb81fcf9ba6d` 与提交中的 `src`、包清单完全一致。本地桌面另有首帧失败／进程异常退出，保留为失败记录；具体本地资源失效原因没有单独证实。
+
+[专项 CI 47992513038](https://github.com/StarObserverPro/home-of-woods/actions/runs/47992513038) 已通过，验证候选 `7a55ba86b0c09852860bd15e6990d70e5901d700` 与基线 `dcc113518573801d785d72627112232a568a68b6`。共 44 帧、44 次捕获保持、15 组基础态前后对照，相机最大差值为 0。全部帧的 shader 错误、WebGL error、context lost 及失败请求均为零；候选基础／加固状态无警告，只有基线手机发生 4 条 SwiftShader 性能警告。14 帧加固预览均显示 5 条绳、原架／加固架互斥，实际制作等级仍为零。[原始证据 artifact](https://github.com/StarObserverPro/home-of-woods/actions/runs/47992513038/artifacts/16137973090) 的 ZIP SHA-256 已校验。人工浏览完整联系表并复核桌面加固近景、侧面、后侧及手机原图，未发现悬空布角、脱离绑点的绳端或异常材质；中远景保持既有帐篷轮廓和纹带风格。
+
+原有 [Tent Appearance and Portal](https://github.com/StarObserverPro/home-of-woods/actions/runs/47992513061) 的 desktop、phone、material 三项，以及 Prototype Check 均通过。原有材质取证包含 7 帧，实际构建的 GitHub 合并预览 `3b102c1` 与候选 `7a55ba8` 的 tree SHA 相同。后续本范围文档提交仅补验收记录，不改变上述渲染源码。
+
+另有两项既有工作流未通过，未扩入本批：木屋独立沙盒在横屏拖动后未满足严格的相机稳定等待（[日志](https://github.com/StarObserverPro/home-of-woods/actions/runs/47992512879/job/147227893787)），本批未改该沙盒或其相机依赖，日志不足以确定具体收敛原因；东岸手机检查被诊断面板遮挡“修建木桥”按钮（[日志](https://github.com/StarObserverPro/home-of-woods/actions/runs/47992512930/job/147227894219)），[PR #62 的旧日志](https://github.com/StarObserverPro/home-of-woods/actions/runs/47982294346/job/147194350159) 已存在完全相同的遮挡和超时。不能将当前整个仓库 CI 说成全部通过。
 
 ## 状态与回退
 
-代码、数值验证和构建已完成，正在复核最终主游戏近景。尚未合并或部署。撤回本批代码即可恢复原外观，不涉及存档 schema 或业务数据迁移。
+代码、数值验证、构建、专项实机取证和人工看图均已完成，交付 [PR #68](https://github.com/StarObserverPro/home-of-woods/pull/68) 审阅。尚未合并或部署。撤回本批代码即可恢复原外观，不涉及存档 schema 或业务数据迁移。
