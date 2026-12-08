@@ -211,7 +211,9 @@ test('opened east-bank furniture placement, seated contact and return-to-camp ro
         assert.ok(canStand(node,blockers,undefined,access));
         // Re-aim after each collision-resolved step, as the runtime does when
         // walking around a bench from a stand that is off the navigation grid.
-        for(let frame=0;frame<300;frame++){
+        // Exact-path simplification may span the full bridge in one leg.
+        const frameLimit=300+Math.ceil(Math.hypot(node.x-position.x,node.z-position.z)/movementOffset({x:1,z:0},1,false,MOVEMENT.fixedStep).x);
+        for(let frame=0;frame<frameLimit;frame++){
           const dx=node.x-position.x,dz=node.z-position.z,distance=Math.hypot(dx,dz);
           if(distance<.03)break;
           const step=movementOffset({x:dx/distance,z:dz/distance},1,false,MOVEMENT.fixedStep,distance);

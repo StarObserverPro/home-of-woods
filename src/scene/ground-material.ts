@@ -62,6 +62,7 @@ vec3 groundCover(vec2 p){
  float vergeNoise=(coverPatch-.5)*.26;
  groundRoadCoverage=1.-smoothstep(2.24+vergeNoise,2.55+vergeNoise,roadD);
  float centerWear=1.-smoothstep(.648,1.896,roadD);
+ groundRoadCoverage*=howMainRoadBankMask(bankD);
  groundRoadWeight=groundRoadCoverage*(.58+.42*centerWear);
  // Organic coverage occludes the mineral surface. The material consumes separate grass/litter fields.
  groundSurfaceCover=howCoverWeights(forest,coverPatch,groundRoadCoverage,groundRockWeight,scree,soilPocket);

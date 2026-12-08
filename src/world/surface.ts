@@ -1,5 +1,6 @@
-import { HOME, WORLD } from "../content/world.ts";
+import { GIANT, HOME, WORLD } from "../content/world.ts";
 import {CLIFF} from '../content/cliffs.ts';
+import {CAMP_PROPS} from '../content/scene-props.ts';
 import {riverX} from './river.ts';
 import {regionAt,regionOpen,CLOSED_ACCESS} from './regions.ts';
 import type {TravelAccess} from './regions.ts';
@@ -10,9 +11,10 @@ import type {SurfaceVertex} from './rim-triangles.ts';
 import {facetRockTriangle} from './rock-facets.ts';
 import {TERRAIN_RELIEF} from '../content/terrain-relief.ts';
 import {terrainReliefAt,terrainReliefEnvelope} from './terrain-relief.ts';
-import {authoredBaseHeight as baseHeight,plateauHeight,pathDistance} from './terrain-layout.ts';
+import {authoredBaseHeight,plateauHeight,pathDistance} from './terrain-layout.ts';
 import {gorgeHeightDeltaAt,gorgeInfluenceAt} from './gorge-landform.ts';
 import {roadReliefAt} from './road-relief.ts';
+import {createLowerTrailGrader} from './trail-grading.ts';
 export {pathDistance,segmentDistance} from './terrain-layout.ts';
 export const clamp = (v: number, a: number, b: number) =>
   Math.max(a, Math.min(b, v));
@@ -20,6 +22,12 @@ export const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
+const gradeLowerTrail=createLowerTrailGrader(authoredBaseHeight);
+// Grading affects shared visible triangles, not the persistent woodland layout.
+const altar=CAMP_PROPS.altar;
+const lowerTrailAt=(x:number,z:number)=>z>32&&pathDistance(x,z)<5.5&&x<riverX(z)-4.6
+  &&Math.hypot(x-altar.x,z-altar.z)>altar.radius+2.2
+  &&Math.hypot(x-GIANT.x,z-GIANT.z)>6.4;
 function preserveTrail(x:number,z:number){return pathDistance(x,z)<7||Math.hypot(x-HOME.x,z-HOME.z)<22;}
 export function cliffFaceAt(x:number,z:number){
   if(preserveTrail(x,z))return false;
@@ -34,28 +42,36 @@ function sampledVertexHeight(x:number,z:number,detail:boolean):number{
   // Refined protected vertices inherit the authored visible triangle, including
   // its rim cuts and old rock facets. Resampling the analytic recipe would move
   // a bridge foundation even though its relief envelope is exactly zero.
-  if(detail&&terrainReliefEnvelope(x,z)===0){const height=sampleTerrainTriangles(x,z,false);cache.set(key,height);return height;}
+  if(detail&&terrainReliefEnvelope(x,z)===0){
+    const original=sampleTerrainTriangles(x,z,false);
+    const height=lowerTrailAt(x,z)?gradeLowerTrail(x,z,original):original;
+    cache.set(key,height);return height;
+  }
   const gorgeWeight=detail?gorgeInfluenceAt(x,z):0,faceted=facetedHeight(x,z,detail);
   // The new geological surface replaces the old broad 8u plane where it is
   // fully expressed, instead of inheriting an unrelated second plane offset.
-  const base=faceted+(baseHeight(x,z)-faceted)*gorgeWeight;
+  const base=faceted+(authoredBaseHeight(x,z)-faceted)*gorgeWeight;
   const section=gorgeSection(x,z);
   const rockWeight=smooth(.7,2.7,section.inset)*(1-smooth(section.width-1,section.width+CLIFF.stoneCap+2,section.inset));
   const height=base+(detail?
     terrainReliefAt(x,z,pathDistance(x,z),Math.abs(x-riverX(z)),base,rockWeight)*(1-gorgeWeight)+
-    gorgeHeightDeltaAt(x,z)+roadReliefAt(x,z,(px,pz)=>facetedHeight(px,pz,false)):0);
-  cache.set(key,height);return height;
+    gorgeHeightDeltaAt(x,z):0);
+  const graded=detail&&lowerTrailAt(x,z)?gradeLowerTrail(x,z,height):height;
+  // Keep a shallow wear texture in geometry on the graded walking core.
+  const wearScale=lowerTrailAt(x,z)?1-.75*(1-smooth(3.3,5.5,pathDistance(x,z)))*smooth(32,38,z)*smooth(4.6,6.2,riverX(z)-x):1;
+  const final=graded+(detail?wearScale*roadReliefAt(x,z,(px,pz)=>facetedHeight(px,pz,false)):0);
+  cache.set(key,final);return final;
 }
 const rawHeight=(x:number,z:number)=>sampledVertexHeight(x,z,true);
 function facetedHeight(x:number,z:number,detail:boolean){
-  const original=baseHeight(x,z);
+  const original=authoredBaseHeight(x,z);
   if(pathDistance(x,z)<7||Math.hypot(x-HOME.x,z-HOME.z)<22)return original;
   const gorge=gorgeSection(x,z);
   if(Math.abs(gorge.inset-gorge.width)<8)return original;
-  const slope=Math.hypot((baseHeight(x+2,z)-baseHeight(x-2,z))/4,(baseHeight(x,z+2)-baseHeight(x,z-2))/4);
+  const slope=Math.hypot((authoredBaseHeight(x+2,z)-authoredBaseHeight(x-2,z))/4,(authoredBaseHeight(x,z+2)-authoredBaseHeight(x,z-2))/4);
   if(slope<.58)return original;
   const step=8,ax=Math.floor(x/step)*step,az=Math.floor(z/step)*step,u=(x-ax)/step,v=(z-az)/step;
-  const a=baseHeight(ax,az),b=baseHeight(ax+step,az),c=baseHeight(ax,az+step),d=baseHeight(ax+step,az+step);
+  const a=authoredBaseHeight(ax,az),b=authoredBaseHeight(ax+step,az),c=authoredBaseHeight(ax,az+step),d=authoredBaseHeight(ax+step,az+step);
   const plane=u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
   // Retain broad rock planes without flattening the complete slope into 8-unit tiles.
   // Blend the authored trail/camp boundaries over several cells instead of a hard cut.
@@ -74,7 +90,7 @@ export function terrainCellRefined(ix:number,iz:number):boolean{
   const x=WORLD.minX+ix*WORLD.step,z=WORLD.minZ+iz*WORLD.step;
   const inside=Math.max(Math.abs(x),Math.abs(z),Math.abs(x+2),Math.abs(z+2))<89;
   const value=inside&&[[x,z],[x+2,z],[x,z+2],[x+2,z+2],[x+1,z+1]].some(([px,pz])=>
-    gorgeInfluenceAt(px,pz)>.015||(pathDistance(px,pz)<3.8&&terrainReliefEnvelope(px,pz)>.01));
+    gorgeInfluenceAt(px,pz)>.015||lowerTrailAt(px,pz)||(pathDistance(px,pz)<3.8&&terrainReliefEnvelope(px,pz)>.01));
   refinedCells.set(key,value);return value;
 }
 const detailNeighbors=(ix:number,iz:number)=>terrainCellRefined(ix,iz)||terrainCellRefined(ix-1,iz)||terrainCellRefined(ix+1,iz)||terrainCellRefined(ix,iz-1)||terrainCellRefined(ix,iz+1);
@@ -90,7 +106,7 @@ function cellTriangles(ix:number,iz:number,detail:boolean):SurfaceVertex[][]{
   const height=(x:number,z:number)=>sampledVertexHeight(x,z,detail);
   const v=(x:number,z:number)=>({x,y:height(x,z),z}),a=v(x,z),b=v(x+2,z),c=v(x,z+2),d=v(x+2,z+2);
   if(!detail){const triangles=[...splitRimTriangle([a,c,b],height),...splitRimTriangle([b,c,d],height)].flatMap(triangle=>facetRockTriangle(triangle,cliffFaceAt,false));cache.set(key,triangles);return triangles;}
-  if([[x,z],[x+2,z],[x,z+2],[x+2,z+2],[x+1,z+1]].every(([px,pz])=>terrainReliefEnvelope(px,pz)===0)){
+  if([[x,z],[x+2,z],[x,z+2],[x+2,z+2],[x+1,z+1]].every(([px,pz])=>terrainReliefEnvelope(px,pz)===0&&!lowerTrailAt(px,pz))){
     const points:SurfaceVertex[]=[];
     for(const [dx,dz,px,pz] of [[-1,0,x,z+1],[0,1,x+1,z+2],[1,0,x+2,z+1],[0,-1,x+1,z]]){
       if(terrainCellRefined(ix+dx,iz+dz))points.push(v(px,pz));

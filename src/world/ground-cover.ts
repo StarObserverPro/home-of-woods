@@ -1,6 +1,9 @@
 import {GROUND_PLAN} from '../content/biomes.ts';
 import {PATH} from '../content/world.ts';
 import {LANDSCAPE_ROUTES} from '../content/landscape-routes.ts';
+import {riverX} from './river.ts';
+
+const mainRoadBankMask=[6.8,8] as const;
 
 const clamp=(value:number)=>Math.max(0,Math.min(1,value));
 const smooth=(a:number,b:number,value:number)=>{const t=clamp((value-a)/(b-a));return t*t*(3-2*t);};
@@ -21,6 +24,9 @@ float howCoverPatch(vec2 p){
 #endif
 `;
 export const groundCoverGLSL=/* glsl */`${groundCoverPatchGLSL}
+float howMainRoadBankMask(float bankDistance){
+  return smoothstep(${mainRoadBankMask[0].toFixed(1)},${mainRoadBankMask[1].toFixed(1)},bankDistance);
+}
 vec3 howCoverWeights(float forest,float colony,float road,float rock,float scree,float pocket){
   float soil=clamp(pocket,0.,1.)*(1.-clamp(rock,0.,1.)*.9)*(1.-clamp(scree,0.,1.))*(1.-clamp(road,0.,1.));
   return vec3(soil*mix(.10+.90*smoothstep(0.,.56,colony),.18*colony,forest),soil*forest*(.62+.30*(1.-colony)),clamp(scree,0.,1.)*(1.-road));
@@ -87,10 +93,12 @@ export function groundCoverAt(x:number,z:number,input:GroundCoverInput={}){
   const width=input.roadHalfWidth??2.4,distance=input.roadDistance??mainRouteFrameAt(x,z).distance;
   const edge=(patch-.5)*.26;
   let roadCoverage=clamp(input.roadCoverage??1-smooth(width-.16+edge,width+.15+edge,distance));
+  const defaultRoad=input.roadDistance===undefined&&input.roadHalfWidth===undefined&&input.roadCoverage===undefined;
+  if(defaultRoad)roadCoverage*=smooth(...mainRoadBankMask,Math.abs(x-riverX(z)));
   let compaction=roadCoverage*(.58+.42*(1-smooth(width*.27,width*.79,distance)));
   // Explicit route inputs belong to independent forest maps. Default world
   // cover includes the same additional trails that the main ground paints.
-  if(input.roadDistance===undefined&&input.roadHalfWidth===undefined&&input.roadCoverage===undefined){
+  if(defaultRoad){
     const scenery=sceneryRoadAt(x,z);roadCoverage=Math.max(roadCoverage,scenery.roadCoverage);compaction=Math.max(compaction,scenery.compaction);
   }
   const rock=clamp(input.exposedRock??0),scree=clamp(input.scree??0),pocket=clamp(input.soilPocket??1);

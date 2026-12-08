@@ -55,15 +55,25 @@ test('road wear stays shallow while installation footprints and the full bridge 
     const a=PATH[i-1],b=PATH[i],length=Math.hypot(b.x-a.x,b.z-a.z);
     for (let step=0;step<=10;step++) for (const side of [-.7,0,.7]) {
       const t=step/10,x=a.x+(b.x-a.x)*t-(b.z-a.z)/length*side,z=a.z+(b.z-a.z)*t+(b.x-a.x)/length*side;
+      // The lower road receives a structural grade, checked independently
+      // across its full walking width in navigation-route.test.ts.
+      if(z>=31)continue;
       const delta=heightAt(x,z)-layoutBaseHeightAt(x,z);
       assert.ok(delta>-.98&&delta<.26,`bounded worn road at ${x},${z}: ${delta}`);
     }
   }
   const footprints:readonly (readonly [{x:number;z:number},number])[]=[
-    [HOME,18],[GIANT,6],...Object.values(CAMP_PROPS).map(p=>[p,p.radius] as const),
+    [HOME,18],[GIANT,5],...Object.values(CAMP_PROPS).map(p=>[p,p.radius] as const),
   ];
   for (const [point,radius] of footprints) {
     for (let x=-radius;x<=radius;x+=.7) for (let z=-radius;z<=radius;z+=.7) if(Math.hypot(x,z)<radius)preserved(point.x+x,point.z+z);
+  }
+  // The outer root buffer borders the regraded trail; allow only a
+  // change below .001 world units there from shared triangle edges.
+  for(let dx=-6;dx<=6;dx+=.7)for(let dz=-6;dz<=6;dz+=.7){
+    if(Math.hypot(dx,dz)>=6)continue;
+    const x=GIANT.x+dx,z=GIANT.z+dz;
+    assert.ok(Math.abs(heightAt(x,z)-layoutBaseHeightAt(x,z))<.001,`outer root buffer: ${x},${z}`);
   }
   for(let x=CREEK_BRIDGE.west.x-2;x<=CREEK_BRIDGE.east.x+2;x+=.5) {
     for(let z=35.6;z<=40.4;z+=.4)preserved(x,z);
