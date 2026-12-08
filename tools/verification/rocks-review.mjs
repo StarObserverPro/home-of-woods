@@ -25,10 +25,17 @@ const optionalLocalCharacter = url => /^\/__local-character\/(?:j01|villager-j01
 const report = {
   status: 'running', startedAt: new Date().toISOString(), root, origin, suite, debugMode, directApp,
   sourceRevision: process.env.SOURCE_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+  sourceHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+  workingTree: {
+    status: execFileSync('git', ['status', '--short'], { cwd: root, encoding: 'utf8' }).trim(),
+    trackedDiffSha256: digest(execFileSync('git', ['diff', 'HEAD', '--', 'src', 'tools/verification/rocks-review.mjs'], { cwd: root })),
+  },
   inputs: { seed: 104729, gameTime: 0, hour: 14, weather: 'sunny', dpr: 1, presets,
+    phonePresetOverrides: {rocksDetail: 'rocksDetailPhone'},
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }] },
   limits: [
     'A deterministic starter world is written through the normal world-save serializer/store; the actual game loads it paused. No replacement scene or renderer is used.',
+    'Startup warms the real entry at 160x120 before each capture uses its full declared viewport. The default-follow frame records main\'s current navigation panorama before any bookmark; it is not a close-camera claim.',
     'Scene bookmarks, close/open inspectors and camera turns are selected through the real UI. Capture hold checks world, fixed-step remainder and inputs.',
     'The adjacent-view sequence samples paused camera turns; it cannot establish continuous temporal shimmer or physical mobile GPU performance.',
     'SwiftShader and a phone viewport provide functional WebGL evidence. CPU frame time is not GPU time.',
@@ -40,6 +47,7 @@ const report = {
 let server, browser, context, page, flow, phase = 'startup', serverLog = '', serverError;
 const state = () => page.evaluate(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current);
 const button = name => page.getByRole('button', { name, exact: true });
+const actualPreset = preset => flow.name === 'phone' && preset === 'rocksDetail' ? 'rocksDetailPhone' : preset;
 const waitState = (fn, arg, timeout = 120000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
 async function checkpoint() { report.phase = phase; await fs.writeFile(path.join(out, 'report.json'), JSON.stringify(report, null, 2)); }
 async function step(name) { phase = name; console.log('ROCK_PHASE', name); await checkpoint(); }
@@ -126,13 +134,22 @@ async function fresh(viewport) {
   flow.model = initial.characters.model; flow.initialWorldSha256 = digest(JSON.stringify(initial.worldState));
   // The loader remains paused; selecting a real scene bookmark borrows that same renderer.
   await page.locator('.game-entry').waitFor({state: 'hidden', timeout: 90000});
+  await page.setViewportSize(viewport);
+  await waitState(({width, height, selector}) => {
+    const canvas = document.querySelector(selector), s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+    return canvas?.width === width && canvas?.height === height && s.frameWork.pending === 0 && window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+  }, {...viewport, selector: canvasSelector});
+  const follow = await state();
+  assert.equal(follow.scenePreset, null, 'Default framing precedes every scene-bookmark selection');
+  assert.equal(follow.sceneSpace.outdoorCamera.owner, 'navigation');
+  await capture(`${flow.name}-default-follow-${debugMode}`);
   await page.setViewportSize({width: 550, height: 380});
   await waitState(() => window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped');
   const transfer = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
   if (await button('回到山谷').isVisible()) await button('回到山谷').click();
   await page.locator('details.diagnostics').evaluate(element => { element.style.display = ''; element.open = true; });
-  await page.getByLabel('场景观察位置').selectOption(presets[0]);
+  await page.getByLabel('场景观察位置').selectOption(actualPreset(presets[0]));
   await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
   console.log('ROCK_INSPECTOR', flow.name, presets[0]);
   const transferred = await page.evaluate(token => window.__HOW_CAPTURE_HOLD__.end(token), transfer.token);
@@ -145,6 +162,7 @@ async function fresh(viewport) {
 }
 
 async function inspect(preset) {
+  preset = actualPreset(preset);
   await step(flow.name + ': ' + preset);
   await page.locator('details.diagnostics').evaluate(element => { element.style.display = ''; element.open = true; });
   await page.getByLabel('场景观察位置').selectOption(preset);
@@ -153,6 +171,7 @@ async function inspect(preset) {
     return s.scenePreset === expected && s.frameWork.pending === 0 && window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
   }, preset);
   await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
+  return preset;
 }
 
 async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
@@ -167,6 +186,8 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
     const s = await state(), bytes = Buffer.from(image.png.split(',')[1], 'base64');
     await fs.writeFile(path.join(out, name + '.png'), bytes);
     assert.equal(s.seed, report.inputs.seed); assert.equal(s.shaderErrors, 0); assert.equal(s.contextLost, false);
+    assert.equal(s.gameTime, report.inputs.gameTime, 'Every visual comparison uses the same time-zero starter state');
+    assert.equal(digest(JSON.stringify(s.worldState)), flow.initialWorldSha256, 'Camera and post-process inspection do not change the world');
     assert.equal(s.sceneSpace.active, 'outdoor'); assert.ok(s.drawCalls > 0 && s.triangles > 0);
     if (s.rocks) {
       assert.equal(s.rocks.debugMode, debugMode, 'The requested diagnostic changes the actual stone batches');
@@ -197,9 +218,9 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
 
 async function review() {
   for (const preset of presets) {
-    await inspect(preset); await capture(`${flow.name}-${preset}-${debugMode}`);
+    const selected = await inspect(preset); await capture(`${flow.name}-${selected}-${debugMode}`);
     if (preset === 'rocksDetail' && debugMode === 'final') {
-      const before = await state(); const after = await capture(`${flow.name}-${preset}-no-post`, { atmosphere: 'off', optics: 'off' });
+      const before = await state(); const after = await capture(`${flow.name}-${selected}-no-post`, { atmosphere: 'off', optics: 'off' });
       assert.deepEqual(after.sceneSpace.outdoorCamera, before.sceneSpace.outdoorCamera, 'No-post uses the same camera');
       assert.deepEqual(after.player, before.player, 'No-post preserves player pose');
     }

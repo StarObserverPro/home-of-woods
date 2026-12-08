@@ -47,6 +47,24 @@ export function seatTerrainRock(target: THREE.Object3D, geometry: THREE.BufferGe
     highestRelative = Math.max(highestRelative, v.y - ground);
     samples.push({y: v.y, ground, lower});
   }
+  if (p.maxExposure !== undefined) {
+    // Terrain grid edges can cross a rock face between its vertices. Include face
+    // interiors so a shallow stone stays shallow across those terrain creases.
+    const index = geometry.index, count = index?.count ?? positions.count;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const weights = [[.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3, 1 / 3, 1 / 3]];
+    for (let i = 0; i < count; i += 3) {
+      a.fromBufferAttribute(positions, index ? index.getX(i) : i).applyMatrix4(target.matrix);
+      b.fromBufferAttribute(positions, index ? index.getX(i + 1) : i + 1).applyMatrix4(target.matrix);
+      c.fromBufferAttribute(positions, index ? index.getX(i + 2) : i + 2).applyMatrix4(target.matrix);
+      for (const [wa, wb, wc] of weights) {
+        v.copy(a).multiplyScalar(wa).addScaledVector(b, wb).addScaledVector(c, wc);
+        const ground = sample(p.x + v.x, p.z + v.z);
+        highestRelative = Math.max(highestRelative, v.y - ground);
+        samples.push({y: v.y, ground, lower: false});
+      }
+    }
+  }
   let y = Math.min(sample(p.x, p.z) - p.height * .12, supportedY);
   if (p.maxExposure !== undefined) y = Math.min(y, p.maxExposure - highestRelative);
   target.position.set(p.x, y, p.z); target.updateMatrix();

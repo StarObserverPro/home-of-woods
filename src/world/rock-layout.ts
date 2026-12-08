@@ -3,6 +3,10 @@ import {CAMP_PROPS, DINING_SEAT} from '../content/scene-props.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
 import {CREEK_BRIDGE} from '../content/regions.ts';
 import {ROCK_SCATTER} from '../content/rocks.ts';
+import {WOODCRAFT} from '../content/woodcraft.ts';
+import {WORKBENCH, WORKBENCH_STOOL} from '../content/workshop.ts';
+import {UPGRADE_PROFILES} from '../content/upgrades.ts';
+import {BROOM, CAMP_LEAF_PATCHES} from '../content/broom.ts';
 import {heightAt, pathDistance, riverX, slopeAt} from './surface.ts';
 import {makeRocks, random} from './layout.ts';
 import type {Tree} from './layout.ts';
@@ -36,8 +40,11 @@ export function planCampRocks(trees: readonly Pick<Tree, 'x' | 'z' | 'scale'>[] 
       variant: i % ROCK_SCATTER.variants, tint: .94 + (i % 5) * .025, role: 'boulder'});
   }
   const circles = [
-    ...Object.values(CAMP_PROPS).map(p => ({x: p.x, z: p.z, radius: p.radius + 1.25})),
+    ...Object.values(CAMP_PROPS).map(p => ({x: p.x, z: p.z, radius: p.radius + (p.id === CAMP_PROPS.logs.id ? 2.4 : 1.25)})),
     {...CAMP_VISITOR, radius: 1.9}, {...CAMP_EXIT, radius: 2.1}, {...DINING_SEAT, radius: 1.8},
+    ...UPGRADE_PROFILES.map(p => ({...p.stand, radius: 1})),
+    ...CAMP_LEAF_PATCHES.flatMap(p => [{...p.center, radius: BROOM.actionClearance}, {...p.stand, radius: BROOM.actionClearance}]),
+    {...WORKBENCH_STOOL, radius: WORKBENCH_STOOL.radius + .35},
     {...GIANT, radius: 3.9}, ...legacy.map(p => ({...p, radius: p.scale * .85 + .3})),
   ];
   const clear = (x: number, z: number, radius: number, bank = false) => {
@@ -45,6 +52,8 @@ export function planCampRocks(trees: readonly Pick<Tree, 'x' | 'z' | 'scale'>[] 
     if (pathDistance(x, z) < ROCK_SCATTER.pathClearance + radius) return false;
     if (Math.abs(x - CABIN.x) < 8.6 + radius && Math.abs(z - (CABIN.z + 1.4)) < 8.2 + radius) return false;
     if (Math.abs(x - TENT.x) < 6.1 + radius && Math.abs(z - TENT.z) < 6.1 + radius) return false;
+    if (Math.abs(x - WOODCRAFT.x) < WOODCRAFT.halfX + WOODCRAFT.railWidth + .6 + radius && Math.abs(z - WOODCRAFT.z) < WOODCRAFT.halfZ + WOODCRAFT.railWidth + .6 + radius) return false;
+    if (Math.abs(x - WORKBENCH.x) < WORKBENCH.halfX + .45 + radius && Math.abs(z - WORKBENCH.z) < WORKBENCH.halfZ + .45 + radius) return false;
     if (x > CREEK_BRIDGE.west.x - 4 - radius && x < CREEK_BRIDGE.east.x + 4 + radius && Math.abs(z - CREEK_BRIDGE.west.z) < 4.1 + radius) return false;
     if (circles.some(p => Math.hypot(x - p.x, z - p.z) < p.radius + radius)) return false;
     if (trees.some(p => Math.hypot(x - p.x, z - p.z) < p.scale * .6 + radius + .35)) return false;
@@ -75,8 +84,8 @@ export function planCampRocks(trees: readonly Pick<Tree, 'x' | 'z' | 'scale'>[] 
     }
   };
 
-  // Deliberate pockets at camp edges, clear of the tent, door, hearth and stores.
-  ROCK_SCATTER.campPockets.forEach(([x, z], i) => cluster('camp-inset-' + i, x, z, 'field', .3 + i * 1.9, false, .64 + rng() * .17));
+  // Small weathered groups at the grassy edges; work areas and the central route stay open.
+  ROCK_SCATTER.campPockets.forEach(([x, z], i) => cluster('camp-inset-' + i, x, z, 'field', .3 + i * 1.9, false, .48 + rng() * .18));
 
   // Arc-length sampling follows the actual curved trail; variable gaps and skipped sides avoid a stone fence.
   let untilNext = 2 + rng() * 3, station = 0;

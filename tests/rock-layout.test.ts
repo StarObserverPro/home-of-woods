@@ -4,6 +4,13 @@ import * as THREE from 'three';
 import {ROCK_SCATTER} from '../src/content/rocks.ts';
 import {CREEK_BRIDGE} from '../src/content/regions.ts';
 import {MOVEMENT, PATH, START, WAYPOINTS, WORLD} from '../src/content/world.ts';
+import {WOODCRAFT} from '../src/content/woodcraft.ts';
+import {WORKBENCH, WORKBENCH_STOOL} from '../src/content/workshop.ts';
+import {findUpgradeProfile, UPGRADE_PROFILES} from '../src/content/upgrades.ts';
+import {CAMP_PROPS} from '../src/content/scene-props.ts';
+import {BROOM, CAMP_LEAF_PATCHES} from '../src/content/broom.ts';
+import {interactionAccess} from '../src/domain/interaction-access.ts';
+import {createState} from '../src/domain/state.ts';
 import {makeColliders, makeRocks, makeTrees} from '../src/world/layout.ts';
 import {planCampRocks} from '../src/world/rock-layout.ts';
 import type {RockPlacement} from '../src/world/rock-layout.ts';
@@ -71,6 +78,54 @@ test('new stone footprints preserve the real trail and the bridge approach corri
   }
 });
 
+test('new rock footprints leave workstation rails, table and operating positions clear', () => {
+  const stoolStand = findUpgradeProfile(WORKBENCH_STOOL.id)!.stand;
+  const workAreas = [
+    {id: WOODCRAFT.id, x: WOODCRAFT.x, z: WOODCRAFT.z,
+      halfX: WOODCRAFT.halfX + WOODCRAFT.railWidth, halfZ: WOODCRAFT.halfZ + WOODCRAFT.railWidth,
+      stand: WOODCRAFT.stand},
+    WORKBENCH,
+  ];
+  for (const seed of [ROCK_SCATTER.seed, 7, 734921]) {
+    const added = planCampRocks(trees, seed).filter(p => p.colliderRadius === undefined);
+    for (const stone of added) {
+      for (const work of workAreas) {
+        // Circle-to-box distance includes corner approaches and the actual wood-frame rails.
+        const dx = Math.max(0, Math.abs(stone.x - work.x) - work.halfX);
+        const dz = Math.max(0, Math.abs(stone.z - work.z) - work.halfZ);
+        assert.ok(Math.hypot(dx, dz) >= stone.radius,
+          `${stone.id} overlaps ${work.id}'s physical work area for seed ${seed}`);
+        assert.ok(Math.hypot(stone.x - work.stand.x, stone.z - work.stand.z) >= stone.radius + .8,
+          `${stone.id} occupies ${work.id}'s standing and approach space for seed ${seed}`);
+      }
+      assert.ok(Math.hypot(stone.x - WORKBENCH_STOOL.x, stone.z - WORKBENCH_STOOL.z) >= stone.radius + WORKBENCH_STOOL.radius,
+        `${stone.id} overlaps the workbench stool for seed ${seed}`);
+      assert.ok(Math.hypot(stone.x - stoolStand.x, stone.z - stoolStand.z) >= stone.radius + .8,
+        `${stone.id} occupies the stool's approach for seed ${seed}`);
+    }
+  }
+});
+
+test('fixed camp maintenance and hauling positions remain clear of new decoration', () => {
+  const logAccess = interactionAccess(createState(trees), CAMP_PROPS.logs.id)!;
+  assert.ok(logAccess, 'use the actual side-loading interaction position, not the upgrade position');
+  const anchors = [
+    ...UPGRADE_PROFILES.map(profile => ({id: profile.id, point: profile.stand, radius: .8})),
+    {id: 'log-transfer', point: logAccess.stand, radius: .8},
+    ...CAMP_LEAF_PATCHES.flatMap(patch => [
+      {id: patch.id + ':work-surface', point: patch.center, radius: BROOM.actionClearance},
+      {id: patch.id + ':stand', point: patch.stand, radius: BROOM.actionClearance},
+    ]),
+  ];
+  for (const seed of [ROCK_SCATTER.seed, 7, 734921]) {
+    const added = planCampRocks(trees, seed).filter(p => p.colliderRadius === undefined);
+    for (const stone of added) for (const anchor of anchors) assert.ok(
+      Math.hypot(stone.x - anchor.point.x, stone.z - anchor.point.z) >= stone.radius + anchor.radius,
+      `${stone.id} occupies ${anchor.id}'s working space for seed ${seed}`,
+    );
+  }
+});
+
 test('tall non-colliding deposits occupy genuinely unwalkable ground across their whole disc', () => {
   const deposits = placements.filter(p => p.role === 'bank');
   assert.ok(deposits.length > 0, 'the layout includes true river and gorge deposits');
@@ -82,7 +137,7 @@ test('tall non-colliding deposits occupy genuinely unwalkable ground across thei
   }
 });
 
-test('submitted geometry stays grounded, fits collision bounds and keeps dry traversable decoration below the ankle', t => {
+test('submitted geometry stays grounded, fits collision bounds and obeys the explicit exposure cap', t => {
   const resources = new Resources(); t.after(() => resources.dispose());
   const batch = createTerrainRockBatches(resources, placements, heightAt);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), point = new THREE.Vector3();
