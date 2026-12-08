@@ -1,0 +1,22 @@
+{
+  "understory": {
+    "target": [-10.25, 0.30, 13.8], "heightAnchor": [-10.25, 13.8],
+    "yaw": 0.45, "elevation": 0.23, "distance": 6.5, "zoom": 1,
+    "review": "The existing camp-edge fern colony: connected curved fronds, rounded thick leaflets and planted roots."
+  },
+  "branches": {
+    "target": [-54, 1.8, 6], "heightAnchor": [-54, 6],
+    "yaw": 1.0, "elevation": 0.12, "distance": 8, "zoom": 1,
+    "review": "The tent-slope Douglas fir: broad trunk depressions and rounded root attachment without changing the tree identity."
+  },
+  "rocksDetail": {
+    "target": [-27.4, 0.25, 20.7], "heightAnchor": [-27.4, 20.7],
+    "yaw": 0.7, "elevation": 0.32, "distance": 5.2, "zoom": 1,
+    "review": "Existing path-edge grass and ground: grouped clay forms, readable soil and living cover, no fine gritty noise."
+  },
+  "rocksDetailPhone": {
+    "target": [-27.4, 0.25, 20.7], "heightAnchor": [-27.4, 20.7],
+    "yaw": 0.7, "elevation": 0.32, "distance": 5.2, "zoom": 1,
+    "review": "The same ground bookmark in the phone viewport."
+  }
+}

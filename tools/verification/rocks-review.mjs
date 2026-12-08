@@ -19,6 +19,10 @@ const debugMode = process.env.ROCK_REVIEW_DEBUG ?? 'final';
 const directApp = process.env.ROCK_REVIEW_DIRECT_APP === '1';
 const noPostView = process.env.ROCK_REVIEW_NO_POST_VIEW ?? 'rocksDetail';
 const turnView = process.env.ROCK_REVIEW_TURN_VIEW ?? 'rocksCamp';
+// Optional subject-specific bookmarks share the real scene inspector. The same
+// external manifest is applied to baseline and candidate; world state is untouched.
+const cameraBookmarks = process.env.ROCK_REVIEW_BOOKMARKS
+  ? JSON.parse(await fs.readFile(process.env.ROCK_REVIEW_BOOKMARKS, 'utf8')) : {};
 const phonePresetOverrides = { rocksDetail: 'rocksDetailPhone', rocksBank: 'rocksBankPhone' };
 assert.ok(['all', 'desktop', 'phone'].includes(suite), 'Unknown review suite');
 assert.ok(out !== root && !out.startsWith(root + path.sep), 'Keep evidence outside the repository');
@@ -34,7 +38,7 @@ const report = {
     trackedDiffSha256: digest(execFileSync('git', ['diff', 'HEAD', '--', 'src', 'tools/verification/rocks-review.mjs'], { cwd: root })),
   },
   inputs: { seed: 104729, gameTime: 0, hour: 14, weather: 'sunny', dpr: 1, presets,
-    phonePresetOverrides,
+    phonePresetOverrides, cameraBookmarks,
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }] },
   limits: [
     'A deterministic starter world is written through the normal world-save serializer/store; the actual game loads it paused. No replacement scene or renderer is used.',
@@ -146,6 +150,28 @@ async function fresh(viewport) {
   assert.equal(follow.scenePreset, null, 'Default framing precedes every scene-bookmark selection');
   assert.equal(follow.sceneSpace.outdoorCamera.owner, 'navigation');
   await capture(`${flow.name}-default-follow-${debugMode}`);
+  flow.resolvedBookmarks = await page.evaluate(async bookmarks => {
+    const {VIEWS} = await import('/src/content/scene-props.ts');
+    const {heightAt} = await import('/src/world/surface.ts');
+    const resolved = {};
+    for (const [name, spec] of Object.entries(bookmarks)) {
+      if (!VIEWS[name]) throw Error('Unknown scene bookmark: ' + name);
+      if (!Array.isArray(spec.target) || spec.target.length !== 3 || !spec.target.every(Number.isFinite))
+        throw Error('Invalid target for ' + name);
+      for (const field of ['yaw', 'elevation', 'distance', 'zoom'])
+        if (!Number.isFinite(spec[field])) throw Error('Invalid camera ' + field + ' for ' + name);
+      if (spec.distance <= 0 || spec.zoom <= 0) throw Error('Invalid camera scale for ' + name);
+      const target = [...spec.target];
+      if (spec.heightAnchor) {
+        if (!Array.isArray(spec.heightAnchor) || spec.heightAnchor.length !== 2 || !spec.heightAnchor.every(Number.isFinite))
+          throw Error('Invalid height anchor for ' + name);
+        target[1] += heightAt(...spec.heightAnchor);
+      }
+      const camera = {target, yaw: spec.yaw, elevation: spec.elevation, distance: spec.distance, zoom: spec.zoom};
+      Object.assign(VIEWS[name], camera); resolved[name] = camera;
+    }
+    return resolved;
+  }, cameraBookmarks);
   await page.setViewportSize({width: 550, height: 380});
   await waitState(() => window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped');
   const transfer = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
