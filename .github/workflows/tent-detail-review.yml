@@ -1,0 +1,85 @@
+name: Tent Ground Contact and Joinery
+on:
+  pull_request:
+    paths:
+      - 'src/content/tent*.ts'
+      - 'src/content/scene-props.ts'
+      - 'src/scene/tent/**'
+      - 'src/scene/camp-exteriors.ts'
+      - 'src/scene/create-scene.ts'
+      - 'tests/tent*.test.ts'
+      - 'tools/verification/tent-detail-browser.mjs'
+      - '.github/workflows/tent-detail-review.yml'
+  workflow_dispatch:
+    inputs:
+      baseline_ref:
+        description: Baseline Git ref for the same camera comparison
+        default: main
+        type: string
+      target:
+        description: Capture both checkouts or one target
+        default: both
+        type: choice
+        options: [both, candidate, baseline]
+permissions:
+  contents: read
+concurrency:
+  group: tent-detail-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tent-detail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the exact candidate
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: candidate
+          persist-credentials: false
+      - name: Check out the comparison baseline
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha || inputs.baseline_ref || 'main' }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install the candidate dependencies
+        working-directory: candidate
+        run: npm ci
+      - name: Install the baseline dependencies
+        working-directory: baseline
+        run: npm ci
+      - name: Verify tent structure and its existing contracts
+        working-directory: candidate
+        run: node --experimental-strip-types --test tests/tent*.test.ts tests/interior-materials.test.ts tests/camp-exterior.test.ts
+      - name: Check the production build
+        working-directory: candidate
+        run: npm run build
+      - name: Install the shared WebGL browser
+        working-directory: candidate
+        run: npx playwright install --with-deps chromium
+      - name: Install Chinese UI fonts
+        run: sudo apt-get install -y fonts-noto-cjk
+      - name: Compare real game views in one browser
+        working-directory: candidate
+        run: node tools/verification/tent-detail-browser.mjs
+        env:
+          TENT_DETAIL_TARGET: ${{ inputs.target || 'both' }}
+          TENT_DETAIL_BASELINE_ROOT: ${{ github.workspace }}/baseline
+          TENT_DETAIL_CANDIDATE_ROOT: ${{ github.workspace }}/candidate
+          TENT_DETAIL_BASELINE_REF: ${{ github.event.pull_request.base.sha || inputs.baseline_ref || 'main' }}
+          TENT_DETAIL_CANDIDATE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          TENT_DETAIL_STRUCTURES: base,upgraded
+          TENT_DETAIL_EVIDENCE_DIR: /tmp/how-tent-detail-evidence
+      - name: Keep comparison frames and runtime findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tent-ground-contact-joinery-evidence
+          path: /tmp/how-tent-detail-evidence/
+          if-no-files-found: warn
+          retention-days: 14
