@@ -40,7 +40,7 @@ let auditOverlay;
 const stats = () => page.evaluate(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current);
 const wait = (predicate, value, timeout = 90000) => page.waitForFunction(predicate, value, { timeout, polling: 100 });
 const button = name => page.getByRole('button', { name, exact: true });
-const act = locator => report.flow.mobile ? locator.tap() : locator.click();
+const act = (locator, options) => report.flow.mobile ? locator.tap(options) : locator.click(options);
 const optionalLocal = url => /^\/__local-character\/(?:j01|villager-j01|villager-j01-02|villager-j02|villager-j02-02)\.glb$/.test(new URL(url, origin).pathname);
 
 async function checkpoint() {
@@ -302,7 +302,9 @@ async function portal() {
     // Entering and leaving the room both clear the outdoor target selection.
     // Use the same accessible route UI on desktop and touch before each visit.
     await selectCabinTarget();
-    await act(button('进屋'));
+    // Software WebGL may finish its cold indoor shader compile after the
+    // ordinary action budget. Send one real input and wait for its completion.
+    await act(button('进屋'), { timeout: 180000 });
     await wait(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.active === 'cabin');
     const inside = await stats();
     assert.equal(await page.locator('.scene-host canvas').count(), 1); assert.ok(inside.cabinVisit);

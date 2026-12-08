@@ -85,7 +85,7 @@ float cabinResolved(float footprint, float spacing) {
   return 1. - smoothstep(spacing / ${CABIN_SURFACES.filterStartPixels.toFixed(1)}, spacing / ${CABIN_SURFACES.filterEndPixels.toFixed(1)}, footprint);
 }
 float cabinBand(float phase) {
-  float aa = min(.42, max(.012, fwidth(phase) * .65));
+  float aa = min(.42, max(.045, fwidth(phase) * .65));
   float stripe = abs(fract(phase) - .5);
   return 1. - smoothstep(.15 - aa, .15 + aa, stripe);
 }
@@ -104,7 +104,7 @@ vec3 cabinReliefNormal(vec3 viewPosition, vec3 surfaceNormal, vec2 heightGradien
 
 function woodGLSL(finish: CabinWoodFinish) {
   const log = finish === 'log', weathered = finish === 'weathered', deck = finish === 'deck';
-  const growthSpacing = log ? .145 : CABIN_SURFACES.wood.ringSpacing;
+  const growth = CABIN_SURFACES.wood.growth[finish];
   return /* glsl */`
   vec3 cabinP = vCabinCoord;
   vec3 cabinN = normalize(vCabinFrameNormal);
@@ -124,12 +124,15 @@ function woodGLSL(finish: CabinWoodFinish) {
     -pow((cabinAcross - cabinKnotAcross) / ${log ? '.19' : '.115'}, 2.)) * cabinHasKnot;
   // The growth cylinder continues into the cut end. Broad branch scars have
   // elliptical rings and gently deflect the neighbouring lengthwise fibres.
-  float cabinWarp = ${log ? '.044 * sin(cabinP.x * .56 + cabinSeed) + .020 * sin(cabinP.x * 1.37 + cabinSeed)' : '.017 * sin(cabinP.x * 1.9 + cabinSeed)'}
+  float cabinWarp = ${log ? '.044 * sin(cabinP.x * .56 + cabinSeed) + .020 * sin(cabinP.x * 1.37 + cabinSeed)' : '.024 * sin(cabinP.x * .83 + cabinSeed) + .008 * sin(cabinP.x * 2.07 + cabinSeed)'}
     + ${log ? '.048' : '.028'} * (cabinCoarse - .5);
   float cabinRadius = length(cabinCross * vec2(1., .92));
-  float cabinGrowthPhase = (cabinRadius + cabinWarp + cabinKnot * ${log ? '.085' : '.045'}) / ${growthSpacing.toFixed(3)};
-  float cabinGrainFade = cabinResolved(cabinFootprint, ${growthSpacing.toFixed(3)});
-  float cabinGrowthAA = min(.42, max(.012, fwidth(cabinGrowthPhase) * .65));
+  // Slow dilation keeps fibres coherent while avoiding a row of equal-width
+  // router grooves. Use the same field on side and end faces.
+  float cabinGrowthSpacing = ${growth.spacing.toFixed(3)} * (1. + .10 * sin(cabinP.x * .63 + cabinSeed));
+  float cabinGrowthPhase = (cabinRadius + cabinWarp + cabinKnot * ${log ? '.085' : '.045'}) / cabinGrowthSpacing;
+  float cabinGrainFade = cabinResolved(cabinFootprint, cabinGrowthSpacing);
+  float cabinGrowthAA = min(.42, max(${growth.softness.toFixed(3)}, fwidth(cabinGrowthPhase) * .65));
   float cabinGrowthWidth = .14 + .045 * sin(cabinP.x * .71 + cabinSeed);
   float cabinGrowth = ((1. - smoothstep(cabinGrowthWidth - cabinGrowthAA, cabinGrowthWidth + cabinGrowthAA,
     abs(fract(cabinGrowthPhase) - .5))) - .28) * cabinGrainFade;
@@ -158,14 +161,15 @@ function woodGLSL(finish: CabinWoodFinish) {
   float cabinWear = ${deck ? '(1. - smoothstep(vCabinPart.y * .17, vCabinPart.y * .70, abs(cabinP.x))) * abs(cabinN.y)' : '.0'};
   float cabinWeather = ${weathered ? '.25' : deck ? '.17' : log ? '.10' : '.06'} * smoothstep(.28, .77, cabinCoarse);
   float cabinTone = .92 + .14 * fract(cabinSeed * 2.37);
-  diffuseColor.rgb *= cabinTone * (1. + (cabinCoarse - .5) * ${log ? '.24' : '.12'} - cabinGrowth * ${log ? '.24' : '.19'}
-    - cabinFibre * ${log ? '.025' : '.075'} - cabinSplit * ${log ? '.20' : '.29'} - cabinKnot * .08 - cabinKnotBands * .14);
+  float cabinGrowthContrast = ${growth.contrast.toFixed(3)} * mix(1., .68, cabinEnd);
+  diffuseColor.rgb *= cabinTone * (1. + (cabinCoarse - .5) * ${log ? '.24' : '.12'} - cabinGrowth * cabinGrowthContrast
+    - cabinFibre * ${log ? '.025' : '.035'} - cabinSplit * .18 - cabinKnot * .08 - cabinKnotBands * .12);
   float cabinGrey = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(cabinGrey * 1.10, cabinGrey * 1.07, cabinGrey), cabinWeather);
   diffuseColor.rgb *= 1. + cabinEdgeWear * .045 + cabinWear * .055 - cabinEnd * .035;
-  float cabinHeight = ${log ? '.002' : CABIN_SURFACES.wood.relief.toFixed(3)} * (cabinGrowth * .72 + cabinFibre * .35)
-    - ${log ? '.005' : CABIN_SURFACES.wood.splitRelief.toFixed(3)} * cabinSplit + .0010 * cabinSaw;
-  float cabinRoughDelta = cabinGrowth * .10 + cabinFibre * ${log ? '.03' : '.07'} + cabinSplit * .075
+  float cabinHeight = ${growth.relief.toFixed(4)} * (cabinGrowth * .72 + cabinFibre * .25)
+    - ${CABIN_SURFACES.wood.splitRelief.toFixed(4)} * cabinSplit + .00025 * cabinSaw;
+  float cabinRoughDelta = cabinGrowth * ${log ? '.07' : '.035'} + cabinFibre * .025 + cabinSplit * .055
     + cabinWeather * .15 - cabinEdgeWear * .035 - cabinWear * .12;
   vec3 cabinIdentity = vec3(.64, .36, .13);
   `;
@@ -222,7 +226,7 @@ function install(material: THREE.MeshStandardMaterial, binding: SurfaceBinding) 
         else gl_FragColor.rgb = cabinIdentity;
       }`);
   };
-  material.customProgramCacheKey = () => `how-cabin-surface-v1:${spec.kind}:${spec.finish}`;
+  material.customProgramCacheKey = () => `how-cabin-surface-v2:${spec.kind}:${spec.finish}`;
   // Three's base clone intentionally drops shader hooks. Faded building
   // variants keep their surface layer, while weather/AO bind their own hooks.
   material.clone = function () {
