@@ -11,6 +11,7 @@ import type {StrideSample} from './j01-stride.ts';
 import {createJ01ActionFeet} from './j01-action-feet.ts';
 import type {ActionFooting} from './j01-action-feet.ts';
 import {repairJ01Skin} from './j01-skin-repair.ts';
+import {createJ01UpperBody} from './j01-upper-body.ts';
 
 const BONE_MAP = [
   ['Pelvis','hips'], ['spine_01','spine'], ['spine_02','chest'], ['head','head'],
@@ -187,6 +188,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   const mixer=new THREE.AnimationMixer(actor);
   const walking=mixer.clipAction(walk);
   const stride=createJ01Stride(actor,root,player,mixer,clips,bones);
+  const upperBody=createJ01UpperBody(actor,bones);
   const actionFeet=createJ01ActionFeet(player,actor,pelvis,bones,actor.userData.j01Gait?.support);
   const p=new THREE.Vector3(),q=new THREE.Quaternion(),inverse=new THREE.Quaternion();
   let nativePose:'idle'|'walk'|'run'|null=null,shirt='shirt-indigo',wearingTop=false,wearingLegs=false,wearingHat=false;
@@ -288,6 +290,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
       }
       previousBlend.applied=false;
     }
+    upperBody?.beforeAnimation();
     gripGap=null;
     if(stride&&sample){
       stride.present(sample,reducedMotion);
@@ -328,6 +331,12 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
       if(pinHands)hold(source,seated,footing);
       else if(footing)actionFeet?.place(footing,source);
     }
+    // handsFree also suppresses idle gestures during conversation. It must
+    // not switch the body's fitted locomotion posture on and off.
+    if(stride&&sample&&!pinHands){
+      const {weight,runWeight}=stride.stats();
+      upperBody?.apply(weight,runWeight);
+    }
     if(transition){
       const weight=THREE.MathUtils.smoothstep(time-transition.start,0,transition.seconds);
       if(reducedMotion||weight===1||time<transition.start)transition=null;
@@ -353,13 +362,15 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   }
   function resetMotion(){
     liveliness.beforeAnimation();
+    upperBody?.reset();
     actionFeet?.restoreFloor();
     stride?.reset();walking.stop();
     previousKind='';transition=null;nativePose=null;
     root.rotation.set(0,-Math.PI/2,0);
   }
-  return {root,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,shirt,wearingTop,wearingLegs,wearingHat,gripGap,liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
+  return {root,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,upperBody:upperBody?.stats()??null,shirt,wearingTop,wearingLegs,wearingHat,gripGap,liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
     liveliness.dispose();
+    upperBody?.reset();
     skinRepair.dispose();
     mixer.stopAllAction();mixer.uncacheRoot(actor);root.removeFromParent();
   }};

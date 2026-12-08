@@ -8,5 +8,14 @@ export const CHARACTER_MOTION = {
   gesture: {window: 29, earliest: 5, spread: 16, duration: 3.1, settleAfterIdle: 1.2},
 } as const;
 
-/** Keep retargeted J01 knees in the forward half of their reachable bend plane. */
-export const J01_MOTION = {kneeForwardDot: .5} as const;
+/** Presentation fit for the admitted local worker, in anatomical body axes. */
+export const J01_MOTION = {
+  kneeForwardDot: .5,
+  upperBody: {
+    // Degrees, fitted against the actual shirt and body through the gait cycle.
+    armSpace: {idle: 14, walk: 16, run: 16, blend: 3, swayRetention: .35},
+    shoulderFollow: .18,
+    shoulderTurnLimit: 6,
+    walkHeadExtension: 7,
+  },
+} as const;
