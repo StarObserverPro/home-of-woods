@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {GROUND_DEBUG_MODES, GROUND_SURFACE as S} from '../content/ground-surfaces.ts';
 import type {GroundDebugMode} from '../content/ground-surfaces.ts';
 import {WORLD} from '../content/world.ts';
-import {groundDetailTexture} from './ground-detail-texture.ts';
+import {retainGroundDetailTexture,releaseGroundDetailTexture} from './ground-detail-texture.ts';
 import type {Resources} from './resources.ts';
 
 const number = (n: number) => n.toFixed(6);
@@ -27,16 +27,21 @@ type SurfaceOptions = {
   weights?: string;
   habitatAttribute?: boolean;
   waterLevel?: number;
+  waterSlope?: number;
+  outerRiver?: boolean;
 };
 
 /** Shared material response; never displaces geometry or creates a second contact surface. */
 export function applyGroundSurface(material: THREE.MeshStandardMaterial, owner: Resources, options: SurfaceOptions = {}) {
-  if (material.userData.groundSurface) return material;
-  const texture = groundDetailTexture(owner), previous = material.onBeforeCompile, previousKey = material.customProgramCacheKey();
+  if (liveMaterials.has(material)) return material;
+  const texture = retainGroundDetailTexture(owner), previous = material.onBeforeCompile, previousKey = material.customProgramCacheKey();
   const weights = options.habitatAttribute ? 'vSurfaceHabitat' : options.weights ?? (options.kind === 'stone' ? 'vec3(0.,0.,1.)' : 'vec3(0.,0.,0.)');
-  material.userData.groundSurface = {version: 1, kind: options.kind ?? 'soil', seed: S.seed};
+  const waterHeight=options.outerRiver
+    ? `${number(WORLD.waterY)}+max(-180.-vSurfaceWorld.z,0.)*.035-max(vSurfaceWorld.z-180.,0.)*.012`
+    : `${number(options.waterLevel??WORLD.waterY)}+vSurfaceWorld.z*${number(options.waterSlope??0)}`;
+  material.userData.groundSurface = {version: 2, kind: options.kind ?? 'soil', seed: S.seed};
   liveMaterials.set(material,texture);
-  material.addEventListener('dispose', () => liveMaterials.delete(material));
+  material.addEventListener('dispose', () => {if(liveMaterials.delete(material))releaseGroundDetailTexture(owner,texture);});
   material.onBeforeCompile = function(shader, renderer) {
     previous.call(this, shader, renderer);
     shader.uniforms.uGroundDetail = {value: texture}; shader.uniforms.uGroundDebug = debug;
@@ -82,13 +87,16 @@ export function applyGroundSurface(material: THREE.MeshStandardMaterial, owner: 
       vec4 aggregate=surfaceTile(vSurfaceWorld/${number(S.aggregateSpan)},surfaceAxes);
       vec4 grain=surfaceTile(vSurfaceWorld/${number(S.grainSpan)}+vec3(.31,.73,.17),surfaceAxes);
       float structure=clamp(.5+(broad.a-.5)*1.35+(aggregate.a-.5)*1.4,0.,1.);
-      float lowStone=stone*(1.-smoothstep(${number((options.waterLevel ?? WORLD.waterY) + .18)},${number((options.waterLevel ?? WORLD.waterY) + 2.0)},vSurfaceWorld.y));
+      float surfaceWaterY=${waterHeight};
+      float lowStone=stone*(1.-smoothstep(surfaceWaterY+.18,surfaceWaterY+2.,vSurfaceWorld.y));
       float moisture=clamp(max(surfaceWeights.y,lowStone)*(.55+.45*structure),0.,1.);
-      float aggregateHeight=mix(aggregate.r-.5,aggregate.g-.5,stone)*mix(mix(${number(S.soilRelief)},${number(S.compactedRelief)},compacted),${number(S.stoneRelief)},stone);
-      float grainHeight=(grain.r-.5)*${number(S.grainRelief)}*(1.-compacted*.5);
-      float relief=aggregateHeight*aggregateVisibility+grainHeight*grainVisibility;
+      float broadStoneHeight=(broad.g-.5)*${number(S.stoneRelief)}*stone;
+      float aggregateHeight=(aggregate.r-.5)*mix(mix(${number(S.soilRelief)},${number(S.compactedRelief)},compacted),${number(S.stoneRelief*.17)},stone);
+      float grainHeight=(grain.r-.5)*${number(S.grainRelief)}*(1.-compacted*.5)*(1.-stone*.35);
+      float relief=broadStoneHeight+aggregateHeight*aggregateVisibility+grainHeight*grainVisibility;
       // Differentiate the fields before applying derivative-based filters. Nested derivatives are undefined in GLSL ES.
-      vec2 heightGradient=vec2(dFdx(aggregateHeight),dFdy(aggregateHeight))*aggregateVisibility+vec2(dFdx(grainHeight),dFdy(grainHeight))*grainVisibility;
+      // Large rock joints retain their own mip-filtered footprint when soil grains become subpixel.
+      vec2 heightGradient=vec2(dFdx(broadStoneHeight),dFdy(broadStoneHeight))+vec2(dFdx(aggregateHeight),dFdy(aggregateHeight))*aggregateVisibility+vec2(dFdx(grainHeight),dFdy(grainHeight))*grainVisibility;
       float dryRoughness=mix(mix(${range(S.drySoilRoughness)}.x,${range(S.drySoilRoughness)}.y,structure),mix(${range(S.compactedRoughness)}.x,${range(S.compactedRoughness)}.y,structure),compacted);
       dryRoughness=mix(dryRoughness,mix(${range(S.dryStoneRoughness)}.x,${range(S.dryStoneRoughness)}.y,structure),stone);
       float surfaceRoughness=mix(dryRoughness,mix(${range(S.wetStoneRoughness)}.x,${range(S.wetStoneRoughness)}.y,structure),moisture*mix(.58,1.,stone));
@@ -96,8 +104,8 @@ export function applyGroundSurface(material: THREE.MeshStandardMaterial, owner: 
       // Bounded unresolved-band energy broadens distant highlights without differentiating a perturbed normal again.
       float variance=.025*(1.-grainVisibility)+.035*(1.-aggregateVisibility);
       surfaceRoughness=clamp(sqrt(surfaceRoughness*surfaceRoughness+variance),.25,1.);
-      float aggregateTone=mix(aggregate.r,aggregate.g,stone)-.5;
-      float tone=1.+(broad.a-.5)*.25+aggregateTone*.58*aggregateVisibility+(grain.b-.2)*.14*grainVisibility;
+      float aggregateTone=(aggregate.r-.5)*mix(mix(.34,.24,compacted),.12,stone);
+      float tone=1.+(broad.a-.5)*.25+(broad.g-.5)*.52*stone+aggregateTone*aggregateVisibility+(grain.b-.12)*.1*grainVisibility;
       float mineral=aggregate.b*aggregateVisibility*mix(.13,.21,stone)*(1.-compacted*.55);
       vec3 surfaceColor=diffuseColor.rgb*tone;
       surfaceColor=mix(surfaceColor,surfaceColor*vec3(1.15,1.10,1.01)+vec3(.025),mineral);
@@ -112,11 +120,11 @@ export function applyGroundSurface(material: THREE.MeshStandardMaterial, owner: 
     // Diagnostics bypass lighting, tone mapping and fog; the production path remains Three's PBR.
     shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif(uGroundDebug>0&&uGroundDebug<6)gl_FragColor=vec4(surfaceDiagnostic,1.);');
   };
-  material.customProgramCacheKey = () => `${previousKey}:ground-surfaces-v1:${JSON.stringify(options)}:${JSON.stringify(S)}`;
+  material.customProgramCacheKey = () => `${previousKey}:ground-surfaces-v2:${JSON.stringify(options)}:${JSON.stringify(S)}`;
   material.needsUpdate = true;
   return material;
 }
 
-export function createStoneSurface(owner: Resources, color: THREE.ColorRepresentation = '#9ca9a0', vertexColors = false) {
-  return applyGroundSurface(owner.own(new THREE.MeshStandardMaterial({color, vertexColors, roughness: .79, metalness: 0})), owner, {kind: 'stone'});
+export function createStoneSurface(owner: Resources, color: THREE.ColorRepresentation = '#9ca9a0', vertexColors = false, water: Pick<SurfaceOptions,'waterLevel'|'waterSlope'|'outerRiver'> = {}) {
+  return applyGroundSurface(owner.own(new THREE.MeshStandardMaterial({color, vertexColors, roughness: .79, metalness: 0})), owner, {kind: 'stone',...water});
 }

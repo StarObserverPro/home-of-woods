@@ -17,7 +17,7 @@ export function createRocks(r,sample){
  for(const route of ROUTES)if(route.gate){
   const {x,z,nx,nz}=portalFrame(route);for(const side of [-1,1]){const px=x+nx*side*4.2,pz=z+nz*side*4.2;positions.push({x:px,y:sample(px,pz)-.3,z:pz,s:2.1,ry:side*.7});}
  }
- const geo=r.own(fieldRockGeometry()),mat=createStoneSurface(r,'#a2aaa0');
+ const geo=r.own(fieldRockGeometry()),mat=createStoneSurface(r,'#a2aaa0',false,{outerRiver:true});
  const mesh=new THREE.InstancedMesh(geo,mat,positions.length);
  positions.forEach((p,i)=>{placeFieldRock(dummy,p.x,p.z,p.s,p.ry,sample);mesh.setMatrixAt(i,dummy.matrix);});
  mesh.receiveShadow=true;mesh.castShadow=true;mesh.computeBoundingSphere();r.own(mesh);group.name='riverbank-and-portal-rocks';group.add(mesh);return group;

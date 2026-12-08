@@ -31,7 +31,7 @@ const report = {
   result: 'running', startedAt: new Date().toISOString(), baseline, root, origin,
   sourceRevision: process.env.SOURCE_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   sourceDiffSha256: digest(execFileSync('git', ['diff', '--', 'src'], { cwd: root })),
-  inputs: { seed: 104729, time: 0, hour: 14, weather: 'sunny', dpr: 1, bookmarks },
+  inputs: { seed: 104729, time: 0, hour: 14, weather: 'sunny', dpr: 1, forest: { map: 'upper', seed: 734921, time: 5 }, bookmarks },
   limits: [
     'The normal returning-player save path loads a deterministic starter world, initially paused.',
     'Camp frames use the actual game scene, its existing inspector and the capture-hold owner. No isolated material demo substitutes for the game.',
@@ -130,6 +130,7 @@ async function capture(name, modes) {
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
     const result = await page.evaluate(({ modes, selector }) => {
+      const previousFrame = JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outsideFrames;
       const before = performance.now(); window.__HOW_RENDER_REVIEW__.set(modes);
       const canvas = document.querySelector(selector), gl = canvas?.getContext('webgl2');
       if (!gl || gl.isContextLost()) throw Error('Game WebGL2 context is unavailable');
@@ -142,11 +143,20 @@ async function capture(name, modes) {
         if (y > 1) nonblack++; sum += y; sum2 += y * y; histogram[Math.min(31, Math.floor(y / 8))]++;
       }
       const count = pixels.length / 4, ext = gl.getExtension('WEBGL_debug_renderer_info');
-      return { png: canvas.toDataURL('image/png'), stats: JSON.parse(document.querySelector('#runtime-stats').textContent).current,
+      return { png: canvas.toDataURL('image/png'), previousFrame,
         width: canvas.width, height: canvas.height, drawAndReadbackWallMs: performance.now() - before,
         glError: gl.getError(), renderer: gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
         image: { opaque, nonblack, meanLuma: sum / count, lumaStdDev: Math.sqrt(Math.max(0, sum2 / count - (sum / count) ** 2)), histogram } };
     }, { modes, selector: canvasSelector });
+    // The canvas must be read in the rendering task, but React publishes the
+    // diagnostics DOM asynchronously. Keep the capture hold while that exact
+    // frame's telemetry commits; never confuse it with the preceding frame.
+    await page.waitForFunction(expected => {
+      const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
+      return s?.sceneSpace?.outsideFrames > expected.previousFrame &&
+        (!expected.ground || s.groundSurfaces?.mode === expected.ground);
+    }, { previousFrame: result.previousFrame, ground: modes.ground }, { timeout: 10000, polling: 50 });
+    result.stats = await state();
     assert.equal(result.glError, 0); assert.equal(result.stats.shaderErrors, 0); assert.equal(result.stats.contextLost, false);
     assert.ok(result.stats.drawCalls > 0 && result.stats.triangles > 0);
     assert.ok(result.image.nonblack > result.width * result.height * .05, 'Capture must contain rendered pixels');
@@ -174,6 +184,7 @@ async function capture(name, modes) {
 async function forest(name) {
   await stage(name + '-enter-forest');
   await page.locator('button').filter({ hasText: /^结束场景检视$/ }).dispatchEvent('click');
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
   await page.getByRole('button', { name: '回到山谷', exact: true }).click();
   await page.getByRole('button', { name: '路线', exact: true }).click();
   const route = page.getByRole('dialog', { name: '路线', exact: true });
@@ -182,17 +193,32 @@ async function forest(name) {
   await route.getByRole('button', { name: '进入林地', exact: true }).click();
   await page.waitForFunction(() => !!window.__forestExpedition, undefined, { timeout: 120000 });
   const host = page.locator('.camp-forest-trip');
-  await host.getByRole('button', { name: '暂停', exact: true }).click();
+  await host.getByRole('button', { name: '暂停', exact: true }).waitFor();
   const result = await page.evaluate(() => {
-    const api = window.__forestExpedition; api.camera('near'); api.diagnostic('final');
+    const api = window.__forestExpedition;
+    // Publish the current domain time, then use the existing bounded inspector
+    // step before the real pause button. One JS task prevents a RAF between
+    // the fixed time and the captured scene; the normal game owns every tick.
+    api.advance(0);
+    const time = api.snapshot().time;
+    if (time > 5) throw Error('Forest review reached its fixed-time boundary before the camera was ready');
+    api.advance(5 - time);
+    const pause = [...document.querySelectorAll('.camp-forest-trip button')].find(button => button.textContent.trim() === '暂停');
+    if (!pause) throw Error('Actual forest pause control is unavailable');
+    pause.click();
+    const frozen = api.snapshot();
+    if (!frozen.paused || Math.abs(frozen.time - 5) > 1e-6) throw Error('Forest review did not freeze at five seconds');
+    api.camera('near'); api.diagnostic('final');
     const canvas = document.querySelector('.camp-forest-trip canvas');
-    return { png: canvas.toDataURL('image/png'), stats: api.snapshot().scene, snapshot: api.snapshot() };
+    return { png: canvas.toDataURL('image/png'), stats: api.snapshot().scene, snapshot: api.snapshot(), seed: api.layout().definition.seed };
   });
   const file = name + '-forest-near.png'; await fs.writeFile(path.join(out, file), Buffer.from(result.png.split(',')[1], 'base64'));
   assert.ok(result.stats.drawCalls > 0 && result.stats.triangles > 0);
   assert.equal(result.stats.shaderErrors, 0);
+  assert.equal(result.snapshot.activeMapId, report.inputs.forest.map);
+  assert.equal(result.seed, report.inputs.forest.seed);
   report.frames.push({ name: name + '-forest-near', file, forest: true, stats: result.stats,
-    map: result.snapshot.activeMapId, seed: result.snapshot.seed, time: result.snapshot.time, player: result.snapshot.player });
+    map: result.snapshot.activeMapId, seed: result.seed, time: result.snapshot.time, player: result.snapshot.player });
   await checkpoint();
 }
 async function run(name, viewport) {

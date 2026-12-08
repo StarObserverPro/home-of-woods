@@ -4,7 +4,7 @@ import type {ExpeditionPoint} from '../content/forest-expedition.ts';
 import type {ExpeditionWoodSpec} from '../content/expedition-resources.ts';
 import {EXPEDITION_SUPPLY_TABLE,isExpeditionWorkItem} from '../content/expedition-work.ts';
 import type {ExpeditionWorkBatch} from '../content/expedition-work.ts';
-import {expeditionCanStand,expeditionHabitatAt,expeditionHeightAt,expeditionPathDistance,expeditionSegmentWalkable} from '../world/forest-expedition.ts';
+import {expeditionCanStand,expeditionHabitatAt,expeditionHeightAt,expeditionPathDistance,expeditionSegmentWalkable,expeditionWaterAt} from '../world/forest-expedition.ts';
 import type {ExpeditionLayout} from '../world/forest-expedition.ts';
 import {Resources} from './resources.ts';
 import {createExpeditionActor} from './expedition-actor.ts';
@@ -84,14 +84,15 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
         Math.hypot(x - current.supply.x, z - current.supply.z) * .5);
       color.lerp(path, 1 - THREE.MathUtils.smoothstep(pathDistance, 1.2, 3.8)); color.toArray(colors, i);
       habitats[i]=1-THREE.MathUtils.smoothstep(pathDistance,1.2,3.8);
-      habitats[i+1]=habitat.moisture*.42;
+      const water=expeditionWaterAt(current.id,z),shore=1-THREE.MathUtils.smoothstep(Math.abs(x-water.x),current.definition.stream.halfWidth,current.definition.stream.bankWidth);
+      habitats[i+1]=Math.max(habitat.moisture*.42,shore*(1-THREE.MathUtils.smoothstep(current.grid.positions[i+1]-water.y,.18,2)));
       habitats[i+2]=0;
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3)); geometry.computeVertexNormals();
     const normals=geometry.getAttribute('normal');
     for(let i=0;i<normals.count;i++)habitats[i*3+2]=(1-THREE.MathUtils.smoothstep(Math.abs(normals.getY(i)),.5,.86))*(1-habitats[i*3]);
     geometry.setAttribute('surfaceHabitat',new THREE.BufferAttribute(habitats,3));
-    const material=applyGroundSurface(resources.own(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92})),resources,{habitatAttribute:true,waterLevel:-1000});
+    const material=applyGroundSurface(resources.own(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92})),resources,{habitatAttribute:true,waterLevel:current.definition.stream.y,waterSlope:current.definition.stream.slope});
     const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.name = 'authoritative-terrain';
     return mesh;
   }
@@ -118,7 +119,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
   }
   function decorations(current: ExpeditionLayout, resources: Resources) {
     const random = seeded(current.definition.seed + 91), rockGeometry = resources.geometry('expedition-rock-close', fieldRockGeometry);
-    const rocks = resources.own(new THREE.InstancedMesh(rockGeometry, createStoneSurface(resources,current.definition.palette.rock), 145));
+    const rocks = resources.own(new THREE.InstancedMesh(rockGeometry, createStoneSurface(resources,current.definition.palette.rock,false,{waterLevel:current.definition.stream.y,waterSlope:current.definition.stream.slope}), 145));
     const matrix = new THREE.Object3D(); let count = 0;
     for (let i = 0; i < 200; i++) {
       const x = (random() - .5) * 169, z = (random() - .5) * 169;
@@ -226,7 +227,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     const palette = current.definition.palette;
     scene.background = new THREE.Color(palette.sky); scene.fog = new THREE.Fog(palette.fog, current.id === 'upper' ? 48 : 75, current.id === 'upper' ? 175 : 240);
     terrain = terrainMesh(current, mapOwner); mapRoot.add(terrain); waterMesh(current, mapOwner);
-    vegetation = createExpeditionVegetation(mapOwner, {heightAt: (x, z) => expeditionHeightAt(current.id, x, z)});
+    vegetation = createExpeditionVegetation(mapOwner, {heightAt: (x, z) => expeditionHeightAt(current.id, x, z),water:current.definition.stream});
     // A representative 180-unit plot fits one batch set. Group by authored variant,
     // not sparse spatial cells; a 24-unit grid would fragment nearly every tree.
     const trees = current.trees, group = vegetation.batchTrees(trees, 'mid');

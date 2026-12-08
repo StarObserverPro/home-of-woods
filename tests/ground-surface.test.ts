@@ -6,6 +6,7 @@ import {groundDetailData,groundDetailTexture} from '../src/scene/ground-detail-t
 import {applyGroundSurface,createStoneSurface,groundSurfaceStats,setGroundDebugMode} from '../src/scene/ground-surface.ts';
 import {createGroundMaterial} from '../src/scene/ground-material.ts';
 import {paintSceneryTrails} from '../src/scene/trail-material.js';
+import {createExpeditionVegetation} from '../src/scene/expedition-vegetation.ts';
 
 test('surface fields are reproducible, varied and periodic across the texture seam',()=>{
   const size=128,data=groundDetailData(size),again=groundDetailData(size);
@@ -46,4 +47,16 @@ test('painted scenery trails feed the shared surface response and keep separate 
   assert.notEqual(ground.customProgramCacheKey(),stone.customProgramCacheKey());
   setGroundDebugMode('roughness');assert.equal(groundSurfaceStats().mode,'roughness');
   setGroundDebugMode('final');owner.dispose();
+});
+
+test('leaving forest features keeps a live ground tile and releases an unshared tile',()=>{
+  const owner=new Resources(),terrain=createGroundMaterial(owner),texture=groundDetailTexture(owner);
+  const vegetation=createExpeditionVegetation(owner);
+  vegetation.createFeature({id:'stone',kind:'moss-rock',x:0,y:0,z:0});
+  let released=0;texture.addEventListener('dispose',()=>released++);
+  vegetation.dispose();assert.equal(released,0);assert.equal(groundDetailTexture(owner),texture);
+  owner.releaseOwned(terrain);assert.equal(released,1);assert.equal(owner.stats().extras,0);owner.dispose();
+  const another=new Resources(),features=createExpeditionVegetation(another);
+  features.createFeature({id:'stone',kind:'moss-rock',x:0,y:0,z:0});
+  features.dispose();assert.equal(another.stats().extras,0);another.dispose();
 });

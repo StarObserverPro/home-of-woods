@@ -2,7 +2,8 @@
 export const GROUND_SURFACE = {
   seed: 73129,
   textureSize: 256,
-  // One packed, mipmapped data tile: soil relief, stone relief, mineral grains, structure.
+  // Tile spans, not grain diameters; each packed field contains several warped wavelengths.
+  // Soil relief, open rock joints, sparse mineral grains, broad structure share one mipmapped tile.
   patchSpan: 13.5,
   aggregateSpan: 2.8,
   grainSpan: .47,
