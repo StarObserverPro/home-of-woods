@@ -94,8 +94,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     const next=wardrobeForMountedItems(previewLook,state.inventory.instances??[]);
     const key=JSON.stringify(next);
     if(key!==lastLookKey){standardClothes.apply(next);actionClothes.apply(next);lastLookKey=key;}
-    clothing.update(state.inventory,next.back==='pack');
-    actionClothing.update(state.inventory,next.back==='pack');
+    clothing.update(state.inventory,next.back==='pack',next.top);
+    actionClothing.update(state.inventory,next.back==='pack',next.top);
     localPlayer?.clothes(state.inventory,next,inspection==='wardrobe');
     standardClothes.update(state.time,moving,reducedMotion);
     actionClothes.update(state.time,moving,reducedMotion);

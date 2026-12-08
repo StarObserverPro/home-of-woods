@@ -18,6 +18,7 @@ import {usesActionTree} from '../world/tree-dimensions.ts';
 import {makeCampTreeShape} from './camp-tree-shape.ts';
 import type { EntryWarmup } from '../app/entry-warmup.ts';
 import {loadLocalCharacter} from './local-character-model.ts';
+import {applyCharacterSurfaces} from './character-surfaces.ts';
 
 export class Models {
   barkSurface:ReturnType<typeof createBarkSurface>;
@@ -68,6 +69,9 @@ export class Models {
         }
       });
       if (!failed && !this.r.disposed){
+        if(name==='ranger'||name==='visitor')applyCharacterSurfaces(this.r,gltf.scene,'kaykit');
+        else if(name==='j01')applyCharacterSurfaces(this.r,gltf.scene,'j01');
+        else if(name.startsWith('villager-'))applyCharacterSurfaces(this.r,gltf.scene,'np120');
         this.templates.set(name,gltf.scene);this.animations.set(name,gltf.animations);
       }
     };

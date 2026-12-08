@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {applyCharacterSurfaces} from './character-surfaces.ts';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {CHARACTER,LOCAL_PLAYER} from '../content/characters.ts';
 import {starterWardrobeItems} from '../content/wardrobe.ts';
@@ -56,6 +57,8 @@ export async function createExpeditionActor(owner:Resources,appearance?:Expediti
 
 export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions:GLTF;mushrooms:GLTF;branches:GLTF;j01:GLTF|null;fieldPack:GLTF;fieldScarf:GLTF},
     appearance?:ExpeditionAppearance){
+  applyCharacterSurfaces(owner,assets.player.scene,'kaykit');
+  if(assets.j01)applyCharacterSurfaces(owner,assets.j01.scene,'j01');
   const root = new THREE.Group(); root.name = 'expedition-player';
   root.scale.setScalar(CHARACTER.worldScale);
   const body = assets.player.scene; root.add(body);
@@ -82,7 +85,7 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
   const inventory={instances:appearance?.instances??starterWardrobeItems()};
   const look=wardrobeForMountedItems(DEFAULT_WARDROBE,inventory.instances);
   travelWardrobe.apply(look);
-  local?.clothes(inventory,look,false);wardrobe.update(inventory,look.back==='pack');
+  local?.clothes(inventory,look,false);wardrobe.update(inventory,look.back==='pack',look.top);
   const hands=createExpeditionHandPose(root,local?.root??body,!!local);
   const torso={hips:body.getObjectByName('hips') as THREE.Bone,chest:body.getObjectByName('chest') as THREE.Bone,
     head:body.getObjectByName('head') as THREE.Bone};

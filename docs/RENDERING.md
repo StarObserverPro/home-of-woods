@@ -1,5 +1,7 @@
 # 运行时、数据与资源管理
 
+人物表面由 `content/character-surfaces.ts` 定义衣料、皮革、皮肤、头发和扣件的反射参数，`scene/character-surfaces.ts` 生成并缓存微结构贴图。导入模型保留原色图、顶点色和蒙皮；织纹使用绑定姿态的独立 UV，皮肤和五金保留原始顶点序。模板、换装附件、营地/林地装备与室内材质副本共用该物料身份，所有 GPU 资源仍归原场景 `Resources`。实现、诊断脚本与成本见[人物衣料](scopes/character-cloth-surfaces.md)。
+
 人物的 `character-liveliness` 在当前场景时钟内运行：撤销上次叠加后采样原动作/IK，最后添加可用的上半身微动。根与脚底不漂移，工作/持物动作优先，J01 复用原眨眼材质；暂停及减少动态效果沿用既有控制。当前实现与实际验证见 [人物待机](scopes/character-unification.md)。
 
 2026-11-23 Rainier 山麓表现接入：地域权重仍消费唯一地表；空气透视消费共享太阳、天光与天气；高位导航镜头加入按画幅适配的广角和克制的前后焦外。默认远林仍为 `mass`，`farForest=impostor` 提供图集 A/B。实现、成本估算、诊断入口及实际 GPU 验证状态统一维护在 [Rainier 渲染实现](RAINIER_RENDERING.md)；生态来源及美术缩尺见 [生态原型](RAINIER_ECOLOGY.md)。本轮不改变经营树 ID、资源和存档所有权。
