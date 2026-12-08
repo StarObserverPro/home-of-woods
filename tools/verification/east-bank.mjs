@@ -66,6 +66,8 @@ async function fresh(kind,viewport={width:1280,height:800},url=origin){
   await page.locator('.loading').waitFor({state:'hidden'});
   const resume=page.getByRole('button',{name:'回到山谷',exact:true});if(await resume.count())await resume.click();
   await waitFor(()=>{try{return JSON.parse(document.querySelector('#runtime-stats').textContent).current.loop.running}catch{return false}});
+  // Keep inspect data readable without letting the DEV panel cover mobile controls.
+  await page.locator('.diagnostics').evaluate(e=>e.style.display='none');
   await page.evaluate(()=>document.fonts.ready);
   console.log('READY',kind,viewport.width);
 }
