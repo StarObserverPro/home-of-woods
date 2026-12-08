@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {clayFernLeaves,clayFernRachis,clayGrassTuft,clayShrub} from '../src/scene/understory-clay-geometry.js';
+
+test('clay foliage has closed outward shells and finite smooth normals within its geometry budget',()=>{
+  for(const [create,budget] of [[clayFernLeaves,108],[clayFernRachis,44],[clayGrassTuft,80],[clayShrub,280]] as const){
+    const geometry=create(),position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal'),index=geometry.index!;
+    assert.ok(index.count/3<=budget,create.name);
+    const links=new Map<string,{count:number;orientation:number}>(),neighbours=Array.from({length:position.count},()=>new Set<number>());
+    const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+    for(let i=0;i<position.count;i++){
+      a.fromBufferAttribute(position,i);b.fromBufferAttribute(normal,i);
+      assert.ok([a.x,a.y,a.z,b.x,b.y,b.z].every(Number.isFinite),`${create.name} finite attributes`);
+      assert.ok(Math.abs(b.length()-1)<2e-6,`${create.name} unit normals`);
+    }
+    for(let face=0;face<index.count;face+=3){
+      const ids=[index.getX(face),index.getX(face+1),index.getX(face+2)];
+      a.fromBufferAttribute(position,ids[0]);b.fromBufferAttribute(position,ids[1]);c.fromBufferAttribute(position,ids[2]);
+      assert.ok(b.clone().sub(a).cross(c.clone().sub(a)).length()>1e-7,`${create.name} nondegenerate faces`);
+      for(let edge=0;edge<3;edge++){
+        const u=ids[edge],v=ids[(edge+1)%3],key=`${Math.min(u,v)}:${Math.max(u,v)}`;
+        const record=links.get(key)??{count:0,orientation:0};record.count++;record.orientation+=u<v?1:-1;links.set(key,record);
+        neighbours[u].add(v);neighbours[v].add(u);
+      }
+    }
+    for(const edge of links.values()){
+      assert.equal(edge.count,2,`${create.name} has no open or nonmanifold edge`);
+      assert.equal(edge.orientation,0,`${create.name} adjacent faces agree on winding`);
+    }
+    // Each separate leaf or woody shoot must enclose positive volume, not only
+    // a positive sum that could hide one inside-out blade behind another.
+    const components=new Int32Array(position.count).fill(-1);let count=0;
+    for(let root=0;root<position.count;root++)if(components[root]<0){
+      const pending=[root];components[root]=count;
+      while(pending.length){const vertex=pending.pop()!;for(const next of neighbours[vertex])if(components[next]<0){components[next]=count;pending.push(next);}}
+      count++;
+    }
+    const volumes=new Float64Array(count);
+    for(let face=0;face<index.count;face+=3){
+      const first=index.getX(face);a.fromBufferAttribute(position,first);b.fromBufferAttribute(position,index.getX(face+1));c.fromBufferAttribute(position,index.getX(face+2));
+      volumes[components[first]]+=a.dot(b.cross(c))/6;
+    }
+    for(const volume of volumes)assert.ok(volume>1e-7,`${create.name} encloses a visible thickness (${volume})`);
+    const repeat=create();
+    assert.deepEqual(repeat.getAttribute('position').array,position.array,'plant geometry is independent of runtime random streams');
+    assert.deepEqual(repeat.index!.array,index.array);repeat.dispose();geometry.dispose();
+  }
+});
+
+test('every fern leaflet starts on its own curved rachis and both parts use the same local frame',()=>{
+  const leaves=clayFernLeaves(),rachis=clayFernRachis(),lp=leaves.getAttribute('position'),rp=rachis.getAttribute('position');
+  const centers:THREE.Vector3[]=[];
+  for(let ring=0;ring<rp.count;ring+=4){
+    const center=new THREE.Vector3();for(let side=0;side<4;side++)center.add(new THREE.Vector3().fromBufferAttribute(rp,ring+side));centers.push(center.multiplyScalar(.25));
+  }
+  const root=new THREE.Vector3(),closest=new THREE.Vector3(),segment=new THREE.Line3();
+  for(let leaf=0;leaf<lp.count;leaf+=8){
+    root.fromBufferAttribute(lp,leaf);let distance=Infinity;
+    for(let ring=1;ring<centers.length;ring++){
+      segment.set(centers[ring-1],centers[ring]);segment.closestPointToPoint(root,true,closest);distance=Math.min(distance,root.distanceTo(closest));
+    }
+    assert.ok(distance<1e-6,`leaf root is attached to the curved stem (${distance})`);
+  }
+  assert.ok(centers.at(-1)!.y<centers[3].y,'the outer leaf axis arches and droops as one continuous structure');
+  leaves.dispose();rachis.dispose();
+});

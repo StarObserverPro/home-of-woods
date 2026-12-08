@@ -10,11 +10,13 @@ import {groundCoverAt,mainRouteFrameAt} from '../world/ground-cover.ts';
 import {sampleGorgeLandform} from '../world/gorge-landform.ts';
 import {createRockGeometry} from './rock-geometry.ts';
 import {seatTerrainRock} from './terrain-rocks.ts';
+import {clayFernLeaves,clayFernRachis,clayShrub} from './understory-clay-geometry.js';
 export function createUnderstory(r,trees,selections){
 let seed=731;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
-const sphere=new T.IcosahedronGeometry(1,1),leaf=new T.OctahedronGeometry(1,0),rod=new T.CylinderGeometry(1,1,1,7),dummy=new T.Object3D();
-const grassGeometry=grassTuft();const box=new T.BoxGeometry(1,1,1);const rock=createRockGeometry('field',2,'far');rock.scale(1,.64,.85);
-const shrub=new T.IcosahedronGeometry(1,1);const sp=shrub.attributes.position;for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i);sp.setXYZ(i,x*(1+.17*Math.sin(y*5+z*3)),y*.72,z*(1+.13*Math.cos(x*6)));}shrub.computeVertexNormals();
+const rod=new T.CylinderGeometry(1,1,1,7),dummy=new T.Object3D();
+const grassGeometry=grassTuft(),fernLeaves=clayFernLeaves(),fernRachis=clayFernRachis(),shrub=clayShrub();
+const rock=createRockGeometry('field',2,'far');rock.scale(1,.64,.85);
+const moss=new T.IcosahedronGeometry(1,1);const sp=moss.attributes.position;for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i);sp.setXYZ(i,x*(1+.17*Math.sin(y*5+z*3)),y*.72,z*(1+.13*Math.cos(x*6)));}moss.computeVertexNormals();
 const fallen=new T.BufferGeometry();fallen.setAttribute('position',new T.Float32BufferAttribute([0,.10,0,-.6,0,-.35,0,.03,-1,0,.10,0,0,.03,-1,.6,.02,-.35,0,.10,0,.6,.02,-.35,.4,.05,.6,0,.10,0,.4,.05,.6,0,.18,1,0,.10,0,0,.18,1,-.5,0,.5,0,.10,0,-.5,0,.5,-.6,0,-.35],3));fallen.computeVertexNormals();
 const broken=new T.CylinderGeometry(.83,1,1,7,1);const bp=broken.attributes.position;for(let i=0;i<bp.count;i++){const y=bp.getY(i);bp.setY(i,y+(y>0?.12*Math.sin(bp.getX(i)*13+bp.getZ(i)*9):.04*Math.cos(bp.getX(i)*8)));}broken.computeVertexNormals();
 
@@ -32,22 +34,34 @@ function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,grounded=false){
  else if(grounded){
   const e=.26;normal.set(height(x-e,z)-height(x+e,z),e*2,height(x,z-e)-height(x,z+e)).normalize();
   dummy.quaternion.setFromUnitVectors(up,normal).multiply(yaw.setFromAxisAngle(up,ry));dummy.updateMatrix();
-  const vertices=g.getAttribute('position');let lift=-Infinity;
-  for(let i=0;i<vertices.count;i++){
-   if(name==='grass'&&vertices.getY(i)>.001)continue;
-   support.fromBufferAttribute(vertices,i).applyMatrix4(dummy.matrix);
-   lift=Math.max(lift,height(support.x,support.z)-support.y);
+  if(grounded!=='anchor'){
+   const vertices=g.getAttribute('position'),rootHeight=g.userData.clayPlant?.rootHeight;let lift=-Infinity;
+   for(let i=0;i<vertices.count;i++){
+    if(rootHeight!==undefined&&vertices.getY(i)>rootHeight+.001)continue;
+    support.fromBufferAttribute(vertices,i).applyMatrix4(dummy.matrix);
+    lift=Math.max(lift,height(support.x,support.z)-support.y);
+   }
+   // Living roots are slightly buried; leaf litter rests above soil.
+   dummy.position.y+=lift+(['grass','shrub'].includes(name)?-.008:.004);
   }
-  // Grass roots are slightly buried; leaf litter rests above soil.
-  dummy.position.y+=lift+(name==='grass'?-.008:.004);
  }
  dummy.updateMatrix();
  const viewGroup=plant??makeViewGroup();
  if(!g.boundingBox)g.computeBoundingBox();viewGroup.bounds.union(partBounds.copy(g.boundingBox).applyMatrix4(dummy.matrix));
  batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey({x,z}),tint:.88+rnd()*.24,viewGroup});
 }
-function fern(x,z,size){const previous=plant;plant=makeViewGroup();const y=height(x,z);for(let f=0;f<7;f++){const a=f*Math.PI*2/7+rnd()*.3;for(let j=1;j<=6;j++){const t=j/7,r=t*size;const cy=y+Math.sin(t*Math.PI*.8)*size*.65;for(const side of [-1,1]){const spread=(1-t)*size*.23;put('fern',leaf,0x39744b,x+Math.cos(a)*r+Math.cos(a+1.4)*spread*side,cy,z+Math.sin(a)*r+Math.sin(a+1.4)*spread*side,.075*size,.027*size,spread+.04,0,-a+side*.75,side*.15);}}
-put('stem',rod,0x678347,x+Math.cos(a)*size*.37,y+size*.30,z+Math.sin(a)*size*.37,.012,size*.88,.012,Math.sin(a)*.9,0,-Math.cos(a)*.9);}plant=previous;}
+function fern(x,z,size){
+ const previous=plant;plant=makeViewGroup();const y=height(x,z)-.008;
+ for(let f=0;f<7;f++){
+  const a=f*Math.PI*2/7+rnd()*.3,scale=size*(.86+(f%3)*.08);
+  put('fern',fernLeaves,0xffffff,x,y,z,scale,scale,scale,0,-a,0,'anchor');
+  // A former frond consumed 12 leaflet tints. Preserve that stream so every
+  // subsequent plant, litter leaf, stone and log keeps its established position.
+  for(let skipped=1;skipped<12;skipped++)rnd();
+  put('stem',fernRachis,0xffffff,x,y,z,scale,scale,scale,0,-a,0,'anchor');
+ }
+ plant=previous;
+}
 
 const eligible=trees.filter(t=>t.role==='managed');
 const crowns=eligible.map(t=>{const mesh=selections.get(t.id);mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox;return {x:t.x,z:t.z,rx:Math.max(.8,(b.max.x-b.min.x)*t.scale*.50),rz:Math.max(.8,(b.max.z-b.min.z)*t.scale*.50),id:t.id};});
@@ -62,11 +76,11 @@ for(let pass=0;pass<160;pass++)for(const tree of eligible){
  if(fernCount<90&&fernHosts.has(tree.id)&&shade>=SHADE_THRESHOLD&&rnd()<field*.65){fern(x,z,.30+.38*field+rnd()*.1);fernCount++;}
  if(pass<4){put('litter',fallen,0x786342,x,height(x,z)+.025,z,.16,.15,.22,0,rnd()*6,0,true);}
  host=null;
- if(shrubCount<40&&pass===0){put('shrub',shrub,0x72934d,x,height(x,z)+.38,z,.65+rnd()*.3,.65,.6,0,rnd()*6);shrubCount++;}
+ if(shrubCount<40&&pass===0){put('shrub',shrub,0xffffff,x,height(x,z)+.38,z,.65+rnd()*.3,.65,.6,0,rnd()*6,0,true);shrubCount++;}
  if(stoneCount<45&&pass===1){put('stone',rock,0x969d8d,x,height(x,z)+.07,z,.25+rnd()*.2,.20,.35,0,rnd()*6,0,true);stoneCount++;}
  if(logCount<12&&pass===2&&clear(x+1,z)&&clear(x-1,z)){
  plant=makeViewGroup();
- const y=height(x,z)+.18;put('log',broken,0x67503c,x,y,z,.25,1.7,.23,0,0,Math.PI/2);put('hollow',rod,0x342c24,x-.85,y,z,.16,.018,.14,0,0,Math.PI/2);put('moss',shrub,0x7f934e,x,y+.17,z,.45,.06,.15);put('snag',broken,0x67503c,x+.2,y+.15,z,.05,.5,.05,.6,0,.5);logCount++;
+ const y=height(x,z)+.18;put('log',broken,0x67503c,x,y,z,.25,1.7,.23,0,0,Math.PI/2);put('hollow',rod,0x342c24,x-.85,y,z,.16,.018,.14,0,0,Math.PI/2);put('moss',moss,0x7f934e,x,y+.17,z,.45,.06,.15);put('snag',broken,0x67503c,x+.2,y+.15,z,.05,.5,.05,.6,0,.5);logCount++;
  plant=null;
  }
 }
@@ -118,7 +132,7 @@ for(let pass=0;pass<24&&grassCount<320;pass++)for(let index=0;index<colonies.len
 // prefix, with matrix and tint moving together; hidden instances never reach a draw.
 const live=[],hosts=new Map(),chunks=new Map(),color=new T.Color();let capacityTriangles=0,capacityInstances=0;
 for(const [name,b] of Object.entries(batches)){
- const geometry=r.own(b.g.clone()),material=r.own(new T.MeshStandardMaterial({color:b.color,roughness:name==='grass'?.93:.85,vertexColors:geometry.hasAttribute('color'),side:T.DoubleSide}));
+ const geometry=r.own(b.g.clone()),material=r.own(new T.MeshStandardMaterial({color:b.color,roughness:geometry.userData.clayPlant?.closed ? .90 : .85,vertexColors:geometry.hasAttribute('color'),side:geometry.userData.clayPlant?.closed?T.FrontSide:T.DoubleSide}));
  if(name==='stone')applyGroundSurface(material,r,{kind:'stone'});
  const mesh=r.own(new T.InstancedMesh(geometry,material,b.items.length));mesh.name=`understory-${name}`;mesh.receiveShadow=true;
  const submitted=new Int32Array(b.items.length),trianglesPerInstance=(geometry.index?.count??geometry.attributes.position.count)/3;
@@ -132,7 +146,7 @@ for(const [name,b] of Object.entries(batches)){
  mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);live.push({mesh,items:b.items,submitted,trianglesPerInstance});
  capacityTriangles+=trianglesPerInstance*b.items.length;capacityInstances+=b.items.length;
 }
-new Set([sphere,leaf,rod,grassGeometry,box,rock,shrub,fallen,broken]).forEach(g=>g.dispose());
+new Set([rod,grassGeometry,fernLeaves,fernRachis,rock,shrub,moss,fallen,broken]).forEach(g=>g.dispose());
 for(const item of viewGroups)item.bounds.getBoundingSphere(item.sphere);
 const viewProjection=new T.Matrix4(),viewFrusta=[],viewSphere=new T.Sphere(),mirrorSphere=new T.Sphere();
 let viewEnabled=false,visibleGroups=viewGroups.length;
@@ -201,7 +215,7 @@ return {group,update(state,activeChunks,activeChunksRevision,view){
    batch.mesh.count=count;batch.mesh.computeBoundingBox();batch.mesh.computeBoundingSphere();
   }
  }
-},stats:()=>({version:'forest-ground-cover-3',ferns:fernCount,grassTufts:grassCount,grassClumps,vergeGrassTufts:vergeGrassCount,shrubs:shrubCount,stones:stoneCount,logs:logCount,
+},stats:()=>({version:'forest-clay-understory-1',ferns:fernCount,fernFronds:fernCount*7,grassTufts:grassCount,grassClumps,vergeGrassTufts:vergeGrassCount,shrubs:shrubCount,stones:stoneCount,logs:logCount,
  triangles:live.reduce((sum,batch)=>sum+batch.trianglesPerInstance*batch.mesh.count,0),capacityTriangles,
  instances:live.reduce((sum,batch)=>sum+batch.mesh.count,0),capacityInstances,
  batches:live.length,shadeThreshold:SHADE_THRESHOLD,view:{enabled:viewEnabled,groups:viewGroups.length,visibleGroups}})};

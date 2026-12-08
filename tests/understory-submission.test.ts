@@ -165,8 +165,9 @@ test('near views submit complete plants without losing in-frame parts, and rotat
   const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   understory.update(state,undefined,1,{camera,guard:2});
   assert.ok(Number(understory.stats().instances)>0&&Number(understory.stats().instances)<Number(understory.stats().capacityInstances));
-  assert.equal(fern.mesh.count%84,0,'fern leaflets are retained by the complete plant bound');
-  assert.equal(stems.mesh.count%7,0);assert.equal(fern.mesh.count/84,stems.mesh.count/7,'retained fern leaves and stems belong to the same number of complete plants');
+  assert.equal(fern.mesh.count%7,0,'seven complete fronds are retained by each whole-plant bound');
+  assert.equal(stems.mesh.count%7,0);assert.equal(fern.mesh.count,stems.mesh.count,'retained fern fronds and their rachises belong to the same number of complete plants');
+  assert.deepEqual(fern.mesh.instanceMatrix.array.slice(0,fern.mesh.count*16),stems.mesh.instanceMatrix.array.slice(0,stems.mesh.count*16),'curved stems and their attached leaf meshes share the exact grounded transform');
   for(const batch of batches){
     const actual=new Set(Array.from({length:batch.mesh.count},(_,i)=>Array.from(batch.mesh.instanceMatrix.array.slice(i*16,i*16+16)).join(',')+'|'+Array.from(batch.mesh.instanceColor!.array.slice(i*3,i*3+3)).join(',')));
     for(const key of actual)assert.ok(sourceKeys.get(batch.mesh)!.includes(key),'view compaction preserves authored geometry transforms and tint pairs');
@@ -202,7 +203,7 @@ test('understory view keeps reflected plants and offscreen casters while honorin
   understory.update(state,undefined,1,{camera,guard:0});
   const direct=fern.mesh.count;understory.update(state,undefined,1,{camera,mirrorY:0,guard:0});
   assert.ok(fern.mesh.count>direct,'the below-water view retains the reflected source plants');
-  assert.equal(fern.mesh.count%84,0);assert.equal(fern.mesh.count/84,stems.mesh.count/7);
+  assert.equal(fern.mesh.count%7,0);assert.equal(fern.mesh.count,stems.mesh.count);
   const shadowCamera=new THREE.OrthographicCamera(-2,2,2,-2,.1,100);
   shadowCamera.position.copy(target).add(new THREE.Vector3(0,30,0));shadowCamera.lookAt(target);shadowCamera.updateMatrixWorld();
   fern.mesh.castShadow=stems.mesh.castShadow=true;
