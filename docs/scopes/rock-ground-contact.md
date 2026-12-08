@@ -1,6 +1,8 @@
 # 散石接地与近处投影
 
-状态：实现、49 项定向测试、构建/资产检查及桌面、竖屏、正式林地实景已通过。生产代码已推送至 PR #69 分支，提交 `b94cf7adae5c4e8682ec7abc95347e183e5a1414`；未合并、未部署。实景报告记录的本地提交为 `71467ae5e3eab10a1ac1bab569ca9250f9987115`，两者树均为 `05015ce0dea06e246344daa2c28e54911c61ac52`。本文档在验收后补录，不改写报告中的版本身份。
+当前整合状态：PR #69 已推送 `22f7ed39ba03e667e9f7699c8de108f10690e42d`，纳入 main `68634e6498959bf39aa9d58bb74c23387d52a342`；GitHub 已重新计算为 `mergeable: true`，未合并、未部署。整合后的定向测试、构建/资产检查及桌面 3 帧、林地 1 帧运行复核见下方“主线后续整合”。
+
+原接地续作的 17 帧主游戏与 1 帧林地验收对应生产提交 `b94cf7adae5c4e8682ec7abc95347e183e5a1414`、实际捕获提交 `71467ae5e3eab10a1ac1bab569ca9250f9987115`，两者树均为 `05015ce0dea06e246344daa2c28e54911c61ac52`。下列原 A/B 证据与预算保留这一版本身份，不改标为后续整合结果。
 
 ## 目标与范围
 
@@ -20,7 +22,7 @@
 
 ## 定向验证
 
-49 项本轮相关测试全部通过，覆盖石形与布局、面内接地、接触高度采样、重排/资源释放、移动/地形和共享阴影。最终 `npm run build` 通过，包含 TypeScript 检查及 453 个模块构建；资产检查通过。构建仍有既有的 chunk 超过 500 kB 提示。
+原接地续作验收树的 49 项相关测试全部通过，覆盖石形与布局、面内接地、接触高度采样、重排/资源释放、移动/地形和共享阴影。该树的 `npm run build` 通过，包含 TypeScript 检查及 453 个模块构建；资产检查通过。构建仍有既有的 chunk 超过 500 kB 提示。
 
 377 颗主散石的密采样复核中，先前发现的 21 个下部支撑带露边与 9 个露地上限超限均归零，377 颗仍保有可见表面。165 颗需要降低位置；全体 377 颗的中位改变量为 0，90% 的石头下移不超过 .00766 单位。最陡坡个例下移 .46818，仍露地 2.35644 单位；营地主石仅下移 .005。浅嵌石的最终最高露地量为 .215，下部支撑带最高离地量约为 −.023。
 
@@ -46,6 +48,14 @@
 | 同机位整帧增量 | 4 组主要对照相对集成基线各增加 2 次绘制、26,760 个提交三角，增幅 0.974%–1.179%；桌面无后处理和相邻转镜的绝对增量相同。包含阴影等重复绘制 |
 | 最终竖屏近景 | 整帧 656 次绘制、2,297,052 个三角；包含阴影等重复绘制 |
 
+## 主线后续整合
+
+main `68634e64` 新增 #66 木屋细节及 #62/#65 人物装备、布料。本次整合仅手工解决 `docs/ASSET_REGISTER.md`、`docs/RENDERING.md` 的文档冲突，自动合并木屋检视入口和人物装配；石头布局、接地、接触 shader、权威地形及共享室外阴影核心没有变化。远端整合提交 `22f7ed39` 与实际捕获提交 `0fe6809e3a8dd7a18f3453ff018382deafbb5f50` 同树，均为 `67a0c126bb7a4ff9fea67c84de5b4ecda76d1b52`。
+
+整合树重新通过 49 项定向测试、含 TypeScript 的生产构建（464 个模块）及资产检查（19 个 GLB、227 张 PNG）。该提交的 **Prototype Check** 已成功；记录时 **Close Terrain Rocks** 等其余 CI 仍在运行，不计作已经通过。
+
+针对新的模型加载和材质装配，另完成桌面 3 帧、3 次 hold 及正式林地 1 帧运行复核，errors、warnings、failedRequests 均为空，shader/WebGL 错误为 0，没有 context loss。桌面近景与无后处理近景的 camera、world hash 及 PNG SHA256 都与原 `71467` 对应画面一致；林地画面可见新背包，石头与阴影未见新问题。最新桌面近景整帧为 731 次绘制、2,469,267 个三角，含主线新增木屋和角色提交，不能算作接地改动增量。原 17+1 套对照及上表预算保持原样，不重复归因。
+
 ## 复现证据与限制
 
 主游戏复用 `tools/verification/rocks-review.mjs` 的接触检视，PNG 与 `report.json` 的捕获位置如下；不提交验证图片。基线与最终原始画面、报告、林地取帧脚本和数值审计已随本轮交付归档为 `rock-contact-evidence.zip`。
@@ -58,6 +68,8 @@
 | 最终桌面 12 帧 | `/tmp/how-rocks-contact-final-desktop/report.json`，同目录 `desktop-rocksCamp-final.png`、`desktop-rocksCamp-contact-on.png`、`desktop-rocksCamp-contact-off.png`、近景/溪岸/遮罩/转镜 PNG |
 | 最终竖屏 5 帧 | `/tmp/how-rocks-contact-final-phone/report.json`，同目录 `phone-rocksDetailPhone-final.png`、`phone-rocksDetailPhone-no-post.png`、接触关闭/遮罩 PNG |
 | 正式林地 | `/tmp/how-rocks-contact-final-forest/report.json`、`forest-near-final.png`、`verification-script.mjs` |
+| main 后续整合桌面 3 帧 | `/tmp/how-rocks-contact-integration-desktop/report.json`，同目录 PNG |
+| main 后续整合林地 1 帧 | `/tmp/how-rocks-contact-integration-forest/report.json`，同目录 `forest-near-final.png` |
 | 接地几何与改变量 | `/tmp/rock-contact-camp-final.json`、`/tmp/rock-seating-corrections-final.json` |
 | 独立 atlas 随机审计 | `/tmp/rock-contact-independent-audit.json`；脚本 `/tmp/rock-contact-independent-audit.mjs` |
 
