@@ -20,7 +20,7 @@ function pose(position:[number,number,number],target:[number,number,number],fov=
   camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
   return {camera,target:focus};
 }
-const initial=()=>pose([0,4,10],[0,1,0],40,.76,[.12,.18]);
+const initial=()=>pose([0,4,10],[0,1,0],40,.76,[.12,-.18]);
 const destination=()=>pose([12,5,-9],[2,1,3],52,1.3,[-.08,0]);
 function cameraClose(a:THREE.PerspectiveCamera,b:THREE.PerspectiveCamera){
   vectorClose(a.position,b.position);assert.ok(a.quaternion.angleTo(b.quaternion)<1e-7);
@@ -99,6 +99,7 @@ test('handoff rotation reaches the true quaternion midpoint instead of holding t
 
 test('lens and screen offset converge continuously while the reported target stays on the optical axis',()=>{
   const {rig,from}=transition(),goal=destination();
+  const goalShift=shift(goal.camera);
   let previous=from.camera,previousShift=shift(previous);
   for(let i=0;i<40;i++){
     const shown=destination();rig.apply(shown.camera,shown.target,1/60);
@@ -106,13 +107,30 @@ test('lens and screen offset converge continuously while the reported target sta
     assert.ok(shown.camera.zoom>=previous.zoom-1e-8&&shown.camera.zoom<=goal.camera.zoom+1e-8);
     assert.ok(shown.camera.fov>=previous.fov-1e-8&&shown.camera.fov<=goal.camera.fov+1e-8);
     for(let axis=0;axis<2;axis++){
-      assert.ok(offset[axis]<=previousShift[axis]+1e-8);
+      assert.ok(offset[axis]>=Math.min(previousShift[axis],goalShift[axis])-1e-8&&offset[axis]<=Math.max(previousShift[axis],goalShift[axis])+1e-8);
       assert.ok(Math.abs(offset[axis]-previousShift[axis])<.02,'HUD re-framing cannot jump at the owner boundary');
     }
     assert.ok(Math.abs(shown.camera.zoom-previous.zoom)<.05);
     onOpticalAxis(shown.camera,shown.target);previous=shown.camera;previousShift=offset;
   }
   assert.equal(rig.pending(),false);cameraClose(previous,goal.camera);
+});
+
+test('portrait subjects stay below a top target card without pitching the level camera',()=>{
+  const width=390,height=844,focus=new THREE.Vector3(0,1.65,0);
+  const camera=new THREE.PerspectiveCamera(40,width/height,.1,3200);
+  camera.position.set(0,1.65,21);camera.lookAt(focus);camera.updateMatrixWorld(true);
+  // The current furniture card occupies the top 56% in the 390x844 capture.
+  // This checks Three's actual projection sign: a positive offset would put
+  // the same focus at 34% / 28%, behind that card, despite unchanged pitch.
+  for(const offsetY of [-.16,-.22]){
+    camera.setViewOffset(width,height,0,height*offsetY,width,height);
+    const projected=focus.clone().project(camera),screenY=(1-projected.y)/2;
+    close(screenY,.5-offsetY);
+    assert.ok(screenY>.56&&screenY<.8,'the subject must occupy the free area below the top card');
+    close(camera.getWorldDirection(new THREE.Vector3()).y,0);
+    close(camera.position.y,focus.y);
+  }
 });
 
 test('a level view above flat ground is not falsely retracted as its distance grows',()=>{

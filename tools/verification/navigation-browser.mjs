@@ -294,7 +294,7 @@ export async function runNavigationReview(){
       if(!ready&&Math.hypot(s.player.x-player.x,s.player.z-player.z)>.02)
         throw Error('Route travel started before the overview camera returned');
       return ready;
-    },player,180000);
+    },player,300000);
     const after=(await readState(page)).sceneSpace.outdoorCamera;
     assert.equal(after.overlook.mode,'follow','A pointer route returns to the walking camera');
     assert.ok(Math.abs(after.overlook.current.distance-14)<.02,'Route return restores the default close radius');

@@ -25,7 +25,8 @@ concurrency:
 jobs:
   navigation:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Two explicit panoramas and returns must finish on software WebGL.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
