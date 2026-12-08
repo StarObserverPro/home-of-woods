@@ -81,7 +81,7 @@ float noise21(vec2 p) {
 }
 void main() {
   // Breakup is advected by the same positive downstream flow as the wakes.
-  vec2 p=vec2(vFoam.x*7.2, (vFoam.y-time*(.85+.18*vFoam.w))*2.8)+vFoam.w*17.;
+  vec2 p=vec2(vFoam.x*11., (vFoam.y-time*(.85+.18*vFoam.w))*5.)+vFoam.w*17.;
   float patches=noise21(p*.72)*.65+noise21(p*1.71+8.3)*.35;
   float footprint=max(length(dFdx(p)),length(dFdy(p)));
   float detail=1.-smoothstep(.3,1.3,footprint);
@@ -94,7 +94,7 @@ void main() {
   float islands=smoothstep(threshold-edge,threshold+edge,patches);
   float cellEdge=max(.025,fwidth(bubbles));
   float cells=mix(.66,smoothstep(.38-cellEdge,.58+cellEdge,bubbles),detail);
-  float alpha=.78*islands*cells*smoothstep(0.,.12,density);
+  float alpha=.68*islands*cells*smoothstep(0.,.12,density);
   if(alpha<.008)discard;
   vec3 color=mix(vec3(.10,.19,.22),vec3(.78,.91,.86),day);
   color*=.84+.16*bubbles;

@@ -222,7 +222,8 @@ void main() {
   vec2 microGradient=vec2(gradient.x,-c.z*gradient.x+c.w*gradient.y);
   // At great distance only the broad field survives the pixel footprint.
   float macroResolution=1.-smoothstep(.6,2.2,max(length(dFdx(w.xz)),length(dFdy(w.xz))));
-  vec2 slope=baseSlope+macro.yz*macroResolution+microGradient*(.45+.55*creekFade(c.x,3.55,4.5).x);
+  vec2 fineSlope=microGradient*(.45+.55*creekFade(c.x,3.55,4.5).x);
+  vec2 slope=baseSlope+macro.yz*macroResolution+fineSlope;
   vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
   vec3 viewDirection=normalize(cameraPosition-w);
   float fresnel=.0204+.9796*pow(1.-clamp(dot(normal,viewDirection),0.,1.),5.);
@@ -242,7 +243,11 @@ void main() {
   vec3 lightDirection=sunDirection*inversesqrt(max(dot(sunDirection,sunDirection),.0001));
   float lightStrength=clamp(sunIntensity*.45,0.,1.);
   vec3 referenceNormal=normalize(vec3(-baseSlope.x,1.,-baseSlope.y));
-  float facetLighting=clamp((dot(normal,lightDirection)-dot(referenceNormal,lightDirection))*1.8,-.12,.12);
+  // Water-body illumination averages the smallest wrinkles; reflection and
+  // highlights still resolve the complete normal above.
+  vec2 bodySlope=baseSlope+macro.yz*macroResolution+fineSlope*.2;
+  vec3 bodyNormal=normalize(vec3(-bodySlope.x,1.,-bodySlope.y));
+  float facetLighting=clamp((dot(bodyNormal,lightDirection)-dot(referenceNormal,lightDirection))*1.8,-.12,.12);
   base*=vec3(1.)+sunColor*(facetLighting*lightStrength);
   // Preserve the accepted stylised reflection balance; Fresnel responds to the actual surface normal.
   vec3 water=mix(base,reflected,hasReflection*(.29+.47*fresnel));
