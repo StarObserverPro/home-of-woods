@@ -18,33 +18,37 @@ function noise(u: number, v: number, period: number, seed: number) {
 }
 
 type OrganicMark={x:number;y:number;angle:number;length:number;width:number;bend:number;height:number;needle?:boolean};
-/** Rasterize finite blades/leaves, including their wrapped copies. Shape, gaps and folds survive mip generation. */
+/** Soft, finite leaf impressions, including wrapped copies. No alpha cards or subpixel veins. */
 function organicField(size:number,seed:number,kind:'grass'|'litter'){
   const field=new Float32Array(size*size),marks:OrganicMark[]=[];
   const random=(id:number,channel:number)=>hash(id,channel,seed);
   if(kind==='grass'){
-    for(let colony=0;colony<64;colony++){
+    for(let colony=0;colony<48;colony++){
       const x=random(colony,1),y=random(colony,2),angle=random(colony,3)*Math.PI*2;
-      // Neighboring roots share vigor: dense overlapping turf gives way to low
-      // carpet and wide empty pockets, instead of repeating equal seven-leaf stamps.
+      // Broad rooted blades leave quiet pockets between soft clumps. Their
+      // width is intentional: near ground should read as pressed clay, not fur.
       const vigor=smooth(.23,.69,noise(x,y,2,seed+71)*.72+noise(x,y,5,seed+73)*.28);
       if(random(colony,11)>.22+.78*vigor)continue;
-      const blades=3+Math.floor(vigor*8+random(colony,12)*3),spread=.024+.030*vigor;
+      const blades=3+Math.floor(vigor*5+random(colony,12)*2),spread=.025+.030*vigor;
       for(let blade=0;blade<blades;blade++){
         const id=colony*14+blade,scale=.65+.55*vigor;
         marks.push({x:x+(random(id,4)-.5)*spread,y:y+(random(id,5)-.5)*spread,
-          angle:angle+(random(id,6)-.5)*2.7,length:(.027+random(id,7)*.068)*scale,
-          width:(.0036+random(id,8)*.0072)*(.55+.45*vigor),bend:(random(id,9)-.5)*.018*scale,
+          angle:angle+(random(id,6)-.5)*2.7,length:(.038+random(id,7)*.064)*scale,
+          width:(.009+random(id,8)*.012)*(.65+.35*vigor),bend:(random(id,9)-.5)*.018*scale,
           height:(.30+.70*vigor)*(.58+random(id,10)*.40)});
       }
     }
   }else{
-    for(let id=0;id<176;id++){
-      const needle=random(id,6)<.31;
-      marks.push({x:random(id,1),y:random(id,2),angle:random(id,3)*Math.PI*2,
-        length:needle?.035+random(id,4)*.045:.045+random(id,4)*.088,
-        width:needle?.0017+random(id,5)*.0015:.011+random(id,5)*.019,
-        bend:(random(id,7)-.5)*.012,height:.39+random(id,8)*.55,needle});
+    for(let colony=0;colony<32;colony++){
+      const x=random(colony,1),y=random(colony,2),angle=random(colony,3)*Math.PI*2;
+      for(let leaf=0;leaf<3;leaf++){
+        const id=colony*3+leaf,needle=random(id,6)<.16;
+        marks.push({x:x+(random(id,11)-.5)*.11,y:y+(random(id,12)-.5)*.11,
+          angle:angle+(random(id,3)-.5)*3.4,
+          length:needle?.048+random(id,4)*.035:.065+random(id,4)*.075,
+          width:needle?.0045+random(id,5)*.0025:.019+random(id,5)*.021,
+          bend:(random(id,7)-.5)*.017,height:.42+random(id,8)*.45,needle});
+      }
     }
   }
   for(const mark of marks){
@@ -55,12 +59,13 @@ function organicField(size:number,seed:number,kind:'grass'|'litter'){
       const dx=(ix+.5)/size-mark.x,dy=(iy+.5)/size-mark.y;
       const along=(dx*c+dy*s)/mark.length;
       if(along<0||along>1)continue;
-      const arc=Math.sin(along*Math.PI),width=mark.width*(kind==='grass'?Math.pow(1-along,.55):Math.pow(arc,.65));
+      const arc=Math.sin(along*Math.PI);
+      const width=mark.width*(kind==='grass'?Math.pow(arc,.42)*(.92-.25*along):Math.pow(arc,.52));
       const across=Math.abs(-dx*s+dy*c-mark.bend*arc)/Math.max(width,1e-5);
       if(across>=1)continue;
-      const edge=1-smooth(.56,1,across),ridge=.28+.72*(1-across);
-      const end=kind==='grass'?smooth(0,.08,along):Math.pow(arc,.27);
-      const fold=kind==='litter'&&!mark.needle?.82+.18*Math.cos(along*11):1;
+      const edge=1-smooth(.38,1,across),ridge=.62+.38*(1-across*across);
+      const end=Math.pow(arc,kind==='grass'?.34:.28);
+      const fold=kind==='litter'&&!mark.needle?.94+.06*Math.cos(along*Math.PI*2):1;
       const value=edge*ridge*end*mark.height*fold,index=wrap(iy,size)*size+wrap(ix,size);
       field[index]=Math.max(field[index],value);
     }
@@ -68,7 +73,7 @@ function organicField(size:number,seed:number,kind:'grass'|'litter'){
   return field;
 }
 
-/** R earth, G stone, B rooted blade carpet, A overlapping litter. No common all-material noise channel. */
+/** R pressed earth, G stone, B rooted blade carpet, A grouped litter. G is unchanged from the rock baseline. */
 export function groundDetailData(size: number = GROUND_SURFACE.textureSize, seed: number = GROUND_SURFACE.seed) {
   const data = new Uint8Array(size * size * 4), cells = 5;
   const grass=organicField(size,seed+211,'grass'),litter=organicField(size,seed+307,'litter');
@@ -77,10 +82,11 @@ export function groundDetailData(size: number = GROUND_SURFACE.textureSize, seed
     // A periodic warp breaks the lattice without a visible wrap seam or per-fragment noise work.
     const su = u + (noise(u,v,3,seed+101)-.5)*.19 + (noise(u,v,7,seed+103)-.5)*.035;
     const sv = v + (noise(u,v,3,seed+107)-.5)*.19 + (noise(u,v,7,seed+109)-.5)*.035;
-    const coarse = noise(su,sv,7,seed+13), middle = noise(su,sv,19,seed+17);
-    const fine = noise(su,sv,43,seed+23);
-    const pores = smooth(.59,.84,noise(su+.19,sv-.37,29,seed+31))*smooth(.3,.68,coarse);
-    const soil = clamp(.5+(coarse-.5)*.56+(middle-.5)*.38+(fine-.5)*.18-pores*.12);
+    // Broad shallow finger-pressure marks replace the former 19/43-cell grit.
+    // Their gentle shoulders own tone, relief and roughness together in the material.
+    const coarse = noise(su,sv,5,seed+13), middle = noise(su,sv,11,seed+17);
+    const pressure = smooth(.38,.78,noise(su+.19,sv-.37,6,seed+31));
+    const soil = clamp(.5+(coarse-.5)*.70+(middle-.5)*.19-(pressure-.42)*.12);
     // Open, unevenly spaced joints, with varied length and two loose fracture directions.
     // Only the coarse stone band uses these; soil has no cellular crack network.
     const px=su*cells,py=sv*cells,ix=Math.floor(px),iy=Math.floor(py);
