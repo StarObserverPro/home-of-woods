@@ -51,8 +51,10 @@ export const WAYPOINTS = [
 ] as const;
 export const CAMERA = {
   yaw: -0.13,
-  elevation: 0.24,
-  minElevation: 0.12,
+  elevation: 0,
+  minElevation: -Math.PI / 18,
+  distance: 14,
+  focusHeight: 1.65,
   zoom: 0.76,
   minZoom: 0.48,
   maxZoom: 2.4,

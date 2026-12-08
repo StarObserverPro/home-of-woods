@@ -5,7 +5,7 @@ import {createCameraHandoff} from '../src/scene/camera-handoff.ts';
 import {createCameraClearance} from '../src/scene/camera-clearance.ts';
 import {positionNavigationCamera} from '../src/scene/camera-forecast.ts';
 import {exteriorHeight} from '../src/world/horizon.js';
-import {HOME,PATH} from '../src/content/world.ts';
+import {CAMERA,PATH} from '../src/content/world.ts';
 
 test('a close-action handoff starts at the already retracted eye without contracting it twice',()=>{
   const camera=new THREE.PerspectiveCamera(40,1.6,.1,1000);
@@ -70,25 +70,21 @@ test('manual navigation takeover rebases a half-finished return at its displayed
 });
 
 test('navigation-to-action handoffs on real camp paths keep a usable radius and the requested direction',()=>{
-  const overview=new THREE.Vector3(HOME.x+35,29,HOME.z+31);
   let cases=0;
   for(const point of PATH)for(const yaw of [-2.8,-1.8,-.8,.2,1.2,2.2]){
     const ground=exteriorHeight(point.x,point.z);
-    // A zoom-one navigation fixture uses the actual path and the camp overview
-    // composition; the close shot then centers on the actor at the same point.
-    const weight=.75*.76**2*Math.max(0,Math.min(1,1-(Math.hypot(point.x-HOME.x,point.z-HOME.z)-20)/50));
-    const target=new THREE.Vector3(point.x,ground+1.5,point.z).lerp(overview,weight);
-    target.y=Math.max(target.y,exteriorHeight(target.x,target.z)+1.5);
+    // Default navigation follows the actor's shoulders. The action changes
+    // distance while preserving this level view and the player's bearing.
+    const target=new THREE.Vector3(point.x,ground+CAMERA.focusHeight,point.z);
     const camera=new THREE.PerspectiveCamera(40,1.6,.1,3200);
     const handoff=createCameraHandoff(),clearance=createCameraClearance(exteriorHeight);
-    positionNavigationCamera(camera,{yaw,elevation:.24,zoom:1,distance:110},target,false);
+    positionNavigationCamera(camera,{yaw,elevation:0,zoom:CAMERA.zoom,distance:CAMERA.distance},target,false);
     handoff.begin('navigation',camera,target);clearance.update(camera,target,1/60);
     if(handoff.begin('action:collect',camera,target))clearance.reset();
     const label=`path (${point.x}, ${point.z}), yaw ${yaw}`;
     const render=()=>{
-      target.set(point.x,ground+1,point.z);
-      camera.position.set(target.x+Math.sin(yaw)*Math.cos(.28)*10,
-        target.y+Math.sin(.28)*10,target.z+Math.cos(yaw)*Math.cos(.28)*10);
+      target.set(point.x,ground+CAMERA.focusHeight,point.z);
+      camera.position.set(target.x+Math.sin(yaw)*10,target.y,target.z+Math.cos(yaw)*10);
       camera.lookAt(target);handoff.apply(camera,target,1/60);
       const bearing=camera.position.clone().sub(target).normalize();
       clearance.update(camera,target,1/60);

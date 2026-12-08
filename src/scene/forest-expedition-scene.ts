@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ExpeditionPoint} from '../content/forest-expedition.ts';
+import {CAMERA} from '../content/world.ts';
+import {OVERLOOK} from '../content/camera.ts';
 import type {ExpeditionWoodSpec} from '../content/expedition-resources.ts';
 import {EXPEDITION_SUPPLY_TABLE,isExpeditionWorkItem} from '../content/expedition-work.ts';
 import type {ExpeditionWorkBatch} from '../content/expedition-work.ts';
@@ -19,6 +21,9 @@ import {applyGroundSurface,createStoneSurface,groundSurfaceStats} from './ground
 import {fieldRockGeometry,placeFieldRock} from './ground-rocks.ts';
 import {groundCoverAt,routeFrameAt} from '../world/ground-cover.ts';
 import type {ExpeditionWorkView} from './expedition-work-view.ts';
+import {createCameraClearance} from './camera-clearance.ts';
+import {outdoorCameraTarget} from './camera-framing.ts';
+import {createCameraTreeReveal} from './camera-tree-reveal.ts';
 
 export type ExpeditionPick = {kind: 'source' | 'landmark'; id: string} | {kind: 'drop'; key: string} | {kind: 'supply'} | {kind: 'ground'; point: ExpeditionPoint};
 export type ExpeditionSceneView = {
@@ -50,6 +55,9 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
   const ray = new THREE.Raycaster(), cursor = new THREE.Vector2(), target = new THREE.Vector3(), cameraTarget = new THREE.Vector3();
   const direction = new THREE.Vector3(), segment = new THREE.Vector3(), probe = new THREE.Vector3();
   let layout: ExpeditionLayout, mapOwner: Resources | null = null, mapRoot = new THREE.Group();
+  const cameraClearance=createCameraClearance((x,z)=>expeditionHeightAt(layout.id,
+    THREE.MathUtils.clamp(x,-89,89),THREE.MathUtils.clamp(z,-89,89)));
+  const cameraTreeReveal=createCameraTreeReveal(),revealCenter=new THREE.Vector3();
   let vegetation: ReturnType<typeof createExpeditionVegetation> | null = null;
   let lighting: ReturnType<typeof createForestExpeditionLighting> | null = null;
   let work:ReturnType<typeof createExpeditionWorkPresentation>;
@@ -58,7 +66,8 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
   let selection: THREE.Object3D, destination: THREE.Object3D, supplyGlow: THREE.Object3D;
   let supplyPickVolume: THREE.Mesh;
   let dropHitMaterial: THREE.MeshBasicMaterial | null = null;
-  let yaw = .18, pitch = .58, distance = 38, targetDistance = 38, snapCamera = true, disposed = false;
+  let yaw = .18, pitch:number = CAMERA.elevation, distance:number = CAMERA.distance,
+    targetDistance:number = CAMERA.distance, snapCamera = true, disposed = false;
   let diagnostics: 'final' | 'terrain' | 'wood' = 'final';
   let width = 1, height = 1;
   const stats = {mapBuilds: 0, vegetation: {} as unknown, visibleTrees: 0};
@@ -235,6 +244,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
 
   function setMap(current: ExpeditionLayout) {
     actor.reset();
+    cameraClearance.reset();
     lighting?.dispose(); lighting=null;
     mapRoot.removeFromParent(); vegetation?.dispose(); mapOwner?.dispose(); mapOwner = new Resources();
     dropHitMaterial = mapOwner.own(new THREE.MeshBasicMaterial({visible: false}));
@@ -247,6 +257,9 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     // A representative 180-unit plot fits one batch set. Group by authored variant,
     // not sparse spatial cells; a 24-unit grid would fragment nearly every tree.
     const trees = current.trees, group = vegetation.batchTrees(trees, 'mid');
+    // A level view can pass through the trunk below its crown. Reveal only
+    // obstructing vegetation fragments; terrain and physical shadows stay solid.
+    cameraTreeReveal.bind(group);
     mapRoot.add(group); treeChunks.push({group, volumes: group.userData.crownVolumes});
     decorations(current,mapOwner);
     work=createExpeditionWorkPresentation(mapOwner,mapRoot,supplyStation(current,mapOwner),
@@ -304,13 +317,19 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     const pose=work.prepare(view.work,view.sources,new THREE.Vector3(view.player.x,y,view.player.z),view.player.facing,groundAt);
     actor.update({...view.player,facing:pose?.facing??view.player.facing,y,groundAt,gathering:view.gathering,carryingWood:view.carryingWood,work:pose},dt);
     work.finish(actor.palm);
-    target.set(view.player.x, y + 1.6, view.player.z);
+    const cameraDt=THREE.MathUtils.clamp(Number.isFinite(dt)?dt:0,0,OVERLOOK.maxDelta),cut=snapCamera;
+    target.set(view.player.x, y + CAMERA.focusHeight, view.player.z);
     if (snapCamera) {cameraTarget.copy(target); distance = targetDistance; snapCamera = false;}
-    else {cameraTarget.lerp(target, 1 - Math.exp(-7 * dt)); distance += (targetDistance - distance) * (1 - Math.exp(-8 * dt));}
+    else {cameraTarget.lerp(target, 1 - Math.exp(-7 * cameraDt)); distance += (targetDistance - distance) * (1 - Math.exp(-8 * cameraDt));}
+    // The follow focus remains on the actor. Looking up lifts the optical
+    // target instead of orbiting the eye underneath the ground.
+    outdoorCameraTarget(target,cameraTarget,pitch,distance);
     const horizontal = Math.cos(pitch) * distance;
-    camera.position.set(cameraTarget.x + Math.sin(yaw) * horizontal, cameraTarget.y + Math.sin(pitch) * distance, cameraTarget.z + Math.cos(yaw) * horizontal);
-    const ground = expeditionHeightAt(layout.id, THREE.MathUtils.clamp(camera.position.x, -89, 89), THREE.MathUtils.clamp(camera.position.z, -89, 89));
-    camera.position.y = Math.max(camera.position.y, ground + 2.2); camera.lookAt(cameraTarget);
+    camera.position.set(target.x + Math.sin(yaw) * horizontal, target.y + Math.sin(pitch) * distance, target.z + Math.cos(yaw) * horizontal);
+    camera.lookAt(target);
+    cameraClearance.update(camera,target,cameraDt,cut);
+    cameraTreeReveal.update(revealCenter.set(view.player.x,y+1.2,view.player.z),diagnostics==='final');
+    // Foliage reveals the actor, including when the optical target is higher.
     direction.copy(cameraTarget).sub(camera.position); const lengthSq = direction.lengthSq();
     for (const chunk of treeChunks) {
       chunk.group.visible = diagnostics !== 'terrain';
@@ -348,10 +367,19 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     },
     groundWorkContact:(batch:ExpeditionWorkBatch,point:ExpeditionPoint)=>work.groundContact(batch,point),
     yaw: () => yaw,
-    orbit(dx: number, dy = 0) {yaw -= dx * .005; pitch = THREE.MathUtils.clamp(pitch + dy * .004, .16, 1.12);},
-    zoom(delta: number) {targetDistance = THREE.MathUtils.clamp(targetDistance * Math.exp(delta * .001), 15, 96);},
-    resetCamera() {yaw = .18; pitch = .58; targetDistance = 38;},
-    bookmark(name: 'near' | 'design' | 'far') {yaw = .18; pitch = name === 'near' ? .28 : name === 'far' ? .73 : .58; targetDistance = name === 'near' ? 18 : name === 'far' ? 90 : 38; snapCamera = true;},
+    orbit(dx: number, dy = 0) {
+      if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
+      yaw -= dx * .005; pitch = THREE.MathUtils.clamp(pitch + dy * .004,CAMERA.minElevation,OVERLOOK.maxElevation);
+    },
+    zoom(delta: number) {
+      if(Number.isFinite(delta))targetDistance = THREE.MathUtils.clamp(targetDistance * Math.exp(delta * .001),OVERLOOK.minManualDistance,96);
+    },
+    resetCamera() {yaw = .18; pitch = CAMERA.elevation; targetDistance = CAMERA.distance; cameraClearance.reset();},
+    bookmark(name: 'near' | 'design' | 'far') {
+      yaw = .18; pitch = name === 'far' ? OVERLOOK.maxElevation : CAMERA.elevation;
+      targetDistance = name === 'near' ? 10 : name === 'far' ? 90 : CAMERA.distance;
+      cameraClearance.reset(); snapCamera = true;
+    },
     diagnostic(mode: typeof diagnostics) {diagnostics = mode;},
     destination(point: ExpeditionPoint | null) {destination.visible = !!point; if (point) destination.position.set(point.x, expeditionHeightAt(layout.id, point.x, point.z) + .09, point.z);},
     project(point: ExpeditionPoint & {y?: number}) {const p = new THREE.Vector3(point.x, point.y ?? expeditionHeightAt(layout.id, point.x, point.z) + .5, point.z).project(camera); return {x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2, visible: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1};},
@@ -368,9 +396,10 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       const ground = ray.intersectObject(terrain)[0]; return ground ? {kind: 'ground', point: {x: ground.point.x, z: ground.point.z}} : null;
     },
     stats: () => ({...stats, shaderErrors, groundSurfaces:groundSurfaceStats(), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
-      viewport: {width, height, dpr: renderer.getPixelRatio()}, camera: {position: camera.position.toArray(), target: cameraTarget.toArray(), distance, yaw, pitch}, renderer: renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL', postProcessing: false,
+      viewport: {width, height, dpr: renderer.getPixelRatio()}, camera: {position: camera.position.toArray(), target: target.toArray(), focus:cameraTarget.toArray(),
+        distance:camera.position.distanceTo(target),requestedDistance:distance,targetDistance,yaw,pitch,clearance:cameraClearance.stats(),treeReveal:cameraTreeReveal.stats()}, renderer: renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL', postProcessing: false,
       lighting:lighting?.stats(),footAnchors:actor.footStats(),character:actor.stats(),work:work.stats(),
       sourceVisuals:Object.fromEntries([...sources].map(([id,root])=>[id,root.userData.visualPoint]))}),
-    dispose() {if (disposed) return; disposed = true; lighting?.dispose(); actor.dispose(); vegetation?.dispose(); mapOwner?.dispose(); owner.dispose(); sun.shadow.dispose(); renderer.dispose(); renderer.forceContextLoss(); scene.clear();},
+    dispose() {if (disposed) return; disposed = true; lighting?.dispose(); cameraTreeReveal.dispose(); actor.dispose(); vegetation?.dispose(); mapOwner?.dispose(); owner.dispose(); sun.shadow.dispose(); renderer.dispose(); renderer.forceContextLoss(); scene.clear();},
   };
 }

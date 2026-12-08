@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import {createCameraHandoff} from '../src/scene/camera-handoff.ts';
 import {clearCameraDistance,createCameraClearance} from '../src/scene/camera-clearance.ts';
 import {exteriorHeight} from '../src/world/horizon.js';
+import {outdoorCameraTarget} from '../src/scene/camera-framing.ts';
+import {positionNavigationCamera} from '../src/scene/camera-forecast.ts';
+import {CAMERA} from '../src/content/world.ts';
 
 const close=(a:number,b:number,epsilon=1e-8)=>assert.ok(Math.abs(a-b)<=epsilon,`${a} != ${b}`);
 const vectorClose=(a:THREE.Vector3,b:THREE.Vector3)=>assert.ok(a.distanceTo(b)<1e-8,`${a.toArray()} != ${b.toArray()}`);
@@ -112,6 +115,35 @@ test('lens and screen offset converge continuously while the reported target sta
   assert.equal(rig.pending(),false);cameraClose(previous,goal.camera);
 });
 
+test('a level view above flat ground is not falsely retracted as its distance grows',()=>{
+  const target=new THREE.Vector3(0,1.65,0),camera=new THREE.PerspectiveCamera();
+  const clearance=createCameraClearance(()=>0);
+  for(const radius of [5,14,21,110,220]){
+    camera.position.set(0,1.65,radius);camera.lookAt(target);
+    close(clearCameraDistance(target,camera.position,()=>0),radius);
+    clearance.update(camera,target,1/60);
+    close(camera.position.distanceTo(target),radius);
+    close(camera.getWorldDirection(new THREE.Vector3()).y,0);
+    assert.equal(clearance.stats().limited,false,'a horizontal eye is already above flat ground');
+  }
+});
+
+test('looking up keeps the eye at shoulder height and leaves a usable radius on flat terrain',()=>{
+  const focus=new THREE.Vector3(0,1.65,0),target=new THREE.Vector3(),camera=new THREE.PerspectiveCamera();
+  const clearance=createCameraClearance(()=>0);
+  for(const radius of [5,14,21,110])for(const pitch of [-Math.PI/18,0]){
+    outdoorCameraTarget(target,focus,pitch,radius);
+    positionNavigationCamera(camera,{yaw:.35,elevation:pitch,zoom:CAMERA.zoom,distance:radius},target,false);
+    clearance.update(camera,target,1/60);
+    close(camera.position.y,focus.y);
+    close(camera.position.distanceTo(target),radius);
+    const direction=camera.getWorldDirection(new THREE.Vector3());
+    close(Math.asin(-direction.y),pitch);
+    assert.equal(clearance.stats().limited,false);
+    assert.ok(focus.clone().project(camera).y<.001,'looking up leaves the actor below the optical center');
+  }
+});
+
 test('terrain probes retract before an intervening ridge even when the requested eye is above clear ground',()=>{
   const target=new THREE.Vector3(0,2,0),wanted=new THREE.Vector3(0,6,24);
   const ground=(_x:number,z:number)=>z>=8&&z<=13?12:0;
@@ -121,7 +153,7 @@ test('terrain probes retract before an intervening ridge even when the requested
   const direction=wanted.clone().sub(target).normalize();
   for(let at=.05;at<=safe;at+=.05){
     const p=target.clone().addScaledVector(direction,at);
-    assert.ok(p.y>=ground(p.x,p.z)+Math.min(3,.35+at*.06)-1e-8);
+    assert.ok(p.y>=ground(p.x,p.z)+.35-1e-8);
   }
   const camera=new THREE.PerspectiveCamera();camera.position.copy(wanted);camera.lookAt(target);
   const orientation=camera.quaternion.clone(),lens=camera.projectionMatrix.clone();
@@ -176,12 +208,12 @@ test('clearance recovery is time-based and does not add a second smoother to uno
 test('representative camp, slope and creek sight lines keep their sampled eye clear of the actual terrain',()=>{
   for(const [x,z] of [[-35,2],[-21,8],[-27,-60],[3,48]]){
     const target=new THREE.Vector3(x,exteriorHeight(x,z)+1.5,z);
-    for(const [yaw,pitch,distance] of [[0,.12,21],[1.7,.28,110],[-1.4,.75,110]]){
+    for(const [yaw,pitch,distance] of [[0,0,14],[1.7,.28,110],[-1.4,Math.PI*35/180,110]]){
       const direction=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
       const wanted=target.clone().addScaledVector(direction,distance);
       const safe=clearCameraDistance(target,wanted,exteriorHeight),eye=target.clone().addScaledVector(direction,safe);
       assert.ok(safe>0&&safe<=distance+1e-8);
-      assert.ok(eye.y>=exteriorHeight(eye.x,eye.z)+Math.min(3,.35+safe*.06)-1e-7,`eye clearance at ${x}, ${z}, yaw ${yaw}`);
+      assert.ok(eye.y>=exteriorHeight(eye.x,eye.z)+.35-1e-7,`eye clearance at ${x}, ${z}, yaw ${yaw}`);
       vectorClose(eye.clone().sub(target).normalize(),direction);
     }
   }
@@ -194,7 +226,7 @@ test('a focus below a hillside is recovered to safe ground without changing the 
   const clearance=createCameraClearance(ground);clearance.update(camera,target,1/60);
   const distance=camera.position.distanceTo(target);
   assert.ok(target.y>=ground(target.x,target.z)+.35,'the recovered focus stays on the air side of the hillside');
-  assert.ok(camera.position.y>=ground(camera.position.x,camera.position.z)+Math.min(3,.35+distance*.06)-1e-8,'the recovered eye has terrain clearance');
+  assert.ok(camera.position.y>=ground(camera.position.x,camera.position.z)+.35-1e-8,'the recovered eye has terrain clearance');
   vectorClose(camera.position.clone().sub(target).normalize(),initialDirection);
   assert.ok(camera.quaternion.angleTo(orientation)<1e-7);
   onOpticalAxis(camera,target);

@@ -79,3 +79,21 @@ test('new shared-material meshes inherit the reveal and released materials resto
   assert.equal(compiled.uniforms.howTreeRevealEnabled.value,0);assert.equal(reveal.stats().boundMaterials,0);
   newTree.geometry.dispose();material.dispose();
 });
+
+test('eye-level building reveal preserves physical cloth and wood materials instead of replacing the entire building',()=>{
+  const cloth=new THREE.MeshPhysicalMaterial({roughness:.94,sheen:.4,side:THREE.DoubleSide}),wood=new THREE.MeshStandardMaterial();
+  const map=new THREE.Texture();cloth.map=map;
+  const geometry=new THREE.BoxGeometry(8,5,.2),wall=new THREE.Mesh(geometry,cloth),post=new THREE.Mesh(geometry,wood);
+  const building=new THREE.Group();building.add(wall,post);wall.castShadow=true;
+  const reveal=createCameraTreeReveal();reveal.bind(building);reveal.update({x:0,y:1.2,z:0});
+  const compiled={vertexShader:THREE.ShaderLib.physical.vertexShader,fragmentShader:THREE.ShaderLib.physical.fragmentShader,uniforms:{}} as Parameters<THREE.Material['onBeforeCompile']>[0];
+  cloth.onBeforeCompile(compiled,renderer);
+  assert.equal(wall.material,cloth);assert.equal(cloth.map,map);assert.equal(cloth.sheen,.4);assert.equal(cloth.side,THREE.DoubleSide);
+  assert.equal(cloth.transparent,false);assert.equal(cloth.depthWrite,true);assert.equal(wall.castShadow,true);
+  assert.match(compiled.fragmentShader,/howTreeRevealCoverage\(\)<howTreeRevealDither/);
+  const eye=new THREE.Vector3(0,1.65,14),center=new THREE.Vector3(0,1.2,0),camera=cameraAt(eye,new THREE.Vector3(0,1.65,0));
+  assert.ok(cameraTreeRevealCoverage(new THREE.Vector3(0,1.4,7),camera,center)<.12,'the wall between eye and torso reveals the actor');
+  assert.equal(cameraTreeRevealCoverage(new THREE.Vector3(4,1.4,7),camera,center),1,'unrelated wall surface remains opaque');
+  assert.equal(cameraTreeRevealCoverage(new THREE.Vector3(0,1.4,-7),camera,center),1,'a building behind the player is not faded');
+  reveal.dispose();geometry.dispose();cloth.dispose();wood.dispose();map.dispose();
+});
