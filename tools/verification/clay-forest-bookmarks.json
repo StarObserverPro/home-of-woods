@@ -9,6 +9,11 @@
     "yaw": 1.0, "elevation": 0.12, "distance": 8, "zoom": 1,
     "review": "The tent-slope Douglas fir: broad trunk depressions and rounded root attachment without changing the tree identity."
   },
+  "regenerationTerrace": {
+    "target": [-18.0474, 0.48, -48.7231], "heightAnchor": [-18.0474, -48.7231],
+    "yaw": -1.10, "elevation": 0.20, "distance": 4.8, "zoom": 1,
+    "review": "An existing uphill shrub: connected shoots and thick broad leaves, viewed from the open downslope side."
+  },
   "rocksDetail": {
     "target": [-27.4, 0.25, 20.7], "heightAnchor": [-27.4, 20.7],
     "yaw": 0.7, "elevation": 0.32, "distance": 5.2, "zoom": 1,

@@ -6,6 +6,7 @@ on:
       - 'src/scene/clay-*'
       - 'src/scene/camp-tree-shape.ts'
       - 'src/scene/bark-surface.ts'
+      - 'src/scene/actions/tree.js'
       - 'src/scene/ground-surface.ts'
       - 'src/scene/ground-detail-texture.ts'
       - 'src/content/ground-surfaces.ts'
@@ -67,4 +68,30 @@ jobs:
           name: clay-forest-${{ matrix.revision }}-${{ matrix.viewport }}
           path: ${{ runner.temp }}/clay-forest-review/
           if-no-files-found: warn
+          retention-days: 7
+  pair:
+    name: Pair actual camera and world state
+    needs: views
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: clay-forest-*
+          path: /tmp/clay-forest-captures
+      - name: Verify matching desktop and phone comparisons
+        run: |
+          node tools/verification/clay-forest-compare.mjs /tmp/clay-forest-captures/clay-forest-baseline-desktop /tmp/clay-forest-captures/clay-forest-candidate-desktop /tmp/clay-forest-pairs/desktop.json
+          node tools/verification/clay-forest-compare.mjs /tmp/clay-forest-captures/clay-forest-baseline-phone /tmp/clay-forest-captures/clay-forest-candidate-phone /tmp/clay-forest-pairs/phone.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clay-forest-paired-diagnostics
+          path: /tmp/clay-forest-pairs/
           retention-days: 7
