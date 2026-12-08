@@ -5,7 +5,7 @@ import { HOME, GIANT, START, WAYPOINTS, WORLD } from '../content/world.ts';
 import { CAMP_PROPS } from '../content/scene-props.ts';
 import { TREE_RESOURCE_HOSTS } from '../content/tree-resources.ts';
 import type { Collider, Tree } from './layout.ts';
-import { heightAt, pathDistance, riverX, slopeAt, smooth } from './surface.ts';
+import { layoutBaseHeightAt, pathDistance, riverX, layoutBaseSlopeAt, smooth } from './surface.ts';
 import { campTreeDimensions } from './tree-dimensions.ts';
 
 const resourceHostIds = new Set<string>(TREE_RESOURCE_HOSTS);
@@ -16,7 +16,7 @@ export function bankDistance(x: number, z: number) {
 }
 
 function woodlandHabitat(x: number, z: number) {
-  const y = heightAt(x, z);
+  const y = layoutBaseHeightAt(x, z);
   const moisture = (1 - smooth(12, 48, bankDistance(x, z))) * (1 - smooth(4, 22, y - WORLD.waterY));
   if (moisture > .35) return 'stream-terrace';
   return y > 24 || x < HOME.x - 27 ? 'slope' : 'sheltered-edge';
@@ -73,8 +73,8 @@ export function growCampCanopies(trees: readonly Tree[], blockers: readonly Coll
         const species = attempt === 0 && layer === 'old-growth' ? grove.lead : groveSpecies(habitat, pick, layer === 'midstory');
         const woodland = { species, layer }, dimensions = campTreeDimensions(woodland);
         const radius = dimensions.radius * scale, point = { x, z };
-        if (heightAt(x, z) < WORLD.waterY + .85 || bankDistance(x, z) < WORLD.riverHalfWidth + 3 ||
-            pathDistance(x, z) < 5.5 + radius || slopeAt(x, z) > (habitat === 'stream-terrace' ? .8 : .73)) continue;
+        if (layoutBaseHeightAt(x, z) < WORLD.waterY + .85 || bankDistance(x, z) < WORLD.riverHalfWidth + 3 ||
+            pathDistance(x, z) < 5.5 + radius || layoutBaseSlopeAt(x, z) > (habitat === 'stream-terrace' ? .8 : .73)) continue;
         if (bridgeClearance(x, z) || !awayFromResources(point, radius)) continue;
         if (distanceBetween(point, START) < 14 + radius || distanceBetween(point, GIANT) < 11.5 ||
             distanceBetween(point, CAMP_PROPS.fire) < 10 || WAYPOINTS.some(w => distanceBetween(point, w) < 4)) continue;

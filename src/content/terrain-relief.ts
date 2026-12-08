@@ -1,0 +1,30 @@
+/** World-space geometry, in game units. Fine grains belong to the surface material. */
+export const TERRAIN_RELIEF = {
+  version: 'articulated-gorge-relief-6',
+  seed: 0x517cc1b7,
+  soil: { moundSpacing: 12, moundHeight: .58, clodSpacing: 4.6, clodHeight: .22 },
+  rock: { ledgeSpacing: 7.5, ledgeHeight: .36, chipMin: .045, chipSpread: .15, chipMax: .48 },
+  variation: { spacing: 24, minimum: .55, range: 1.15 },
+  road: { compactedRadius: 4.3, fullReliefRadius: 8.5, facetTransitionEnd: 11 },
+  camp: { preservedRadius: 22, transitionEnd: 30 },
+  perimeter: { fullReliefRadius: 80, preservedRadius: 90 },
+  slope: { facetStart: .58, facetEnd: 1.1, retainedPlaneWeight: .55 },
+  gorge: {
+    blockAcross: 5.7, blockAlong: 12, nodeRelief: 6.4,
+    faceLimit: 6.6, maximumCut: 8,
+    jointWidth: 1.9, jointDepth: 4, benchFraction: .22,
+    toeFloorAboveWater: .12, toeFloorGrade: .10,
+    blockLength: 11.5,
+    screeMinHeight: 1.3, screeHeightRange: 1.7,
+    toeStart: .8, fullRockInset: 2.4, plateauFade: 3,
+    refinementStep: 1,
+    macroCreaseAngle: Math.PI / 6,
+    sections: [
+      {kind:'ledge',side:-1,z:-2,halfLength:11,edgeFade:2,frontStart:2.1,frontEnd:4.5,shelfEnd:11.5,levelFraction:.50,shelfGrade:.04},
+      {kind:'ledge',side:-1,z:17,halfLength:10,edgeFade:3.5,frontStart:2.1,frontEnd:4.3,shelfEnd:10.1,levelFraction:.40,shelfGrade:.08},
+      {kind:'alcove',side:1,z:24,halfLength:8,edgeFade:3,footEnd:7.7,footGrade:.25},
+      {kind:'ledge',side:1,z:51.5,halfLength:6,edgeFade:1.5,frontStart:.8,frontEnd:3.2,shelfEnd:11,levelFraction:.24,shelfGrade:.045},
+    ],
+    gravelBar: { z: 50.5, side: 1, distance: 3.5, halfWidth: 3.8, halfLength: 6.5, crestAboveWater: 1.4 },
+  },
+} as const;

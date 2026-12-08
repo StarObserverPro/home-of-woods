@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {createSign} from './wayfinding-sign.ts';
 import {heightAt} from '../world/surface.ts';
 import {random,riverX,riverY,ROUTES,portalFrame} from '../world/horizon.js';
+import {createStoneSurface} from './ground-surface.ts';
+import {fieldRockGeometry,placeFieldRock} from './ground-rocks.ts';
 const ownMesh=(r,geometry,material,name)=>{const mesh=new THREE.Mesh(r.own(geometry),material);mesh.name=name;return mesh;};
 export function createRocks(r,sample){
  const group=new THREE.Group(),rng=random(3821),dummy=new THREE.Object3D(),positions=[];
@@ -15,9 +17,9 @@ export function createRocks(r,sample){
  for(const route of ROUTES)if(route.gate){
   const {x,z,nx,nz}=portalFrame(route);for(const side of [-1,1]){const px=x+nx*side*4.2,pz=z+nz*side*4.2;positions.push({x:px,y:sample(px,pz)-.3,z:pz,s:2.1,ry:side*.7});}
  }
- const geo=r.own(new THREE.IcosahedronGeometry(1,0)),mat=r.own(new THREE.MeshStandardMaterial({color:'#a2aaa0',roughness:.94,flatShading:true}));
+ const geo=r.own(fieldRockGeometry()),mat=createStoneSurface(r,'#a2aaa0',false,{outerRiver:true});
  const mesh=new THREE.InstancedMesh(geo,mat,positions.length);
- positions.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(.1,p.ry,.1);dummy.scale.set(p.s,p.s*.66,p.s*.87);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
+ positions.forEach((p,i)=>{placeFieldRock(dummy,p.x,p.z,p.s,p.ry,sample);mesh.setMatrixAt(i,dummy.matrix);});
  mesh.receiveShadow=true;mesh.castShadow=true;mesh.computeBoundingSphere();r.own(mesh);group.name='riverbank-and-portal-rocks';group.add(mesh);return group;
 }
 export function portalProps(r,sample){

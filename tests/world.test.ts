@@ -8,7 +8,7 @@ import {
   MOVEMENT,
 } from "../src/content/world.ts";
 import { makeTrees, makeColliders } from "../src/world/layout.ts";
-import { heightAt, vertexHeight, inOpenArea, riverX } from "../src/world/surface.ts";
+import { heightAt, vertexHeight, inOpenArea, riverX, terrainCellRefined } from "../src/world/surface.ts";
 import { canStand, findPath, move } from "../src/domain/navigation.ts";
 const trees = makeTrees(),
   colliders = makeColliders(trees);
@@ -29,9 +29,11 @@ test("terrain vertices and uncut grass cells retain triangle interpolation; spli
       const a = vertexHeight(x, z),
         b = vertexHeight(x + 2, z),
         c = vertexHeight(x, z + 2);
-      // The gorge also clips the narrow cap on its grass side. Its actual faces
-      // are sampled throughout by scene-integration.test, rather than an old grid diagonal.
+      // Rock and narrow roads have shared one-unit cells plus stitched boundaries.
+      // Their actual triangles are checked by terrain-relief.test.
       if(Math.abs(x-riverX(z))<32)continue;
+      const ix=(x-WORLD.minX)/2,iz=(z-WORLD.minZ)/2;
+      if([[ix,iz],[ix-1,iz],[ix+1,iz],[ix,iz-1],[ix,iz+1]].some(([a,b])=>terrainCellRefined(a,b)))continue;
       assert.ok(
         Math.abs(
           heightAt(x + 0.5, z + 0.5) - (a + (b - a) * 0.25 + (c - a) * 0.25),
