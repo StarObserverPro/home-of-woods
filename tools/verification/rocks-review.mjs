@@ -131,7 +131,7 @@ async function fresh(viewport) {
   await waitState(() => {
     if (document.querySelector('.entry-error:not([hidden])')?.textContent) return true;
     const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
-    return window.__HOW_CAPTURE_HOLD__ && window.__HOW_RENDER_REVIEW__ && s?.frameWork.pending === 0 && s.drawCalls > 0 &&
+    return window.__HOW_CAPTURE_HOLD__ && window.__HOW_RENDER_REVIEW__ && s?.frameWork?.pending === 0 && s.drawCalls > 0 &&
       window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
   });
   const startupFailure = await page.evaluate(() => document.querySelector('.entry-error:not([hidden])')?.textContent ?? null);
