@@ -4,7 +4,7 @@
 export const FIELD_EQUIPMENT_FIT={
   kaykit:{
     starter:{height:.47,y:-.07,z:-.42,strapDepth:1},
-    travel:{height:.55,y:-.10,z:-.44,strapDepth:1},
+    travel:{height:.55,y:-.10,z:-.44,strapDepth:.87},
     scarf:{depth:1,y:0},
   },
   local:{

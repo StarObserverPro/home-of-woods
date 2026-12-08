@@ -1,7 +1,8 @@
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 globalThis.FileReader ??= class {
   async readAsArrayBuffer(blob){this.result=await blob.arrayBuffer();this.onloadend();}
@@ -13,6 +14,9 @@ globalThis.FileReader ??= class {
  * The small tie is a folded cloth strip, rather than a spherical ornament.
  * The shell is 0.006 local units thick. Only the concealed roots of the ends
  * intentionally meet the collar and the overfold; the hanging faces separate.
+ * Fit is sampled from the admitted KayKit shirt in Idle_A at 0.01 seconds.
+ * The torso-only proxy excludes hair, the oversized head and the arms, so cloth
+ * placement follows the chest rather than whichever unrelated part occludes it.
  */
 const thickness=.006;
 const linen=new THREE.Color('#d9c7a1'),hem=new THREE.Color('#bfa77e');
@@ -21,6 +25,64 @@ fabric.name='matte-warm-linen';
 const root=new THREE.Group();root.name='field-scarf';
 root.userData={author:'Home of Woods',origin:'project-original',frame:'+Y up; +Z wearer front; chest local',shellThickness:thickness};
 const reports=[];
+
+async function geometryAsset(name){
+  const bytes=await readFile(new URL(`../public/assets/characters/${name}.glb`,import.meta.url));
+  const end=20+bytes.readUInt32LE(12),json=JSON.parse(bytes.subarray(20,end));
+  delete json.images;delete json.textures;delete json.materials;delete json.samplers;
+  for(const mesh of json.meshes??[])for(const part of mesh.primitives)delete part.material;
+  let text=Buffer.from(JSON.stringify(json));text=Buffer.concat([text,Buffer.alloc((4-text.length%4)%4,32)]);
+  const header=Buffer.from(bytes.subarray(0,20)),bin=bytes.subarray(end);
+  header.writeUInt32LE(20+text.length+bin.length,8);header.writeUInt32LE(text.length,12);
+  return new GLTFLoader().parseAsync(new Uint8Array(Buffer.concat([header,text,bin])).buffer,'');
+}
+
+async function fittedTorso(){
+  const [player,motion]=await Promise.all([geometryAsset('player'),geometryAsset('motions')]);
+  const mixer=new THREE.AnimationMixer(player.scene);
+  mixer.clipAction(motion.animations.find(clip=>clip.name==='Idle_A')).play();mixer.setTime(.01);
+  player.scene.updateMatrixWorld(true);
+  const chest=player.scene.getObjectByName('chest'),vertices=[],indices=[];
+  player.scene.traverse(mesh=>{
+    if(!mesh.isSkinnedMesh)return;
+    mesh.skeleton.update();
+    const p=mesh.geometry.getAttribute('position'),joints=mesh.geometry.getAttribute('skinIndex'),weights=mesh.geometry.getAttribute('skinWeight');
+    const qualifies=[];
+    const offset=vertices.length/3;
+    for(let i=0;i<p.count;i++){
+      const at=mesh.getVertexPosition(i,new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
+      chest.worldToLocal(at);vertices.push(...at.toArray());
+      let weight=0;
+      for(let c=0;c<4;c++)if(/^(chest|spine|hips)$/.test(mesh.skeleton.bones[joints.getComponent(i,c)].name))weight+=weights.getComponent(i,c);
+      qualifies.push(weight>.5);
+    }
+    const source=mesh.geometry.index;
+    for(let i=0;i<(source?.count??p.count);i+=3){
+      const ids=[0,1,2].map(k=>source?source.getX(i+k):i+k);
+      if(ids.every(id=>qualifies[id]))indices.push(...ids.map(id=>id+offset));
+    }
+  });
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.setIndex(indices);
+  const proxy=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));proxy.updateMatrixWorld(true);
+  assert.ok(indices.length>300,'actual shirt surface is available for fitting');
+  return proxy;
+}
+const torso=await fittedTorso(),ray=new THREE.Raycaster(),backward=new THREE.Vector3(0,0,-1);
+const fitMeasurements={frontSamples:0,frontMisses:0,radialSamples:0,radialMisses:0};
+function fitFront(point,clearance){
+  ray.set(new THREE.Vector3(point.x,point.y,1),backward);
+  const hit=ray.intersectObject(torso)[0];fitMeasurements.frontSamples++;
+  if(hit)point.z=hit.point.z+clearance;else fitMeasurements.frontMisses++;
+  return point;
+}
+function fitCollar(point,clearance){
+  const direction=new THREE.Vector3(point.x,0,point.z).normalize();
+  ray.set(new THREE.Vector3(direction.x*.8,point.y,direction.z*.8),direction.clone().negate());
+  const hit=ray.intersectObject(torso)[0];fitMeasurements.radialSamples++;
+  if(hit){point.x=hit.point.x+direction.x*clearance;point.z=hit.point.z+direction.z*clearance;}
+  else fitMeasurements.radialMisses++;
+  return point;
+}
 
 function sheet(name,points,quads,edgeShade){
   const normals=points.map(()=>new THREE.Vector3());
@@ -88,9 +150,27 @@ function sheet(name,points,quads,edgeShade){
       const rx=THREE.MathUtils.lerp(.196,.271,t)+ridge;
       const rz=THREE.MathUtils.lerp(.165,.273,t)+ridge;
       const wrinkle=.003*Math.sin(theta*5+.3)*Math.sin(t*Math.PI);
-      points.push(new THREE.Vector3((rx+wrinkle)*s,
-        THREE.MathUtils.lerp(.249,.144,t)-(.032+.011*t)*c,
-        (rz+wrinkle)*c+.014));
+      const at=new THREE.Vector3((rx+wrinkle)*s,
+        THREE.MathUtils.lerp(.190,.105,t)-THREE.MathUtils.lerp(.025,.020,t)*c,
+        (rz+wrinkle)*c+.014);
+      points.push(fitCollar(at,.010+Math.sin(t*Math.PI)*.005));
+    }
+  }
+  // Cloth bridges the small notches of the underlying jacket. Smooth the
+  // angular envelope outwards, keeping every measured contact clearance.
+  for(let row=1;row<across-1;row++)for(let i=0;i<around;i++){
+    const t=row/(across-1),point=points[row*around+i],radius=Math.hypot(point.x,point.z);
+    const top=Math.hypot(points[i].x,points[i].z),bottom=Math.hypot(points[(across-1)*around+i].x,points[(across-1)*around+i].z);
+    const bridge=THREE.MathUtils.lerp(top,bottom,t)+Math.sin(t*Math.PI)*.004;
+    const fitted=Math.max(radius,bridge);point.x*=fitted/radius;point.z*=fitted/radius;
+  }
+  for(let pass=0;pass<3;pass++){
+    const radii=points.map(point=>Math.hypot(point.x,point.z));
+    for(let row=0;row<across;row++)for(let i=0;i<around;i++){
+      const index=row*around+i;
+      const neighbours=(radii[row*around+(i+around-1)%around]+radii[row*around+(i+1)%around])/2;
+      const radius=Math.max(radii[index],neighbours-.0015);
+      points[index].x*=radius/radii[index];points[index].z*=radius/radii[index];
     }
   }
   for(let row=0;row<across-1;row++)for(let i=0;i<around;i++){
@@ -104,14 +184,15 @@ function sheet(name,points,quads,edgeShade){
 
 // Cross-sections preserve generous flat cloth planes. Each end has a soft
 // longitudinal fold, an angled hem and a different length, avoiding a cone.
-function tail(name,rows){
+function tail(name,rows,layer=0){
   const uValues=[-1,-.89,-.46,0,.43,.89,1],points=[],quads=[];
   for(let row=0;row<rows.length;row++){
     const [x,y,z,width,twist,bias]=rows[row];
     for(const u of uValues){
       const last=row===rows.length-1;
-      const crease=(1-Math.abs(u))*.013-Math.max(0,-u)*.004;
-      points.push(new THREE.Vector3(x+u*width/2,y+(last?u*.017:0)+Math.abs(u)*bias,z+crease+u*twist));
+      const crease=(1-Math.abs(u))*.007;
+      const at=new THREE.Vector3(x+u*width/2,y+(last?u*.017:0)+Math.abs(u)*bias,z+u*twist);
+      points.push(fitFront(at,.010+crease+layer+(last?.004:0)));
     }
   }
   for(let row=0;row<rows.length-1;row++)for(let col=0;col<uValues.length-1;col++){
@@ -132,7 +213,7 @@ tail('scarf-tail-right',[
   [.021,.108,.290,.063,.001,0],[.038,.077,.359,.084,.003,0],
   [.071,.018,.375,.101,.007,.002],[.101,-.047,.368,.089,.012,.003],
   [.087,-.119,.347,.065,.015,.003],
-]);
+],.007);
 
 // A short overfold cinches the two roots. It is a flattened bent ribbon with
 // visible breadth and a creased lip, not a ball-shaped knot.
@@ -140,9 +221,10 @@ tail('scarf-tail-right',[
   const points=[],quads=[],cols=7,rows=4;
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
     const u=c/(cols-1)*2-1,v=r/(rows-1);
-    points.push(new THREE.Vector3(u*.058-.006,
+    const at=new THREE.Vector3(u*.058-.006,
       .133-v*.070+u*.006,
-      .254+v*.092+(1-u*u)*.012+Math.sin(v*Math.PI)*.004));
+      .254+v*.092+(1-u*u)*.012+Math.sin(v*Math.PI)*.004);
+    points.push(fitFront(at,.025+(1-u*u)*.007+Math.sin(v*Math.PI)*.003));
   }
   for(let r=0;r<rows-1;r++)for(let c=0;c<cols-1;c++){
     const a=r*cols+c;quads.push([a,a+cols,a+cols+1,a+1]);
@@ -153,11 +235,13 @@ tail('scarf-tail-right',[
 const triangles=reports.reduce((sum,part)=>sum+part.triangles,0);
 assert.ok(triangles<=1600);
 assert.equal(root.children.length,4);
+assert.equal(fitMeasurements.frontMisses,0,'both cloth ends fit the actual chest');
+assert.ok(fitMeasurements.radialMisses<=4,'collar follows the actual torso cross-section');
 const bounds=new THREE.Box3().setFromObject(root);
 assert.ok(bounds.max.z<.4&&bounds.min.y>-.22&&bounds.max.y<.31);
 const output=new URL('../public/assets/characters/field-scarf.glb',import.meta.url);
 await mkdir(new URL('.',output),{recursive:true});
 const binary=await new GLTFExporter().parseAsync(root,{binary:true});
 await writeFile(output,Buffer.from(binary));
-console.log(JSON.stringify({file:'public/assets/characters/field-scarf.glb',bytes:binary.byteLength,triangles,
+console.log(JSON.stringify({file:'public/assets/characters/field-scarf.glb',bytes:binary.byteLength,triangles,fitMeasurements,
   materials:1,parts:reports,bounds:{min:bounds.min.toArray(),max:bounds.max.toArray()}},null,2));

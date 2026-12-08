@@ -25,7 +25,7 @@ const report = {
   captureInputs: { seed: 104729, hour: 14, dpr: 1, naturalViewport: { width: 550, height: 380 }, naturalDeltaSeconds: .5,
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }], sampledSeconds: [0, 25.5], naturalTimeoutMs: naturalTimeout,
     equipmentViews: { sideRightClicks: 5, rearRightClicks: 10, zoomClicks: 2, rotationStepRadians: .35, zoomStep: 1.18,
-      noPost: { atmosphere: 'off', optics: 'off' } } },
+      travelPreview: { label: '衣装背负', value: 'pack', restore: 'none' }, noPost: { atmosphere: 'off', optics: 'off' } } },
   limits: [
     'Fresh browser contexts enter the real new-game flow. No runtime state, save record or model is injected.',
     'Two compact-viewport snapshots establish 0.5 seconds of natural animation progress. No game-clock advance or second RAF is used.',
@@ -33,6 +33,7 @@ const report = {
     'Sampling changes only the hero presentation pose. The capture hold verifies that GameState and its clock remain unchanged.',
     'Side/rear and near/far scale views use the visible camera controls. Near/far change optical zoom at the existing inspector radius, not the character or world scale.',
     'The no-post comparison disables the existing atmosphere and optics modes, captures the same front pose, and restores both modes to final.',
+    'Travel-pack rear frames use the visible wardrobe select when it exists. The local J01 inspector does not expose this select and is explicitly recorded as unavailable.',
     'Private J01 may be absent. The report names the actual loaded model and does not claim acceptance of missing local assets.',
     'SwiftShader and a phone viewport provide functional evidence, not physical mobile GPU performance. Actual PNGs still require visual inspection.',
   ],
@@ -326,6 +327,7 @@ async function equipmentViews(front) {
   const side = await shot('side', 'side: five right turns from the front inspector');
   await pressCamera('镜头右转', inputs.rearRightClicks - inputs.sideRightClicks);
   const rear = await shot('rear', 'rear: ten right turns from the front inspector');
+  await travelPackRear(rear);
   await pressCamera('放大', inputs.zoomClicks);
   const near = await shot('near', 'rear near scale: two zoom-in presses');
   await pressCamera('缩小', inputs.zoomClicks * 2);
@@ -347,6 +349,72 @@ async function equipmentViews(front) {
   flow.checks.push({ name: 'equipment-camera-envelope', source: 'Actual UI camera controls and existing render review modes',
     gameTime: front.gameTime, side: side.sceneSpace.outdoorCamera, rear: rear.sceneSpace.outdoorCamera,
     near: near.sceneSpace.outdoorCamera, far: far.sceneSpace.outdoorCamera, noPost: noPost.sceneSpace.outdoorCamera });
+}
+
+async function travelPackRear(rear) {
+  const input = report.captureInputs.equipmentViews.travelPreview;
+  const select = page.getByLabel(input.label, { exact: true });
+  const count = await select.count();
+  if (count === 0) {
+    assert.equal(flow.model, 'J01 林工', 'The public KayKit wardrobe must expose its back-equipment select');
+    flow.travelPreview = { status: 'unavailable', model: flow.model, selectAvailable: false,
+      reason: 'The existing local J01 inspector exposes top and headwear only; no travel-pack UI preview is available.' };
+    flow.checks.push({ name: 'travel-pack-preview', ...flow.travelPreview });
+    return;
+  }
+  assert.equal(count, 1, 'The wardrobe has one unambiguous back-equipment select');
+  const diagnostics = page.locator('details.diagnostics');
+  const previous = await diagnostics.evaluate(element => ({ style: element.getAttribute('style'), open: element.open, scrollTop: element.scrollTop }));
+  const before = await state(), world = JSON.stringify(before.worldState);
+  let changed = false;
+  try {
+    await diagnostics.evaluate(element => { element.style.display = ''; element.open = true; });
+    assert.equal(await select.isVisible(), true, 'Travel pack is selected through the actual visible wardrobe UI');
+    assert.equal(await select.isEnabled(), true);
+    assert.equal(await select.inputValue(), input.restore, 'The equipment review starts from the starter appearance');
+    changed = true;
+    await select.selectOption(input.value);
+    await waitState(() => {
+      const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+      return s.characters.inspection === 'wardrobe' && s.characters.wardrobe.standard.look.back === 'pack' &&
+        s.characters.wardrobe.action.look.back === 'pack' && s.frameWork.pending === 0 &&
+        window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+    }, null, 90000);
+    await diagnostics.evaluate(element => { element.style.display = 'none'; });
+    const seen = await capture(flow.name + '-equipment-travel-rear-sampled', { seconds: 0 }, {
+      bookmark: 'rear: same camera as the starter rear frame; actual travel-pack wardrobe preview',
+      source: 'Actual main-game travel pack selected through the visible back-equipment UI; paused at zero seconds',
+    });
+    assert.equal(seen.characters.wardrobe.standard.look.back, 'pack');
+    assert.equal(seen.characters.wardrobe.action.look.back, 'pack');
+    assert.equal(JSON.stringify(seen.worldState), world, 'Travel preview does not alter inventory or other world state');
+    for (const key of ['position', 'target', 'yaw', 'elevation', 'zoom', 'fov', 'aspect']) assert.deepEqual(
+      seen.sceneSpace.outdoorCamera[key], rear.sceneSpace.outdoorCamera[key], 'Travel and starter rear frames share camera ' + key);
+    flow.travelPreview = { status: 'captured', model: flow.model, selectAvailable: true, selected: input.value,
+      frame: flow.name + '-equipment-travel-rear-sampled', worldSha256: digest(world),
+      standard: seen.characters.wardrobe.standard.look, action: seen.characters.wardrobe.action.look,
+      starterVisibility: 'Not exposed by published wardrobe diagnostics; mutual exclusion is checked by the focused Node regression and actual frame review.' };
+  } finally {
+    try {
+      if (changed) {
+        await diagnostics.evaluate(element => { element.style.display = ''; element.open = true; });
+        await select.selectOption(input.restore);
+        await waitState(() => {
+          const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+          return s.characters.wardrobe.standard.look.back === 'none' && s.characters.wardrobe.action.look.back === 'none' &&
+            s.frameWork.pending === 0 && window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+        }, null, 90000);
+        assert.equal(JSON.stringify((await state()).worldState), world, 'Restoring the starter preview leaves the world unchanged');
+        if (flow.travelPreview) flow.travelPreview.restored = input.restore;
+      }
+    } finally {
+      await diagnostics.evaluate((element, previous) => {
+        if (previous.style === null) element.removeAttribute('style'); else element.setAttribute('style', previous.style);
+        element.open = previous.open; element.scrollTop = previous.scrollTop;
+      }, previous);
+    }
+  }
+  flow.checks.push({ name: 'travel-pack-preview', ...flow.travelPreview });
 }
 
 async function reducedMotion() {
@@ -417,9 +485,10 @@ try {
     flow.status = 'passed'; flow.closing = true; await context.close(); context = null; page = null;
   }
   assert.deepEqual(report.errors, []); assert.deepEqual(report.failedRequests, []);
-  const expectedFrames = report.flows.flatMap(({ name, mobile }) => [
+  const expectedFrames = report.flows.flatMap(({ name, mobile, travelPreview }) => [
     name + '-idle-sampled', name + '-gesture-sampled', name + '-reduced-sampled',
     ...['side', 'rear', 'near', 'far', 'no-post'].map(view => name + '-equipment-' + view + '-sampled'),
+    ...(travelPreview?.status === 'captured' ? [name + '-equipment-travel-rear-sampled'] : []),
     ...(!mobile ? ['desktop-action-sampled'] : []),
   ]);
   assert.deepEqual(report.frames.map(frame => frame.name).sort(), expectedFrames.sort(), 'Every original and equipment frame exists once');

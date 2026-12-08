@@ -714,8 +714,8 @@
       "role": "runtime",
       "status": "integrated",
       "file": "public/assets/characters/field-pack.glb",
-      "bytes": 216492,
-      "sha256": "65047cd0aa29e55f183f1b2cbf5a4b7105066c186ff62b0826656449ed24d812",
+      "bytes": 202728,
+      "sha256": "6b177f2e753c479bbf551640d5e74be4ef9516b2358e47cfe2af1b83cd439201",
       "source": {
         "title": "Ultimate RPG Pack / Backpack",
         "author": "Quaternius",
@@ -733,7 +733,7 @@
         "id": "CC0-1.0",
         "evidence": "public/assets/licenses/Quaternius-RPG-Pack-CC0-1.0.txt"
       },
-      "adaptation": "Baked source transforms, normalized height and +Z wearer-facing frame; fitted the two original shoulder loops to the clothed torso while preserving the shell, pockets, handle and buckle topology; matte canvas/leather palette. Rebuild with tools/prepare-field-pack.mjs.",
+      "adaptation": "Baked source transforms, normalized height and +Z wearer-facing frame; preserved the source shell, pockets, handle and buckles (3576 triangles), and rebuilt the two shallow shoulder loops as fitted thin bands around the admitted KayKit shirt (384 triangles, unchanged total budget); matte canvas/leather palette. Rebuild with tools/prepare-field-pack.mjs.",
       "integration": {
         "loader": [
           "src/scene/models.ts",
@@ -755,8 +755,8 @@
       "role": "runtime",
       "status": "integrated",
       "file": "public/assets/characters/field-scarf.glb",
-      "bytes": 28120,
-      "sha256": "0be2b9a22a4692aab6e0c9e9500fb80463a0438b713cf28e9a01eac71d1b9628",
+      "bytes": 28124,
+      "sha256": "79595069e173a008283746f3f265e66130bfc44d990b5e7f2151be17e06b3deb",
       "source": {
         "author": "Home of Woods original folded-cloth mesh",
         "script": "tools/build-field-scarf.mjs"
@@ -765,7 +765,7 @@
         "id": "Project-original",
         "evidence": "tools/build-field-scarf.mjs"
       },
-      "adaptation": "Closed 0.006-unit cloth shells: flared neck wrap, two unequal folded tails and a cloth overlap; vertex-colored warm linen, without sphere or cone primitives.",
+      "adaptation": "Closed 0.006-unit cloth shells: a neck wrap, two unequal folded tails and a cloth overlap; fitted to the admitted KayKit player shirt in Idle_A at 0.01 seconds, with outward cloth clearance and smoothed collar contours; vertex-colored warm linen, without sphere or cone primitives.",
       "integration": {
         "loader": [
           "src/scene/models.ts",
