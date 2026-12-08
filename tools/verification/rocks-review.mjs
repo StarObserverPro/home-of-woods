@@ -19,6 +19,7 @@ const debugMode = process.env.ROCK_REVIEW_DEBUG ?? 'final';
 const directApp = process.env.ROCK_REVIEW_DIRECT_APP === '1';
 const noPostView = process.env.ROCK_REVIEW_NO_POST_VIEW ?? 'rocksDetail';
 const turnView = process.env.ROCK_REVIEW_TURN_VIEW ?? 'rocksCamp';
+const groundView = process.env.ROCK_REVIEW_GROUND_VIEW;
 // Optional subject-specific bookmarks share the real scene inspector. The same
 // external manifest is applied to baseline and candidate; world state is untouched.
 const cameraBookmarks = process.env.ROCK_REVIEW_BOOKMARKS
@@ -38,7 +39,7 @@ const report = {
     trackedDiffSha256: digest(execFileSync('git', ['diff', 'HEAD', '--', 'src', 'tools/verification/rocks-review.mjs'], { cwd: root })),
   },
   inputs: { seed: 104729, gameTime: 0, hour: 14, weather: 'sunny', dpr: 1, presets,
-    phonePresetOverrides, cameraBookmarks,
+    phonePresetOverrides, cameraBookmarks, groundView,
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }] },
   limits: [
     'A deterministic starter world is written through the normal world-save serializer/store; the actual game loads it paused. No replacement scene or renderer is used.',
@@ -204,6 +205,7 @@ async function inspect(preset) {
 }
 
 async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
+  if (groundView) modes = {ground: 'final', ...modes};
   // A visible camera turn can queue new forest work even when its borrowed
   // scene pose updates immediately. Capture the completed paused view.
   await waitState(() => {
@@ -220,6 +222,7 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
       return { png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, webgl };
     }, { selector: canvasSelector, modes });
     const s = await state(), bytes = Buffer.from(image.png.split(',')[1], 'base64');
+    if (modes.ground) assert.equal(s.groundSurfaces?.mode, modes.ground, 'The requested ground diagnostic is active');
     await fs.writeFile(path.join(out, name + '.png'), bytes);
     assert.equal(s.seed, report.inputs.seed); assert.equal(s.shaderErrors, 0); assert.equal(s.contextLost, false);
     assert.equal(s.gameTime, report.inputs.gameTime, 'Every visual comparison uses the same time-zero starter state');
@@ -241,6 +244,7 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
       worldSha256: digest(JSON.stringify(s.worldState)), camera: s.sceneSpace.outdoorCamera, model: s.characters.model,
       appearance: s.appearance, rocks: s.rocks ?? s.scenery?.rocks ?? null, drawCalls: s.drawCalls, triangles: s.triangles,
       entryWarmup: s.entryWarmup ?? null, streaming: s.streaming, understory: s.understory, forestView: s.forestView,
+      groundSurfaces: s.groundSurfaces,
       river: s.river, optics: s.optics, frameWork: s.frameWork,
       gpu: s.gpu, resources: s.resources, frameMsP50: s.frameMsP50, frameMsP95: s.frameMsP95,
       graphicsBackend: s.graphicsBackend, shaderErrors: s.shaderErrors, webgl: image.webgl,
@@ -263,6 +267,13 @@ async function review() {
       const before = await state(); const after = await capture(`${flow.name}-${selected}-no-post`, { atmosphere: 'off', optics: 'off' });
       assert.deepEqual(after.sceneSpace.outdoorCamera, before.sceneSpace.outdoorCamera, 'No-post uses the same camera');
       assert.deepEqual(after.player, before.player, 'No-post preserves player pose');
+    }
+    if (preset === groundView && debugMode === 'final') {
+      const before = await state();
+      for (const ground of ['normal', 'identity']) {
+        const after = await capture(`${flow.name}-${selected}-ground-${ground}`, {atmosphere: 'off', optics: 'off', ground});
+        assert.deepEqual(after.sceneSpace.outdoorCamera, before.sceneSpace.outdoorCamera, 'Ground diagnostic uses the same camera');
+      }
     }
   }
   if (debugMode === 'final' && presets.includes(turnView)) {
