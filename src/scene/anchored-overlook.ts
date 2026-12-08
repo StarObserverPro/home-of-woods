@@ -53,13 +53,13 @@ export function createAnchoredOverlook(){
   // A player taking over an authored close shot keeps its lens and radius.
   // The same scale crosses into the ordinary navigation lens beyond 110,
   // so reversing a wheel/pinch gesture can come all the way back in again.
-  let manualFollow:{zoom:number;radius:number}|null=null;
+  let manualFollow:{zoom:number;radius:number;enterElevation:number}|null=null;
   let advanceScale=1;
   const beginOverlook=(observedTarget:CameraPoint,raised=false,zoomedOut=false)=>{
     // An inherited close-shot pitch is not an instruction to enter an aerial
     // view. Only a new upward/outward request may stop walking in this mode.
     const enter=manualFollow&&mode==='follow'
-      ? raised&&desired.elevation>OVERLOOK.enterElevation||zoomedOut&&desired.distance>=OVERLOOK.distance&&desired.zoom<OVERLOOK.enterZoom
+      ? raised&&desired.elevation>manualFollow.enterElevation||zoomedOut&&desired.distance>=OVERLOOK.distance&&desired.zoom<OVERLOOK.enterZoom
       : elevated(desired);
     if(enter){
       if(manualFollow){
@@ -81,7 +81,11 @@ export function createAnchoredOverlook(){
       // Following a nearby actor can resume immediately. An aerial return
       // remains a separate, explicitly requested operation.
       anchor=null;mode='follow';returnTarget=copyPoint(observedTarget);
-      manualFollow=pose.distance<OVERLOOK.distance?{zoom:pose.zoom,radius:pose.distance}:null;
+      // Allow the same upward travel as from the default follow pitch before
+      // anchoring a close shot. A one-pixel diagonal drag must not expand an
+      // inherited craft/sweeping angle straight back to the panorama.
+      manualFollow=pose.distance<OVERLOOK.distance?{zoom:pose.zoom,radius:pose.distance,
+        enterElevation:Math.max(OVERLOOK.enterElevation,pose.elevation+OVERLOOK.enterElevation-CAMERA.elevation)}:null;
     },
     releaseFocus(pose:OrbitPose,observedTarget:CameraPoint){
       if(borrower)return;

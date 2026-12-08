@@ -225,18 +225,20 @@ test('wood clearance inspects the terrain-shortened eye instead of the original 
 
 test('the recovering intermediate eye stops at nearby rendered wood and remains settled on later frames',t=>{
   const fixture=trunkFixture(14);t.after(()=>fixture.dispose());
-  let terrainBlocked=true;
-  const {camera,target}=pose([0,3,110],[0,3,0]);
-  const clearance=createCameraClearance((_x,z)=>terrainBlocked&&z>=8?8:0,fixture.guard.limit);
-  clearance.update(camera,target,1/60);
-  assert.ok(camera.position.z<8);
-  terrainBlocked=false;
-  let contacted=false;
-  for(let frame=0;frame<30;frame++){
-    camera.position.set(0,3,110);clearance.update(camera,target,1/60);
-    assert.ok(camera.position.z<13.5,'outward recovery must not cross the same nearby wood face');
-    if(Math.abs(camera.position.z-13)<1e-8)contacted=true;
-    if(contacted){close(camera.position.z,13);assert.equal(clearance.pending(),false,'a stationary wood contact must not keep paused presentation alive');}
+  for(const fps of [30,60,120]){
+    let terrainBlocked=true;
+    const {camera,target}=pose([0,3,110],[0,3,0]);
+    const clearance=createCameraClearance((_x,z)=>terrainBlocked&&z>=8?8:0,fixture.guard.limit);
+    clearance.update(camera,target,1/fps);
+    assert.ok(camera.position.z<8);
+    terrainBlocked=false;
+    let contacted=false;
+    for(let frame=0;frame<fps;frame++){
+      camera.position.set(0,3,110);clearance.update(camera,target,1/fps);
+      assert.ok(camera.position.z<13.5,'outward recovery must not cross the same nearby wood face');
+      if(Math.abs(camera.position.z-13)<1e-8)contacted=true;
+      if(contacted){close(camera.position.z,13);assert.equal(clearance.pending(),false,'a stationary wood contact must not keep paused presentation alive');}
+    }
+    assert.equal(contacted,true,'the released terrain distance really recovers as far as the wood');
   }
-  assert.equal(contacted,true,'the released terrain distance really recovers as far as the wood');
 });

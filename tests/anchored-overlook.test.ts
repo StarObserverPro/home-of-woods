@@ -177,13 +177,29 @@ test('a terrain-raised close shot stays walkable; only a deliberate lift enters 
   assert.equal(rig.groundReady(),true);
   rig.elevate(-.03,home);settle(rig);
   assert.equal(rig.groundReady(),true,'lowering an inherited pitch cannot demand aerial recovery');
-  rig.elevate(.1,home);
+  rig.elevate(.2,home);
   assert.equal(rig.groundReady(),false);
   assert.equal(rig.plan().manualFollow,false);
   settle(rig);
   assert.equal(rig.plan().current.distance,110);
   rig.elevate(-.5,home);settle(rig);
   assert.equal(rig.groundReady(),true,'lowering out of a deliberate close-shot overlook cannot deadlock');
+});
+
+test('a small diagonal drag after craft or sweeping preserves the inherited near view',()=>{
+  for(const elevation of [.40,.44]){
+    const rig=createAnchoredOverlook();
+    rig.takeControl({yaw:-.13,elevation,zoom:1,distance:11.5},home);
+    rig.rotate(-.03);rig.elevate(.003,home);settle(rig);
+    assert.equal(rig.plan().mode,'follow');
+    assert.equal(rig.plan().manualFollow,true);
+    assert.equal(rig.requestFollow(),true);
+    close(rig.plan().current.distance,11.5);
+    close(rig.plan().current.elevation,elevation+.003);
+    rig.elevate(OVERLOOK.elevationStep,home);
+    assert.equal(rig.plan().mode,'overlook','an intentional lift still enters the anchored view');
+    assert.equal(rig.groundReady(),false);
+  }
 });
 
 test('reset restores the ordinary radius from manual close follow without locking walking',()=>{

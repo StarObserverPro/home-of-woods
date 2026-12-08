@@ -49,6 +49,17 @@ test('parallel offset rays protect the near plane when the center ray narrowly m
   tree.geometry.dispose();(tree.material as THREE.Material).dispose();
 });
 
+test('the eye keeps its half-unit clearance while approaching a trunk front face',()=>{
+  const root=new THREE.Group(),tree=trunk();root.add(tree);
+  const target=new THREE.Vector3(0,3,0),guard=createCameraTrunkGuard(root);
+  for(const requested of [8.25,8.5,8.625,8.75,9]){
+    const distance=guard.limit(target,new THREE.Vector3(0,3,requested));
+    assert.ok(Math.abs(distance-Math.min(requested,8.5))<1e-6,
+      `requested ${requested} retains the same safe contact point before the face`);
+  }
+  tree.geometry.dispose();(tree.material as THREE.Material).dispose();
+});
+
 test('trunk protection follows visible ancestors, materials and the live instanced draw count',()=>{
   const scene=new THREE.Group(),root=new THREE.Group();scene.add(root);
   const geometry=weighted(new THREE.CylinderGeometry(1,1,12,12)),material=new THREE.MeshBasicMaterial();
@@ -64,6 +75,40 @@ test('trunk protection follows visible ancestors, materials and the live instanc
   trees.visible=false;assert.equal(guard.limit(target,eye),10.5);trees.visible=true;
   trees.count=0;assert.equal(guard.limit(target,eye),10.5);
   geometry.dispose();material.dispose();trees.dispose();
+});
+
+test('wood broadphase includes mixed-weight triangle edges and refreshes changed geometry attributes',()=>{
+  const root=new THREE.Group();root.position.set(7,2,-4);root.rotation.y=.7;root.scale.setScalar(1.3);
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute([-2,0,9,0,4,9,2,0,9],3));
+  const weight=new THREE.Float32BufferAttribute([0,0,0],1);geometry.setAttribute('shadowSolidWeight',weight);
+  const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial());root.add(mesh);root.updateMatrixWorld(true);
+  const target=new THREE.Vector3(-1,.5,6).applyMatrix4(root.matrixWorld);
+  const eye=new THREE.Vector3(-1,.5,10).applyMatrix4(root.matrixWorld),wanted=eye.distanceTo(target);
+  const guard=createCameraTrunkGuard(root);
+  assert.ok(Math.abs(guard.limit(target,eye)-wanted)<1e-8);
+  weight.setX(0,1);weight.needsUpdate=true;
+  assert.ok(guard.limit(target,eye)<wanted-.5,
+    'interpolated wood extends away from the one positive vertex and survives parent transforms');
+  assert.equal(guard.stats().candidates,1);
+  geometry.dispose();(mesh.material as THREE.Material).dispose();
+});
+
+test('the wood broadphase excludes nearby crowns whose actual wood lies outside the eye segment',()=>{
+  const root=new THREE.Group(),tree=trunk(5,9,.4);
+  // A wide, non-solid triangle makes the whole mesh bound intersect the ray.
+  const old=tree.geometry.toNonIndexed(),positions=Array.from(old.getAttribute('position').array);
+  const count=old.getAttribute('position').count;positions.push(-8,0,-3,8,0,-3,0,16,-3);
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  const weights=new Float32Array(count+3);weights.fill(1,0,count);
+  geometry.setAttribute('shadowSolidWeight',new THREE.BufferAttribute(weights,1));
+  tree.geometry.dispose();old.dispose();tree.geometry=geometry;root.add(tree);
+  const target=new THREE.Vector3(0,3,0),eye=new THREE.Vector3(0,3,10),guard=createCameraTrunkGuard(root);
+  let casts=0;const original=tree.raycast.bind(tree);tree.raycast=(ray,hits)=>{casts++;original(ray,hits);};
+  assert.equal(guard.limit(target,eye),10);
+  assert.equal(casts,0,'a nearby canopy cannot force five full triangle casts when its wood is outside the eye corridor');
+  assert.equal(guard.stats().sceneMeshes,1);assert.equal(guard.stats().candidates,0);
+  geometry.dispose();(tree.material as THREE.Material).dispose();
 });
 
 test('the actual tree-slot-16-8 mesh protects the reported mobile close-view eye',()=>{

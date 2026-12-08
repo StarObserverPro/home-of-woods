@@ -193,6 +193,7 @@ async function movement(key,minimum=.2){
 async function housingFlow(name,viewport){
   await step(name+': housing');const flow=await fresh('housing',viewport);
   await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.owner==='housing');
+  await settle();
   await capture(name+'-housing');await clearTrace();
   await click(button('关闭目标详情'));await settle();
   await step(name+': manual camera after housing');
@@ -204,6 +205,7 @@ async function housingFlow(name,viewport){
   await click(button('路线'));await page.locator('.route-sheet').getByRole('button',{name:'工作台',exact:true}).click();
   await page.locator('.route-sheet').getByRole('button',{name:'查看',exact:true}).click();
   await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.owner==='housing');
+  await settle();
   const poseBefore=camera(await stats());
   assert.ok(Math.abs(angular(actualYaw(poseBefore),actualYaw(rotated)))<.03,'Selecting furniture preserves bearing');
   await capture(name+'-housing-rotated');await click(button('关闭目标详情'));
