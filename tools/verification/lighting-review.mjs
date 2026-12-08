@@ -98,7 +98,7 @@ async function mainPair(name,view,time='白昼'){
  }
  const diff=await difference(...captures);assert.ok(diff.changedPixels>100,`${name}: no visible AO difference`);report.pairs.push({name,...diff});
 }
-async function mainCrownFade(name,rotations){
+async function mainTreeReveal(name,rotations){
  phase=name;
  const diag=page.locator('details.diagnostics');if(!await diag.evaluate(e=>e.open))await diag.locator('summary').click();
  // Exercise restoration through the same inspection and camera controls a player uses.
@@ -114,7 +114,8 @@ async function mainCrownFade(name,rotations){
  await waitForMainCamera();
  const before=await mainStats();report.mainCheckpoints.push({name:`${name}-before`,stats:before});
  assert.equal(before.scenePreset,null);assert.equal(before.shaderErrors,0);assert.equal(before.routeNodes,0);
- assert.ok(Array.isArray(before.fadedTreeIds),`${name}: missing read-only material fade diagnostics`);
+ assert.equal(before.cameraControl?.treeReveal?.enabled,true,`${name}: tree visibility channel did not resume after inspection`);
+ assert.ok(before.cameraControl.treeReveal.compiledMaterials>0,`${name}: visible tree shader was not compiled`);
  let expectedYaw=before.yaw;
  // The navigation rig bounds queued yaw to pi/2. Settle each <=1.05-radian
  // group so the same ten-click path is traversed without dropping input.
@@ -126,20 +127,22 @@ async function mainCrownFade(name,rotations){
    index+=group;
  }
  const rotated=await mainStats();
- // Observe the real material transition across normal rendered frames. A wall-clock wait for
- // arbitrary simulation time is unreliable when a software GPU renders only a few frames a minute.
- await page.waitForFunction(frames=>{const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;return s.scenePreset===null&&s.loop.running&&s.loop.frames>=frames+2&&s.fadedTreeIds?.length>0;},rotated.loop.frames,{polling:100,timeout:180000});
+ // Tree reveal is now a local fragment mask shared by ordinary and instanced
+ // trees. Check live shader/uniform integration; the saved frames verify its
+ // visible result rather than pretending to identify faded whole-tree objects.
+ await page.waitForFunction(frames=>{const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;return s.scenePreset===null&&s.loop.running&&s.loop.frames>=frames+2&&s.cameraControl?.treeReveal?.enabled&&s.cameraControl.treeReveal.compiledMaterials>0;},rotated.loop.frames,{polling:100,timeout:180000});
  const settled=await mainStats();report.mainCheckpoints.push({name:`${name}-settled`,stats:settled});
  assert.equal(settled.shaderErrors,0);assert.equal(settled.occlusion.enabled,true);
- assert.ok(settled.fadedTreeIds.length>0,`${name}: the real camera path did not fade any tree crown`);
+ assert.equal(settled.cameraControl.treeReveal.enabled,true);
+ assert.deepEqual([settled.cameraControl.treeReveal.center[0],settled.cameraControl.treeReveal.center[2]],[settled.player.x,settled.player.z]);
  assert.deepEqual({x:settled.player.x,z:settled.player.z},{x:before.player.x,z:before.player.z},`${name}: camera controls moved the player`);
  assert.equal(settled.routeNodes,0);assert.ok(Math.abs(wrapYaw(settled.yaw-expectedYaw))<1e-8);
  await fs.writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));
  const buffer=await renderedViewport();
  const captured=await mainStats();
- assert.equal(captured.scenePreset,null);assert.equal(captured.shaderErrors,0);assert.ok(captured.fadedTreeIds.length>0,`${name}: fade disappeared before capture`);
+ assert.equal(captured.scenePreset,null);assert.equal(captured.shaderErrors,0);assert.equal(captured.cameraControl.treeReveal.enabled,true);
  await fs.writeFile(path.join(out,`${name}.png`),buffer);report.frames.push({name,stats:captured});
- report.flows.push({name,passed:true,rotations,expectedYaw,beforePlayer:before.player,afterPlayer:captured.player,fadedTreeIds:captured.fadedTreeIds,shaderErrors:captured.shaderErrors});
+ report.flows.push({name,passed:true,rotations,expectedYaw,beforePlayer:before.player,afterPlayer:captured.player,treeReveal:captured.cameraControl.treeReveal,shaderErrors:captured.shaderErrors});
 }
 try{
  await ready();browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});report.browser=await browser.version();
@@ -175,7 +178,7 @@ try{
  // The mobile follow camera intersects the elder crown at the two-turn yaw.
  for(const [name,viewport,mobile,rotations] of [['desktop-crown-fade',{width:1440,height:960},false,10],['mobile-crown-fade',{width:390,height:844},true,2]]){
    phase=`${name} load`;context=await mainPage(viewport,mobile);
-   await mainCrownFade(name,rotations);await context.close();
+   await mainTreeReveal(name,rotations);await context.close();
  }
  assert.deepEqual(report.errors,[]);report.status='passed-automated';console.log('LIGHTING_BROWSER_PASS');
 }catch(error){report.status='failed';report.failure={phase,message:String(error.stack??error)};if(page&&!page.isClosed()){report.failureState=await page.locator('#runtime-stats').textContent({timeout:2000}).then(value=>JSON.parse(value).current).catch(()=>null);report.body=await page.locator('body').innerText().catch(()=>null);await page.screenshot({path:path.join(out,'failure.png'),fullPage:true,timeout:90000}).catch(()=>{});}console.error(error);process.exitCode=1;

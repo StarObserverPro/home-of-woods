@@ -37,7 +37,8 @@ test('ordinary navigation retains its lens, while aerial framing uses a rotated 
 });
 
 test('actual and forecast navigation have matching matrices across resize and return',()=>{
-  const target={x:-12,y:18,z:7};
+  // The focus is a point above the real surface, as it is for a standing actor.
+  const target={x:-12,y:exteriorHeight(-12,7)+1.5,z:7};
   const actual=new THREE.PerspectiveCamera(40,1,.1,3200),forecast=actual.clone();
   for(const aspect of [1.6,390/844,844/390])for(const elevation of [.24,.380001,.55,.86,1.15]){
     actual.aspect=aspect;
@@ -49,11 +50,37 @@ test('actual and forecast navigation have matching matrices across resize and re
       updateNavigationForecast(forecast,actual,pose,target,mobile);
       assert.deepEqual(forecast.projectionMatrix.elements,actual.projectionMatrix.elements);
       assert.deepEqual(forecast.matrixWorldInverse.elements,actual.matrixWorldInverse.elements);
-      assert.ok(actual.position.y>=exteriorHeight(actual.position.x,actual.position.z)+3-1e-8);
+      const offset=actual.position.clone().sub(new THREE.Vector3(target.x,target.y,target.z));
+      assert.ok(offset.length()<=distance+1e-8,'terrain can shorten the boom, never extend it');
+      close(Math.atan2(offset.x,offset.z),pose.yaw);
+      close(Math.atan2(offset.y,Math.hypot(offset.x,offset.z)),pose.elevation);
+      assert.ok(actual.position.y>=exteriorHeight(actual.position.x,actual.position.z)+.3,
+        'a retracted near camera retains physical clearance without an artificial vertical lift');
     }
   }
   applyNavigationOptics(actual,{elevation:CAMERA.elevation,zoom:CAMERA.zoom},true);
   close(actual.fov,40);close(actual.zoom,CAMERA.zoom*1.45);
+});
+
+test('terrain retracts a low creek view along its requested bearing and leaves a clear sight line',()=>{
+  const target=new THREE.Vector3(3,exteriorHeight(3,48)+1.5,48);
+  const actual=new THREE.PerspectiveCamera(40,1.6,.1,3200),forecast=actual.clone();
+  for(const yaw of [-2.18,.5,2.36]){
+    const pose={yaw,elevation:.24,zoom:.76,distance:110};
+    positionNavigationCamera(actual,pose,target);
+    applyNavigationOptics(actual,pose,false);actual.updateProjectionMatrix();actual.updateMatrixWorld(true);
+    updateNavigationForecast(forecast,actual,pose,target,false);
+    const offset=actual.position.clone().sub(target),distance=offset.length();
+    assert.ok(distance>1&&distance<pose.distance,'the fixed creek cases actually exercise retraction');
+    close(Math.atan2(offset.x,offset.z),yaw);
+    close(Math.atan2(offset.y,Math.hypot(offset.x,offset.z)),pose.elevation);
+    assert.deepEqual(forecast.matrixWorldInverse.elements,actual.matrixWorldInverse.elements);
+    const probes=Math.ceil(distance/.2);
+    for(let i=0;i<=probes;i++){
+      const p=target.clone().lerp(actual.position,i/probes);
+      assert.ok(p.y>exteriorHeight(p.x,p.z)+.3,'the focus-to-camera segment stays above the visible ground');
+    }
+  }
 });
 
 test('zoom-out dolly uses the existing radius rate and returns without a second camera state',()=>{

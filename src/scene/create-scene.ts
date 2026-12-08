@@ -1,4 +1,3 @@
-import {configureForestBark} from './bark-surface.ts';
 import {createAtmosphereLite} from './atmosphere-lite.ts';
 import type {AtmosphereDebug} from './atmosphere-lite.ts';
 import {RAINIER_CAMP} from '../content/rainier-ecology.ts';
@@ -11,6 +10,10 @@ import type {OrbitPose} from './anchored-overlook.ts';
 import {OVERLOOK} from '../content/camera.ts';
 import {positionNavigationCamera,updateNavigationForecast} from './camera-forecast.ts';
 import {navigationZoomForProjection} from './overlook-optics-rules.ts';
+import {createCameraHandoff} from './camera-handoff.ts';
+import {createCameraClearance} from './camera-clearance.ts';
+import {createCameraTreeReveal} from './camera-tree-reveal.ts';
+import {exteriorHeight} from '../world/horizon.js';
 import {createCampOcclusion} from './lighting/camp-occlusion.ts';
 import {createCampShadows} from './lighting/camp-shadows.ts';
 import {createCharacterContactShadows} from './lighting/character-contact-shadows.ts';
@@ -78,7 +81,10 @@ import {createCampProps} from './camp-props.ts';
 import {createSelectionMarker} from './selection-marker.ts';
 import {createCabinRepair} from './cabin-repair.ts';
 import {createCabinRoom} from './cabin/room.ts';
+import {setCabinSurfaceDebug} from './cabin/surface.ts';
+import type {CabinSurfaceDebug} from './cabin/surface.ts';
 import {createTentExterior} from './tent/exterior.ts';
+import {tentLocalGround} from './tent/grounding.ts';
 import {createTentRoom} from './tent/room.ts';
 import {createSkySample,sampleSkyLight} from './lighting/sky-light.ts';
 import {createCampExteriors} from './camp-exteriors.ts';
@@ -189,6 +195,8 @@ async function buildScene(
   scene.fog = null; // Shared height-integrated air owns surface scattering, including mountains.
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 3200);
   const overlook=createAnchoredOverlook(),forecastCamera=camera.clone();
+  const cameraHandoff=createCameraHandoff();
+  const cameraForward=new THREE.Vector3();
   const forecastCameras=OVERLOOK.forecastSeconds.map(()=>camera.clone());
   let cameraOwner='navigation';
   let followTargetPending=false;
@@ -209,10 +217,12 @@ async function buildScene(
   const followTarget=new THREE.Vector3();
   const forecastTarget=new THREE.Vector3();
   const followPlayer=new THREE.Vector3();
-  const navigationTarget=(poseZoom:number,out:THREE.Vector3)=>{
-    const framing=Math.min(1,(CAMERA.zoom/poseZoom)**2);
-    return out.set(followPlayer.x,followPlayer.y+1.5,followPlayer.z).lerp(overview,
+  const navigationTarget=(poseZoom:number,out:THREE.Vector3,distance=overlook.plan().current.distance)=>{
+    const framing=Math.min(1,(CAMERA.zoom/poseZoom)**2)*THREE.MathUtils.smoothstep(distance,21,OVERLOOK.distance);
+    out.set(followPlayer.x,followPlayer.y+1.5,followPlayer.z).lerp(overview,
       (mobile?.12:.75)*framing*clamp(1-(Math.hypot(followPlayer.x-HOME.x,followPlayer.z-HOME.z)-20)/50,0,1));
+    out.y=Math.max(out.y,exteriorHeight(out.x,out.z)+1.5);
+    return out;
   };
   const hemi = new THREE.HemisphereLight(light.skyColor, light.groundColor, light.ambientIntensity);
   scene.add(hemi);
@@ -237,6 +247,8 @@ async function buildScene(
   const bridge=createCreekBridge(r);
   scene.add(river.group,camp.group,bridge.group);
   const auditParams=new URLSearchParams(window.location.search),auditHour=auditParams.has('inspect')&&auditParams.has('hour')?Number(auditParams.get('hour')):NaN;
+  const cabinSurfaceParam=auditParams.has('inspect')?auditParams.get('cabinSurface'):null;
+  let cabinSurfaceMode:CabinSurfaceDebug=(['beauty','albedo','roughness','normal','identity','clay'].includes(cabinSurfaceParam??'')?cabinSurfaceParam:'beauty') as CabinSurfaceDebug;
   let appearance=sceneAppearanceAt(0),scenePreset:SceneViewPreset|null=null,sceneOverrides:Partial<SceneAppearance>={};
   let foxReview:FoxReviewPose={seconds:0,blink:0,gaze:[0,0]};
   let cabinRoom:ReturnType<typeof createCabinRoom>|null=null;
@@ -258,6 +270,9 @@ async function buildScene(
   const scenery = createScenery(r, trees);
   scene.add(scenery.group);
   const forest = models.createForest(trees,true);
+  const cameraTreeReveal=createCameraTreeReveal();cameraTreeReveal.bind(forest.group);
+  onFailure(cameraTreeReveal.dispose);
+  const cameraClearance=createCameraClearance(exteriorHeight);
   const smallTrees = trees.filter(tree=>tree.regeneration);
   const applicationTrees = smallTrees.filter(canFellTree);
   const regenerationStrips = CAMP_REGENERATION_STRIPS.map(strip=>({
@@ -278,11 +293,13 @@ async function buildScene(
   let forestViewReady=true,frameViewRepairs=0;
   if (entry) await entry.stage('camp');
   const props = new Map<string, THREE.Object3D>();
-  const tent=createTentExterior(r);
+  const tent=createTentExterior(r,{groundAt:tentLocalGround(heightAt,
+    {x:TENT.x,y:heightAt(TENT.x,TENT.z),z:TENT.z,scale:TENT_SCALE})});
   const tentMode=renderParams.get('tentMaterial');
   const tentDebug=(['clay','wireframe','normals'].includes(tentMode??'')?tentMode:'final') as TentDebugMode;
   tent.setDebugMode(tentDebug);
   const fixedTentWind=auditParams.has('inspect')&&auditParams.has('tentWindTime')?Number(auditParams.get('tentWindTime')):NaN;
+  const previewTentStructure=import.meta.env.DEV&&auditParams.has('inspect')&&auditParams.get('tentStructure')==='upgraded';
   const buildingSources=new Map(models.templates);
   buildingSources.set('tent',tent.group.clone(true));
   for (const [name, p] of [
@@ -298,7 +315,8 @@ async function buildScene(
   }
   const cabinRepair=createCabinRepair(models);
   props.get('cabin')!.add(cabinRepair.group);
-  const campExteriors=createCampExteriors(r,props.get('tent')! as THREE.Group,props.get('cabin')! as THREE.Group,camp.roots.get(CAMP_PROPS.fire.id)!,changed=>tent.setCanvasVariant(changed?'sage':'warm'));
+  const campExteriors=createCampExteriors(r,props.get('tent')! as THREE.Group,props.get('cabin')! as THREE.Group,camp.roots.get(CAMP_PROPS.fire.id)!,
+    changed=>tent.setCanvasVariant(changed?'sage':'warm'),tent.setStructure);
   const housing=createHousingPresentation(r,props.get('cabin')!);
   scene.add(housing.group);
   const propFades = new Map<
@@ -337,6 +355,7 @@ async function buildScene(
     });
     propFades.set(root, { center, radius, materials });
   });
+  setCabinSurfaceDebug(props.get('cabin')!,cabinSurfaceMode);
   const gathering = createGatheringPresentation(r, models, gatheringRegistry);
   const characters=createCharacters(r,models,trees,forest.selections,gathering.work),player=characters.player;
   const neighbour=createNeighbourPresentation(r,models);scene.add(neighbour.group);
@@ -364,7 +383,7 @@ async function buildScene(
   let placementMode=false;
   let inspectionCamera:{yaw:number;elevation:number;zoom:number;target:THREE.Vector3}|null=null;
   const forestry=createForestryPresentation({models,resources:r,forestGroup:forest.group,trees,selections:forest.selections,
-    bindTreeSurface(root){weather.bind(root,'tree');outdoorShadows.bindTree(root);localOcclusion.bind(root);atmosphere.bind(root);},
+    bindTreeSurface(root){weather.bind(root,'tree');outdoorShadows.bindTree(root);localOcclusion.bind(root);atmosphere.bind(root);cameraTreeReveal.bind(root);},
   });
   scene.add(gathering.group);
   const hauling=createHaulPresentation(r,models);scene.add(hauling.group);
@@ -389,31 +408,15 @@ async function buildScene(
   const ray = new THREE.Raycaster(),
     pointer = new THREE.Vector2(),
     treeById = new Map(trees.map((t) => [t.id, t]));
-  const fadeMat = r.own(forest.material.clone());
-  fadeMat.transparent = true;
-  fadeMat.opacity = 0.2;
-  fadeMat.depthWrite = false;
-  configureForestBark(fadeMat,models.barkSurface,true);
   const weather=createWeatherPresentation(r,scene,props);
-  weather.bind(ground,'ground');weather.bind(forest.group,'tree');weather.bindMaterial(fadeMat,'tree');
+  weather.bind(ground,'ground');weather.bind(forest.group,'tree');
   weather.bind(bridge.group);weather.bind(gathering.group);
   weather.bind(horizon.group);weather.bind(scenery.group);weather.bind(camp.group);
   props.forEach(root=>weather.bind(root));
   propFades.forEach(({materials})=>materials.forEach(({fade})=>weather.bindMaterial(fade)));
   weather.addDynamicSurface(housing.group);weather.addDynamicSurface(workshop.group);
   weather.addDynamicSurface(broom.group);weather.addDynamicSurface(woodcraft.group);
-  const projectedCorner=new THREE.Vector3(), occluderCenter=new THREE.Vector3();
-  const occlusionRay=new THREE.Raycaster(),headWorld=new THREE.Vector3(),headDirection=new THREE.Vector3(),localHit=new THREE.Vector3();
-  const inverseTreeMatrix=new THREE.Matrix4();
-  const crownBounds=new Map<string,THREE.Box3>();
-  forest.selections.forEach((object,id)=>{
-    const mesh=object as THREE.Mesh;
-    mesh.geometry.computeBoundingBox();
-    const bounds=mesh.geometry.boundingBox!.clone();
-    bounds.min.y=2.4;
-    crownBounds.set(id,bounds);
-    mesh.updateWorldMatrix(true,false);
-  });
+  const headWorld=new THREE.Vector3(),revealCenter=new THREE.Vector3();
   const screenRay = (clientX: number, clientY: number) => {
     const activeRoom=activeInterior();
     const activeCamera=activeRoom?.camera??camera;
@@ -468,23 +471,37 @@ async function buildScene(
     if (surfaceHit)
       intent({ kind: "move", x: surfaceHit.point.x, z: surfaceHit.point.z });
   };
-  let cameraAction='',cameraOverride='';
-  const manualCamera=()=>{cameraOverride=cameraAction;};
+  let cameraAction='',cameraOverride='',navigationTakenOver=false;
+  const takeVisibleCamera=()=>{
+    camera.getWorldDirection(cameraForward);
+    const distance=camera.position.distanceTo(target);
+    // The displayed orientation, including a handoff, owns the next gesture.
+    target.copy(camera.position).addScaledVector(cameraForward,distance);
+    const observedElevation=Math.atan2(-cameraForward.y,Math.hypot(cameraForward.x,cameraForward.z));
+    overlook.takeControl({yaw:Math.atan2(-cameraForward.x,-cameraForward.z),elevation:observedElevation,
+      zoom:navigationZoomForProjection(camera.zoom,observedElevation,camera.aspect,mobile),distance},target);
+    ({yaw,elevation,zoom}=overlook.plan().current);
+    // A gesture can interrupt an automatic return while its owner is already
+    // navigation. Rebase once; retaining the old start would make it double back.
+    cameraHandoff.begin('navigation',camera,target,false,true);
+    cameraClearance.reset();
+  };
+  const manualCamera=()=>{
+    if(inside()||borrowedOutdoorCamera())return;
+    cameraOverride=cameraAction;
+    if(cameraOwner==='action'||cameraOwner==='housing'||cameraHandoff.pending()&&cameraOwner==='navigation'&&!navigationTakenOver){
+      takeVisibleCamera();
+      releasedHousingId=lastState?.selected??null;
+      returnDoorView=false;returnTentView=false;
+      cameraOwner='navigation';
+      navigationTakenOver=true;
+    }
+  };
   const borrowedOutdoorCamera=()=>!!scenePreset||characters.getInspection()!==null;
   const cameraInputChanged=()=>{
     clearNavigationPreview();
     if(!overlook.groundReady()&&overlookSelection===undefined)overlookSelection=lastState?.selected??null;
     requestPresentation();
-  };
-  const releaseHousingFocus=()=>{
-    if(cameraOwner!=='housing'||!overlook.groundReady())return;
-    const viewOffset=camera.position.clone().sub(target);
-    const releasedElevation=Math.atan2(viewOffset.y,Math.hypot(viewOffset.x,viewOffset.z));
-    overlook.releaseFocus({yaw:Math.atan2(viewOffset.x,viewOffset.z),
-      elevation:releasedElevation,
-      zoom:navigationZoomForProjection(camera.zoom,releasedElevation,camera.aspect,mobile),distance:viewOffset.length()},target);
-    releasedHousingId=lastState?.selected??null;
-    cameraOwner='navigation';
   };
   const pointers = new Map<
     number,
@@ -551,8 +568,7 @@ async function buildScene(
         dist = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
       if (lastPinch > 0) view.zoomBy(dist / lastPinch);
       lastPinch = dist;
-      view.rotate(-dx*.003);
-    } else if (p.drag) {
+    } else if (pointers.size===1&&p.drag&&!multi) {
       const room=activeInterior();
       if(room){room.orbit(dx*.006,dy*.003);requestPresentation();}
       else {
@@ -574,6 +590,12 @@ async function buildScene(
     if (canvas.hasPointerCapture(e.pointerId))
       canvas.releasePointerCapture(e.pointerId);
   };
+  const clearPointers=()=>{
+    const ids=[...pointers.keys()];pointers.clear();multi=false;lastPinch=0;
+    for(const id of ids)if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+  };
+  const lostPointerCapture=(e:PointerEvent)=>{if(pointers.has(e.pointerId))clearPointers();};
+  const hiddenPointers=()=>{if(document.hidden)clearPointers();};
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
     clearNavigationPreview();
@@ -586,6 +608,9 @@ async function buildScene(
   canvas.addEventListener("pointerup", pointerUp);
   canvas.addEventListener("pointercancel", pointerUp);
   canvas.addEventListener("pointerleave", clearNavigationPreview);
+  canvas.addEventListener('lostpointercapture',lostPointerCapture);
+  window.addEventListener('blur',clearPointers);
+  document.addEventListener('visibilitychange',hiddenPointers);
   canvas.addEventListener("wheel", wheel, { passive: false });
   canvas.addEventListener("contextmenu", contextMenu);
   const resize = () => {
@@ -613,16 +638,15 @@ async function buildScene(
   resize();
   const outdoorShadows=createCampShadows({resources:r,renderer,sun,scene,models,forest,ground:ground.geometry});
   onFailure(outdoorShadows.dispose);
-  outdoorShadows.bind(scene);outdoorShadows.bindMaterial(fadeMat);
+  outdoorShadows.bind(scene);
   propFades.forEach(({materials})=>materials.forEach(({fade})=>outdoorShadows.bindMaterial(fade)));
   const characterContacts=createCharacterContactShadows(r,{surfaceAt:(x,z)=>lastState?travelHeightAt(x,z,travelAccess(lastState)):heightAt(x,z)});
   const localOcclusion=createCampOcclusion({resources:r,scene,trees:forest.canopyTrees,props,buildingSources,campRoots:camp.roots,interactionRoots:()=>[...housing.hits.objects(),...workshop.hits.objects()],outerSeeds:horizon.canopySeeds,surfaceAt:horizon.surfaceAt});
   onFailure(localOcclusion.dispose);
   localOcclusion.bind(scene);
-  // Prebind variants that are not on a mesh until occlusion first fades a crown or building.
-  localOcclusion.bindMaterial(fadeMat);
+  // Prebind building variants that are not on a mesh until first faded.
   propFades.forEach(({materials})=>materials.forEach(({fade})=>localOcclusion.bindMaterial(fade)));
-  atmosphere.bind(scene);atmosphere.bindMaterial(fadeMat);
+  atmosphere.bind(scene);
   propFades.forEach(({materials})=>materials.forEach(({fade})=>atmosphere.bindMaterial(fade)));
   let airScannedRevision=-1;
   const dynamicSurfaceRoots=[housing.group,housing.mountedGroup,workshop.group,woodcraft.group,hauling.group,gathering.group,
@@ -715,11 +739,13 @@ async function buildScene(
         gl.deleteSync(sync);
       }
     },
-    hasPendingPresentation:()=>!inside()&&(frameWork.stats().pending>0||overlook.pending()||followTargetPending)||presentationDirty,
+    hasPendingPresentation:()=>!inside()&&(frameWork.stats().pending>0||overlook.pending()||followTargetPending||cameraHandoff.pending()||cameraClearance.pending())||presentationDirty,
     setPresentationScheduler(callback:()=>void){schedulePresentation=callback;},
     setCameraAdvanceScale(value:number){overlook.setAdvanceScale(value);},
+    clearCameraInput:clearPointers,
     prepareForMovement(){
       if(scenePreset)view.inspectScene(null);
+      if(cameraOwner==='action'||cameraOwner==='housing')manualCamera();
       const ready=overlook.requestFollow();
       if(!ready)requestPresentation();
       return ready;
@@ -729,17 +755,17 @@ async function buildScene(
       // A borrowed view can return between frames, before cameraOwner is
       // reassigned by render. Its resumed high rig still needs a forecast now.
       const navigation=!inside()&&!borrowedOutdoorCamera()&&(cameraOwner==='navigation'||!overlook.groundReady());
-      const destination=plan.destination??navigationTarget(plan.desired.zoom,forecastTarget);
+      const destination=plan.destination??navigationTarget(plan.desired.zoom,forecastTarget,plan.desired.distance);
       const desiredTarget=[destination.x,destination.y,destination.z];
       if(navigation){
         updateNavigationForecast(forecastCamera,camera,plan.desired,destination,mobile);
         for(let index=0;index<forecastCameras.length;index++){
-          const sample=overlook.forecast(OVERLOOK.forecastSeconds[index],target,pose=>navigationTarget(pose.zoom,forecastTarget));
+          const sample=overlook.forecast(OVERLOOK.forecastSeconds[index],target,pose=>navigationTarget(pose.zoom,forecastTarget,pose.distance));
           updateNavigationForecast(forecastCameras[index],camera,sample.pose,sample.target,mobile);
         }
       }
       else forecastCamera.copy(activeInterior()?.camera??camera);
-      return {...plan,owner:cameraOwner,currentCamera:activeInterior()?.camera??camera,
+      return {...plan,owner:cameraOwner,handoff:cameraHandoff.stats(),clearance:cameraClearance.stats(),currentCamera:activeInterior()?.camera??camera,
         desiredCamera:forecastCamera,forecastCameras:navigation?forecastCameras:[],
         currentTarget:target.toArray(),desiredTarget};
     },
@@ -748,6 +774,12 @@ async function buildScene(
     setCharacterContacts:(enabled:boolean)=>characterContacts.setEnabled(enabled),
     setAtmosphereMode:(mode:AtmosphereDebug)=>{atmosphere.setDebug(mode);river.invalidate();requestPresentation();},
     setOpticsMode:(mode:OverlookOpticsMode)=>{optics.setMode(mode);requestPresentation();},
+    setCabinSurfaceMode:(mode:CabinSurfaceDebug)=>{
+      cabinSurfaceMode=mode;
+      setCabinSurfaceDebug(props.get('cabin')!,mode);
+      if(cabinRoom)setCabinSurfaceDebug(cabinRoom.scene,mode);
+      requestPresentation();
+    },
     getAppearance:()=>({...appearance}),
     wildlifeAvailable:()=>wildlife.available(),
     wildlifeObserved:()=>wildlife.observedIds(),
@@ -770,7 +802,10 @@ async function buildScene(
     canvas,
     camera,
     renderer,
-    getYaw: () => activeInterior()?.view.yaw??yaw,
+    getYaw: () => {
+      (activeInterior()?.camera??camera).getWorldDirection(cameraForward);
+      return Math.atan2(-cameraForward.x,-cameraForward.z);
+    },
     cabinLampOn:()=>cabinRoom?.lampOn??false,
     setCabinLamp:(value:boolean)=>cabinRoom?.setLamp(value),
     cabinFade(value:number){fadeAmount=value;fade.style.opacity=String(value);},
@@ -817,15 +852,14 @@ async function buildScene(
     prepareCabin(){
       if(cabinRoom)return;
       cabinRoom=createCabinRoom(models.templates.get('cabin')!);
+      setCabinSurfaceDebug(cabinRoom.scene,cabinSurfaceMode);
       cabinRoom.camera.aspect=camera.aspect;
       cabinRoom.camera.updateProjectionMatrix();
       cabinRoom.occlusion.setEnabled(auditParams.get('ao')!=='off');
     },
     enterCabin(pose:CabinPlayer,state:GameState){
       if(!cabinRoom)return;
-      atmosphere.unbind(player);
-      localOcclusion.unbind(player);
-      outdoorShadows.unbind(player);
+      cabinRoom.bindActor(player);
       cabinRoom.scene.add(player);
       characters.resetLocomotion();
       cabinPlayer=pose;
@@ -838,7 +872,7 @@ async function buildScene(
     },
     leaveCabin(focusDoor=false){
       if(!cabinPlayer||!cabinRoom)return;
-      cabinRoom.occlusion.unbind(player);
+      cabinRoom.releaseActor();
       scene.add(player);
       outdoorShadows.bind(player);
       localOcclusion.bind(player);
@@ -874,10 +908,11 @@ async function buildScene(
       const room=activeInterior();
       if(room){room.resetCamera();requestPresentation();return;}
       if(borrowedOutdoorCamera()){yaw=CAMERA.yaw;elevation=CAMERA.elevation;zoom=CAMERA.zoom;}
-      else overlook.reset();
+      else {manualCamera();releasedHousingId=lastState?.selected??null;returnDoorView=false;returnTentView=false;overlook.reset();}
       cameraInputChanged();
     },
     rotate(amount: number) {
+      if(!Number.isFinite(amount)||amount===0)return;
       const room=activeInterior();
       if(room){room.orbit(-amount,0);requestPresentation();return;}
       manualCamera();
@@ -885,19 +920,18 @@ async function buildScene(
       cameraInputChanged();
     },
     elevate(amount:number){
-      if(inside()||cameraOwner==='action'||cameraOwner==='placement')return;
+      if(inside()||cameraOwner==='placement'||!Number.isFinite(amount)||amount===0)return;
       manualCamera();
-      if(amount>0)releaseHousingFocus();
       if(borrowedOutdoorCamera())elevation=clamp(elevation+amount,CAMERA.minElevation,OVERLOOK.maxElevation);
       else overlook.elevate(amount,target);
       cameraInputChanged();
     },
     zoomBy(amount: number) {
+      if(!Number.isFinite(amount)||amount<=0||amount===1)return;
       const room=activeInterior();
       if(room){room.zoomBy(amount);requestPresentation();return;}
-      if(amount<1&&(cameraOwner==='action'||cameraOwner==='placement'))return;
+      if(amount<1&&cameraOwner==='placement')return;
       manualCamera();
-      if(amount<1)releaseHousingFocus();
       if(borrowedOutdoorCamera())zoom=clamp(zoom*amount,CAMERA.minZoom,CAMERA.maxZoom);
       else overlook.zoomBy(amount,target);
       cameraInputChanged();
@@ -954,7 +988,7 @@ async function buildScene(
           lastCabinLightAt=state.time;
         }
         characters.updateInCabin(state,cabinPlayer,CABIN_ROOM.floorY,reducedMotion,cabinTime);
-        cabinRoom.occlusion.bind(player);
+        cabinRoom.bindActor(player);
         cabinRoom.update(state.workshop.upgrades.cabin?.level??0);
         renderer.toneMappingExposure=cabinRoom.exposure;
         renderer.info.reset();renderer.info.autoReset=false;
@@ -1010,6 +1044,7 @@ async function buildScene(
       gathering.update(state.gathering,streaming.activeChunks);
       cabinRepair.update(state.workshop.upgrades?.cabin?.level??0);
       campExteriors.update(state.workshop,state.food.cooking,state.time,reducedMotion);
+      if(previewTentStructure)tent.setStructure({ropes:true,poles:true});
       tent.update({time:Number.isFinite(fixedTentWind)?fixedTentWind:ambientTime,delta:dt,reducedMotion,
         windStrength:.35+weather.profile.rain*.35+weather.profile.snowfall*.15,windDirection:{x:.8,z:.3}});
       const action=state.gathering.action,ritual=state.ritual,craft=state.workshop.job;
@@ -1039,23 +1074,21 @@ async function buildScene(
       }
       const wasReturning=overlook.plan().mode==='returning';
       overlook.update(presentationDt,followTarget);
-      const cameraPlan=overlook.plan();
+      let cameraPlan=overlook.plan();
       if(wasReturning&&cameraPlan.groundReady&&!scenePreset&&!inspecting)target.copy(followTarget);
       if(!scenePreset&&!inspecting)({yaw,elevation,zoom}=cameraPlan.current);
       if(cameraPlan.groundReady)overlookSelection=undefined;
       const framed=wantsFraming&&cameraPlan.groundReady;
       const actionTime=sweeping?.elapsed??(craft?.phase==='working'?state.time-craft.startedAt!:action?.phase==='performing'?state.time-action.startedAt!:ritual?.phase==='performing'?state.time-ritual.startedAt!:logAction?.seconds??0);
-      const actionLength=sweeping?.duration??(craft?.phase==='working'?craft.durationSeconds:action?.phase==='performing'?action.durationSeconds:logAction?.duration??5.5);
-      const guidedBlend=!guidedCraft?0:reducedMotion?1:craft.assembly!.phase==='preparing'?ramp(actionTime,0,.65):craft.assembly!.phase==='finishing'?1-ramp(actionTime,actionLength-.65,actionLength):1;
-      const blend=framed?(guidedCraft?guidedBlend:sweeping&&reducedMotion?1:logAction?
-        ramp(actionTime,0,.26)*(1-ramp(actionTime,actionLength-.26,actionLength)):
-        ramp(actionTime,0,.65)*(1-ramp(actionTime,actionLength-.75,actionLength))):0;
+      // Ownership changes have one explicit handoff below. Do not repeatedly
+      // blend a persistent target against the actor at a frame-dependent rate.
+      const blend=framed?1:0;
       const climbing=action?.phase==='performing'&&action.motionTag==='gather.climb';
       const branchView=climbing?characters.gatherClimbView():null;
-      const rear=action?.phase==='performing'&&action.motionTag==='gather.pluck';
-      const actionYaw=(branchView?.facing??player.rotation.y)+(sweeping?sweeping.yawOffset:Math.PI+(guidedCraft?-1.12:rear?0:-.8));
-      const viewYaw=yaw+Math.atan2(Math.sin(actionYaw-yaw),Math.cos(actionYaw-yaw))*blend;
-      const viewElevation=THREE.MathUtils.lerp(elevation,guidedCraft?.44:sweeping?.40:climbing?THREE.MathUtils.lerp(.10,.28,ramp(actionTime,2,3.2)):.28,blend);
+      // The player's bearing survives every ordinary action. Actor rotations
+      // and collision slides cannot select another side of the subject.
+      let viewYaw=yaw;
+      let viewElevation=THREE.MathUtils.lerp(elevation,guidedCraft?.44:sweeping?.40:climbing?THREE.MathUtils.lerp(.10,.28,ramp(actionTime,2,3.2)):.28,blend);
       const housingItem=state.inventory.instances?.find(i=>i.instanceId===state.selected);
       const distanceToDoor=Math.hypot(x-CABIN_PORTAL.landing.x,z-CABIN_PORTAL.landing.z);
       if(distanceToDoor>3||state.selected&&state.selected!=='cabin')returnDoorView=false;
@@ -1066,26 +1099,43 @@ async function buildScene(
       const housingPoint=focusDoor?CABIN_PORTAL.threshold:focusTent?TENT_PORTAL.threshold:housingItem?.definitionId===HOUSING.doorbell.definitionId&&housingItem.location.kind==='mounted'?HOUSING.doorbell.point:
         state.selected===WORKBENCH.id?WORKBENCH:housingItem&&isHousingFurniture(housingItem.definitionId)&&housingItem.location.kind==='world'?housingItem.location:null;
       if(releasedHousingId!==undefined&&state.selected!==releasedHousingId)releasedHousingId=undefined;
-      const requestedHousing=!scenePreset&&!framed&&!inspecting&&releasedHousingId===undefined&&housingPoint&&Math.hypot(state.player.x-housingPoint.x,state.player.z-housingPoint.z)<6?housingPoint:null;
+      const requestedHousing=!scenePreset&&!framed&&!inspecting&&!state.player.moving&&!state.route.length&&releasedHousingId===undefined&&housingPoint&&Math.hypot(state.player.x-housingPoint.x,state.player.z-housingPoint.z)<6?housingPoint:null;
       if(requestedHousing&&!cameraPlan.groundReady&&state.selected!==overlookSelection)overlook.requestFollow();
       const focusHousing=cameraPlan.groundReady?requestedHousing:null;
       const focusPlacement=placementMode&&!scenePreset&&!framed&&!inspecting&&cameraPlan.groundReady;
+      const previousOwner=cameraOwner;
       cameraOwner=scenePreset?'scene':inspecting?'character':framed?'action':focusPlacement?'placement':focusHousing?'housing':'navigation';
+      if(cameraOwner==='navigation'&&(previousOwner==='action'||previousOwner==='housing')&&cameraPlan.groundReady){
+        // Closing a target card or finishing a task gives this shot back to the
+        // player. It is not a request to fly back to the old 110-unit panorama.
+        takeVisibleCamera();
+        cameraPlan=overlook.plan();viewYaw=yaw;viewElevation=elevation;
+        releasedHousingId=state.selected??null;navigationTakenOver=true;
+      }
+      if(cameraOwner!=='navigation')navigationTakenOver=false;
+      const cameraKey=cameraOwner==='action'?`action:${cameraAction}`:cameraOwner==='housing'?`housing:${state.selected??(focusDoor?'cabin':'tent')}`:cameraOwner;
+      const cut=!!scenePreset||inspecting||previousOwner==='scene'||previousOwner==='character'||previousOwner==='cabin'||previousOwner==='tent';
+      const cameraChanged=cameraHandoff.begin(cameraKey,camera,target,cut);
+      // The handoff starts at an already collision-resolved eye. Do not apply
+      // the previous owner's contraction fraction to that eye a second time.
+      if(cameraChanged)cameraClearance.reset();
       const actionDistance=guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
-      const framing = Math.min(1, (CAMERA.zoom / zoom) ** 2);
-      desired.set(x,y+(inspecting?1.25:1.5),z).lerp(overview,inspecting?0:(mobile ? .12 : .75)*framing*clamp(1-(Math.hypot(x-HOME.x,z-HOME.z)-20)/50,0,1));
+      if(inspecting)desired.set(x,y+1.25,z);
+      else navigationTarget(zoom,desired,cameraPlan.current.distance);
       if(focusHousing){
         const focusHeight=focusDoor?heightAt(CABIN.x,CABIN.z)+CABIN_EXTERIOR.threshold.y*CABIN_EXTERIOR.scale+1.6:focusTent?heightAt(TENT.x,TENT.z)+2.3:
           focusHousing===HOUSING.doorbell.point?props.get('cabin')!.localToWorld(new THREE.Vector3(HOUSING.doorbell.anchor.x,HOUSING.doorbell.anchor.y,HOUSING.doorbell.anchor.z)).y:heightAt(focusHousing.x,focusHousing.z)+1.2;
         desired.set(focusHousing.x,focusHeight,focusHousing.z);
       }
       if(focusPlacement)desired.set(x,y+.7,z);
-      if(inspecting||snapOutdoorTarget&&!cameraPlan.anchor)target.copy(desired);else if(scenePreset){target.fromArray(VIEWS[scenePreset].target);if(scenePreset==='altar')target.y=camp.foundation.levelY+1.9;if(scenePreset==='ritual')target.y=camp.foundation.levelY+2.5;}else if(cameraPlan.anchor)target.copy(cameraPlan.anchor);else target.lerp(desired,reducedMotion?1:1-Math.exp(-presentationDt*5));
+      if(framed){
+        desired.copy(player.position).add(new THREE.Vector3(0,branchView?1.25+branchView.lift*.85:1,0));
+        if(guidedCraft)desired.set(WORKBENCH.x,heightAt(WORKBENCH.x,WORKBENCH.z)+1.55,WORKBENCH.z);
+        if(sweeping)desired.set(sweeping.focus.x,heightAt(sweeping.focus.x,sweeping.focus.z)+.85,sweeping.focus.z);
+      }
+      if(inspecting||snapOutdoorTarget&&!cameraPlan.anchor)target.copy(desired);else if(scenePreset){target.fromArray(VIEWS[scenePreset].target);if(scenePreset==='altar')target.y=camp.foundation.levelY+1.9;if(scenePreset==='ritual')target.y=camp.foundation.levelY+2.5;}else if(cameraPlan.anchor)target.copy(cameraPlan.anchor);else if(cameraHandoff.pending())target.copy(desired);else target.lerp(desired,reducedMotion?1:1-Math.exp(-presentationDt*5));
       snapOutdoorTarget=false;
       if(scenePreset==='meal'&&readingFocus){target.set(readingFocus.x,heightAt(readingFocus.x,readingFocus.z)+1.1,readingFocus.z);}
-      desired.copy(player.position).add(new THREE.Vector3(0,branchView?1.25+branchView.lift*.85:1,0));target.lerp(desired,blend);if(mobile)target.y-=1.1*blend;
-      if(guidedCraft&&framed)target.set(WORKBENCH.x,heightAt(WORKBENCH.x,WORKBENCH.z)+1.55,WORKBENCH.z);
-      if(sweeping&&framed)target.set(sweeping.focus.x,heightAt(sweeping.focus.x,sweeping.focus.z)+.85,sweeping.focus.z);
       followTargetPending=cameraOwner==='navigation'&&!cameraPlan.anchor&&target.distanceTo(navigationTarget(zoom,followTarget))>OVERLOOK.targetEpsilon;
       offset
         .set(
@@ -1095,9 +1145,8 @@ async function buildScene(
         )
         .multiplyScalar(wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend));
       camera.position.copy(target).add(offset);
-      if(cameraOwner==='navigation')positionNavigationCamera(camera,cameraPlan.current,target);
-      else if(camera.position.x>WORLD.minX&&camera.position.x<WORLD.maxX&&camera.position.z>WORLD.minZ&&camera.position.z<WORLD.maxZ)camera.position.y=Math.max(camera.position.y,heightAt(camera.position.x,camera.position.z)+(scenePreset==='fox'?.6:wardrobeCamera?.8:THREE.MathUtils.lerp(3,.4,blend)));
-      if(scenePreset)for(const tree of trees)if(Math.hypot(camera.position.x-tree.x,camera.position.z-tree.z)<3*tree.scale)camera.position.y=Math.max(camera.position.y,heightAt(tree.x,tree.z)+9*tree.scale);
+      if(cameraOwner==='navigation')positionNavigationCamera(camera,cameraPlan.current,target,false);
+      else if(scenePreset||inspecting)camera.position.y=Math.max(camera.position.y,exteriorHeight(camera.position.x,camera.position.z)+(scenePreset==='fox'?.6:.4));
       camera.lookAt(target);
       workshop.update(state,camera,dt,reducedMotion,sky.night);woodcraft.update(state.woodcraft);
       camera.zoom = THREE.MathUtils.lerp(zoom,1,blend) * (mobile ? scenePreset?.8:THREE.MathUtils.lerp(1.45,.9,blend) : 1);
@@ -1105,11 +1154,14 @@ async function buildScene(
       if(focusPlacement)camera.zoom=1.05;
       if((readingMode||mealFraming)&&camera.aspect>=1&&host.clientWidth<1000){camera.setViewOffset(host.clientWidth,host.clientHeight,host.clientWidth*.24,0,host.clientWidth,host.clientHeight);}
       else if((guidedCraft||sweeping)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
-      else if((readingMode||mealFraming||focusHousing||(guidedCraft||sweeping)&&framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*((readingMode||mealFraming) ? .25 : (guidedCraft||sweeping)&&framed ? .22 : .16),host.clientWidth,host.clientHeight);}
+      else if((readingMode||mealFraming||focusHousing||framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*((readingMode||mealFraming) ? .25 : (guidedCraft||sweeping)&&framed ? .22 : .16),host.clientWidth,host.clientHeight);}
       else camera.clearViewOffset();
       if(['wildlife','stagVista','goatVista','creekBank'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
       camera.fov=40;
       if(cameraOwner==='navigation')applyNavigationOptics(camera,cameraPlan.current,mobile);
+      cameraHandoff.apply(camera,target,presentationDt);
+      if(!scenePreset&&!inspecting)cameraClearance.update(camera,target,presentationDt,cut);
+      cameraTreeReveal.update(revealCenter.set(x,y+1.2,z),!scenePreset&&!inspecting);
       camera.updateProjectionMatrix();
       environment.update(ambientTime,dt,camera.position,reducedMotion);
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
@@ -1131,29 +1183,11 @@ async function buildScene(
         distanceTier:navigationDistanceTier,
         heightAt:(x,z)=>travelHeightAt(x,z,navigationAccess),
         blockedHeightAt:(x,z)=>Math.max(WORLD.waterY+.05,travelHeightAt(x,z,navigationAccess))});
-      // Project the actual crown bounds; large landmark scale must not trigger early fading.
-      // Bark stays opaque. Stable tree coordinates and colliders never change.
+      // Trees reveal the foreground sight corridor without steering the camera.
+      // Buildings retain their existing projected fade. World colliders stay fixed.
       const playerScreen = new THREE.Vector3(x, y + 1.7, z).project(camera),
         screen = new THREE.Vector3();
-      headWorld.set(x,y+1.7,z);headDirection.copy(headWorld).sub(camera.position);
-      occlusionRay.set(camera.position,headDirection.clone().normalize());occlusionRay.far=headDirection.length()-.15;
-      forest.selections.forEach((o, id) => {
-        if(!o.visible||o.userData.forestrySelectable===false){(o as THREE.Mesh).material=forest.material;return;}
-        const bounds=crownBounds.get(id)!;
-        let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
-        for(const xx of [bounds.min.x,bounds.max.x])
-          for(const yy of [bounds.min.y,bounds.max.y])
-            for(const zz of [bounds.min.z,bounds.max.z]){
-              projectedCorner.set(xx,yy,zz).applyMatrix4(o.matrixWorld).project(camera);
-              left=Math.min(left,projectedCorner.x);right=Math.max(right,projectedCorner.x);
-              bottom=Math.min(bottom,projectedCorner.y);top=Math.max(top,projectedCorner.y);
-            }
-        bounds.getCenter(occluderCenter).applyMatrix4(o.matrixWorld).project(camera);
-        const possible=playerScreen.x>left && playerScreen.x<right && playerScreen.y>bottom && playerScreen.y<top && occluderCenter.z<playerScreen.z;
-        const hit=possible ? occlusionRay.intersectObject(o,false)[0] : undefined;
-        const overlap=!!hit && localHit.copy(hit.point).applyMatrix4(inverseTreeMatrix.copy(o.matrixWorld).invert()).y>2.4;
-        (o as THREE.Mesh).material = overlap ? fadeMat : forest.material;
-      });
+      headWorld.set(x,y+1.7,z);
       propFades.forEach(({ center, radius, materials }) => {
         screen.copy(center).project(camera);
         const aspect=camera.aspect,
@@ -1212,6 +1246,7 @@ async function buildScene(
         navigationFeedback:navigationFeedback.stats(),
         occlusion:(activeInterior()?.occlusion??localOcclusion).stats(),
         tentExterior:{...tent.stats(),doorHitPoint:doorHitPoint.toArray(),doorScreenPoint},
+        cabinExterior:{...models.templates.get('cabin')!.userData.cabinDetail,surfaceMode:cabinSurfaceMode},
         sceneSpace:{active:tentPlayer?'tent':cabinPlayer?'cabin':'outdoor',outsideFrames,fade:fadeAmount,cabin:cabinRoom?.stats()??null,
           tent:tentRoom?{...tentRoom.stats(),floorTapScreenPoint:floorNdc?{x:(floorNdc.x+1)*canvas.clientWidth/2,y:(1-floorNdc.y)*canvas.clientHeight/2}:null}:null,
           outdoorCamera:{yaw,elevation,zoom,target:target.toArray(),position:camera.position.toArray(),fov:camera.getEffectiveFOV(),aspect:camera.aspect,owner:cameraOwner,overlook:overlook.plan()}},
@@ -1223,9 +1258,9 @@ async function buildScene(
         zoom,
         yaw,
         elevation,
+        cameraControl:{owner:cameraOwner,displayedYaw:view.getYaw(),handoff:cameraHandoff.stats(),clearance:cameraClearance.stats(),treeReveal:cameraTreeReveal.stats()},
         canvas: { width: canvas.width, height: canvas.height },
         treeCount: trees.length,
-        fadedTreeIds: [...forest.selections].filter(([,object])=>(object as THREE.Mesh).material===fadeMat).map(([id])=>id),
         graphicsBackend,
         managedTrees: trees.filter((t) => t.role === "managed").length,
         hauling:hauling.stats(),
@@ -1261,6 +1296,9 @@ async function buildScene(
       canvas.removeEventListener("pointerup", pointerUp);
       canvas.removeEventListener("pointercancel", pointerUp);
       canvas.removeEventListener("pointerleave", clearNavigationPreview);
+      canvas.removeEventListener('lostpointercapture',lostPointerCapture);
+      window.removeEventListener('blur',clearPointers);
+      document.removeEventListener('visibilitychange',hiddenPointers);
       canvas.removeEventListener("wheel", wheel);
       canvas.removeEventListener("contextmenu", contextMenu);
       pointers.clear();
@@ -1271,6 +1309,7 @@ async function buildScene(
       localOcclusion.dispose();
       characterContacts.dispose();outdoorShadows.dispose();
       weather.dispose();
+      cameraTreeReveal.dispose();
       woodcraft.dispose();
       workshop.dispose();
       housing.dispose();

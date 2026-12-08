@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { CABIN_EXTERIOR, CABIN_ROOM, CABIN_ROOF_REPAIR, CABIN_SCONCE, CABIN_WINDOW } from '../../content/cabin.ts';
 import { cabinFloorPoint } from '../../domain/cabin.ts';
 import { createAmbientOcclusion } from '../lighting/ambient-occlusion.ts';
+import { createInteriorMaterials } from '../lighting/interior-materials.ts';
 import type { createSkySample } from '../lighting/sky-light.ts';
 import { Resources } from '../resources.ts';
 import { cabinEnvelopeVolumes } from './occlusion.ts';
@@ -120,6 +121,7 @@ export function createCabinRoom(cabinModel: THREE.Object3D) {
   }
 
   const occlusion = createAmbientOcclusion(resources);
+  const actorMaterials = createInteriorMaterials(resources);
   occlusion.setVolumes(cabinEnvelopeVolumes(CABIN_ROOM, CABIN_ROOM_PLAN));
   occlusion.bind(shell.root);
   occlusion.bind(lamp.root);
@@ -138,6 +140,8 @@ export function createCabinRoom(cabinModel: THREE.Object3D) {
     scene, camera, view, occlusion,
     get exposure() { return exposure; },
     get lampOn() { return lamp.lit; },
+    bindActor(root: THREE.Object3D) { actorMaterials.bind(root); occlusion.bind(root); },
+    releaseActor() { actorMaterials.restore(); },
     resetCamera() { Object.assign(view, DEFAULT_VIEW); },
     zoomBy(amount: number) { view.zoom = THREE.MathUtils.clamp(view.zoom * amount, minZoom, maxZoom); },
     orbit(dx: number, dy: number) {
@@ -191,14 +195,16 @@ export function createCabinRoom(cabinModel: THREE.Object3D) {
       return {
         frames, roofPatches: patchedRoof.visible ? CABIN_ROOF_REPAIR.length : 0,
         camera: { ...view, position: camera.position.toArray(), target: target.toArray() },
-        shell: shell.stats(), resources: resources.stats(), occlusion: occlusion.stats(),
+        shell: shell.stats(), resources: resources.stats(), actorMaterials: actorMaterials.stats(), occlusion: occlusion.stats(),
         light: { hour, skyNight, outdoorStrength, sun: direction.intensity, sky: ambient.intensity,
           direction: localDirection.toArray(), window: skyThroughWindow.intensity, lamp: lamp.light.intensity,
           shadowSize: shadow.mapSize.x, exposure },
       };
     },
     dispose() {
+      actorMaterials.restore();
       occlusion.dispose();
+      actorMaterials.dispose();
       shadow.dispose();
       scene.clear();
       resources.dispose();

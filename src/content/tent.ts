@@ -8,6 +8,17 @@ export const TENT_SHAPE = {
   widthSegments: 14, lengthSegments: 18,
 } as const;
 
+/** Model-local dimensions. The 1.6 scene scale is applied only at the root. */
+export const TENT_JOINERY = {
+  hemClearance: .026, sheetClearance: .004, sheetThickness: .016,
+  footEmbed: .055, poleRadius: .077, reinforcedPoleRadius: .108,
+  ridgeRadius: .087, ridgeY: 3.99, frameZ: 2.47, footX: 2.70,
+  stakeX: 3.48, stakeZ: 2.58, stakeEmbed: .24, stakeHeight: .40,
+  stakeLean: .115, stakeRadius: .09,
+  guyAcross: .70, ropeRadius: .018, guyTensionRatio: 20,
+  rearStakeZ: -4.00,
+} as const;
+
 export const TENT_FURNISHINGS = {
   sleepingBag: { x: -.95, z: -.15, width: 1.12, length: 2.85, height: .30 },
   drum: { x: .94, z: -.25, radius: .34, height: .72 },
