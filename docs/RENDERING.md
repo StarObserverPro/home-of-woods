@@ -125,6 +125,10 @@ R5d 回接：domain/scene-props 从 GameState.time 派生视觉时刻和篝火�
 
 ### 帐篷子空间与布面
 
+外景通过 `scene/tent/grounding.ts` 将同一个 `world/surface.heightAt` 换算到帐篷局部坐标，布角、杆脚、薄地布和各地桩分别采样，根节点继续使用原中心、高度和尺度。`scene/tent/structure.ts` 以同一组端点生成基础／加固架、真实桩颈和绳扣；`camp-exteriors` 的完成状态切换这套结构，不再叠加另一套柱子。牵绳使用静态均匀自重悬链线，解析满足不同高度的端点；它不增加动力学循环。木纹坐标在每根杆旋转前生成，并复用现有 `wood-grain` 的足迹与距离过滤。
+
+独立帐内不传室外地面，保留原平面 `floorY`、家具和人物坐标；仅使用 128 三角面一件的低细节木构，不生成室外四角绳桩与隐藏加固架。新增固定机位 `tentJoinery`、`tentRear`，DEV 下 `?inspect=1&tentStructure=upgraded` 只预览加固架及四角绳桩的表现，不修改库存、存档或升级表。接触数值、面数、主游戏取证入口及边界见 [本批范围](scopes/tent-grounded-joinery.md)。
+
 `content/tent.ts` 维护外观尺度、布面弧度、织物参数、陈设尺寸和三个稳定挂点；`content/tent-room.ts` 在同一 +Z 门向和 1.6 倍尺度下登记 `tent:interior`。门前停靠点 `(-44, 11.15)` 经右侧肩点 `(-39, 11.15)` 接入营地现有导航网格，避开原有工作台；每段连接都按运行时完整碰撞集合检查。点击门会走近并进入，帐内以独立局部坐标行走，三件陈设的碰撞消费同一尺寸。门帘开合与帐内访问属于会话状态；刷新后回到保存的合法门前，门帘默认掀起。
 
 帐内复用木屋已使用的一个 renderer、一个共享角色、一个主循环和淡切覆层。室外场景在帐内停止绘制，天光仍从主时钟和天气取样。`scene/tent/room.ts` 惰性创建并复用，镜头剖去朝向观察者的布面，完整双层曲面继续作为阴影围护；三件陈设保留位置和接触遮蔽。内景通过共享 `lighting/interior-lighting.ts` 使用 `SHADOW_PROFILES.interior`，并调用同一 `snappedShadowPose` 与世界尺度到 texel 的偏移、柔化换算。只有一张 1024² 方向影图，门口填光不新增点光阴影。

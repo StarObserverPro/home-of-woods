@@ -12,6 +12,7 @@ import {CAMP_PROPS} from '../src/content/scene-props.ts';
 import {CAMP_EXTERIOR_BLUEPRINTS,STARTER_BLUEPRINTS} from '../src/content/workshop.ts';
 import {EXTERIOR_PROFILES,FIRE_TOP_SLOT,findUpgradeProfile,upgradeHostId} from '../src/content/upgrades.ts';
 import {createCampExteriors} from '../src/scene/camp-exteriors.ts';
+import {createTentExterior} from '../src/scene/tent/exterior.ts';
 import {auditMeshData} from '../src/scene/cabin/geometry-quality-kit/mesh-topology-audit.js';
 import {makeTrees,makeColliders} from '../src/world/layout.ts';
 import {workstationColliders} from '../src/domain/furniture-placement.ts';
@@ -203,6 +204,29 @@ test('visual fittings are attached to the original roots, mutually exclude fire 
   assert.equal(tent.getObjectByName('fitting-tent:canvas'),undefined);
   assert.equal(tent.children.filter(o=>o.name.startsWith('replaced-sage')).length,0);
   base.geometry.dispose();base.material.dispose();r.dispose();
+});
+
+test('completed tent upgrades drive one grounded structure without legacy rods or duplicate frames',()=>{
+  const r=new Resources(),tent=createTentExterior(r,{groundAt:()=>0});
+  const scene=createCampExteriors(r,tent.group,new THREE.Group(),new THREE.Group(),
+    changed=>tent.setCanvasVariant(changed?'sage':'warm'),tent.setStructure);
+  const state=campState();
+  scene.update(state.workshop);
+  assert.equal(tent.structure.stats().guysFitted,false);
+  assert.equal(tent.structure.stats().reinforced,false);
+  build(state,'tent:ropes'); build(state,'tent:poles');
+  const inventory=structuredClone(state.inventory),upgrades=structuredClone(state.workshop.upgrades);
+  scene.update(state.workshop); scene.update(state.workshop);
+  assert.equal(tent.structure.stats().guysFitted,true);
+  assert.equal(tent.structure.stats().reinforced,true);
+  assert.equal(tent.group.getObjectByName('tent:base-frame')!.visible,false);
+  assert.equal(tent.group.getObjectByName('tent:reinforced-frame')!.visible,true);
+  assert.equal(tent.group.getObjectByName('taut-guy-line'),undefined);
+  assert.equal(tent.group.getObjectByName('reinforced-side-pole'),undefined);
+  assert.deepEqual(state.inventory,inventory); assert.deepEqual(state.workshop.upgrades,upgrades);
+  assert.ok(scene.stats().installed.includes('tent:poles'));
+  assert.ok(scene.stats().installed.includes('tent:ropes'));
+  scene.dispose();r.dispose();
 });
 
 test('steam stays on the fitted pot during a cooking job, follows only world time and releases on teardown',()=>{

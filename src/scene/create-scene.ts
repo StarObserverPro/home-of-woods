@@ -78,6 +78,7 @@ import {createSelectionMarker} from './selection-marker.ts';
 import {createCabinRepair} from './cabin-repair.ts';
 import {createCabinRoom} from './cabin/room.ts';
 import {createTentExterior} from './tent/exterior.ts';
+import {tentLocalGround} from './tent/grounding.ts';
 import {createTentRoom} from './tent/room.ts';
 import {createSkySample,sampleSkyLight} from './lighting/sky-light.ts';
 import {createCampExteriors} from './camp-exteriors.ts';
@@ -277,11 +278,13 @@ async function buildScene(
   let forestViewReady=true,frameViewRepairs=0;
   if (entry) await entry.stage('camp');
   const props = new Map<string, THREE.Object3D>();
-  const tent=createTentExterior(r);
+  const tent=createTentExterior(r,{groundAt:tentLocalGround(heightAt,
+    {x:TENT.x,y:heightAt(TENT.x,TENT.z),z:TENT.z,scale:TENT_SCALE})});
   const tentMode=renderParams.get('tentMaterial');
   const tentDebug=(['clay','wireframe','normals'].includes(tentMode??'')?tentMode:'final') as TentDebugMode;
   tent.setDebugMode(tentDebug);
   const fixedTentWind=auditParams.has('inspect')&&auditParams.has('tentWindTime')?Number(auditParams.get('tentWindTime')):NaN;
+  const previewTentStructure=import.meta.env.DEV&&auditParams.has('inspect')&&auditParams.get('tentStructure')==='upgraded';
   const buildingSources=new Map(models.templates);
   buildingSources.set('tent',tent.group.clone(true));
   for (const [name, p] of [
@@ -297,7 +300,8 @@ async function buildScene(
   }
   const cabinRepair=createCabinRepair(models);
   props.get('cabin')!.add(cabinRepair.group);
-  const campExteriors=createCampExteriors(r,props.get('tent')! as THREE.Group,props.get('cabin')! as THREE.Group,camp.roots.get(CAMP_PROPS.fire.id)!,changed=>tent.setCanvasVariant(changed?'sage':'warm'));
+  const campExteriors=createCampExteriors(r,props.get('tent')! as THREE.Group,props.get('cabin')! as THREE.Group,camp.roots.get(CAMP_PROPS.fire.id)!,
+    changed=>tent.setCanvasVariant(changed?'sage':'warm'),tent.setStructure);
   const housing=createHousingPresentation(r,props.get('cabin')!);
   scene.add(housing.group);
   const propFades = new Map<
@@ -1008,6 +1012,7 @@ async function buildScene(
       gathering.update(state.gathering,streaming.activeChunks);
       cabinRepair.update(state.workshop.upgrades?.cabin?.level??0);
       campExteriors.update(state.workshop,state.food.cooking,state.time,reducedMotion);
+      if(previewTentStructure)tent.setStructure({ropes:true,poles:true});
       tent.update({time:Number.isFinite(fixedTentWind)?fixedTentWind:ambientTime,delta:dt,reducedMotion,
         windStrength:.35+weather.profile.rain*.35+weather.profile.snowfall*.15,windDirection:{x:.8,z:.3}});
       const action=state.gathering.action,ritual=state.ritual,craft=state.workshop.job;
