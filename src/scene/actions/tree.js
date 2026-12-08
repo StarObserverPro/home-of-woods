@@ -59,7 +59,7 @@ export function createTree(source,kind,{staticOnly=false}={}){
   add(surfaceGeometry([seamUpper,ring(1.18,.96),clean]),bark,upper);
   const retained=clipAbove(original,CUT.join);original.dispose();add(retained,trunk.material,upper);
   const leafMeshes=[];
-  source.traverse(o=>{if(!o.isMesh||o===trunk)return;const c=o.clone();c.geometry=o.geometry;c.material=o.material;c.matrix.copy(o.matrixWorld);c.matrix.decompose(c.position,c.quaternion,c.scale);c.position.x*=radialScale;c.position.z*=radialScale;c.scale.x*=radialScale;c.scale.z*=radialScale;c.castShadow=c.receiveShadow=true;if(/crown|tier/.test(o.name)){c.geometry=o.geometry.clone();owned.add(c.geometry);leafMeshes.push({mesh:c,positions:c.geometry.attributes.position.array.slice()});crown.add(c);}else upper.add(c);});
+  source.traverse(o=>{if(!o.isMesh||o===trunk)return;const c=o.clone();c.geometry=o.geometry;c.material=o.material;c.matrix.copy(o.matrixWorld);c.matrix.decompose(c.position,c.quaternion,c.scale);c.position.x*=radialScale;c.position.z*=radialScale;c.scale.x*=radialScale;c.scale.z*=radialScale;c.castShadow=c.receiveShadow=true;if(/crown|tier/.test(o.name)){c.geometry=o.geometry.clone();owned.add(c.geometry);leafMeshes.push({mesh:c,positions:c.geometry.attributes.position.array.slice(),normals:c.geometry.attributes.normal.array.slice(),deformed:false});crown.add(c);}else upper.add(c);});
   // Fine eccentric rings follow the cut plane; rough fibres only occupy the hinge band.
   if(!staticOnly)for(const [parent,flip] of [[stump,false],[upper,true]])for(const scale of [.25,.46,.67,.84]){
     const pts=Array.from({length:65},(_,i)=>{const a=i*Math.PI*2/64,r=radius*scale*(1+.035*Math.sin(a*3));const x=Math.cos(a)*r-.012*(1-scale);return new T.Vector3(x,(flip?CUT.height+.11*ramp(x/radius,.2,.95):cutY(x))+(flip?-.003:.003),Math.sin(a)*r*.94);});
@@ -94,6 +94,7 @@ export function createTree(source,kind,{staticOnly=false}={}){
   // Bake local UVs after all source/action transformations, before any animation.
   root.traverse(o=>{if(o.isMesh&&o.material.map){const old=o.geometry;const g=old.index?old.toNonIndexed():old.clone();barkUV(g,true);owned.add(g);o.geometry=g;}});
   solveLanding();let lastAngle=0;
+  const leafPoint=new T.Vector3(),inverseRoot=new T.Matrix4(),leafToGround=new T.Matrix4(),groundToLeaf=new T.Matrix4();
   function update(t,action,reduced,showAnchors){
     const active=!staticOnly&&action==='fell';const progress=active?fallProgress(t):0;
     let angle=landing*progress;
@@ -105,10 +106,42 @@ export function createTree(source,kind,{staticOnly=false}={}){
     const shake=action==='climb'&&!reduced?(Math.sin(t*12)*.035+Math.sin(t*19)*.012)*ramp(t,2.7,3.2)*(1-ramp(t,4.7,5.5)):active&&!reduced&&t>CUT.impact?Math.sin((t-CUT.impact)*14)*.05*Math.exp(-(t-CUT.impact)*3):0;
     crown.rotation.z=shake;crown.rotation.x=shake*.4;
     root.updateMatrixWorld(true);
-    // Foliage is soft. Flatten only leaf vertices below the shared ground, not wood or the whole tree.
-    // Original arrays are immutable so scrubbing and replays cannot accumulate deformation.
-    const point=new T.Vector3(),inverse=new T.Matrix4();
-    for(const {mesh,positions} of leafMeshes){const a=mesh.geometry.attributes.position;inverse.copy(mesh.matrixWorld).invert();for(let i=0;i<a.count;i++){point.fromArray(positions,i*3);if(active&&progress>0){point.applyMatrix4(mesh.matrixWorld);root.worldToLocal(point);point.y=Math.max(point.y,ground(point.x,point.z)+.025);root.localToWorld(point);point.applyMatrix4(inverse);}a.setXYZ(i,point.x,point.y,point.z);}a.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();}
+    // Standing and shaking foliage is rigid: retain its authored smooth normals,
+    // including when baking a static tree from the same source. Only ground
+    // contact deforms vertices; an unchanged pose does not upload attributes.
+    const flatten=active&&progress>0;
+    if(flatten)inverseRoot.copy(root.matrixWorld).invert();
+    for(const leaf of leafMeshes){
+      if(!flatten&&!leaf.deformed)continue;
+      const {mesh,positions,normals}=leaf,a=mesh.geometry.attributes.position;
+      if(!flatten){
+        a.array.set(positions);a.needsUpdate=true;
+        mesh.geometry.attributes.normal.array.set(normals);mesh.geometry.attributes.normal.needsUpdate=true;
+        mesh.geometry.computeBoundingSphere();leaf.deformed=false;continue;
+      }
+      leafToGround.multiplyMatrices(inverseRoot,mesh.matrixWorld);groundToLeaf.copy(leafToGround).invert();
+      let changed=false,deformed=false;
+      for(let i=0;i<a.count;i++){
+        const offset=i*3;leafPoint.fromArray(positions,offset).applyMatrix4(leafToGround);
+        const floor=ground(leafPoint.x,leafPoint.z)+.025;
+        if(leafPoint.y<floor){leafPoint.y=floor;leafPoint.applyMatrix4(groundToLeaf);}
+        else leafPoint.fromArray(positions,offset);
+        // Compare the actual stored precision so a held landing pose neither
+        // dirties the upload nor re-facets normals through rounding alone.
+        const x=Math.fround(leafPoint.x),y=Math.fround(leafPoint.y),z=Math.fround(leafPoint.z);
+        if(x!==positions[offset]||y!==positions[offset+1]||z!==positions[offset+2])deformed=true;
+        if(x!==a.array[offset]||y!==a.array[offset+1]||z!==a.array[offset+2]){
+          a.setXYZ(i,x,y,z);changed=true;
+        }
+      }
+      if(changed){
+        a.needsUpdate=true;
+        if(deformed)mesh.geometry.computeVertexNormals();
+        else{mesh.geometry.attributes.normal.array.set(normals);mesh.geometry.attributes.normal.needsUpdate=true;}
+        mesh.geometry.computeBoundingSphere();
+      }
+      leaf.deformed=deformed;
+    }
     fibers.visible=active&&t>1.65&&progress<.12;
     fibers.children.forEach(f=>{const a=new T.Vector3(pivot.x,CUT.height,f.userData.z),b=a.clone().add(new T.Vector3(-.08,.07,0)).sub(pivot).applyQuaternion(q).add(pivot);f.position.copy(a).add(b).multiplyScalar(.5);f.scale.y=Math.max(.03,a.distanceTo(b));f.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.sub(a).normalize());});
   }
