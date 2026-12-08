@@ -809,9 +809,7 @@ async function buildScene(
     },
     enterCabin(pose:CabinPlayer,state:GameState){
       if(!cabinRoom)return;
-      atmosphere.unbind(player);
-      localOcclusion.unbind(player);
-      outdoorShadows.unbind(player);
+      cabinRoom.bindActor(player);
       cabinRoom.scene.add(player);
       characters.resetLocomotion();
       cabinPlayer=pose;
@@ -824,7 +822,7 @@ async function buildScene(
     },
     leaveCabin(focusDoor=false){
       if(!cabinPlayer||!cabinRoom)return;
-      cabinRoom.occlusion.unbind(player);
+      cabinRoom.releaseActor();
       scene.add(player);
       outdoorShadows.bind(player);
       localOcclusion.bind(player);
@@ -940,7 +938,7 @@ async function buildScene(
           lastCabinLightAt=state.time;
         }
         characters.updateInCabin(state,cabinPlayer,CABIN_ROOM.floorY,reducedMotion,cabinTime);
-        cabinRoom.occlusion.bind(player);
+        cabinRoom.bindActor(player);
         cabinRoom.update(state.workshop.upgrades.cabin?.level??0);
         renderer.toneMappingExposure=cabinRoom.exposure;
         renderer.info.reset();renderer.info.autoReset=false;

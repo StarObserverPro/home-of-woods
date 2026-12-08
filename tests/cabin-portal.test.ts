@@ -9,6 +9,10 @@ import { atCabinEntrance, cabinApproachRoute, cabinFloorPoint, makeCabinVisit, n
 import { createCabinRoom } from '../src/scene/cabin/room.ts';
 import { CABIN_ROOM_PLAN } from '../src/scene/cabin/shell.ts';
 import { createSkySample, sampleSkyLight } from '../src/scene/lighting/sky-light.ts';
+import { createAmbientOcclusion } from '../src/scene/lighting/ambient-occlusion.ts';
+import { createOutdoorShadows } from '../src/scene/lighting/outdoor-shadows.ts';
+import { createAtmosphereLite } from '../src/scene/atmosphere-lite.ts';
+import { Resources } from '../src/scene/resources.ts';
 import { canStand, move } from '../src/domain/navigation.ts';
 import { CLOSED_ACCESS } from '../src/world/regions.ts';
 import { makeColliders, makeTrees } from '../src/world/layout.ts';
@@ -108,4 +112,63 @@ test('the cutaway keeps its physical daylight casters and the wall lamp is indep
     room.dispose();
   }
   assert.ok(room.stats().resources.disposed);
+});
+
+test('cabin visits reuse room actor materials without changing outdoor sampler owners', async () => {
+  const model = await new GLTFLoader().parseAsync(new Uint8Array(glb).buffer, '');
+  const room = createCabinRoom(model.scene), outdoor = new Resources();
+  const renderer = { shadowMap: { enabled: false, type: THREE.BasicShadowMap } } as unknown as THREE.WebGLRenderer;
+  const shadows = createOutdoorShadows(outdoor, { renderer, sun: new THREE.DirectionalLight(), bounds: { min: [-30, -4, -30], max: [30, 45, 30] } });
+  const ao = createAmbientOcclusion(outdoor), air = createAtmosphereLite();
+  const open = new THREE.Texture(), closed = new THREE.Texture();
+  const source = new THREE.MeshStandardMaterial({ map: open }), geometry = new THREE.BoxGeometry();
+  const actor = new THREE.Mesh(geometry, source), neighbour = new THREE.Mesh(geometry, source);
+  shadows.bind(actor); ao.bind(actor); air.bind(actor);
+  const compile = (material: THREE.Material) => {
+    const shader = { uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
+      vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    material.onBeforeCompile(shader, renderer);
+    return shader.uniforms;
+  };
+  const originalHook = source.onBeforeCompile, originalKey = source.customProgramCacheKey(), originalVersion = source.version;
+  const outsideUniforms = compile(source);
+  let variant: THREE.MeshStandardMaterial | undefined, firstResources: ReturnType<typeof room.stats>['resources'] | undefined;
+  let variantDisposed = 0, sourceDisposed = 0, textureDisposed = 0;
+  source.addEventListener('dispose', () => sourceDisposed++);
+  open.addEventListener('dispose', () => textureDisposed++); closed.addEventListener('dispose', () => textureDisposed++);
+  try {
+    for (let visit = 0; visit < 2; visit++) {
+      room.bindActor(actor); room.scene.add(actor);
+      if (!variant) {
+        variant = actor.material;
+        variant.addEventListener('dispose', () => {
+          variantDisposed++;
+          assert.equal(actor.material, source, 'restore the borrower before disposing its room variant');
+        });
+        firstResources = room.stats().resources;
+      }
+      assert.equal(actor.material, variant); assert.notEqual(variant, source);
+      assert.equal(neighbour.material, source);
+      assert.deepEqual(room.stats().resources, firstResources);
+      const insideUniforms = compile(variant);
+      assert.notEqual(insideUniforms.howAOLocal.value, outsideUniforms.howAOLocal.value);
+      assert.equal(insideUniforms.howCrownField, undefined); assert.equal(insideUniforms.howAirLut, undefined);
+      source.map = visit === 0 ? closed : open;
+      const roomHook = variant.onBeforeCompile;
+      room.bindActor(actor);
+      assert.equal(variant.map, source.map); assert.equal(variant.onBeforeCompile, roomHook);
+      room.releaseActor(); room.scene.remove(actor);
+      assert.equal(actor.material, source); assert.equal(source.onBeforeCompile, originalHook);
+      assert.equal(source.customProgramCacheKey(), originalKey); assert.equal(source.version, originalVersion);
+      const returnedUniforms = compile(source);
+      for (const name of ['howCrownField', 'howAirLut', 'howAOLocal']) assert.equal(returnedUniforms[name], outsideUniforms[name]);
+      assert.equal(room.stats().actorMaterials.variants, 1); assert.equal(room.stats().actorMaterials.borrowers, 0);
+    }
+    room.bindActor(actor); room.scene.add(actor);
+  } finally {
+    room.dispose(); air.dispose(); ao.dispose(); shadows.dispose(); outdoor.dispose();
+  }
+  assert.equal(actor.material, source); assert.equal(variantDisposed, 1);
+  assert.equal(sourceDisposed, 0); assert.equal(textureDisposed, 0);
+  source.dispose(); open.dispose(); closed.dispose(); geometry.dispose();
 });

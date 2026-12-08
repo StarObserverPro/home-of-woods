@@ -302,6 +302,8 @@ async function portal() {
   const outside = await stats();
   const spaces = [];
   for (let visit = 0; visit < 2; visit++) {
+    const visitLabel = visit === 0 ? 'first' : 'second';
+    await stage(`${report.flow.name}: cabin ${visitLabel} entry`);
     // Entering and leaving the room both clear the outdoor target selection.
     // Use the same accessible route UI on desktop and touch before each visit.
     await selectCabinTarget();
@@ -315,6 +317,7 @@ async function portal() {
     assert.equal(inside.cabinVisit.player.facing, Math.PI);
     spaces.push({ visit, space: 'cabin', resources: inside.sceneSpace.cabin.resources, player: inside.cabinVisit.player, gpu: inside.gpu });
     if (visit === 0 && !report.flow.mobile) await capture('desktop-inside', {}, 'cabin');
+    await stage(`${report.flow.name}: cabin ${visitLabel} exit`);
     await act(button('出门'));
     await wait(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.active === 'outdoor');
     const returned = await stats();

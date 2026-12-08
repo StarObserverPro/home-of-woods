@@ -6,7 +6,7 @@
 
 参考 NPS 对 [Longmire 建筑](https://www.nps.gov/mora/learn/historyculture/historic-longmire-area.htm) 及 [Longmire Service Station](https://www.nps.gov/places/longmire-service-station.htm) 的介绍：原木或半剖原木、厚重木构与地方石材。参考仅用于构造与形态；不把外部照片放进游戏资产，也不复刻具体建筑。
 
-涉及 content 的构造参数、scene 的语义几何与材质、现有 Models/Resources 接入、室内壳的共用表面，以及主游戏固定机位验证。范围内不改变经营规则、人物、相机控制、地形生成、门外停靠和进出屋事务。
+涉及 content 的构造参数、scene 的语义几何与材质、现有 Models/Resources 接入、室内壳的共用表面，以及主游戏固定机位验证。范围内不改变经营规则、人物造型、相机控制、地形生成、门外停靠和进出屋事务。
 
 ## 可见验收
 
@@ -19,9 +19,11 @@
 
 ## 施工与验证状态
 
-实现位于 `codex/cabin-close-detail`，审阅与实际画面记录见 [PR #66](https://github.com/StarObserverPro/home-of-woods/pull/66)。本地生产构建、资产注册检查以及构造、材质、进出屋、室内和修缮相关的 30 项测试已通过。
+实现位于 `codex/cabin-close-detail`，审阅与实际画面记录见 [PR #66](https://github.com/StarObserverPro/home-of-woods/pull/66)。生产构建、资产注册检查以及构造、材质、进出屋、室内和修缮相关定向测试的实际结果随 PR 记录。
 
 `Cabin Close Detail` 在主游戏中分别运行基线和候选版本，输出同机位桌面/手机截图、纯色形体检查、实际步行及两次进出屋记录。截图、人为画面评价与远端检查的最终结论记录在 PR；自动检查通过本身不代表画面验收完成。
+
+完整往返验证发现基线和候选均有返回室外后的 sampler 类型冲突。木屋现已接入帐篷使用的室内人物材质缓存，保留室外 shader 与 uniform 所有者，退出归还、重入复用；定向测试和实际往返仍分别记录，不用截图当刻的零错误覆盖全程图形日志。
 
 源模板从 7,560 增至 35,508 三角形，材质批次从 5 增至 16。新模板按材质合批，原木和石材不加载额外图片纹理。整场渲染统计随逐帧证据保留，不将模板面数或单帧截图替代设备性能测试。
 
