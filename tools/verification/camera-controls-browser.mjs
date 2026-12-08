@@ -332,7 +332,13 @@ try{
   for(const name of selectedFlows){const viewport=name==='mobile'?{width:390,height:844}:{width:960,height:640};
     if(selectedCases.includes('framing')){
       await framingFlow(name,viewport);
-      if(!baseline){await step(name+': forest framing');report.flows.push(await reviewForestCamera(browser,{origin,out,name,viewport}));}
+      if(!baseline){
+        await step(name+': forest framing');
+        // The camp flow is complete. Release its WebGL context before opening
+        // the forest module so two real scenes do not compete for SwiftShader.
+        closing=true;await context.close();context=null;page=null;closing=false;
+        report.flows.push(await reviewForestCamera(browser,{origin,out,name,viewport}));
+      }
     }
     if(selectedCases.includes('housing'))await housingFlow(name,viewport);
     if(selectedCases.includes('gather'))await gatheringFlow(name,viewport);}

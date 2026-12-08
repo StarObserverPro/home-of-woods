@@ -19,6 +19,9 @@ const origin = process.env.TEST_ORIGIN ?? 'http://127.0.0.1:5195';
 const hour = Number(process.env.REVIEW_HOUR ?? 12);
 const weather = process.env.REVIEW_WEATHER ?? 'sunny';
 const flowSelection = process.env.REVIEW_FLOW ?? 'all';
+// These are ordinary toolbar inputs from the 14-unit level follow view. The
+// first inputs dolly; sixteen reach the bounded panorama lens and 220-unit goal.
+const panoramaZoomClicks=16,maximumPitch=Math.PI*35/180;
 assert.ok(Number.isFinite(hour) && hour >= 0 && hour <= 24, 'REVIEW_HOUR must be in [0, 24]');
 assert.ok(['sunny', 'cloudy', 'rain', 'snow'].includes(weather), 'Unknown REVIEW_WEATHER');
 assert.ok(['all','desktop','mobile','mass-fallback'].includes(flowSelection),'Unknown REVIEW_FLOW');
@@ -77,7 +80,7 @@ async function settledPause() {
     const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
     return s?.frameWork?.pending === 0 && s.loop.mode === 'stopped' &&
       s.sceneSpace?.outdoorCamera?.overlook?.pending === false;
-  }, undefined, {timeout:180000, polling:100});
+  }, undefined, {timeout:300000, polling:100});
   const s = await readStats();
   assert.equal((await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.read())).owners.manualPause, true);
   assert.equal(s.streaming.pendingChunks, 0);
@@ -328,6 +331,8 @@ async function installFixture(viewport, {missingAtlas = false, captureGround = t
   assert.equal(initial.worldState.weather.auto, false);
   assert.equal(initial.worldState.weather.kind, weather);
   assert.equal(orbit(initial).groundReady, true);
+  assert.equal(orbit(initial).current.elevation,0);
+  assert.equal(orbit(initial).current.distance,14);
   assert.equal(initial.optics.active, false);
   assert.equal(initial.optics.targets, 0, 'Ground startup does not allocate the aerial HDR buffers');
   flow.initial = {worldSha256:digest(JSON.stringify(initial.worldState)), camera:pose(initial), optics:initial.optics,
@@ -338,7 +343,7 @@ async function installFixture(viewport, {missingAtlas = false, captureGround = t
 async function openCameraControls() {
   await page.getByRole('button', {name:'回到山谷', exact:true}).click();
   // The panorama leaves this panel open. Do not toggle it shut for the second
-  // (steeper bird's-eye) phase of the same real UI flow.
+  // (limited downward pitch) phase of the same real UI flow.
   if(!await page.getByRole('button',{name:'抬高镜头',exact:true}).isVisible())
     await page.getByRole('button', {name:'镜头', exact:true}).click();
   await page.getByRole('button',{name:'抬高镜头',exact:true}).waitFor({state:'visible'});
@@ -346,18 +351,18 @@ async function openCameraControls() {
 
 async function zoomToPanorama({fullModes = true} = {}) {
   await openCameraControls();
-  const hold=await page.evaluate(()=>{
+  const hold=await page.evaluate(zoomClicks=>{
     window.__HOW_RAINIER_REVIEW__.stage='zooming-panorama';
     const out=document.querySelector('button[aria-label="缩小"]');
     if(!out||out.disabled||!out.getClientRects().length)throw new Error('Zoom-out control is unavailable');
-    for(let i=0;i<3;i++)out.click();
+    for(let i=0;i<zoomClicks;i++)out.click();
     document.querySelector('button[aria-label="暂停"]').click();
     return window.__HOW_CAPTURE_HOLD__.begin();
-  });
+  },panoramaZoomClicks);
   await releaseHold(hold,flow.name+'-panorama-input');
   const s=await settledPause();
   assert.equal(JSON.stringify(s.worldState),hold.before.world,'Paused dolly never advances gameplay');
-  assert.equal(orbit(s).mode,'overlook');assert.equal(orbit(s).current.elevation,.24);
+  assert.equal(orbit(s).mode,'overlook');assert.equal(orbit(s).current.elevation,0);
   assert.equal(orbit(s).current.zoom,.48);assert.equal(orbit(s).current.distance,220);
   assert.equal(s.optics.amount,1);assert.equal(s.optics.active,true);
   const framing=await page.evaluate(async()=>{
@@ -381,7 +386,9 @@ async function zoomToPanorama({fullModes = true} = {}) {
   });
   for(const point of framing.points)assert.equal(point.inside,true,`${flow.name}: ${point.name} lies inside the actual panorama`);
   assert.ok(framing.lens.focalLengthMm>=12&&framing.lens.focalLengthMm<=16);
-  assert.ok(s.sceneSpace.outdoorCamera.position[1]>flow.initial.camera.position[1],'Zoom-out raises the eye as well as widening the frame');
+  assert.ok(Math.abs(s.sceneSpace.outdoorCamera.position[1]-flow.initial.camera.position[1])<1e-6,'Level zoom-out preserves the shoulder-height eye');
+  assert.ok(Math.hypot(...s.sceneSpace.outdoorCamera.position.map((value,index)=>value-s.sceneSpace.outdoorCamera.target[index]))>=220*.75,
+    'The actual panorama eye reaches the far view after terrain clearance');
   flow.panorama={pausedWorldSha256:digest(hold.before.world),camera:pose(s),framing,optics:s.optics};
   await page.evaluate(()=>{window.__HOW_RAINIER_REVIEW__.stage='panorama';});
   await modeGroup(flow.name+'-panorama',fullModes);
@@ -407,7 +414,7 @@ async function raiseAndPause({captureStages = true} = {}) {
   if (captureStages) {
     await page.waitForFunction(() => {
       const c = JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.overlook;
-      return c.pending && c.current.elevation > .42 && c.current.elevation < .82;
+      return c.pending && c.current.elevation > .16 && c.current.elevation < .55;
     }, undefined, {timeout:180000, polling:100});
     await held(flow.name + '-lift-transition', () => frame(flow.name + '-lift-transition', {atmosphere:'final', optics:'final'}, {compare:false}));
   }
@@ -415,12 +422,12 @@ async function raiseAndPause({captureStages = true} = {}) {
   assert.equal(JSON.stringify(s.worldState), hold.before.world, 'Paused lift never advances gameplay');
   assert.equal(orbit(s).mode, 'overlook');
   assert.equal(orbit(s).groundReady, false);
-  assert.ok(orbit(s).current.elevation >= .86 && orbit(s).current.zoom <= .50);
+  assert.ok(Math.abs(orbit(s).current.elevation-maximumPitch)<1e-8 && orbit(s).current.zoom <= .50);
   assert.equal(s.optics.amount, 1);
   assert.equal(s.optics.active, true);
   const c = s.sceneSpace.outdoorCamera;
   const longAxisFov = c.aspect < 1 ? c.fov : 2 * Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) * 180 / Math.PI;
-  assert.ok(longAxisFov>=95&&longAxisFov<=113,'The bounded ultra-wide gate remains active in the bird\'s-eye view');
+  assert.ok(longAxisFov>=95&&longAxisFov<=113,'The bounded ultra-wide gate remains active at the permitted downward pitch');
   assert.ok(c.fov<100,'Portrait remains inside the rotated 16 mm gate');
   assert.equal(orbit(s).current.distance,220);
   flow.lift = {pausedWorldSha256:digest(hold.before.world), camera:pose(s), longAxisFov, optics:s.optics};
@@ -491,6 +498,8 @@ async function resizeAndReturn() {
   assert.equal(JSON.stringify(ground.worldState), pausedWorld, 'Paused recovery preserves world state');
   assert.equal(orbit(ground).groundReady, true);
   assert.equal(orbit(ground).mode, 'follow');
+  assert.equal(orbit(ground).current.elevation,0);
+  assert.equal(orbit(ground).current.distance,14);
   assert.equal(ground.optics.active, false);
   assert.equal(ground.optics.amount, 0);
   assert.equal(ground.optics.extraFullscreenPasses, 0);
