@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type {ExpeditionTree, ExpeditionTreeKind} from '../content/forest-expedition.ts';
 import {makeTree} from './forest-shapes.js';
 import {configureForestBark, createBarkSurface} from './bark-surface.ts';
+import {createStoneSurface} from './ground-surface.ts';
 import {Resources} from './resources.ts';
 import {V, VegetationBuilder, mergeVegetation, vegetationNoise as noise} from './expedition-vegetation-geometry.ts';
 import type {VegetationQuality} from './expedition-vegetation-geometry.ts';
@@ -9,7 +10,7 @@ import {compileExpeditionFeature} from './expedition-vegetation-features.ts';
 import type {ExpeditionVegetationFeature} from './expedition-vegetation-features.ts';
 
 export type {VegetationQuality, ExpeditionVegetationFeature};
-export type ExpeditionVegetationOptions = {heightAt?: (x:number,z:number)=>number};
+export type ExpeditionVegetationOptions = {heightAt?: (x:number,z:number)=>number; water?: {y:number;slope:number}};
 /** Physical world bounds, independent of the camera-only crown opacity. */
 export type ExpeditionCrownVolume = {id:string;center:[number,number,number];halfSize:[number,number,number];radius:number};
 
@@ -301,6 +302,8 @@ export function createExpeditionVegetation(owner?: Resources,options:ExpeditionV
   configureCanopyFade(crownMaterial);
   const mossMaterial=own(new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,flatShading:true}));
   const featureMaterial=own(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,metalness:0,flatShading:true}));
+  let stoneFeatureMaterial:THREE.MeshStandardMaterial|undefined;
+  const featureStone=()=>stoneFeatureMaterial??=own(createStoneSurface(resources,0xffffff,true,{waterLevel:options.water?.y,waterSlope:options.water?.slope}));
   const assertAlive=()=>{if(disposed||resources.disposed)throw new Error('Expedition vegetation factory disposed');};
   const keyOf=(spec:ExpeditionTree,quality:VegetationQuality)=>`${spec.kind}:${spec.variant}:${spec.landmark?1:0}:${spec.moss?1:0}:${(spec.trunkRadius/spec.height).toFixed(5)}:${(spec.crownRadius/spec.height).toFixed(5)}:${quality}`;
   const template=(spec:ExpeditionTree,quality:VegetationQuality)=>{
@@ -434,13 +437,43 @@ export function createExpeditionVegetation(owner?: Resources,options:ExpeditionV
     if(batch.opacity.getX(index)!==value){batch.opacity.setX(index,value);batch.opacity.needsUpdate=true;}
   }
 
+  function featureMatrix(spec:ExpeditionVegetationFeature,built:ReturnType<typeof compileExpeditionFeature>) {
+    const position=V(spec.x,spec.y,spec.z),up=V(0,1,0);
+    const rotation=new THREE.Quaternion().setFromAxisAngle(up,spec.rotation??0),matrix=new THREE.Matrix4();
+    const sampleHeight=options.heightAt;
+    // Only floor decorations use world ground. Logs, work items and hanging
+    // moss can be authored in local coordinates or attached above the ground.
+    const onGround=sampleHeight&&['fern','shrub','moss-rock'].includes(spec.kind)
+      &&Math.abs(spec.y-sampleHeight(spec.x,spec.z))<.15;
+    if(onGround){
+      const e=.26,normal=V(sampleHeight(spec.x-e,spec.z)-sampleHeight(spec.x+e,spec.z),e*2,
+        sampleHeight(spec.x,spec.z-e)-sampleHeight(spec.x,spec.z+e)).normalize();
+      rotation.premultiply(new THREE.Quaternion().setFromUnitVectors(up,normal));
+    }
+    matrix.compose(position,rotation,V(1,1,1));
+    if(onGround){
+      const point=V();let lift=-Infinity;
+      for(const geometry of [built.wood,built.green,built.moss]){
+        if(!geometry)continue;
+        const vertices=geometry.getAttribute('position');
+        for(let i=0;i<vertices.count;i++){
+          point.fromBufferAttribute(vertices,i).applyMatrix4(matrix);
+          lift=Math.max(lift,sampleHeight(point.x,point.z)-point.y);
+        }
+      }
+      if(Number.isFinite(lift))position.y+=lift+(spec.kind==='moss-rock'?-.03:.002);
+      matrix.compose(position,rotation,V(1,1,1));
+    }
+    return matrix;
+  }
+
   function createFeature(spec:ExpeditionVegetationFeature,quality:VegetationQuality='near') {
     assertAlive();
     const key=[spec.kind,spec.variant??0,spec.length??0,spec.radius??0,spec.height??0,quality].join(':');
     let built=featureTemplates.get(key);
     if(!built){built=compileExpeditionFeature(spec,quality);for(const g of [built.wood,built.green,built.moss])if(g)own(g);featureTemplates.set(key,built);}
-    const group=new THREE.Group();group.name=spec.id;group.position.set(spec.x,spec.y,spec.z);group.rotation.y=spec.rotation??0;
-    for(const [name,geometry,material]of [['wood',built.wood,quality==='far'?distantWoodMaterial:woodMaterial],['understory',built.green,featureMaterial],['moss',built.moss,mossMaterial]]as const){
+    const group=new THREE.Group();group.name=spec.id;featureMatrix(spec,built).decompose(group.position,group.quaternion,group.scale);
+    for(const [name,geometry,material]of [['wood',built.wood,spec.kind==='moss-rock'?featureStone():quality==='far'?distantWoodMaterial:woodMaterial],['understory',built.green,featureMaterial],['moss',built.moss,mossMaterial]]as const){
       if(!geometry)continue;const mesh=new THREE.Mesh(geometry,material);mesh.name=`${spec.kind}-${name}`;mesh.castShadow=quality!=='far';mesh.receiveShadow=true;group.add(mesh);
     }
     group.userData.feature=spec;group.userData.triangleEstimate=TRIANGLES(built.wood)+TRIANGLES(built.green)+TRIANGLES(built.moss);
@@ -456,10 +489,11 @@ export function createExpeditionVegetation(owner?: Resources,options:ExpeditionV
     for(const [key,members]of batches){
       let built=featureTemplates.get(key);
       if(!built){built=compileExpeditionFeature(members[0],quality);for(const geometry of [built.wood,built.green,built.moss])if(geometry)own(geometry);featureTemplates.set(key,built);}
-      for(const [name,geometry,material]of [['wood',built.wood,quality==='far'?distantWoodMaterial:woodMaterial],['understory',built.green,featureMaterial],['moss',built.moss,mossMaterial]]as const){
+      const matrices=members.map(spec=>featureMatrix(spec,built));
+      for(const [name,geometry,material]of [['wood',built.wood,members[0].kind==='moss-rock'?featureStone():quality==='far'?distantWoodMaterial:woodMaterial],['understory',built.green,featureMaterial],['moss',built.moss,mossMaterial]]as const){
         if(!geometry)continue;
         const mesh=own(new THREE.InstancedMesh(geometry,material,members.length));
-        members.forEach((spec,i)=>mesh.setMatrixAt(i,new THREE.Matrix4().compose(V(spec.x,spec.y,spec.z),new THREE.Quaternion().setFromAxisAngle(V(0,1,0),spec.rotation??0),V(1,1,1))));
+        matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
         mesh.name=`${members[0].kind}-${name}`;mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=quality!=='far';mesh.receiveShadow=true;mesh.userData.entityIds=members.map(spec=>spec.id);
         mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);triangles+=TRIANGLES(geometry)*members.length;
       }

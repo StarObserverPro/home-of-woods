@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {WORLD} from '../content/world.ts';
+import {sampleGorgeLandform} from '../world/gorge-landform.ts';
 import {buildApron,buildRiver} from '../world/horizon.js';
 import {createTerrainSampler} from '../world/terrain-sampler.js';
 import {createGroundMaterial} from './ground-material.ts';
@@ -16,6 +17,9 @@ import type {Tree} from '../world/layout.ts';
 export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree[],visual:ForestVisualMode='mass',atlas?:ImpostorAtlas){
   const group=new THREE.Group();group.name='continuous-valley-horizon';
   const geometry=r.own(buildApron(ground)),material=createGroundMaterial(r),compile=material.onBeforeCompile;
+  const positions=geometry.getAttribute('position'),landforms=new Float32Array(positions.count*4);
+  for(let i=0;i<positions.count;i++){const x=positions.getX(i),z=positions.getZ(i),f=Math.max(Math.abs(x),Math.abs(z))<=150?sampleGorgeLandform(x,z):{exposedRock:0,scree:0,soilPocket:1,drainage:0};landforms.set([f.exposedRock,f.scree,f.soilPocket,f.drainage],i*4);}
+  geometry.setAttribute('groundLandform',new THREE.BufferAttribute(landforms,4));
   material.vertexColors=true;
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
@@ -25,7 +29,8 @@ export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree
       float exposed=(1.-smoothstep(.49,.73,vGroundUp))*smoothstep(151.,177.,outerDistance);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.30,.28)*(.92+.08*sin(vGroundWorld.y*.23+vGroundWorld.x*.04)),exposed*.88);`);
   };
-  material.customProgramCacheKey=()=> 'continuous-horizon-ground-r2';
+  const groundKey=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=> `${groundKey}:continuous-horizon-ground-r3`;
   paintSceneryTrails(material);
   const apron=new THREE.Mesh(geometry,material);apron.name='continuous-exterior-apron';apron.receiveShadow=true;
   const sample=createTerrainSampler([ground,geometry]),forest=createOuterForest(r,sample,trees,{mode:visual,atlas});
