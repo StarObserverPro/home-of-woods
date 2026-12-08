@@ -13,8 +13,11 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const origin = process.env.HOW_REVIEW_ORIGIN ?? 'http://127.0.0.1:5198';
 const out = path.resolve(process.env.CHARACTER_EVIDENCE_DIR ?? '/tmp/how-character-evidence');
 const naturalTimeout = Number(process.env.CHARACTER_NATURAL_TIMEOUT_MS ?? 60000);
+const expectedModel = process.env.CHARACTER_EXPECT_MODEL ?? null;
+const actionTimeout = Number(process.env.CHARACTER_ACTION_TIMEOUT_MS ?? 30000);
 assert.ok(out !== path.resolve(root) && !out.startsWith(path.resolve(root) + path.sep), 'Keep evidence outside the repository');
 assert.ok(Number.isFinite(naturalTimeout) && naturalTimeout >= 10000 && naturalTimeout <= 120000, 'Natural observation timeout must be 10000–120000 ms');
+assert.ok(Number.isFinite(actionTimeout) && actionTimeout >= 10000 && actionTimeout <= 120000, 'Input timeout must be 10000–120000 ms');
 
 const canvasSelector = 'canvas[aria-label="森林之家可玩山谷"]';
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -23,7 +26,7 @@ const report = {
   status: 'running', origin, startedAt: new Date().toISOString(),
   sourceRevision: process.env.SOURCE_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   captureInputs: { seed: 104729, hour: 14, dpr: 1, naturalViewport: { width: 550, height: 380 }, naturalDeltaSeconds: .5,
-    viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }], sampledSeconds: [0, 25.5], naturalTimeoutMs: naturalTimeout },
+    viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }], sampledSeconds: [0, 25.5], naturalTimeoutMs: naturalTimeout, actionTimeoutMs: actionTimeout, expectedModel },
   limits: [
     'Fresh browser contexts enter the real new-game flow. No runtime state, save record or model is injected.',
     'Two compact-viewport snapshots establish 0.5 seconds of natural animation progress. No game-clock advance or second RAF is used.',
@@ -61,6 +64,7 @@ function checkScene(s, label) {
   assert.equal(s.sceneSpace.active, 'outdoor', label + ': actual camp renderer');
   assert.ok(s.drawCalls > 0 && s.triangles > 0, label + ': real geometry is drawn');
   assert.ok(rig(s), label + ': player liveliness diagnostics are present');
+  if (expectedModel) assert.equal(s.characters.model, expectedModel, label + ': the requested character is actually loaded');
   finite(rig(s));
 }
 
@@ -105,7 +109,7 @@ async function doctor() {
 
 function observePage() {
   const observedFlow = flow;
-  page.setDefaultTimeout(30000); page.setDefaultNavigationTimeout(60000);
+  page.setDefaultTimeout(actionTimeout); page.setDefaultNavigationTimeout(60000);
   page.on('pageerror', error => report.errors.push({ phase, source: 'pageerror', message: String(error) }));
   page.on('crash', () => report.errors.push({ phase, source: 'crash', message: 'Page crashed' }));
   page.on('console', entry => {

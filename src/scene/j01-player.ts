@@ -10,6 +10,7 @@ import {createJ01Stride} from './j01-stride.ts';
 import type {StrideSample} from './j01-stride.ts';
 import {createJ01ActionFeet} from './j01-action-feet.ts';
 import type {ActionFooting} from './j01-action-feet.ts';
+import {repairJ01Skin} from './j01-skin-repair.ts';
 
 const BONE_MAP = [
   ['Pelvis','hips'], ['spine_01','spine'], ['spine_02','chest'], ['head','head'],
@@ -129,6 +130,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     console.warn('Local J01 player has an incomplete export');
     return null;
   }
+  const skinRepair=repairJ01Skin(resources,actor);
   const hipBone=pelvis;
   const walkDuration=Number(actor.userData.j01WalkDuration)||walk.duration;
   const idleTime=Number(actor.userData.j01IdleTime);
@@ -356,8 +358,9 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     previousKind='';transition=null;nativePose=null;
     root.rotation.set(0,-Math.PI/2,0);
   }
-  return {root,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,shirt,wearingTop,wearingLegs,wearingHat,gripGap,liveliness:liveliness.stats()}),dispose(){
+  return {root,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,shirt,wearingTop,wearingLegs,wearingHat,gripGap,liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
     liveliness.dispose();
+    skinRepair.dispose();
     mixer.stopAllAction();mixer.uncacheRoot(actor);root.removeFromParent();
   }};
 }

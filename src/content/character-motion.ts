@@ -7,3 +7,6 @@ export const CHARACTER_MOTION = {
   blink: {window: 5.2, close: .065, closed: .025, open: .115, doubleChance: .12, doubleDelay: .31},
   gesture: {window: 29, earliest: 5, spread: 16, duration: 3.1, settleAfterIdle: 1.2},
 } as const;
+
+/** Keep retargeted J01 knees in the forward half of their reachable bend plane. */
+export const J01_MOTION = {kneeForwardDot: .5} as const;

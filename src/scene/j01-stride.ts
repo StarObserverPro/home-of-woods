@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {poseLimbAt} from './seated-pose.ts';
+import {J01_MOTION} from '../content/character-motion.ts';
 
 type Kind='stand'|'walk'|'run';
 type Side='l'|'r';
@@ -49,7 +50,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     wanted:new THREE.Vector3(),raw:new THREE.Vector3(),pole:new THREE.Vector3(),scale:new THREE.Vector3(),
     standing:new THREE.Vector3(),stanceOffset:new THREE.Vector3(),
     rotation:new THREE.Quaternion(),
-    start:new THREE.Vector3(),length:0,groundShift:0,load:0,contact:0,lift:0,socketRise:0,
+    start:new THREE.Vector3(),length:0,groundShift:0,load:0,contact:0,lift:0,socketRise:0,bendLimited:false,
   }));
   const poseBase=[hips,spine,...legs.flatMap(({thigh,knee,foot})=>[thigh,knee,foot])]
     .map(bone=>({bone,position:bone.position.clone(),rotation:bone.quaternion.clone()}));
@@ -69,6 +70,33 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
       bone.quaternion.copy(rotation);
     }
     poseAdjusted=false;
+  }
+
+  function saveSample(){
+    for(const saved of poseBase){
+      saved.position.copy(saved.bone.position);
+      saved.rotation.copy(saved.bone.quaternion);
+    }
+    poseAdjusted=true;
+  }
+
+  function limitKneePole(pole:THREE.Vector3,direction:THREE.Vector3){
+    forward.set(Math.sin(heading),0,Math.cos(heading));
+    forward.addScaledVector(direction,-forward.dot(direction));
+    if(forward.lengthSq()<1e-10)return false;
+    forward.normalize();
+    pole.addScaledVector(direction,-pole.dot(direction));
+    if(pole.lengthSq()<1e-10){pole.copy(forward);return true;}
+    pole.normalize();
+    const dot=pole.dot(forward),minimum=J01_MOTION.kneeForwardDot;
+    if(dot>=minimum)return false;
+    // A few captured terminal-extension frames reverse the bend plane on this
+    // short rig. Terrain IK must not magnify that tiny reversal into a back bend.
+    point.copy(pole).addScaledVector(forward,-dot);
+    if(point.lengthSq()<1e-10)pole.copy(forward);
+    else pole.copy(forward).multiplyScalar(minimum)
+      .addScaledVector(point.normalize(),Math.sqrt(1-minimum*minimum));
+    return true;
   }
 
   function reset(){
@@ -154,6 +182,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
       pole.copy(joint).sub(start);
       pole.addScaledVector(axis,-pole.dot(axis));
       if(pole.lengthSq()<1e-8)pole.set(Math.sin(heading),0,Math.cos(heading));
+      leg.bendLimited=limitKneePole(pole,axis);
       wanted.copy(raw);
       const authoredLift=Math.max(0,soleSpan(leg,raw,leg.rotation));
       leg.lift=authoredLift;
@@ -188,17 +217,24 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
       totalLoad+=leg.load;
       changed||=wanted.distanceToSquared(raw)>1e-7;
       changed||=foot.getWorldQuaternion(rotation).angleTo(leg.rotation)>.001;
+      changed||=leg.bendLimited;
     }
     // A level surface already has the captured support and swing baked into the clip.
     // Keep terminal extension and both flight intervals intact in steady locomotion.
     if(!settle && amount>=1 && legs.every(leg=>Math.abs(leg.groundShift)<.0001 &&
-      Math.abs(soleSpan(leg,leg.raw,leg.foot.getWorldQuaternion(rotation),terrain)-soleSpan(leg,leg.raw,rotation))<.0001))return;
-    if(!changed)return;
-    for(const saved of poseBase){
-      saved.position.copy(saved.bone.position);
-      saved.rotation.copy(saved.bone.quaternion);
+      Math.abs(soleSpan(leg,leg.raw,leg.foot.getWorldQuaternion(rotation),terrain)-soleSpan(leg,leg.raw,rotation))<.0001)){
+      if(legs.some(leg=>leg.bendLimited)){
+        saveSample();
+        for(const {thigh,knee,foot,raw,pole,rotation:footRotation,bendLimited} of legs){
+          if(!bendLimited)continue;
+          poseLimbAt(player,thigh,knee,foot,raw,pole);
+          foot.quaternion.copy(foot.parent!.getWorldQuaternion(rotation).invert().multiply(footRotation));
+        }
+      }
+      return;
     }
-    poseAdjusted=true;
+    if(!changed)return;
+    saveSample();
 
     hips.getWorldPosition(hip);
     const base=hip.y;
@@ -252,7 +288,10 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     const hipY=clamp(Math.min(base+vertical,maxHip),base-.165,base+lerp(.083,.20,tracking));
     hip.y=settle?lerp(settle.hipY,hipY,ease(progress,0,.29)):hipY;
     hips.position.copy(hips.parent!.worldToLocal(hip));
-    for(const {thigh,knee,foot,wanted,pole,rotation:footRotation} of legs){
+    for(const leg of legs){
+      const {thigh,knee,foot,wanted,pole,rotation:footRotation}=leg;
+      axis.copy(wanted).sub(thigh.getWorldPosition(joint)).normalize();
+      leg.bendLimited=limitKneePole(pole,axis)||leg.bendLimited;
       poseLimbAt(player,thigh,knee,foot,wanted,pole);
       foot.quaternion.copy(foot.parent!.getWorldQuaternion(rotation).invert().multiply(footRotation));
     }
@@ -327,6 +366,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
   return {present,reset,walkSpeed,runSpeed,get inMotion(){return amount>0||settle!==null;},stats:()=>({
     phase,weight:ease(amount,0,1),runWeight:ease(runAmount,0,1),terrainStrideScale:strideScale,
     walkStride:profiles.walk.stride*worldScale,runStride:profiles.run.stride*worldScale,
+    kneeCorrections:legs.filter(leg=>leg.bendLimited).length,
     settling:settle?{seconds:settle.elapsed,support:sides[settle.support]}:null,
   })};
 }

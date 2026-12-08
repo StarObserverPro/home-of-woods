@@ -1,14 +1,19 @@
-name: Character Idle Motion
+name: Character Rig and Motion
 on:
   pull_request:
     paths:
       - 'src/content/character-*.ts'
       - 'src/scene/character*.ts'
-      - 'src/scene/j01-player.ts'
+      - 'src/scene/j01-*.ts'
+      - 'src/scene/local-character-model.ts'
+      - 'src/scene/seated-pose.ts'
       - 'src/scene/neighbour.ts'
       - 'src/scene/villagers.ts'
       - 'tests/character-*.test.ts'
+      - 'tests/local-character-*.ts'
+      - 'tests/seated-skin-contact.test.ts'
       - 'tools/verification/character-browser.mjs'
+      - 'tools/verification/local-character-rig-audit.mjs'
       - '.github/workflows/character-review.yml'
   workflow_dispatch:
 permissions:
@@ -32,7 +37,8 @@ jobs:
       - name: Check existing characters and motion ownership
         run: |
           npm run verify:assets
-          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/neighbour*.test.ts
+          node --experimental-strip-types --test tests/character-*.test.ts tests/local-character-*.test.ts tests/seated-skin-contact.test.ts tests/neighbour*.test.ts
+          node --check tools/verification/local-character-rig-audit.mjs
       - run: npm run build
       - name: Install the WebGL browser
         run: npx playwright install --with-deps chromium

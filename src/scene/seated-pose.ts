@@ -10,7 +10,7 @@ function aimJoint(player:THREE.Object3D,bone:THREE.Bone,child:THREE.Bone,worldDi
   const direction=to.sub(from);if(direction.lengthSq()<1e-10||worldDirection.lengthSq()<1e-10)return;
   const delta=new THREE.Quaternion().setFromUnitVectors(direction.normalize(),worldDirection.clone().normalize());
   const rotation=delta.multiply(bone.getWorldQuaternion(new THREE.Quaternion()));
-  const parent=bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();bone.quaternion.copy(parent.multiply(rotation));
+  const parent=bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();bone.quaternion.copy(parent.multiply(rotation)).normalize();
 }
 
 /** Knees stay ahead of the seat edge; shins hang down instead of folding through the board. */
@@ -29,11 +29,38 @@ export function poseLimbAt(player:THREE.Object3D,first:THREE.Bone,joint:THREE.Bo
   player.updateWorldMatrix(true,false);
   const start=first.getWorldPosition(new THREE.Vector3()),middle=joint.getWorldPosition(new THREE.Vector3()),end=tip.getWorldPosition(new THREE.Vector3());
   const upperLength=start.distanceTo(middle),lowerLength=middle.distanceTo(end),difference=target.clone().sub(start);
-  const distance=THREE.MathUtils.clamp(difference.length(),Math.abs(upperLength-lowerLength)+1e-5,upperLength+lowerLength-1e-5),direction=difference.normalize();
+  if(![upperLength,lowerLength,...difference.toArray(),...pole.toArray()].every(Number.isFinite))return;
+  // An absent segment cannot form a bend plane. Aim the remaining segment
+  // without stretching it or feeding a zero direction into the cosine rule.
+  if(upperLength<1e-8){if(lowerLength>=1e-8)aimJoint(player,joint,tip,difference);return;}
+  if(lowerLength<1e-8){aimJoint(player,first,joint,difference);return;}
+  const requestedDistance=difference.length(),direction=difference;
+  if(requestedDistance<1e-8){
+    direction.copy(end).sub(start);
+    if(direction.lengthSq()<1e-16)direction.copy(middle).sub(start);
+  }
+  direction.normalize();
+  const margin=Math.min(1e-5,Math.min(upperLength,lowerLength)*1e-4);
+  const distance=THREE.MathUtils.clamp(requestedDistance,Math.abs(upperLength-lowerLength)+margin,upperLength+lowerLength-margin);
   const reachable=start.clone().addScaledVector(direction,distance);
   const along=(upperLength*upperLength-lowerLength*lowerLength+distance*distance)/(2*distance);
   const height=Math.sqrt(Math.max(0,upperLength*upperLength-along*along));
-  const bend=pole.clone().addScaledVector(direction,-pole.dot(direction)).normalize();
+  const bend=pole.clone().addScaledVector(direction,-pole.dot(direction));
+  // The pole is a world direction, not a point. When it is parallel to the
+  // reach, retain the existing elbow/knee side instead of losing the bend.
+  if(bend.lengthSq()<1e-10*Math.max(1,pole.lengthSq())){
+    bend.copy(middle).sub(start).addScaledVector(direction,-middle.clone().sub(start).dot(direction));
+    if(bend.lengthSq()<1e-12){
+      // A completely straight chain has no existing plane. Pick the actor
+      // axis least aligned with the reach so the fallback follows its facing.
+      const frame=player.getWorldQuaternion(new THREE.Quaternion());
+      const axes=[new THREE.Vector3(0,0,1),new THREE.Vector3(1,0,0),new THREE.Vector3(0,1,0)]
+        .map(axis=>axis.applyQuaternion(frame));
+      axes.sort((a,b)=>Math.abs(a.dot(direction))-Math.abs(b.dot(direction)));
+      bend.copy(axes[0]).addScaledVector(direction,-axes[0].dot(direction));
+    }
+  }
+  bend.normalize();
   const desiredJoint=start.clone().addScaledVector(direction,along).addScaledVector(bend,height);
   aimJoint(player,first,joint,desiredJoint.sub(start));
   aimJoint(player,joint,tip,reachable.sub(joint.getWorldPosition(new THREE.Vector3())));

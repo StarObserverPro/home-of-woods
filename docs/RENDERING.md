@@ -179,6 +179,8 @@ Marble 2 可用于空间建立与交互试验。接入时将可玩地表、碰�
 
 `scene/characters` 是唯一角色表现适配器，消费 app 的 GameState.time；不建立 RAF、不提交库存或采伐结果。玩家按空闲/行走/采集/采伐切换原包动作，营地访客从 Idle 基姿只叠加头与手臂轨道。SkeletonUtils.clone 为每个实体复制独立骨架；模型缓存共享几何/材质/纹理，Resources 同时拥有纹理与独立 skeleton，销毁时释放 boneTexture。迟到加载由终端 owner 立即释放。
 
+本地蓝工衫林工由 `j01-player` 接入已经制版的 50 骨模型，`local-character-model` 按 `fitBind` 签名合并原生站、走、跑。`j01-stride` 从每次未校正的动作姿势计算当前接地，并把膝弯平面限制在角色前向的有效范围，避免转译动画的少量反膝被坡面放大。`j01-skin-repair` 在创建接地采样器前闭合真实靴壳，新增面与原靴共用绑定和边缘权重；它仅拥有替换几何，退出恢复原几何，骨架、材料和贴图仍归既有 owner。[实际模型与验证范围](scopes/local-character-rig-alignment.md)
+
 `character-grip` 从左右掌槽同步刚性斧柄；`axe-contact` 对实际斧刃与树干世界几何作保守投影，搜索首次达到最大入木边界的姿态，整套骨骼停留后反向回收。树干轻微受击偏转时重新收紧止点。竖劈使用承托圆桩顶面，不允许斧刃穿底。几何采样缓存不持有额外 GPU 资源。木屑消费实际接触点，domain 仍按原 3.6 秒事务一次提交。
 
 动作检视暂停唯一模拟钟并隔离输入，保留和恢复相机；木段/承托桩只作诊断表现。当前组合版验证见 [角色回接](../evidence/characters/README.md)。
