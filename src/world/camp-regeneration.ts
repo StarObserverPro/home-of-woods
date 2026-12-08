@@ -7,7 +7,7 @@ import { canStand } from '../domain/navigation.ts';
 import { bankDistance, bridgeClearance, distanceBetween, resourceHostClearance } from './camp-woodland.ts';
 import type { Collider, Tree } from './layout.ts';
 import { regionAt } from './regions.ts';
-import { heightAt, pathDistance, slopeAt } from './surface.ts';
+import { layoutBaseHeightAt, pathDistance, layoutBaseSlopeAt } from './surface.ts';
 import { campTreeDimensions, treeFootRadius } from './tree-dimensions.ts';
 import { fellingSpaceIsClear, fellingStandCandidates } from './tree-felling-space.ts';
 
@@ -65,7 +65,7 @@ export function registerCampRegeneration(standing: Tree[], blockers: Collider[],
     for (let attempt = 0; attempt < strip.trees * 29 && members.length < strip.trees; attempt++) {
       const id = `camp-regeneration:${strip.id}:${attempt}`, rng = random(mixSeed(seed,id));
       const point = sampleStrip(strip,rng,attempt), {x,z} = point;
-      const regionId = regionAt(x,z), y = heightAt(x,z), slope = slopeAt(x,z);
+      const regionId = regionAt(x,z), y = layoutBaseHeightAt(x,z), slope = layoutBaseSlopeAt(x,z);
       if (!regionId || (strip.id === 'east-terrace') !== (regionId === 'east-woodland')) continue;
       if (slope > .71 || y < WORLD.waterY + .70 || bankDistance(x,z) < WORLD.riverHalfWidth + 3 ||
           pathDistance(x,z) < 4.2 || distanceBetween(point,START) < 16 ||
@@ -96,7 +96,7 @@ export function registerCampRegeneration(standing: Tree[], blockers: Collider[],
     const members = byStrip.get(strip.id)!;
     let left = Math.min(strip.permits,Math.ceil(members.length * .48));
     for (const t of members) {
-      if (left > 0 && t.woodland!.layer === 'pole' && slopeAt(t.x,t.z) < .63 && hasWorkSpace(t,obstacles)) {
+      if (left > 0 && t.woodland!.layer === 'pole' && layoutBaseSlopeAt(t.x,t.z) < .63 && hasWorkSpace(t,obstacles)) {
         t.role = 'managed';
         t.retained = false;
         left--;

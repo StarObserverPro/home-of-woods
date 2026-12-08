@@ -90,6 +90,8 @@ import { createGatheringPresentation } from './gathering-presentation.ts';
 import type { GatheringRegistry } from '../domain/gathering-registry.ts';
 import {ramp} from './actions/motion.js';
 import {createCharacters} from './characters.ts';
+import {createNavigationFeedback} from './navigation-feedback.ts';
+import type {NavigationCue} from './navigation-feedback.ts';
 import {createNeighbourPresentation} from './neighbour.ts';
 import {createVillagers} from './villagers.ts';
 import {RIDGE_NEIGHBOUR} from '../content/npcs/ridge-neighbour/profile.ts';
@@ -102,6 +104,7 @@ export type SceneIntent =
   | { kind: 'cabin-lamp' }
   | { kind: 'tent-door' }
   | { kind: "select"; id: string }
+  | { kind: 'preview-move'; point: Point | null }
   | { kind: "move"; x: number; z: number };
 export async function createScene(
   host: HTMLElement,
@@ -382,19 +385,10 @@ async function buildScene(
   }
   const marker = createSelectionMarker(r);
   scene.add(marker.object);
-  const destination = new THREE.Mesh(
-    r.geometry("destination-ring", () => new THREE.RingGeometry(0.3, 0.42, 32)),
-    r.own(
-      new THREE.MeshBasicMaterial({
-        color: "#fff4c9",
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    ),
-  );
-  destination.rotation.x = -Math.PI / 2;
-  destination.visible = false;
-  scene.add(destination);
+  const navigationFeedback = createNavigationFeedback(r);
+  let navigationPreview: NavigationCue | null = null, navigationNotice: NavigationCue | null = null;
+  let navigationDistanceTier:'near'|'overview'='near';
+  scene.add(navigationFeedback.group);
   const ray = new THREE.Raycaster(),
     pointer = new THREE.Vector2(),
     treeById = new Map(trees.map((t) => [t.id, t]));
@@ -437,6 +431,18 @@ async function buildScene(
   const interactionHit=()=>ray.intersectObjects([...bridge.hits.objects(),...broom.hits.objects(),...housing.hits.objects(),...hauling.hits.objects(),...woodcraft.hits.objects(),...workshop.hits.objects(),...forestry.getPickTargets(),...props.values(),...gathering.hits.objects(),...camp.hits.filter(o=>o.userData.propActive!==false)], true).find(hit=>{let o:THREE.Object3D|null=hit.object;while(o){if(!o.visible)return false;o=o.parent;}return true;});
   const walkableObjects=()=>bridge.built.visible?[ground,bridge.built]:[ground];
   const terrainHit=()=>ray.intersectObjects(walkableObjects(),true)[0];
+  // The hidden source mesh is the exact surface drawn by the creek reflector.
+  // Refusing a water click at the riverbed would displace its visible marker.
+  const navigationSurfaceHit=()=>ray.intersectObjects([...walkableObjects(),water],true)[0];
+  const interactionId=(hit:THREE.Intersection):string|null=>{
+    const direct=bridge.hits.resolve(hit.object)??hauling.hits.resolve(hit.object)??woodcraft.hits.resolve(hit.object)??
+      workshop.hits.resolve(hit.object)??housing.hits.resolve(hit.object)??broom.hits.resolve(hit.object)??
+      hit.object.userData.propId??gathering.hits.resolve(hit.object);
+    if(direct)return direct;
+    let root:THREE.Object3D=hit.object;
+    while(root.parent&&root.parent!==scene&&root.parent!==forest.group)root=root.parent;
+    return [...props.entries()].find(([,object])=>object===root)?.[0]??(treeById.has(root.name)?root.name:null);
+  };
   const pick = (clientX: number, clientY: number) => {
     screenRay(clientX,clientY);
     if(cabinPlayer&&cabinRoom){
@@ -450,7 +456,7 @@ async function buildScene(
       return;
     }
     const hit = interactionHit(),
-      surfaceHit = terrainHit();
+      surfaceHit = placementMode?terrainHit():navigationSurfaceHit();
     if(woodDropMode){const drop=ray.intersectObjects([...woodcraft.hits.objects(),...walkableObjects()],true)[0];if(drop)intent({kind:'wood-drop',x:drop.point.x,y:drop.point.y,z:drop.point.z});return;}
     if(placementMode){if(surfaceHit)intent({kind:'move',x:surfaceHit.point.x,z:surfaceHit.point.z});return;}
     const doorwayHit=ray.intersectObjects(tent.doorTargets,true)[0];
@@ -459,27 +465,8 @@ async function buildScene(
     }
     if(surfaceHit&&insideWoodcraft(surfaceHit.point,0)&&(!hit||hit.distance>surfaceHit.distance+.2)){intent({kind:'select',id:WOODCRAFT.id});return;}
     if (hit && (!surfaceHit || hit.distance < surfaceHit.distance + 0.2)) {
-      const bridgeId=bridge.hits.resolve(hit.object);if(bridgeId){intent({kind:'select',id:bridgeId});return;}
-      const haulId=hauling.hits.resolve(hit.object);if(haulId){intent({kind:'select',id:haulId});return;}
-      const looseId=woodcraft.hits.resolve(hit.object);if(looseId){intent({kind:'select',id:looseId});return;}
-      const ownedId=workshop.hits.resolve(hit.object);if(ownedId){intent({kind:'select',id:ownedId});return;}
-      const housingId=housing.hits.resolve(hit.object);if(housingId){intent({kind:'select',id:housingId});return;}
-      const broomId=broom.hits.resolve(hit.object);if(broomId){intent({kind:'select',id:broomId});return;}
-      if(hit.object.userData.propId){intent({kind:'select',id:hit.object.userData.propId});return;}
-      const sourceId = gathering.hits.resolve(hit.object);
-      if (sourceId) { intent({ kind: 'select', id: sourceId }); return; }
-      let root: THREE.Object3D = hit.object;
-      while (
-        root.parent &&
-        root.parent !== scene &&
-        root.parent !== forest.group
-      )
-        root = root.parent;
-      const id =
-        [...props.entries()].find(([, o]) => o === root)?.[0] ??
-        (treeById.has(root.name) ? root.name : null);
-      if (id) intent({ kind: "select", id });
-      return;
+      const id=interactionId(hit);
+      if (id) { intent({ kind: "select", id }); return; }
     }
     if (surfaceHit)
       intent({ kind: "move", x: surfaceHit.point.x, z: surfaceHit.point.z });
@@ -488,6 +475,7 @@ async function buildScene(
   const manualCamera=()=>{cameraOverride=cameraAction;};
   const borrowedOutdoorCamera=()=>!!scenePreset||characters.getInspection()!==null;
   const cameraInputChanged=()=>{
+    clearNavigationPreview();
     if(!overlook.groundReady()&&overlookSelection===undefined)overlookSelection=lastState?.selected??null;
     requestPresentation();
   };
@@ -507,8 +495,37 @@ async function buildScene(
   >();
   let multi = false,
     lastPinch = 0;
+  let lastPreviewAt = -Infinity;
+  let previewTimer:number|null=null,pendingPreview:{x:number;y:number}|null=null;
+  const clearNavigationPreview = () => {
+    if(previewTimer!==null)window.clearTimeout(previewTimer);
+    previewTimer=null;pendingPreview=null;
+    intent({kind:'preview-move',point:null});
+  };
+  const flushNavigationPreview = () => {
+    previewTimer=null;
+    const sample=pendingPreview;pendingPreview=null;
+    if(!sample||destroyed||fadeAmount>0||inside()||woodDropMode||placementMode)return;
+    lastPreviewAt=performance.now();
+    screenRay(sample.x,sample.y);
+    const surface=navigationSurfaceHit(),hit=interactionHit();
+    const doorway=ray.intersectObjects(tent.doorTargets,true)[0];
+    const doorFirst=doorway&&(!hit||doorway.distance<=hit.distance+.12)&&(!surface||doorway.distance<surface.distance+.2);
+    // The same visible surface and object precedence as the click handler.
+    const objectFirst=hit&&(!surface||hit.distance<surface.distance+.2)&&!!interactionId(hit);
+    const ground=surface&&!objectFirst&&!doorFirst&&!insideWoodcraft(surface.point,0);
+    intent({kind:'preview-move',point:ground?{x:surface.point.x,z:surface.point.z}:null});
+  };
+  const previewGround = (e: PointerEvent) => {
+    if(e.pointerType!=='mouse'||destroyed||fadeAmount>0||inside()||woodDropMode||placementMode)return;
+    pendingPreview={x:e.clientX,y:e.clientY};
+    const wait=Math.max(0,120-(performance.now()-lastPreviewAt));
+    if(!wait){if(previewTimer!==null)window.clearTimeout(previewTimer);flushNavigationPreview();}
+    else if(previewTimer===null)previewTimer=window.setTimeout(flushNavigationPreview,wait);
+  };
   const pointerDown = (e: PointerEvent) => {
     if (destroyed || fadeAmount>0) return;
+    clearNavigationPreview();
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, {
@@ -526,7 +543,7 @@ async function buildScene(
   };
   const pointerMove = (e: PointerEvent) => {
     const p = pointers.get(e.pointerId);
-    if (!p) return;
+    if (!p) {previewGround(e);return;}
     const dx = e.clientX - p.x,
       dy = e.clientY - p.y;
     p.x = e.clientX;
@@ -562,6 +579,7 @@ async function buildScene(
   };
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
+    clearNavigationPreview();
     if(!fadeAmount)view.zoomBy(Math.exp(-e.deltaY*.001));
   };
   const contextMenu = (e: Event) => e.preventDefault();
@@ -570,6 +588,7 @@ async function buildScene(
   canvas.addEventListener("pointermove", pointerMove);
   canvas.addEventListener("pointerup", pointerUp);
   canvas.addEventListener("pointercancel", pointerUp);
+  canvas.addEventListener("pointerleave", clearNavigationPreview);
   canvas.addEventListener("wheel", wheel, { passive: false });
   canvas.addEventListener("contextmenu", contextMenu);
   const resize = () => {
@@ -643,6 +662,11 @@ async function buildScene(
     }
   }
   const view = {
+    setNavigationFeedback(preview:NavigationCue|null,notice:NavigationCue|null){
+      if(navigationPreview===preview&&navigationNotice===notice)return;
+      navigationPreview=preview;navigationNotice=notice;
+      requestPresentation();
+    },
     playerWalkSpeed:characters.walkSpeed,
     playerRunSpeed:characters.runSpeed,
     resetPlayerMotion:characters.resetLocomotion,
@@ -1102,11 +1126,14 @@ async function buildScene(
               : Object.values(CAMP_PROPS).find(p=>p.id===state.selected)??null))
         : null;
       marker.update(state.selected,selected,(x,z)=>travelHeightAt(x,z,travelAccess(state)));
-      destination.visible = state.route.length > 0;
-      if (state.route.length) {
-        const p = state.route[state.route.length - 1];
-        destination.position.set(p.x, travelHeightAt(p.x,p.z,travelAccess(state))+.09, p.z);
-      }
+      const navigationAccess=travelAccess(state);
+      const navigationDistance=camera.position.distanceTo(target);
+      if(navigationDistance>75)navigationDistanceTier='overview';
+      else if(navigationDistance<60)navigationDistanceTier='near';
+      navigationFeedback.update({player:state.player,route:state.route,preview:navigationPreview,notice:navigationNotice,
+        distanceTier:navigationDistanceTier,
+        heightAt:(x,z)=>travelHeightAt(x,z,navigationAccess),
+        blockedHeightAt:(x,z)=>Math.max(WORLD.waterY+.05,travelHeightAt(x,z,navigationAccess))});
       // Project the actual crown bounds; large landmark scale must not trigger early fading.
       // Bark stays opaque. Stable tree coordinates and colliders never change.
       const playerScreen = new THREE.Vector3(x, y + 1.7, z).project(camera),
@@ -1185,6 +1212,7 @@ async function buildScene(
         life:life.stats(),broom:broom.stats(),housing:housing.stats(),woodcraft:woodcraft.stats(),workshop:workshop.stats(),understory:understory.stats(),treeShapes:trees.reduce((counts,t)=>{const name=treeVisual(t).name;counts[name]=(counts[name]??0)+1;return counts;},{} as Record<string,number>),appearance:{...appearance},scenePreset,camp:camp.stats(),terrain:ground.geometry.userData,shaderErrors,
         cookingSteam,grillFood,
         resources: r.stats(),
+        navigationFeedback:navigationFeedback.stats(),
         occlusion:(activeInterior()?.occlusion??localOcclusion).stats(),
         tentExterior:{...tent.stats(),doorHitPoint:doorHitPoint.toArray(),doorScreenPoint},
         sceneSpace:{active:tentPlayer?'tent':cabinPlayer?'cabin':'outdoor',outsideFrames,fade:fadeAmount,cabin:cabinRoom?.stats()??null,
@@ -1226,6 +1254,8 @@ async function buildScene(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if(previewTimer!==null)window.clearTimeout(previewTimer);
+      previewTimer=null;pendingPreview=null;
       frameWork.dispose();
       schedulePresentation=()=>{};
       observer.disconnect();
@@ -1233,6 +1263,7 @@ async function buildScene(
       canvas.removeEventListener("pointermove", pointerMove);
       canvas.removeEventListener("pointerup", pointerUp);
       canvas.removeEventListener("pointercancel", pointerUp);
+      canvas.removeEventListener("pointerleave", clearNavigationPreview);
       canvas.removeEventListener("wheel", wheel);
       canvas.removeEventListener("contextmenu", contextMenu);
       pointers.clear();

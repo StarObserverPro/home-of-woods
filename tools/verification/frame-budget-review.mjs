@@ -50,10 +50,12 @@ async function waitFor(predicate, timeout=120000) {
 }
 
 async function settledPause() {
+  // SwiftShader can render very few frames per second. The camera's maxDelta
+  // remains .1s per frame, so allow a bounded 240s for its normal convergence.
   await waitFor(() => {
     const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
     return s?.frameWork?.pending === 0 && s.loop.mode === 'stopped';
-  });
+  }, 240000);
   const s = await readStats();
   assert.equal(s.streaming.pendingChunks, 0);
   assert.equal((await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.read())).owners.manualPause, true);
