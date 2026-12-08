@@ -536,7 +536,8 @@ export async function createRuntime(
       if(state.route!==trackedRoute){routeProgress.reset();trackedRoute=state.route;}
       const manual=!!(sx||sz);
       if(manual){
-        // A manual intent cancels the route even while the camera is returning.
+        // Walking intent owns cancellation even while the camera is returning.
+        // Otherwise an action can keep framing (or finish) before the first step.
         if(!indoors()){
           tentApproach=false;
           if(!manualMovement)view.inspectScene(null);
@@ -762,6 +763,7 @@ export async function createRuntime(
     navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);
     loop.setMode(desiredFrameMode());
     resetMovementInput();
+    view.clearCameraInput();
     state.player.moving = false;
     if(cabin)cabin.player.moving=false;
     if(tent)tent.player.moving=false;
@@ -1325,7 +1327,7 @@ export async function createRuntime(
     captureScene(){const image=view.capture(state),data=stats();const {worldState,...sceneStats}=data;void worldState;return {image,stats:sceneStats};},
     setMenuOpen(value:boolean) {
       menuOpen=value;
-      if(value){navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);resetMovementInput();publishSnapshot();}
+      if(value){navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);resetMovementInput();view.clearCameraInput();publishSnapshot();}
     },
     setInterfaceOpen(value: boolean) {
       if(destroyed||inForest()||value&&(indoors()||crossing))return;

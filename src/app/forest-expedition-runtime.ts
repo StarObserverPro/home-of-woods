@@ -67,6 +67,8 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   let lastPublish = -1, lastSave = state.time, lastSavedRevision = state.revision, lastSavedTime = state.time;
   let published: ExpeditionAppView, snapshot = expeditionSnapshot(state, context);
   const listeners = new Set<() => void>(), keys = new Set<string>(), removers: (() => void)[] = [];
+  const pointers = new Map<number, {x: number; y: number}>();
+  let start = {x: 0, y: 0}, dragged = false, pinch = 0;
   function publish() {
     snapshot = expeditionSnapshot(state, context);
     published = {domain: snapshot, layout: layouts[state.activeMapId], selected, habitat: expeditionHabitatAt(state.activeMapId, state.player.x, state.player.z).name,
@@ -102,6 +104,11 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     publish(); return result;
   }
   function clearMovement() {keys.clear(); vector = {x: 0, y: 0}; speed = 0;}
+  function clearPointers() {
+    const captured = [...pointers.keys()];
+    pointers.clear(); start = {x: 0, y: 0}; dragged = false; pinch = 0;
+    for (const id of captured) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
   function stopRoute() {route = []; atDestination=null; scene.destination(null);}
   function walkTo(point: ExpeditionPoint, then?:()=>void):boolean {
     if (paused) {message = '先继续漫步。'; publish(); return false;}
@@ -222,7 +229,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     }
     const from = camp ? {...state,positions:{...state.positions,[id]:layouts[id].spawn}} : state;
     const result = switchExpeditionMap(from, id, context); if (!result.ok) {commit(result); return;}
-    clearMovement(); stopRoute(); transfer=null; selected = null; state = result.state; message = `${EXPEDITION_BY_ID[id].name} · ${result.message}`;
+    clearMovement(); clearPointers(); stopRoute(); transfer=null; selected = null; state = result.state; message = `${EXPEDITION_BY_ID[id].name} · ${result.message}`;
     scene.setMap(layouts[id]); scene.resetCamera(); save(); publish(); render(0);
   }
   function move(dt: number) {
@@ -311,37 +318,38 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     if (key === 'q') scene.orbit(18); else if (key === 'e') scene.orbit(-18);
   }) as EventListener);
   listen(window, 'keyup', ((event: KeyboardEvent) => {keys.delete(event.key.toLowerCase());}) as EventListener);
-  listen(window, 'blur', (() => {clearMovement(); save();}) as EventListener);
-  listen(document, 'visibilitychange', (() => {clearMovement(); save(); loop.setPaused(document.hidden || contextLost || returning);}) as EventListener);
+  listen(window, 'blur', (() => {clearMovement(); clearPointers(); save();}) as EventListener);
+  listen(document, 'visibilitychange', (() => {clearMovement(); clearPointers(); save(); loop.setPaused(document.hidden || contextLost || returning);}) as EventListener);
   listen(canvas, 'webglcontextlost', (event => {
-    event.preventDefault(); contextLost = true; clearMovement(); stopRoute(); save(); loop.setPaused(true);
+    event.preventDefault(); contextLost = true; clearMovement(); clearPointers(); stopRoute(); save(); loop.setPaused(true);
     message = '画面暂时中断，进度与时间已经停下。'; publish();
   }) as EventListener);
   listen(canvas, 'webglcontextrestored', (() => {
     if (destroyed) return; contextLost = false; message = '画面已恢复，可以继续漫步。'; publish(); loop.setPaused(document.hidden || returning);
   }) as EventListener);
   listen(window, 'pagehide', (() => save()) as EventListener);
-  const pointers = new Map<number, {x: number; y: number}>(); let start = {x: 0, y: 0}, dragged = false, pinch = 0;
   listen(canvas, 'contextmenu', (event => event.preventDefault()) as EventListener);
   listen(canvas, 'pointerdown', ((event: PointerEvent) => {
-    if (returning || panelOpen || paused) return;
+    if (returning || panelOpen || paused || contextLost || document.hidden || destroyed) return;
     canvas.setPointerCapture(event.pointerId); pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
     if (pointers.size === 1) {start = {x: event.clientX, y: event.clientY}; dragged = false;}
     if (pointers.size === 2) {const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); dragged = true;}
   }) as EventListener);
   listen(canvas, 'pointermove', ((event: PointerEvent) => {
-    const previous = pointers.get(event.pointerId); if (!previous || panelOpen) return;
+    const previous = pointers.get(event.pointerId); if (!previous || returning || panelOpen || paused || contextLost || document.hidden || destroyed) return;
     const dx = event.clientX - previous.x, dy = event.clientY - previous.y;
     pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
     if (pointers.size === 2) {const [a, b] = [...pointers.values()], current = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) scene.zoom((pinch - current) * 4); pinch = current;}
-    else if (dragged || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 7) {dragged = true; scene.orbit(dx, dy);}
+    else if (pointers.size === 1 && (dragged || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 7)) {dragged = true; scene.orbit(dx, dy);}
   }) as EventListener);
   listen(canvas, 'pointerup', ((event: PointerEvent) => {
     if (!pointers.has(event.pointerId)) return;
-    if (!dragged && !panelOpen && !paused) select(scene.pick(event.clientX, event.clientY));
+    if (!dragged && !returning && !panelOpen && !paused && !contextLost && !document.hidden && !destroyed) select(scene.pick(event.clientX, event.clientY));
     pointers.delete(event.pointerId); pinch = 0;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   }) as EventListener);
-  listen(canvas, 'pointercancel', ((event: PointerEvent) => {pointers.delete(event.pointerId); pinch = 0; dragged = true;}) as EventListener);
+  listen(canvas, 'pointercancel', (() => clearPointers()) as EventListener);
+  listen(canvas, 'lostpointercapture', ((event: PointerEvent) => {if (pointers.has(event.pointerId)) clearPointers();}) as EventListener);
   listen(canvas, 'wheel', ((event: WheelEvent) => {if (!panelOpen) {event.preventDefault(); scene.zoom(event.deltaY);}}) as EventListener, {passive: false});
   const resizeObserver = new ResizeObserver(() => scene.resize()); resizeObserver.observe(canvas);
   publish(); render(0); loop.setPaused(document.hidden);
@@ -357,7 +365,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
         if (route.length) {message='沿小径回到出口。';publish();}
         return false;
       }
-      returning=true;clearMovement();stopRoute();loop.setPaused(true);publish();
+      returning=true;clearMovement();clearPointers();stopRoute();loop.setPaused(true);publish();
       try {
         await checkpoint;
         finished=await camp.finish(state);
@@ -372,12 +380,12 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     returnToSupply() {selected = {kind: 'supply'}; walkTo(layouts[state.activeMapId].supply);},
     carry,process,claimContainer,
     cancel() {stopRoute(); clearMovement(); transfer=null; commit(cancelExpeditionAction(state));},
-    setPaused(value: boolean) {paused = value; clearMovement(); save(); publish();},
-    setPanelOpen(value: boolean) {panelOpen = value; clearMovement(); pointers.clear(); if (value) stopRoute(); publish();},
+    setPaused(value: boolean) {paused = value; clearMovement(); clearPointers(); save(); publish();},
+    setPanelOpen(value: boolean) {panelOpen = value; clearMovement(); clearPointers(); if (value) stopRoute(); publish();},
     setMoveVector(x: number, y: number) {vector = {x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y))};},
     setRunning(value: boolean) {running = value; publish();},
     orbit: scene.orbit, zoom: scene.zoom, resetCamera: scene.resetCamera,
-    dispose() {if (destroyed) return; save(); destroyed = true; loop.destroy(); removers.forEach(remove => remove()); resizeObserver.disconnect(); listeners.clear(); scene.dispose(); if (inspectionInstalled) delete (window as unknown as Record<string, unknown>).__forestExpedition;},
+    dispose() {if (destroyed) return; save(); destroyed = true; clearPointers(); loop.destroy(); removers.forEach(remove => remove()); resizeObserver.disconnect(); listeners.clear(); scene.dispose(); if (inspectionInstalled) delete (window as unknown as Record<string, unknown>).__forestExpedition;},
   };
   let inspectionInstalled = false;
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('inspect')) {

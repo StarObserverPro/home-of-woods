@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import {exteriorHeight} from '../world/horizon.js';
 import type {CameraPoint,OrbitPose} from './anchored-overlook.ts';
 import {navigationOpticsProjection} from './overlook-optics-rules.ts';
+import {clearCameraDistance} from './camera-clearance.ts';
 
 /** Shared actual/forecast placement, including the decorative valley shoulders. */
-export function positionNavigationCamera(output:THREE.PerspectiveCamera,pose:OrbitPose,target:CameraPoint){
+export function positionNavigationCamera(output:THREE.PerspectiveCamera,pose:OrbitPose,target:CameraPoint,resolveTerrain=true){
   const distance=pose.distance,cos=Math.cos(pose.elevation);
   output.position.set(target.x+Math.sin(pose.yaw)*cos*distance,
     target.y+Math.sin(pose.elevation)*distance,target.z+Math.cos(pose.yaw)*cos*distance);
-  output.position.y=Math.max(output.position.y,exteriorHeight(output.position.x,output.position.z)+3);
+  const safe=resolveTerrain?clearCameraDistance(target,output.position,exteriorHeight):distance;
+  if(safe<distance)output.position.set(target.x+(output.position.x-target.x)*safe/distance,
+    target.y+(output.position.y-target.y)*safe/distance,target.z+(output.position.z-target.z)*safe/distance);
   output.lookAt(target.x,target.y,target.z);
   return output;
 }
