@@ -1,0 +1,49 @@
+name: Camera Controls
+
+on:
+  pull_request:
+    paths:
+      - 'src/scene/*camera*'
+      - 'src/scene/create-scene.ts'
+      - 'src/scene/anchored-overlook.ts'
+      - 'src/content/camera.ts'
+      - 'src/app/runtime.ts'
+      - 'src/app/forest-expedition-runtime.ts'
+      - 'tests/*camera*'
+      - 'tests/anchored-overlook.test.ts'
+      - 'tests/overlook-optics.test.ts'
+      - 'tools/verification/camera-controls-browser.mjs'
+      - '.github/workflows/camera-controls.yml'
+  workflow_dispatch:
+
+jobs:
+  camera:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [desktop, mobile]
+        scenario: [housing, gather]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: node --experimental-strip-types --test tests/camera-control.test.ts tests/camera-handoff-clearance.test.ts tests/camera-tree-reveal.test.ts tests/anchored-overlook.test.ts tests/overlook-optics.test.ts tests/movement.test.ts tests/presentation-loop.test.ts
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/verification/camera-controls-browser.mjs
+        env:
+          CAMERA_FLOWS: ${{ matrix.viewport }}
+          CAMERA_CASES: ${{ matrix.scenario }}
+          CAMERA_EVIDENCE_DIR: ${{ runner.temp }}/camera-controls
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: camera-controls-${{ matrix.viewport }}-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/camera-controls
+          if-no-files-found: warn
+          retention-days: 14

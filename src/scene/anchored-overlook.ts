@@ -50,9 +50,22 @@ export function createAnchoredOverlook(){
   const current=defaults(),desired=defaults();
   let mode:OverlookMode='follow',anchor:CameraPoint|null=null,borrower:CameraBorrower=null;
   let returnTarget:CameraPoint={x:0,y:0,z:0};
+  // A player taking over an authored close shot keeps its lens and radius.
+  // The same scale crosses into the ordinary navigation lens beyond 110,
+  // so reversing a wheel/pinch gesture can come all the way back in again.
+  let manualFollow:{zoom:number;radius:number;enterElevation:number}|null=null;
   let advanceScale=1;
-  const beginOverlook=(observedTarget:CameraPoint)=>{
-    if(elevated(desired)||current.distance<OVERLOOK.distance-1e-8){
+  const beginOverlook=(observedTarget:CameraPoint,raised=false,zoomedOut=false)=>{
+    // An inherited close-shot pitch is not an instruction to enter an aerial
+    // view. Only a new upward/outward request may stop walking in this mode.
+    const enter=manualFollow&&mode==='follow'
+      ? raised&&desired.elevation>manualFollow.enterElevation||zoomedOut&&desired.distance>=OVERLOOK.distance&&desired.zoom<OVERLOOK.enterZoom
+      : elevated(desired);
+    if(enter){
+      if(manualFollow){
+        manualFollow=null;
+        desired.distance=OVERLOOK.distance*navigationDollyScale(desired.zoom);
+      }
       if(mode!=='overlook')anchor=copyPoint(observedTarget);
       mode='overlook';
     }else if(mode==='overlook')mode='returning';
@@ -62,8 +75,21 @@ export function createAnchoredOverlook(){
   const lift=(pose:OrbitPose)=>Math.max(0,Math.sin(pose.elevation)*pose.distance-Math.sin(CAMERA.elevation)*OVERLOOK.distance);
   const groundReady=()=>mode==='follow';
   return {
+    takeControl(pose:OrbitPose,observedTarget:CameraPoint){
+      if(borrower||!Object.values(pose).every(Number.isFinite)||pose.distance<=0||pose.zoom<=0)return;
+      Object.assign(current,pose);Object.assign(desired,pose);
+      // Following a nearby actor can resume immediately. An aerial return
+      // remains a separate, explicitly requested operation.
+      anchor=null;mode='follow';returnTarget=copyPoint(observedTarget);
+      // Allow the same upward travel as from the default follow pitch before
+      // anchoring a close shot. A one-pixel diagonal drag must not expand an
+      // inherited craft/sweeping angle straight back to the panorama.
+      manualFollow=pose.distance<OVERLOOK.distance?{zoom:pose.zoom,radius:pose.distance,
+        enterElevation:Math.max(OVERLOOK.enterElevation,pose.elevation+OVERLOOK.enterElevation-CAMERA.elevation)}:null;
+    },
     releaseFocus(pose:OrbitPose,observedTarget:CameraPoint){
       if(borrower)return;
+      manualFollow=null;
       Object.assign(current,pose);Object.assign(desired,pose,{distance:OVERLOOK.distance*navigationDollyScale(pose.zoom)});
       anchor=copyPoint(observedTarget);mode='overlook';
     },
@@ -72,18 +98,30 @@ export function createAnchoredOverlook(){
       desired.yaw=angle(current.yaw+clamp(angle(desired.yaw-current.yaw)+amount,-OVERLOOK.maxQueuedYaw,OVERLOOK.maxQueuedYaw));
     },
     elevate(amount:number,observedTarget:CameraPoint){
-      if(borrower||!Number.isFinite(amount))return;
+      if(borrower||!Number.isFinite(amount)||amount===0)return;
       desired.elevation=clamp(desired.elevation+amount,CAMERA.minElevation,OVERLOOK.maxElevation);
-      beginOverlook(observedTarget);
+      beginOverlook(observedTarget,amount>0);
     },
     zoomBy(factor:number,observedTarget:CameraPoint){
-      if(borrower||!Number.isFinite(factor)||factor<=0)return;
-      desired.zoom=clamp(desired.zoom*factor,CAMERA.minZoom,CAMERA.maxZoom);
-      desired.distance=OVERLOOK.distance*navigationDollyScale(desired.zoom);
-      beginOverlook(observedTarget);
+      if(borrower||!Number.isFinite(factor)||factor<=0||factor===1)return;
+      if(manualFollow){
+        manualFollow.radius=clamp(manualFollow.radius/factor,OVERLOOK.minManualDistance,
+          OVERLOOK.distance*manualFollow.zoom/CAMERA.minZoom);
+        if(manualFollow.radius<=OVERLOOK.distance){
+          desired.zoom=manualFollow.zoom;desired.distance=manualFollow.radius;
+        }else{
+          desired.zoom=manualFollow.zoom*OVERLOOK.distance/manualFollow.radius;
+          desired.distance=OVERLOOK.distance*navigationDollyScale(desired.zoom);
+        }
+      }else{
+        desired.zoom=clamp(desired.zoom*factor,CAMERA.minZoom,CAMERA.maxZoom);
+        desired.distance=OVERLOOK.distance*navigationDollyScale(desired.zoom);
+      }
+      beginOverlook(observedTarget,false,factor<1);
     },
     requestFollow(){
       if(mode!=='follow'){
+        manualFollow=null;
         mode='returning';
         desired.elevation=Math.min(desired.elevation,CAMERA.elevation);
         desired.zoom=Math.max(desired.zoom,CAMERA.zoom);
@@ -92,6 +130,7 @@ export function createAnchoredOverlook(){
       return groundReady();
     },
     reset(){
+      manualFollow=null;
       Object.assign(desired,defaults());
       if(anchor)mode='returning';
     },
@@ -125,7 +164,7 @@ export function createAnchoredOverlook(){
     pending,
     plan(){
       return {
-        mode,borrower,advanceScale,groundReady:groundReady(),pending:pending(),
+        mode,borrower,advanceScale,manualFollow:!!manualFollow,groundReady:groundReady(),pending:pending(),
         current:{...current},desired:{...desired},
         anchor:anchor?copyPoint(anchor):null,
         destination:anchor?copyPoint(mode==='returning'?returnTarget:anchor):null,
