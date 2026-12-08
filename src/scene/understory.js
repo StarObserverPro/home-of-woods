@@ -11,13 +11,14 @@ import {sampleGorgeLandform} from '../world/gorge-landform.ts';
 import {createRockGeometry} from './rock-geometry.ts';
 import {seatTerrainRock} from './terrain-rocks.ts';
 import {clayFernLeaves,clayFernRachis,clayShrub} from './understory-clay-geometry.js';
+import {createClayLitterGeometry} from './clay-floor-geometry.ts';
 export function createUnderstory(r,trees,selections){
 let seed=731;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
 const rod=new T.CylinderGeometry(1,1,1,7),dummy=new T.Object3D();
 const grassGeometry=grassTuft(),fernLeaves=clayFernLeaves(),fernRachis=clayFernRachis(),shrub=clayShrub();
 const rock=createRockGeometry('field',2,'far');rock.scale(1,.64,.85);
 const moss=new T.IcosahedronGeometry(1,1);const sp=moss.attributes.position;for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i);sp.setXYZ(i,x*(1+.17*Math.sin(y*5+z*3)),y*.72,z*(1+.13*Math.cos(x*6)));}moss.computeVertexNormals();
-const fallen=new T.BufferGeometry();fallen.setAttribute('position',new T.Float32BufferAttribute([0,.10,0,-.6,0,-.35,0,.03,-1,0,.10,0,0,.03,-1,.6,.02,-.35,0,.10,0,.6,.02,-.35,.4,.05,.6,0,.10,0,.4,.05,.6,0,.18,1,0,.10,0,0,.18,1,-.5,0,.5,0,.10,0,-.5,0,.5,-.6,0,-.35],3));fallen.computeVertexNormals();
+const fallen=createClayLitterGeometry();
 const broken=new T.CylinderGeometry(.83,1,1,7,1);const bp=broken.attributes.position;for(let i=0;i<bp.count;i++){const y=bp.getY(i);bp.setY(i,y+(y>0?.12*Math.sin(bp.getX(i)*13+bp.getZ(i)*9):.04*Math.cos(bp.getX(i)*8)));}broken.computeVertexNormals();
 
 const group=new T.Group();group.name='integrated-understory';let batches={},host=null;
