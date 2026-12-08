@@ -1,5 +1,11 @@
 # 资产登记与批准记录
 
+## 人物衣料表面与做工（2026-12-07）
+
+`src/scene/character-surfaces.ts` 的小型织物/皮革贴图由项目代码生成，颜色、法线与粗糙度消费同一结构场，不引入外部图库。KayKit、NP120 及背包装备保留各自已有来源和许可；这次表面适配不改变原资产权属。`character-garment-details.ts` 为既有程序衣装补充门襟、袋口、扣子和宽褶。主游戏沿现有 Models/Resources 加载与回收，未修改已登记 GLB 的字节或 hash。
+
+J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；导出材质增加 `clothSurface` 标记，运行时提供同一套表面。旧版色图织纹的兼容处理、用户提供运行件的实际核验及公开 CI 的覆盖范围见[人物衣料与细节](scopes/character-cloth-surfaces.md)。这不表示 24 件样衣已进入主游戏衣柜。
+
 ## 主角背包与亚麻领巾（2026-12-07）
 
 背包实际采用 **Quaternius Ultimate RPG Pack / Backpack**。原作者[套件页](https://quaternius.com/packs/ultimaterpg.html)明确标注 CC0；本次使用固定 Git 提交中的 FBX 转换 GLB，[来源记录与原件](../sources/quaternius/rpg-backpack/README.md)以及[完整许可](../public/assets/licenses/Quaternius-RPG-Pack-CC0-1.0.txt)随仓库保留。未采用其他来源不明的角色资源。

@@ -105,31 +105,16 @@ class Surface:
 
 
 class Fabric:
+    """Export dye colours and surface identity; the game owns woven microdetail.
+
+    Keeping one shared runtime surface also gives the fitting room the same
+    normal/roughness response as the dressed actor. The former 64 px colour
+    weave had non-integer periods at the canvas/wax tile edges and multiplied
+    every dye by a dark grey. It is deliberately no longer baked into the GLB.
+    """
+
     def __init__(self):
         self.materials = {}
-        self.images = {}
-
-    def image(self, kind):
-        if kind in self.images:
-            return self.images[kind]
-        n = 64
-        img = bpy.data.images.new('织纹 · ' + kind, width=n, height=n, alpha=False)
-        pixels = []
-        for y in range(n):
-            for x in range(n):
-                bias = ((x*197 + y*97 + x*y*11)%41 / 40 - .5)*.023
-                if kind == 'wool':
-                    weave = cos((x + 2*y* (-1 if x//16%2 else 1))*pi/8)*.040 + cos(y*pi/2)*.012
-                elif kind == 'canvas':
-                    weave = (cos(x*pi/3)*cos(y*pi/4) + .5*cos(y*pi/2))*.035
-                else:
-                    weave = cos((x - y)*pi/5)*.027 + cos(y*pi/2)*.023
-                grey = .87 + weave*.76 + bias
-                pixels.extend((grey, grey, grey, 1))
-        img.pixels.foreach_set(pixels)
-        img.pack()
-        self.images[kind] = img
-        return img
 
     def get(self, tag, hex_color, kind='solid', dye=False):
         name = ('Dye.' if dye else '') + tag
@@ -138,20 +123,20 @@ class Fabric:
         mat = bpy.data.materials.new(name)
         mat.use_nodes = True
         mat.diffuse_color = rgba(hex_color)
+        # glTF export_extras carries these to Material.userData. Existing names
+        # stay intact: Dye.* is the fitting room's independent colour channel.
+        # The untyped solid callers are sewn yarn/edging, not plastic or metal.
+        surface = ('wax' if '干蜡' in tag else 'canvas') if kind == 'solid' else kind
+        if surface not in ('canvas', 'wool', 'wax', 'leather', 'brass', 'horn'):
+            raise ValueError(f'Unknown wardrobe surface: {surface}')
+        mat['clothSurface'] = surface
+        mat['clothSurfaceVersion'] = 1
         bsdf = mat.node_tree.nodes.get('Principled BSDF')
         bsdf.inputs['Base Color'].default_value = rgba(hex_color)
-        bsdf.inputs['Roughness'].default_value = {'wax':.74, 'leather':.66, 'brass':.43, 'horn':.55}.get(kind,.91)
-        bsdf.inputs['Metallic'].default_value = .38 if kind == 'brass' else 0
-        if kind in ('wool', 'canvas', 'wax'):
-            tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
-            tex.image = self.image(kind)
-            # Explicit bake in linear RGB for glTF color multiplier; no Blender-only noise.
-            mix = mat.node_tree.nodes.new('ShaderNodeMixRGB')
-            mix.blend_type = 'MULTIPLY'
-            mix.inputs[0].default_value = 1
-            mix.inputs[2].default_value = rgba(hex_color)
-            mat.node_tree.links.new(tex.outputs['Color'], mix.inputs[1])
-            mat.node_tree.links.new(mix.outputs[0], bsdf.inputs['Base Color'])
+        # Neutral standalone glTF/Blender fallback. The runtime adds the shared
+        # fibre/grain response without repainting any of these authored tints.
+        bsdf.inputs['Roughness'].default_value = {'wax':.74, 'leather':.66, 'brass':.43, 'horn':.55}.get(surface,.91)
+        bsdf.inputs['Metallic'].default_value = 1 if surface == 'brass' else 0
         self.materials[name] = mat
         return mat
 

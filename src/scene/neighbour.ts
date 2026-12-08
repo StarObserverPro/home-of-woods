@@ -11,6 +11,7 @@ import {travelAccess} from '../world/regions.ts';
 import {travelHeightAt} from '../world/traversal.ts';
 import {createCharacterWardrobe} from './character-wardrobe.ts';
 import {createCharacterLiveliness} from './character-liveliness.ts';
+import {characterMaterial} from './character-surfaces.ts';
 import type {Models} from './models.ts';
 import type {Resources} from './resources.ts';
 
@@ -26,7 +27,7 @@ export function createNeighbourPresentation(resources:Resources,models:Models){
   const wardrobe=createCharacterWardrobe(resources,body,models);wardrobe.apply(LOOK);
   // Replace this clone's accessory material references, never tint the shared model/material itself.
   body.getObjectByName('wardrobe:headwear:cap:head')?.traverse(object=>{
-    if(object instanceof THREE.Mesh)object.material=resources.material(RIDGE_NEIGHBOUR.appearance.hatColour,.84);
+    if(object instanceof THREE.Mesh)object.material=characterMaterial(resources,'canvas',RIDGE_NEIGHBOUR.appearance.hatColour);
   });
   // Keep the field pack's authored fabric, straps and hardware material separation.
 

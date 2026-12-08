@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Resources } from '../../src/scene/resources.ts';
+import { applyCharacterSurfaces } from '../../src/scene/character-surfaces.ts';
 import { createInteriorLighting } from '../../src/scene/lighting/interior-lighting.ts';
 import { createSkySample, sampleSkyLight } from '../../src/scene/lighting/sky-light.ts';
 import { createFootContactAnchors } from '../../src/scene/lighting/foot-contact-anchors.ts';
@@ -132,6 +133,11 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
   const resources = new Resources();
   preservePbr(resources, base.scene);
   preservePbr(resources, pack.scene);
+  // Keep material names and dye multipliers; use the same cloth, leather and
+  // small hardware response as the game. Old cached wearables are classified
+  // from their authored names when clothSurface export metadata is absent.
+  applyCharacterSurfaces(resources, base.scene, 'j01');
+  applyCharacterSurfaces(resources, pack.scene, 'wardrobe');
   const stage = new THREE.Scene();
   const background = new THREE.Color('#62756f');
   const fog = new THREE.Fog('#62756f', 6, 15);
