@@ -31,8 +31,8 @@ export function clearCameraDistance(target:Point,position:Point,ground:CameraGro
 }
 
 /** Inward correction is immediate; clearance recovery cannot pump in and out. */
-export function createCameraClearance(ground:CameraGround,obstacleDistance:(target:Point,position:Point)=>number=()=>Infinity){
-  const direction=new THREE.Vector3(),candidate=new THREE.Vector3();
+export function createCameraClearance(ground:CameraGround){
+  const direction=new THREE.Vector3();
   let fraction=1,distance:number|null=null,limited=false,recovering=false;
   return {
     update(camera:THREE.PerspectiveCamera,target:THREE.Vector3,dt:number,cut=false){
@@ -42,9 +42,7 @@ export function createCameraClearance(ground:CameraGround,obstacleDistance:(targ
       const focusLift=Math.max(0,ground(target.x,target.z)+1.5-target.y);
       if(focusLift){target.y+=focusLift;camera.position.y+=focusLift;}
       direction.copy(camera.position).sub(target);
-      const wanted=direction.length(),terrainSafe=clearCameraDistance(target,camera.position,ground);
-      candidate.copy(target).addScaledVector(direction,wanted>.001?terrainSafe/wanted:0);
-      let safe=Math.min(terrainSafe,obstacleDistance(target,candidate));
+      const wanted=direction.length(),safe=clearCameraDistance(target,camera.position,ground);
       const step=Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0));
       // Carry an absolute safe radius across frames. Multiplying a previous
       // contraction ratio by a shortening handoff would retract the eye twice.
@@ -52,22 +50,14 @@ export function createCameraClearance(ground:CameraGround,obstacleDistance:(targ
       // recovery from a real contact receives this outward response.
       if(cut||distance===null||safe<=distance||!limited&&!recovering)distance=safe;
       else {
-        // Cap outward travel below the trunk probe's six-unit window even on
-        // a long frame. Solve the capped exponential exactly for stable dt.
+        // Recover with the same bounded speed as the navigation radius, then
+        // ease into the destination. Solve the response exactly for stable dt.
         const response=5,rate=OVERLOOK.distanceRate,tail=rate/response;
         const linearTime=Math.max(0,(safe-distance-tail)/rate);
         if(step<=linearTime)distance+=rate*step;
         else distance=safe-Math.min(safe-distance,tail)*Math.exp(-response*(step-linearTime));
       }
       if(safe-distance<1e-5)distance=safe;
-      // A terrain contraction or an outward recovery can put the actual eye
-      // next to wood far from the original requested endpoint. Protect that
-      // intermediate eye too, and settle when it is resting against a trunk.
-      if(distance<safe-1e-5&&wanted>.001){
-        candidate.copy(target).addScaledVector(direction,distance/wanted);
-        const obstacleSafe=obstacleDistance(target,candidate);
-        if(obstacleSafe<distance-1e-5){distance=obstacleSafe;safe=obstacleSafe;}
-      }
       fraction=wanted>.001?distance/wanted:1;
       recovering=safe-distance>1e-5;
       limited=safe<wanted-1e-5||recovering;

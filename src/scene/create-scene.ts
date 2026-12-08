@@ -1,4 +1,3 @@
-import {configureForestBark} from './bark-surface.ts';
 import {createAtmosphereLite} from './atmosphere-lite.ts';
 import type {AtmosphereDebug} from './atmosphere-lite.ts';
 import {RAINIER_CAMP} from '../content/rainier-ecology.ts';
@@ -13,7 +12,7 @@ import {positionNavigationCamera,updateNavigationForecast} from './camera-foreca
 import {navigationZoomForProjection} from './overlook-optics-rules.ts';
 import {createCameraHandoff} from './camera-handoff.ts';
 import {createCameraClearance} from './camera-clearance.ts';
-import {createCameraTrunkGuard} from './camera-trunk-guard.ts';
+import {createCameraTreeReveal} from './camera-tree-reveal.ts';
 import {exteriorHeight} from '../world/horizon.js';
 import {createCampOcclusion} from './lighting/camp-occlusion.ts';
 import {createCampShadows} from './lighting/camp-shadows.ts';
@@ -262,8 +261,9 @@ async function buildScene(
   const scenery = createScenery(r);
   scene.add(scenery.group);
   const forest = models.createForest(trees,true);
-  const cameraTrunkGuard=createCameraTrunkGuard(forest.group);
-  const cameraClearance=createCameraClearance(exteriorHeight,cameraTrunkGuard.limit);
+  const cameraTreeReveal=createCameraTreeReveal();cameraTreeReveal.bind(forest.group);
+  onFailure(cameraTreeReveal.dispose);
+  const cameraClearance=createCameraClearance(exteriorHeight);
   const smallTrees = trees.filter(tree=>tree.regeneration);
   const applicationTrees = smallTrees.filter(canFellTree);
   const regenerationStrips = CAMP_REGENERATION_STRIPS.map(strip=>({
@@ -370,7 +370,7 @@ async function buildScene(
   let placementMode=false;
   let inspectionCamera:{yaw:number;elevation:number;zoom:number;target:THREE.Vector3}|null=null;
   const forestry=createForestryPresentation({models,resources:r,forestGroup:forest.group,trees,selections:forest.selections,
-    bindTreeSurface(root){weather.bind(root,'tree');outdoorShadows.bindTree(root);localOcclusion.bind(root);atmosphere.bind(root);},
+    bindTreeSurface(root){weather.bind(root,'tree');outdoorShadows.bindTree(root);localOcclusion.bind(root);atmosphere.bind(root);cameraTreeReveal.bind(root);},
   });
   scene.add(gathering.group);
   const hauling=createHaulPresentation(r,models);scene.add(hauling.group);
@@ -404,31 +404,15 @@ async function buildScene(
   const ray = new THREE.Raycaster(),
     pointer = new THREE.Vector2(),
     treeById = new Map(trees.map((t) => [t.id, t]));
-  const fadeMat = r.own(forest.material.clone());
-  fadeMat.transparent = true;
-  fadeMat.opacity = 0.2;
-  fadeMat.depthWrite = false;
-  configureForestBark(fadeMat,models.barkSurface,true);
   const weather=createWeatherPresentation(r,scene,props);
-  weather.bind(ground,'ground');weather.bind(forest.group,'tree');weather.bindMaterial(fadeMat,'tree');
+  weather.bind(ground,'ground');weather.bind(forest.group,'tree');
   weather.bind(bridge.group);weather.bind(gathering.group);
   weather.bind(horizon.group);weather.bind(scenery.group);weather.bind(camp.group);
   props.forEach(root=>weather.bind(root));
   propFades.forEach(({materials})=>materials.forEach(({fade})=>weather.bindMaterial(fade)));
   weather.addDynamicSurface(housing.group);weather.addDynamicSurface(workshop.group);
   weather.addDynamicSurface(broom.group);weather.addDynamicSurface(woodcraft.group);
-  const projectedCorner=new THREE.Vector3(), occluderCenter=new THREE.Vector3();
-  const occlusionRay=new THREE.Raycaster(),headWorld=new THREE.Vector3(),headDirection=new THREE.Vector3(),localHit=new THREE.Vector3();
-  const inverseTreeMatrix=new THREE.Matrix4();
-  const crownBounds=new Map<string,THREE.Box3>();
-  forest.selections.forEach((object,id)=>{
-    const mesh=object as THREE.Mesh;
-    mesh.geometry.computeBoundingBox();
-    const bounds=mesh.geometry.boundingBox!.clone();
-    bounds.min.y=2.4;
-    crownBounds.set(id,bounds);
-    mesh.updateWorldMatrix(true,false);
-  });
+  const headWorld=new THREE.Vector3(),revealCenter=new THREE.Vector3();
   const screenRay = (clientX: number, clientY: number) => {
     const activeRoom=activeInterior();
     const activeCamera=activeRoom?.camera??camera;
@@ -625,16 +609,15 @@ async function buildScene(
   resize();
   const outdoorShadows=createCampShadows({resources:r,renderer,sun,scene,models,forest,ground:ground.geometry});
   onFailure(outdoorShadows.dispose);
-  outdoorShadows.bind(scene);outdoorShadows.bindMaterial(fadeMat);
+  outdoorShadows.bind(scene);
   propFades.forEach(({materials})=>materials.forEach(({fade})=>outdoorShadows.bindMaterial(fade)));
   const characterContacts=createCharacterContactShadows(r,{surfaceAt:(x,z)=>lastState?travelHeightAt(x,z,travelAccess(lastState)):heightAt(x,z)});
   const localOcclusion=createCampOcclusion({resources:r,scene,trees:forest.canopyTrees,props,buildingSources,campRoots:camp.roots,interactionRoots:()=>[...housing.hits.objects(),...workshop.hits.objects()],outerSeeds:horizon.canopySeeds,surfaceAt:horizon.surfaceAt});
   onFailure(localOcclusion.dispose);
   localOcclusion.bind(scene);
-  // Prebind variants that are not on a mesh until occlusion first fades a crown or building.
-  localOcclusion.bindMaterial(fadeMat);
+  // Prebind building variants that are not on a mesh until first faded.
   propFades.forEach(({materials})=>materials.forEach(({fade})=>localOcclusion.bindMaterial(fade)));
-  atmosphere.bind(scene);atmosphere.bindMaterial(fadeMat);
+  atmosphere.bind(scene);
   propFades.forEach(({materials})=>materials.forEach(({fade})=>atmosphere.bindMaterial(fade)));
   let airScannedRevision=-1;
   const dynamicSurfaceRoots=[housing.group,housing.mountedGroup,workshop.group,woodcraft.group,hauling.group,gathering.group,
@@ -1137,6 +1120,7 @@ async function buildScene(
       if(cameraOwner==='navigation')applyNavigationOptics(camera,cameraPlan.current,mobile);
       cameraHandoff.apply(camera,target,presentationDt);
       if(!scenePreset&&!inspecting)cameraClearance.update(camera,target,presentationDt,cut);
+      cameraTreeReveal.update(revealCenter.set(x,y+1.2,z),!scenePreset&&!inspecting);
       camera.updateProjectionMatrix();
       environment.update(ambientTime,dt,camera.position,reducedMotion);
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
@@ -1155,29 +1139,11 @@ async function buildScene(
         const p = state.route[state.route.length - 1];
         destination.position.set(p.x, travelHeightAt(p.x,p.z,travelAccess(state))+.09, p.z);
       }
-      // Project the actual crown bounds; large landmark scale must not trigger early fading.
-      // Bark stays opaque. Stable tree coordinates and colliders never change.
+      // Trees reveal the foreground sight corridor without steering the camera.
+      // Buildings retain their existing projected fade. World colliders stay fixed.
       const playerScreen = new THREE.Vector3(x, y + 1.7, z).project(camera),
         screen = new THREE.Vector3();
-      headWorld.set(x,y+1.7,z);headDirection.copy(headWorld).sub(camera.position);
-      occlusionRay.set(camera.position,headDirection.clone().normalize());occlusionRay.far=headDirection.length()-.15;
-      forest.selections.forEach((o, id) => {
-        if(!o.visible||o.userData.forestrySelectable===false){(o as THREE.Mesh).material=forest.material;return;}
-        const bounds=crownBounds.get(id)!;
-        let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
-        for(const xx of [bounds.min.x,bounds.max.x])
-          for(const yy of [bounds.min.y,bounds.max.y])
-            for(const zz of [bounds.min.z,bounds.max.z]){
-              projectedCorner.set(xx,yy,zz).applyMatrix4(o.matrixWorld).project(camera);
-              left=Math.min(left,projectedCorner.x);right=Math.max(right,projectedCorner.x);
-              bottom=Math.min(bottom,projectedCorner.y);top=Math.max(top,projectedCorner.y);
-            }
-        bounds.getCenter(occluderCenter).applyMatrix4(o.matrixWorld).project(camera);
-        const possible=playerScreen.x>left && playerScreen.x<right && playerScreen.y>bottom && playerScreen.y<top && occluderCenter.z<playerScreen.z;
-        const hit=possible ? occlusionRay.intersectObject(o,false)[0] : undefined;
-        const overlap=!!hit && localHit.copy(hit.point).applyMatrix4(inverseTreeMatrix.copy(o.matrixWorld).invert()).y>2.4;
-        (o as THREE.Mesh).material = overlap ? fadeMat : forest.material;
-      });
+      headWorld.set(x,y+1.7,z);
       propFades.forEach(({ center, radius, materials }) => {
         screen.copy(center).project(camera);
         const aspect=camera.aspect,
@@ -1246,10 +1212,9 @@ async function buildScene(
         zoom,
         yaw,
         elevation,
-        cameraControl:{owner:cameraOwner,displayedYaw:view.getYaw(),handoff:cameraHandoff.stats(),clearance:cameraClearance.stats(),trunks:cameraTrunkGuard.stats()},
+        cameraControl:{owner:cameraOwner,displayedYaw:view.getYaw(),handoff:cameraHandoff.stats(),clearance:cameraClearance.stats(),treeReveal:cameraTreeReveal.stats()},
         canvas: { width: canvas.width, height: canvas.height },
         treeCount: trees.length,
-        fadedTreeIds: [...forest.selections].filter(([,object])=>(object as THREE.Mesh).material===fadeMat).map(([id])=>id),
         graphicsBackend,
         managedTrees: trees.filter((t) => t.role === "managed").length,
         hauling:hauling.stats(),
@@ -1295,6 +1260,7 @@ async function buildScene(
       localOcclusion.dispose();
       characterContacts.dispose();outdoorShadows.dispose();
       weather.dispose();
+      cameraTreeReveal.dispose();
       woodcraft.dispose();
       workshop.dispose();
       housing.dispose();

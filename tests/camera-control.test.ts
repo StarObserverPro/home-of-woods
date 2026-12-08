@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createCameraHandoff} from '../src/scene/camera-handoff.ts';
 import {clearCameraDistance,createCameraClearance} from '../src/scene/camera-clearance.ts';
-import {createCameraTrunkGuard} from '../src/scene/camera-trunk-guard.ts';
 import {exteriorHeight} from '../src/world/horizon.js';
 
 const close=(a:number,b:number,epsilon=1e-8)=>assert.ok(Math.abs(a-b)<=epsilon,`${a} != ${b}`);
@@ -36,12 +35,6 @@ function transition(){
   assert.equal(rig.pending(),false,'the first frame is already owned');
   rig.begin('action',from.camera,from.target);
   return {rig,from};
-}
-function trunkFixture(z:number){
-  const root=new THREE.Group(),geometry=new THREE.BoxGeometry(1,8,1),material=new THREE.MeshBasicMaterial();
-  geometry.setAttribute('barkWeight',new THREE.Float32BufferAttribute(new Float32Array(geometry.getAttribute('position').count).fill(1),1));
-  const trunk=new THREE.Mesh(geometry,material);trunk.position.set(0,3,z);trunk.name='camera-test-trunk';root.add(trunk);
-  return {guard:createCameraTrunkGuard(root),dispose(){geometry.dispose();material.dispose();}};
 }
 
 test('a camera handoff starts at the displayed pose, lens and HUD offset without advancing at zero time',()=>{
@@ -205,40 +198,4 @@ test('a focus below a hillside is recovered to safe ground without changing the 
   vectorClose(camera.position.clone().sub(target).normalize(),initialDirection);
   assert.ok(camera.quaternion.angleTo(orientation)<1e-7);
   onOpticalAxis(camera,target);
-});
-
-test('wood clearance inspects the terrain-shortened eye instead of the original distant endpoint',t=>{
-  const fixture=trunkFixture(28);t.after(()=>fixture.dispose());
-  const ground=(_x:number,z:number)=>z>=32?8:0;
-  const {camera,target}=pose([0,3,110],[0,3,0]);
-  const terrainSafe=clearCameraDistance(target,camera.position,ground),observed:number[]=[];
-  const clearance=createCameraClearance(ground,(focus,eye)=>{
-    observed.push(Math.hypot(eye.x-focus.x,eye.y-focus.y,eye.z-focus.z));
-    return fixture.guard.limit(focus,eye);
-  });
-  clearance.update(camera,target,1/60);
-  assert.ok(terrainSafe<40,'terrain must materially shorten the original 110-unit shot');
-  close(observed[0],terrainSafe);
-  close(camera.position.z,27);
-  assert.equal(clearance.stats().limited,true);assert.equal(clearance.pending(),false);
-});
-
-test('the recovering intermediate eye stops at nearby rendered wood and remains settled on later frames',t=>{
-  const fixture=trunkFixture(14);t.after(()=>fixture.dispose());
-  for(const fps of [30,60,120]){
-    let terrainBlocked=true;
-    const {camera,target}=pose([0,3,110],[0,3,0]);
-    const clearance=createCameraClearance((_x,z)=>terrainBlocked&&z>=8?8:0,fixture.guard.limit);
-    clearance.update(camera,target,1/fps);
-    assert.ok(camera.position.z<8);
-    terrainBlocked=false;
-    let contacted=false;
-    for(let frame=0;frame<fps;frame++){
-      camera.position.set(0,3,110);clearance.update(camera,target,1/fps);
-      assert.ok(camera.position.z<13.5,'outward recovery must not cross the same nearby wood face');
-      if(Math.abs(camera.position.z-13)<1e-8)contacted=true;
-      if(contacted){close(camera.position.z,13);assert.equal(clearance.pending(),false,'a stationary wood contact must not keep paused presentation alive');}
-    }
-    assert.equal(contacted,true,'the released terrain distance really recovers as far as the wood');
-  }
 });

@@ -19,7 +19,7 @@ on:
 jobs:
   camera:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +32,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --experimental-strip-types --test tests/camera-control.test.ts tests/camera-handoff-clearance.test.ts tests/camera-trunk-guard.test.ts tests/anchored-overlook.test.ts tests/overlook-optics.test.ts tests/movement.test.ts tests/presentation-loop.test.ts
+      - run: node --experimental-strip-types --test tests/camera-control.test.ts tests/camera-handoff-clearance.test.ts tests/camera-tree-reveal.test.ts tests/anchored-overlook.test.ts tests/overlook-optics.test.ts tests/movement.test.ts tests/presentation-loop.test.ts
       - run: npx playwright install --with-deps chromium
       - run: node tools/verification/camera-controls-browser.mjs
         env:

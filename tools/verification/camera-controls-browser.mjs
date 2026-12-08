@@ -46,6 +46,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const stats=()=>page.evaluate(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current);
 const camera=s=>s.sceneSpace.outdoorCamera;
 const actualYaw=c=>Math.atan2(c.position[0]-c.target[0],c.position[2]-c.target[2]);
+const actualRadius=c=>Math.hypot(...c.position.map((value,index)=>value-c.target[index]));
 const button=name=>page.getByRole('button',{name,exact:true});
 const click=locator=>page.viewportSize().width<600?locator.tap():locator.click();
 const wait=(fn,arg,timeout=90000)=>page.waitForFunction(fn,arg,{timeout,polling:100});
@@ -128,7 +129,8 @@ async function fresh(kind,viewport){
 async function settle(timeout=90000){
   await wait(()=>{const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
     const p=s.sceneSpace.outdoorCamera.overlook;
-    return !s.cameraControl?.handoff?.active&&Math.abs(p.current.yaw-p.desired.yaw)<.001&&Math.abs(p.current.elevation-p.desired.elevation)<.001&&
+    return !s.cameraControl?.handoff?.active&&!s.cameraControl?.clearance?.recovering&&
+      Math.abs(p.current.yaw-p.desired.yaw)<.001&&Math.abs(p.current.elevation-p.desired.elevation)<.001&&
       Math.abs(p.current.zoom-p.desired.zoom)<.001&&Math.abs(p.current.distance-p.desired.distance)<.02;},null,timeout);
 }
 async function capture(name,noPost=false){
@@ -194,11 +196,14 @@ async function housingFlow(name,viewport){
   await step(name+': housing');const flow=await fresh('housing',viewport);
   await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.owner==='housing');
   await settle();
+  const selectedPose=camera(await stats());
   await capture(name+'-housing');await clearTrace();
   await click(button('关闭目标详情'));await settle();
   await step(name+': manual camera after housing');
-  const before=camera(await stats());await cameraTool('镜头左转');await settle();const rotated=camera(await stats());
-  assert.ok(Math.hypot(...rotated.position.map((value,index)=>value-rotated.target[index]))<28,'Closing furniture retains the near camera');
+  const before=camera(await stats());
+  assert.ok(Math.abs(angular(actualYaw(before),actualYaw(selectedPose)))<.03,'Closing furniture preserves its displayed bearing');
+  await cameraTool('镜头左转');await settle();const rotated=camera(await stats());
+  assert.ok(actualRadius(rotated)<28,'Closing furniture retains the near camera');
   assert.ok(angular(actualYaw(rotated),actualYaw(before))<-.04,'Left control changes the visible bearing');
   await closeCamera();await capture(name+'-manually-rotated');flow.checks.push('manual turn changes the visible navigation camera');
   if(viewport.width<600){flow.pinch=await pinchNear(name);flow.checks.push('a real symmetric two-finger pinch changes scale without rotating the camera');}
@@ -221,10 +226,12 @@ async function housingFlow(name,viewport){
   await step(name+': overlook return');
   await clearTrace();await cameraTool('抬高镜头');await cameraTool('抬高镜头');await settle();
   const high=camera(await stats());assert.equal(high.overlook.mode,'overlook');assert.equal(high.overlook.groundReady,false);
+  assert.ok(actualRadius(high)>=high.overlook.desired.distance*.75,'The workbench overlook reaches valley scale without being trapped by foreground trees');
   await capture(name+'-overlook');await closeCamera();
   const highWalk=await movement('KeyS');await settle();const low=camera(await stats());
   assert.equal(low.overlook.groundReady,true);assert.ok(distance(highWalk.before,highWalk.after)>.2);
   assert.ok(Math.abs(angular(actualYaw(high),actualYaw(low)))<.03,'Overlook return preserves bearing');
+  assert.ok(actualRadius(low)>=low.overlook.desired.distance*.75,'Returning from the workbench overlook retains the requested navigation scale');
   await capture(name+'-overlook-return',true);flow.checks.push('high view returns to walking before travel, preserving bearing');
   const samples=await trace(name+'-overlook-transition');
   for(const sample of samples.filter(sample=>!sample.camera.overlook.groundReady))
