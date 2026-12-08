@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { WORLD } from '../src/content/world.ts';
 import { WATER_BUDGET } from '../src/content/scene-props.ts';
 import { riverX } from '../src/world/river.ts';
+import { heightAt } from '../src/world/surface.ts';
 import { buildRiver } from '../src/world/horizon.js';
 import { Resources } from '../src/scene/resources.ts';
 import { createTerrain } from '../src/scene/terrain.ts';
@@ -30,24 +31,28 @@ function creekFixture(extensions = false) {
 
 test('macro-wave normals match numerical surface slopes through shore and distance fades', () => {
   const epsilon = 1e-5;
-  // Stay off derivative discontinuities at authored centerline knots, while
-  // including both shore transitions and the outer geometric fade.
+  // Stay off authored centerline knots. An affine real-bed sample isolates
+  // the analytic depth-fade chain rule from terrain triangle-edge cusps.
   for (const z of [-145, -135, -70, 13, 29, 42, 53, 57.3, 85, 140]) {
     for (const across of [-4.4, -3.8, -3.4, -2, 0, 2, 3.5, 3.85, 4.4]) {
       for (const time of [0, .37, 7.5]) {
-        const x = riverX(z) + across, sample = sampleCreekWave(x, z, time);
-        assert.ok(Object.values(sample).every(Number.isFinite));
-        assert.ok(Math.abs(sample.height) <= .045001, 'the bounded macro field cannot lift a shore-sized wave');
-        const dx = (sampleCreekWave(x + epsilon, z, time).height - sampleCreekWave(x - epsilon, z, time).height) / (2 * epsilon);
-        const dz = (sampleCreekWave(x, z + epsilon, time).height - sampleCreekWave(x, z - epsilon, time).height) / (2 * epsilon);
-        close(sample.dx, dx, 2e-6, `x slope at ${x},${z},${time}`);
-        close(sample.dz, dz, 2e-6, `z slope at ${x},${z},${time}`);
+        const x = riverX(z) + across;
+        for(const depth of [-.1,0,.07,.19,.24,.7]){
+          const bed=(px:number,pz:number)=>({depth:depth+(px-x)*.11-(pz-z)*.08,dx:.11,dz:-.08});
+          const wave=(px:number,pz:number)=>sampleCreekWave(px,pz,time,bed(px,pz)),sample=wave(x,z);
+          assert.ok(Object.values(sample).every(Number.isFinite));
+          assert.ok(Math.abs(sample.height) <= .045001, 'the bounded macro field cannot lift a shore-sized wave');
+          const dx=(wave(x+epsilon,z).height-wave(x-epsilon,z).height)/(2*epsilon);
+          const dz=(wave(x,z+epsilon).height-wave(x,z-epsilon).height)/(2*epsilon);
+          close(sample.dx, dx, 2e-6, `x slope at ${x},${z},${time}, depth ${depth}`);
+          close(sample.dz, dz, 2e-6, `z slope at ${x},${z},${time}, depth ${depth}`);
+        }
       }
     }
   }
 });
 
-test('subdivision preserves the original river edges and sloping continuations without moving their boundaries', () => {
+test('legacy strip subdivision preserves source positions and sloping continuations', () => {
   const resources = new Resources(), { water } = createTerrain(resources);
   const sources = [water.geometry, resources.own(buildRiver(-720, WORLD.minZ).translate(0, -WORLD.waterY, 0)),
     resources.own(buildRiver(WORLD.maxZ, 720).translate(0, -WORLD.waterY, 0))];
@@ -78,16 +83,18 @@ test('subdivision preserves the original river edges and sloping continuations w
           const side = u === 0 ? 'left' : 'right';
           close(x, THREE.MathUtils.lerp(a[1][side].x, b[1][side].x, fraction), 1e-4, 'original bank x');
           close(y, THREE.MathUtils.lerp(a[1][side].y, b[1][side].y, fraction), 1e-5, 'original bank height');
-          for (const seconds of [0, 1.7, 7.5]) {
+          for (const seconds of Math.abs(z)>=150?[0, 1.7, 7.5]:[]) {
             const wave = sampleCreekWave(x, z, seconds);
-            close(wave.height, 0, 1e-8, 'bank displacement');
-            close(wave.dx, 0, 1e-8, 'bank x slope');
-            close(wave.dz, 0, 1e-8, 'bank z slope');
+            close(wave.height, 0, 1e-8, 'distant continuation displacement');
+            close(wave.dx, 0, 1e-8, 'distant continuation x slope');
+            close(wave.dz, 0, 1e-8, 'distant continuation z slope');
           }
           boundaries++;
         }
         assert.ok(boundaries >= ordered.length * 2, 'every original bank row survives');
         assert.ok(output.index && output.index.count > 0);
+        assert.equal(output.getAttribute('streamDepth').count,positions.count,'bed depth survives subdivision');
+        assert.equal(output.getAttribute('streamDepthGradient').count,positions.count,'bed plane gradients reach the shader');
         assert.deepEqual(Array.from(sourcePositions.array), before, 'the authoritative input strip remains untouched');
       } finally { output.dispose(); }
     }
@@ -105,8 +112,8 @@ test('curved foam has finite, upward triangles and stays within the river withou
     for (let i = 0; i < positions.count; i++) {
       assert.ok(fields.getZ(i) >= 0 && fields.getZ(i) <= 1.01, 'coverage is bounded');
       if (fields.getZ(i) > .001) {
-        assert.ok(Math.abs(positions.getX(i) - riverX(positions.getZ(i))) < WORLD.riverHalfWidth,
-          'visible foam remains over the authoritative channel');
+        assert.ok(heightAt(positions.getX(i),positions.getZ(i)) <= WORLD.waterY-.03+2e-5,
+          'visible foam remains above the actual submerged bed and outside dry deposits');
       }
     }
     for (let i = 0; i < indices.count; i += 3) {

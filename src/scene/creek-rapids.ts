@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import { WORLD } from '../content/world.ts';
 import { WATER_BUDGET } from '../content/scene-props.ts';
 import { riverX } from '../world/river.ts';
+import {heightAt} from '../world/surface.ts';
 import type { Resources } from './resources.ts';
 import { sampleCreekWave, CREEK_WAVE_GLSL, type CreekDebugMode } from './creek-surface.ts';
+import {createRockGeometry} from './rock-geometry.ts';
+import {createStoneSurface} from './ground-surface.ts';
+import {clipCreekFoam,creekDropSweepIsWet,creekRockSupportY} from './creek-wet-region.ts';
 
 /** These are the existing nine river stones, with stable placement and identity. */
 export const RAPID_GROUPS = [{ z: 36, offset: -1.1 }, { z: 54, offset: .7 }, { z: 77, offset: -.8 }] as const;
@@ -26,6 +30,7 @@ export function creekDirection(z: number, span = .01) {
 
 type Waterline = { x: number; z: number }[];
 type FoamVertex = { x: number; z: number; lift: number };
+type FoamPoint = FoamVertex & {field: number[]};
 
 /** Intersect the actual transformed stone triangles with the mean water plane. */
 export function stoneWaterline(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): Waterline {
@@ -63,12 +68,14 @@ function radialContact(points: Waterline, x: number, z: number, nx: number, nz: 
 const foamVertexShader = `
 uniform float time;
 attribute vec4 foamField;
+attribute float streamDepth;
+attribute vec2 streamDepthGradient;
 varying vec4 vFoam;
 ${CREEK_WAVE_GLSL}
 void main() {
   vFoam = foamField;
   vec4 world = modelMatrix * vec4(position, 1.0);
-  world.y += creekMacro(world.xz).x;
+  world.y += creekMacro(world.xz,streamDepth,streamDepthGradient).x;
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 const foamFragmentShader = `
@@ -107,39 +114,49 @@ void main() {
 /** One joined foam draw and one reusable droplet batch; no per-frame GPU allocation. */
 export function createCreekRapids(r: Resources) {
   const group = new THREE.Group(); group.name = 'stone-coupled-creek-rapids';
-  const rockGeometry = r.geometry('r5-stream-rock', () => new THREE.IcosahedronGeometry(1, 0));
-  const rocks = r.own(new THREE.InstancedMesh(rockGeometry, r.material('#647b79', .86), RAPID_ROCKS.length));
+  const rockGeometry = r.geometry('r5-stream-rock', () => createRockGeometry('river',1));
+  const rocks = r.own(new THREE.InstancedMesh(rockGeometry, createStoneSurface(r,'#647b79',true), RAPID_ROCKS.length));
   rocks.name = 'nine-existing-rapid-stones'; rocks.receiveShadow = true;
   const transform = new THREE.Object3D();
   const profiles = RAPID_ROCKS.map((rock, i) => {
-    transform.position.set(rock.x, WORLD.waterY - .15, rock.z);
+    transform.position.set(rock.x, 0, rock.z);
     transform.rotation.set(.2, rock.yaw, .1); transform.scale.set(rock.width, rock.height, rock.length); transform.updateMatrix();
+    const positions=rockGeometry.getAttribute('position'),index=rockGeometry.index,triangles=[];
+    for(let j=0;j<(index?.count??positions.count);j+=3)triangles.push([0,1,2].map(k=>
+      new THREE.Vector3().fromBufferAttribute(positions,index?index.getX(j+k):j+k).applyMatrix4(transform.matrix)));
+    transform.position.y=creekRockSupportY(triangles,WORLD.waterY-.15);transform.updateMatrix();
     rocks.setMatrixAt(i, transform.matrix);
     return stoneWaterline(rockGeometry, transform.matrix);
   });
+  const contacts=profiles.map(points=>({
+    x:points.reduce((sum,p)=>sum+p.x,0)/Math.max(1,points.length),
+    z:points.reduce((sum,p)=>sum+p.z,0)/Math.max(1,points.length),
+    wet:points.length>=3&&points.some(p=>heightAt(p.x,p.z)<WORLD.waterY-.03),
+  }));
   group.add(rocks);
 
-  const positions: number[] = [], fields: number[] = [], indices: number[] = [], vertices: FoamVertex[] = [];
+  const fields: number[] = [], indices: number[] = [], vertices: FoamVertex[] = [];
   function vertex(x: number, z: number, lift: number, lateral: number, downstream: number, mask: number, seed: number) {
-    const bank = clamp01((WORLD.riverHalfWidth - Math.abs(x - riverX(z)) - .03) / .35);
-    vertices.push({ x, z, lift }); positions.push(x, WORLD.waterY + lift, z); fields.push(lateral, downstream, mask * bank, seed);
+    // The final bed-plane clipping below owns the shore, including wider bends.
+    vertices.push({ x, z, lift }); fields.push(lateral, downstream, mask, seed);
   }
   function quad(a: number, b: number, c: number, d: number) { indices.push(a, c, b, b, c, d); }
   RAPID_ROCKS.forEach((rock, ri) => {
-    const direction = creekDirection(rock.z), nx = direction.z, nz = -direction.x, seed = hash(ri + 1);
+    const contact=contacts[ri];if(!contact.wet)return;
+    const direction = creekDirection(contact.z), nx = direction.z, nz = -direction.x, seed = hash(ri + 1);
     // A thin, curved collar starts at the actual stone/water intersection. It is
     // strongest on the upstream shoulder; it is never a full white circular rim.
     let start = vertices.length;
     const steps = 40, bands = 4;
     for (let a = 0; a <= steps; a++) {
       const angle = a / steps * TAU, ox = Math.cos(angle), oz = Math.sin(angle);
-      const radius = radialContact(profiles[ri], rock.x, rock.z, ox, oz);
+      const radius = radialContact(profiles[ri], contact.x, contact.z, ox, oz);
       const front = Math.max(0, -(ox * direction.x + oz * direction.z));
       const width = .11 + front * .19 + .035 * Math.sin(angle * 3 + ri);
       for (let band = 0; band <= bands; band++) {
         const t = band / bands, distance = radius * .97 + width * t;
         const mask = Math.sin(Math.PI * t) * (.10 + .90 * front);
-        vertex(rock.x + ox * distance, rock.z + oz * distance, .018 + front * Math.sin(Math.PI * t) * .075,
+        vertex(contact.x + ox * distance, contact.z + oz * distance, .018 + front * Math.sin(Math.PI * t) * .075,
           (ox * nx + oz * nz) * distance, (ox * direction.x + oz * direction.z) * distance, mask, seed);
       }
     }
@@ -149,13 +166,13 @@ export function createCreekRapids(r: Resources) {
     // Two shoulder strands merge into a broken widening lee. The whole patch
     // fades to zero at its boundary and moves with the local bent river track.
     start = vertices.length;
-    const rows = 22, cols = 12, length = 2.8 + seed * 1.5;
+    const rows = 18, cols = 8, length = 2.8 + seed * 1.5;
     for (let j = 0; j <= rows; j++) {
       const progress = j / rows, distance = .3 + progress * length;
-      const z = rock.z + distance * direction.z;
+      const z = contact.z + distance * direction.z;
       const local = creekDirection(z, 1.2), normal = { x: local.z, z: -local.x };
-      const centerX = riverX(z) + rock.x - riverX(rock.z);
-      const radius = radialContact(profiles[ri], rock.x, rock.z, nx, nz);
+      const centerX = riverX(z) + contact.x - riverX(contact.z);
+      const radius = radialContact(profiles[ri], contact.x, contact.z, nx, nz);
       const halfWidth = radius + .18 + progress * .30;
       for (let k = 0; k <= cols; k++) {
         const cross = k / cols * 2 - 1, lateral = cross * halfWidth;
@@ -170,28 +187,60 @@ export function createCreekRapids(r: Resources) {
       const p = start + j * (cols + 1) + k; quad(p, p + 1, p + cols + 1, p + cols + 2);
     }
   });
+  const wetPositions: number[] = [], wetFields: number[] = [], wetDepths: number[] = [], wetGradients: number[] = [], wetIndices: number[] = [];
+  const wetVertices = new Map<string,number>();
+  const interpolateFoam = (a: FoamPoint, b: FoamPoint, t: number): FoamPoint => ({
+    x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, lift: a.lift + (b.lift - a.lift) * t,
+    field: a.field.map((value,j) => value + (b.field[j] - value) * t),
+  });
+  for(let i=0;i<indices.length;i+=3){
+    const triangle = indices.slice(i,i+3).map(index => ({...vertices[index],field:fields.slice(index*4,index*4+4)}));
+    for(const piece of clipCreekFoam(triangle,interpolateFoam)) for(let j=1;j<piece.vertices.length-1;j++){
+      const [a,b,c]=[piece.vertices[0],piece.vertices[j],piece.vertices[j+1]];
+      if((b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z)<=1e-8)continue;
+      for(const index of [0,j,j+1]){
+        const p=piece.vertices[index];
+        // Share only identical submitted attributes; depth-gradient creases and
+        // independent wake fields keep separate vertices at the same position.
+        const key=[p.x,WORLD.waterY+p.lift,p.z,...p.field,piece.depths[index],...piece.depthGradient].map(Math.fround).join(',');
+        let vertex=wetVertices.get(key);
+        if(vertex===undefined){
+          vertex=wetDepths.length;wetVertices.set(key,vertex);
+          wetPositions.push(p.x,WORLD.waterY+p.lift,p.z);wetFields.push(...p.field);
+          wetDepths.push(piece.depths[index]);wetGradients.push(...piece.depthGradient);
+        }
+        wetIndices.push(vertex);
+      }
+    }
+  }
   const foamGeometry = r.own(new THREE.BufferGeometry());
-  foamGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  foamGeometry.setAttribute('foamField', new THREE.Float32BufferAttribute(fields, 4)); foamGeometry.setIndex(indices);
+  foamGeometry.setAttribute('position', new THREE.Float32BufferAttribute(wetPositions, 3));
+  foamGeometry.setAttribute('foamField', new THREE.Float32BufferAttribute(wetFields, 4));
+  foamGeometry.setAttribute('streamDepth',new THREE.Float32BufferAttribute(wetDepths,1));
+  foamGeometry.setAttribute('streamDepthGradient',new THREE.Float32BufferAttribute(wetGradients,2));
+  foamGeometry.setIndex(wetIndices);
   foamGeometry.computeBoundingBox(); foamGeometry.boundingBox!.expandByScalar(.15); foamGeometry.computeBoundingSphere(); foamGeometry.boundingSphere!.radius += .15;
   const foamMaterial = r.own(new THREE.ShaderMaterial({ name: 'advected-stone-foam', vertexShader: foamVertexShader, fragmentShader: foamFragmentShader,
     uniforms: { time: { value: 0 }, day: { value: 1 }, debugMode: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  const foam = new THREE.Mesh(foamGeometry, foamMaterial); foam.name = 'waterline-collars-and-lee-foam'; group.add(foam);
+  const foam = new THREE.Mesh(foamGeometry, foamMaterial); foam.name = 'waterline-collars-and-lee-foam'; foam.renderOrder=2; group.add(foam);
   const sprayMaterial = r.own(new THREE.MeshStandardMaterial({ name: 'small-translucent-water-drops', color: '#a5d4d4', roughness: .10,
     metalness: 0, transparent: true, opacity: .46, depthWrite: false }));
   const spray = r.own(new THREE.InstancedMesh(r.geometry('creek-rounded-drops', () => new THREE.SphereGeometry(1, 7, 5)), sprayMaterial, DROP_COUNT));
-  spray.instanceMatrix.setUsage(THREE.DynamicDrawUsage); spray.name = 'rock-shoulder-spray'; group.add(spray);
+  spray.instanceMatrix.setUsage(THREE.DynamicDrawUsage); spray.name = 'rock-shoulder-spray'; spray.renderOrder=3; group.add(spray);
   const emitters = Array.from({ length: DROP_COUNT }, (_, i) => {
-    const ri = i % RAPID_ROCKS.length, rock = RAPID_ROCKS[ri], direction = creekDirection(rock.z);
+    const ri = i % RAPID_ROCKS.length, contact=contacts[ri];if(!contact.wet)return null;
+    const direction = creekDirection(contact.z);
     const side = hash(i * 3 + 12) < .5 ? -1 : 1;
     const nx = direction.z * side, nz = -direction.x * side;
     const ox = nx * .86 - direction.x * .51, oz = nz * .86 - direction.z * .51;
-    const radius = radialContact(profiles[ri], rock.x, rock.z, ox, oz);
-    return { rock: ri, x: rock.x + ox * (radius + .025), z: rock.z + oz * (radius + .025),
+    const radius = radialContact(profiles[ri], contact.x, contact.z, ox, oz);
+    if(heightAt(contact.x+ox*radius,contact.z+oz*radius)>WORLD.waterY-.03)return null;
+    return { rock: ri, x: contact.x + ox * (radius + .025), z: contact.z + oz * (radius + .025),
       vx: ox * (.35 + hash(i + 81) * .35) + direction.x * .7,
       vz: oz * (.35 + hash(i + 81) * .35) + direction.z * .7,
       life: .48 + hash(i + 27) * .3, phase: hash(i + 42), radius: (.017 + hash(i + 17) * .018) * .68 };
-  });
+  }).filter(e=>e!==null).filter(e=>creekDropSweepIsWet(e.x,e.z,e.vx*e.life,e.vz*e.life,e.radius*1.8));
+  spray.count=emitters.length;
   const dropUp = new THREE.Vector3(0, 1, 0), dropVelocity = new THREE.Vector3();
   let time = 0, mode: CreekDebugMode = 'final';
   function update(seconds: number, day: number) {
@@ -215,8 +264,8 @@ export function createCreekRapids(r: Resources) {
   update(0, 1);
   return { group, update,
     setDebugMode(value: CreekDebugMode) { mode = value; foam.visible = value === 'final' || value === 'foam'; spray.visible = value === 'final'; foamMaterial.uniforms.debugMode.value = value === 'foam' ? 1 : 0; },
-    stats: () => ({ rocks: rocks.count, spray: spray.count, foam: 1, foamTriangles: indices.length / 3,
-      foamVertices: vertices.length, emitters: emitters.length, contactPoints: profiles.map(p => p.length), visualTime: time, debugMode: mode,
+    stats: () => ({ rocks: rocks.count, spray: spray.count, sprayCapacity: DROP_COUNT, foam: 1, foamTriangles: wetIndices.length / 3,
+      foamVertices: wetDepths.length, emitters: emitters.length, wetRocks:contacts.filter(p=>p.wet).length, contactPoints: profiles.map(p => p.length), visualTime: time, debugMode: mode,
       simulation: 'authored-stone-wakes', extraRenderTargets: 0 }),
   };
 }

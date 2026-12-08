@@ -2,19 +2,28 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { WATER_BUDGET } from '../content/scene-props.ts';
 import type { Resources } from './resources.ts';
-import { buildCreekSurfaceGeometry, createCreekShader, CREEK_DEBUG_MODES, type CreekDebugMode } from './creek-surface.ts';
+import { buildCreekSurfaceGeometry, buildCreekWaterSurfaces, createCreekShader, CREEK_DEBUG_MODES, type CreekDebugMode } from './creek-surface.ts';
 import { createCreekRapids } from './creek-rapids.ts';
 
 type CreekLighting = {sunDirection: THREE.Vector3; sunColor: THREE.Color; sunIntensity: number};
 
-export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE.BufferGeometry[] = []) {
+export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE.BufferGeometry[] = [], terrain?:{ground:THREE.BufferGeometry;apron:THREE.BufferGeometry}) {
   const group = new THREE.Group(); group.name = 'reflective-creek-and-rapids';
+  const waterDomain=terrain?buildCreekWaterSurfaces(terrain.ground,terrain.apron):null;
+  if(waterDomain){
+    // The hidden navigation pick surface shares the exact visible footprint.
+    // Its previous cached geometry remains owned by Resources.
+    surface.geometry=r.own(waterDomain.main);
+    extensions=waterDomain.extensions.map(geometry=>r.own(geometry));
+  }
   const geometry = r.own(buildCreekSurfaceGeometry(surface.geometry).rotateX(Math.PI / 2));
   const reflector = new Reflector(geometry, { textureWidth: WATER_BUDGET.desktopSize, textureHeight: WATER_BUDGET.desktopSize,
     multisample: 0, clipBias: .005, shader: createCreekShader() });
   reflector.rotation.x = -Math.PI / 2; reflector.position.copy(surface.position);
   reflector.name = 'bounded-planar-river-reflection'; group.add(reflector);
   const material = reflector.material as THREE.ShaderMaterial; r.own(material);
+  // The authoritative bed and deposited bars remain visible through shallow water.
+  material.transparent = true; material.depthWrite = false;
   const reflectionTarget = r.own(reflector.getRenderTarget()); surface.visible = false;
   const extensionMeshes = extensions.map((extension, i) => {
     const mesh = new THREE.Mesh(r.own(buildCreekSurfaceGeometry(extension).rotateX(Math.PI / 2)), material);
@@ -90,7 +99,7 @@ export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE
     invalidate() { invalidated = true; },
     stats: () => ({ reflectionSize: mobile ? WATER_BUDGET.mobileSize : WATER_BUDGET.desktopSize,
       interval: mobile ? WATER_BUDGET.mobileInterval : WATER_BUDGET.interval, reflectionPasses: passes,
-      renderTargets: 1, surfaceTriangles, rocks: rapids.stats().rocks, spray: rapids.stats().spray,
+      renderTargets: 1, surfaceTriangles, waterDomain:waterDomain?.stats??null, rocks: rapids.stats().rocks, spray: rapids.stats().spray,
       foam: rapids.stats().foam, rapids: rapids.stats(), visualTime, debugMode, enabled, disposed }),
     dispose() {
       if (disposed) return; disposed = true; surface.visible = true; group.removeFromParent(); group.clear();

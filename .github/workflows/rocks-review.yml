@@ -1,0 +1,69 @@
+name: Close Terrain Rocks
+on:
+  pull_request:
+    paths:
+      - 'src/content/rocks.ts'
+      - 'src/world/rock-layout.ts'
+      - 'src/scene/rock-geometry.ts'
+      - 'src/scene/terrain-rocks.ts'
+      - 'src/scene/terrain.ts'
+      - 'src/scene/landscape-props.js'
+      - 'src/scene/understory.js'
+      - 'src/scene/creek.ts'
+      - 'src/content/scene-props.ts'
+      - 'tools/verification/rocks-review.mjs'
+      - 'tests/rock-*.test.ts'
+      - '.github/workflows/rocks-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rocks-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rocks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Verify rock geometry, terrain contact, clearances and resources
+        run: |
+          node --experimental-strip-types --test tests/rock-geometry.test.ts tests/rock-layout.test.ts tests/movement.test.ts tests/terrain.test.ts
+          npm run verify:assets
+          npm run build
+      - name: Select runner browser and Chinese fonts
+        run: |
+          if review_browser=$(command -v google-chrome || command -v chromium); then
+            echo "HOW_BROWSER_EXECUTABLE=$review_browser" >> "$GITHUB_ENV"
+            "$review_browser" --version
+          else
+            npm exec -- playwright install --with-deps chromium
+          fi
+          if [[ -z "$(fc-list :lang=zh -f '%{family}')" ]]; then
+            sudo apt-get install -y -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 fonts-noto-cjk
+          fi
+      - name: Inspect close rocks in the actual game
+        run: node tools/verification/rocks-review.mjs
+        env:
+          ROCK_REVIEW_SUITE: ${{ matrix.suite }}
+          ROCK_EVIDENCE_DIR: ${{ runner.temp }}/how-rocks
+          SOURCE_REVISION: ${{ github.sha }}
+      - name: Upload real game frames and measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: close-rocks-${{ matrix.suite }}
+          path: ${{ runner.temp }}/how-rocks/
+          if-no-files-found: warn
+          retention-days: 14

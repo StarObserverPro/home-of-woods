@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import {createSign} from './wayfinding-sign.ts';
 import {heightAt} from '../world/surface.ts';
 import {random,riverX,riverY,ROUTES,portalFrame} from '../world/horizon.js';
+import {createTerrainRockBatches} from './terrain-rocks.ts';
+import {rockFootprintImpassable} from '../world/rock-layout.ts';
 const ownMesh=(r,geometry,material,name)=>{const mesh=new THREE.Mesh(r.own(geometry),material);mesh.name=name;return mesh;};
 export function createRocks(r,sample){
- const group=new THREE.Group(),rng=random(3821),dummy=new THREE.Object3D(),positions=[];
+ const group=new THREE.Group(),rng=random(3821),positions=[];
  // Existing river banks, distant floodplain, and termini use the same height field.
  for(let i=0;i<235;i++){
   const z=-470+rng()*1040,x=riverX(z)+(rng()<.5?-1:1)*(7+rng()*12);
@@ -15,10 +17,16 @@ export function createRocks(r,sample){
  for(const route of ROUTES)if(route.gate){
   const {x,z,nx,nz}=portalFrame(route);for(const side of [-1,1]){const px=x+nx*side*4.2,pz=z+nz*side*4.2;positions.push({x:px,y:sample(px,pz)-.3,z:pz,s:2.1,ry:side*.7});}
  }
- const geo=r.own(new THREE.IcosahedronGeometry(1,0)),mat=r.own(new THREE.MeshStandardMaterial({color:'#a2aaa0',roughness:.94,flatShading:true}));
- const mesh=new THREE.InstancedMesh(geo,mat,positions.length);
- positions.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(.1,p.ry,.1);dummy.scale.set(p.s,p.s*.66,p.s*.87);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
- mesh.receiveShadow=true;mesh.castShadow=true;mesh.computeBoundingSphere();r.own(mesh);group.name='riverbank-and-portal-rocks';group.add(mesh);return group;
+ const near=[],far=[];
+ positions.forEach((p,i)=>{
+  const distant=Math.max(Math.abs(p.x),Math.abs(p.z))>150,radius=p.s*.9;
+  const placement={id:`bank-rock-${i}`,x:p.x,z:p.z,radius,height:p.s*.71,aspect:.87,yaw:p.ry,
+   kind:'river',variant:i%3,tint:.93+(i%5)*.027,role:'bank',
+   ...(!distant&&!rockFootprintImpassable(p.x,p.z,radius*1.12)?{maxExposure:.22}:{})};
+  (distant?far:near).push(placement);
+ });
+ const local=createTerrainRockBatches(r,near,sample,{name:'near-riverbank-rocks',seed:3821,outerRiver:true}),outer=createTerrainRockBatches(r,far,sample,{name:'distant-riverbank-rocks',distant:true,seed:3821,outerRiver:true});
+ group.name='riverbank-and-portal-rocks';group.add(local.group,outer.group);group.userData.rocks={near:local.stats(),far:outer.stats()};return group;
 }
 export function portalProps(r,sample){
  const group=new THREE.Group(),wood=r.material('#756447',.95),box=r.geometry('portal-unit',()=>new THREE.BoxGeometry(1,1,1));

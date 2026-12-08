@@ -1,5 +1,7 @@
 # 运行时、数据与资源管理
 
+近景散石的固定规划由 `world/rock-layout.ts` 消费现有道路、树位和地表；`scene/terrain-rocks.ts` 对真实几何足迹取样，保持大石的可见轮廓在已有碰撞内，低矮嵌石使用单独露地上限。三类九种形体共享 320/120 三角的模板，静态实例按物理尺寸及内外区域选档，转镜头不换形或重抽。复用原循环、光照、天气与 Resources，不增加纹理或后处理目标。`?inspect=1&rockDebug=wireframe|normals|habitat` 与 `rocksCamp/rocksSlope/rocksBank/rocksDetail/rocksFar` 主游戏观察位用于诊断，`rocksBankPhone/rocksDetailPhone` 提供竖屏构图；`stats.rocks` 记录提交容量和接地值。实际验证与 PR #61 整合边界见[近景散石](scopes/terrain-aware-close-rocks.md)。
+
 人物的 `character-liveliness` 在当前场景时钟内运行：撤销上次叠加后采样原动作/IK，最后添加可用的上半身微动。根与脚底不漂移，工作/持物动作优先，J01 复用原眨眼材质；暂停及减少动态效果沿用既有控制。当前实现与实际验证见 [人物待机](scopes/character-unification.md)。
 
 2026-11-23 Rainier 山麓表现接入：地域权重仍消费唯一地表；空气透视消费共享太阳、天光与天气；高位导航镜头加入按画幅适配的广角和克制的前后焦外。默认远林仍为 `mass`，`farForest=impostor` 提供图集 A/B。实现、成本估算、诊断入口及实际 GPU 验证状态统一维护在 [Rainier 渲染实现](RAINIER_RENDERING.md)；生态来源及美术缩尺见 [生态原型](RAINIER_ECOLOGY.md)。本轮不改变经营树 ID、资源和存档所有权。
@@ -17,6 +19,8 @@
 对应 HOW-BASELINE-1.0。M0 与有限采伐的 R4 实现已获用户授权回接工作分支，已通过 PR #3/#4 合并至 main，未部署；原 R4 验证与主体回接验证分开记录。本文保留后续 M1/M2 的契约，并标明当前已经存在的所有者。参考水晶花园的库存事务、主循环、道具生命周期和交互注册，不移植其他项目业务或私有记录。
 
 ## 当前实现
+
+点击导航由 `domain/navigation.planNavigation` 同时给出精确目的地、经过检查的路线和不可达原因；已有交互的 `findPath` 复用此规则。`domain/movement` 按真实位移转向并连续消费已到节点，`route-progress` 只在实际移动步内检测停滞，同一意图最多重规划一次。`scene/navigation-feedback` 消费剩余路线及会话内预览/结果，复用 Resources 与现有渲染循环；提示寿命使用未缩放的循环时间，悬停定时器只合并输入，不推进模拟。道路路基、人物接地和箭头均读取同一地表；拒绝水面落点的红叉可显示在水面上，其高度不参与通行判定。范围与验证见 [点击寻路](scopes/readable-navigation.md)。
 
 采集支线新增 content/items、qualities、gatherables、assets，world/gathering-layout，domain/gathering-registry、gathering、gathering-view、inventory，app/player-actions 和 scene/gathering-presentation、interaction-registry。固定来源、库存、动作与恢复记录进入唯一 GameState；枝杈、蘑菇与原木统一由 inventory 按物品和品质持有，forestry 只持有林业额度与树木状态。app 同步复核并提交，场景不发物品。职责、动作契约和正式恢复未启用的边界见 [GATHERING_GUIDE](GATHERING_GUIDE.md)。
 

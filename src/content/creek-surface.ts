@@ -2,10 +2,12 @@
 export const CREEK_SURFACE = {
   transverseSegments: 12,
   longitudinalSpacing: .48,
-  // The existing two-unit strip approximates odd-z channel corners by up to .527.
-  // This flat collar keeps even those original bank vertices at their exact height.
-  shoreFadeStart: 3.1,
-  shoreFadeEnd: 3.9,
+  // Actual bed depth controls the shoreline, including exposed bars and side channels.
+  shoreDepth: .24,
+  nearMaxEdge: 1,
+  primaryWaveCycles: .33,
+  secondaryWaveCycles: .45,
+  tertiaryWaveCycles: .49,
   geometryFadeStart: 125,
   geometryFadeEnd: 150,
 } as const;

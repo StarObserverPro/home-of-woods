@@ -1,5 +1,5 @@
 import { CABIN, GIANT, HOME, TENT, WORLD_SEED } from "../content/world.ts";
-import { heightAt, pathDistance, riverX, slopeAt } from "./surface.ts";
+import { layoutBaseHeightAt, pathDistance, riverX, layoutBaseSlopeAt } from "./surface.ts";
 import {CAMP_VISITOR} from '../content/characters.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {LOG_SHELTER_POSTS} from '../content/weather.ts';
@@ -84,8 +84,8 @@ export function makeTrees(seed = WORLD_SEED): Tree[] {
         pathDistance(x, z) < 6 ||
         Math.hypot((x - HOME.x)*.85, (z - HOME.z)*.7) < 23 ||
         Math.hypot(x - GIANT.x, z - GIANT.z) < 14 ||
-        heightAt(x, z) < 2 ||
-        slopeAt(x, z) > 1.3)
+        layoutBaseHeightAt(x, z) < 2 ||
+        layoutBaseSlopeAt(x, z) > 1.3)
       )
         continue;
       // Keep the camp's east-facing view corridor open.
@@ -93,7 +93,7 @@ export function makeTrees(seed = WORLD_SEED): Tree[] {
       const regionId=regionAt(x,z);
       const bridgeClear=Math.abs(z-CREEK_BRIDGE.west.z)<7&&x>CREEK_BRIDGE.west.x-5&&x<CREEK_BRIDGE.east.x+6;
       const region=REGIONS.find(r=>r.id===regionId);
-      const managed=!!region&&Math.abs(x-riverX(z))>8&&(region.managedSlope===null||slopeAt(x,z)<region.managedSlope)&&!bridgeClear;
+      const managed=!!region&&Math.abs(x-riverX(z))>8&&(region.managedSlope===null||layoutBaseSlopeAt(x,z)<region.managedSlope)&&!bridgeClear;
       const role=managed?'managed':'scenery';
       trees.push({
         id,

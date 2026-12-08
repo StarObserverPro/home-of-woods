@@ -1,6 +1,7 @@
 import {CABIN,TENT} from './world.ts';
 import type {OfferingMode} from './altar.ts';
 import {runtimeModelEnabled} from './assets.ts';
+import {ROCK_VIEWS} from './rocks.ts';
 export const CAMP_PROPS = {
   // Keep a clear open strip between the hearth, canvas and both wood stores.
   fire: {id:'camp-fire',x:-35,z:14,radius:1.6},
@@ -15,6 +16,7 @@ export type SceneAppearance = {hour:number;fire:boolean;altar:AltarState;offerin
 /** Visual candidate only; the M2 calendar and resource renewal use their own explicit rules. */
 export const VISUAL_DAY_SECONDS=1200;
 export const VIEWS = {
+  ...ROCK_VIEWS,
   horizon:{label:'营地望远山',target:[-8, 90, -130],yaw:-0.071027,elevation:-0.066924,distance:254.208576,zoom:1},
   upstream:{label:'溪谷上游',target:[120, 18, -40],yaw:-0.726642,elevation:0.330653,distance:190.968584,zoom:1},
   downstream:{label:'溪谷下游',target:[-90, 6, 140],yaw:2.018316,elevation:0.371386,distance:148.798521,zoom:1},
