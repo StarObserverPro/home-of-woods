@@ -223,6 +223,7 @@ export async function runNavigationReview(){
   await fs.mkdir(out,{recursive:true});
   const report={status:'running',origin,startedAt:new Date().toISOString(),
     revision:process.env.SOURCE_REVISION??execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
+    workingTreeChanges:execFileSync('git',['diff','--name-only','HEAD'],{cwd:root,encoding:'utf8'}).trim().split('\n').filter(Boolean),
     inputs:{seed:104729,hour:14,dpr:1,startupViewport:{width:320,height:240},desktop:{width:960,height:640},phone:{width:390,height:844}},
     limits:['Real mouse/touch events select routes; no actor, route, camera or save state is injected.',
       'Travel is sampled in bounded five-second calls to the existing fixed-step inspection owner, not a second simulation or RAF.',
@@ -248,6 +249,19 @@ export async function runNavigationReview(){
   };
   const capture=async(name,options)=>{const result=await captureFrame(page,out,name,options);report.frames.push(result.frame);report.holds.push(result.hold);await checkpoint();return result.state;};
   const settle=async name=>{phase=name;await checkpoint();report.cameraSettles.push({name,...await settleCamera(page)});await checkpoint();};
+  const frameViewport=async(name,viewport)=>{
+    // Normal navigation depends on aspect/mobile, not absolute CSS size.
+    // Settle at the same aspect with fewer software-rendered pixels, then draw
+    // the real full-size scene once through its existing held renderer.
+    const compact=viewport.width<viewport.height?{width:195,height:422}:{width:384,height:256};
+    await resizeHeld(page,compact);await settle(name);
+    const before=(await readState(page)).sceneSpace.outdoorCamera;
+    await resizeHeld(page,viewport);
+    const after=(await readState(page)).sceneSpace.outdoorCamera;
+    for(const key of ['position','target'])assert.ok(Math.hypot(...before[key].map((v,i)=>v-after[key][i]))<.002,'Same-aspect resize preserves '+key);
+    assert.ok(Math.abs(before.fov-after.fov)<1e-4&&Math.abs(before.aspect-after.aspect)<1e-6,'Same-aspect resize preserves projection');
+    report.cameraSettles.at(-1).fullViewport={viewport,camera:after};
+  };
   try{
     await checkpoint();
     if(!process.env.HOW_REVIEW_ORIGIN){
@@ -294,7 +308,7 @@ export async function runNavigationReview(){
     assert.equal((await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.read())).owners.manualPause,false);
     await page.locator('details.diagnostics').evaluate(element=>{element.style.display='none';});
     phase='desktop resize';await checkpoint();
-    await resizeHeld(page,report.inputs.desktop);await settle('desktop camera settle');await capture('desktop-initial');
+    await frameViewport('desktop camera settle',report.inputs.desktop);await capture('desktop-initial');
 
     phase='desktop hover';await checkpoint();
     await waitState(page,()=>{
@@ -322,9 +336,9 @@ export async function runNavigationReview(){
     report.flows.push({name:'desktop-click',clicked,plannedRoute:state.worldState.route});await capture('desktop-route');
     phase='desktop sampled arrival';await checkpoint();await resizeHeld(page,report.inputs.startupViewport);
     report.flows.push({name:'desktop-travel',...await advanceToDestination(page,{target:clicked})});
-    await capture('desktop-arrived',{viewport:report.inputs.desktop});
+    await frameViewport('water camera settle',report.inputs.desktop);await capture('desktop-arrived');
 
-    await settle('water camera settle');phase='water refusal';await checkpoint();
+    phase='water refusal';await checkpoint();
     const water=await page.evaluate(async()=>{const {riverX}=await import('/src/world/surface.ts');const {WORLD}=await import('/src/content/world.ts');return {x:riverX(58),y:WORLD.waterY,z:58};});
     const waterScreen=await projectGround(page,water);assert.ok(waterScreen.visible&&waterScreen.canvasHit,'Actual water surface is visible');
     const shore=await readState(page);await page.mouse.click(waterScreen.x,waterScreen.y);
@@ -335,7 +349,7 @@ export async function runNavigationReview(){
     report.flows.push({name:'water-refusal',point:water,screen:waterScreen,reason,feedback:state.navigationFeedback});await capture('desktop-water-blocked');
 
     phase='phone resize';await checkpoint();
-    await resizeHeld(page,report.inputs.phone);await settle('phone camera settle');await capture('phone-initial');
+    await frameViewport('phone camera settle',report.inputs.phone);await capture('phone-initial');
     const phoneGoal={x:-20,z:54},touch=await projectGround(page,phoneGoal);assert.ok(touch.visible&&touch.canvasHit,'Phone road point is visible and unobscured');
     phase='phone touch';report.phoneTouchProjection=touch;await checkpoint();const cdp=await context.newCDPSession(page);
     try{await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:touch.x,y:touch.y,radiusX:1,radiusY:1,force:1}]});
@@ -344,7 +358,8 @@ export async function runNavigationReview(){
     state=await readState(page);const touched=state.worldState.route.at(-1);assert.ok(distance(touched,phoneGoal)<.08,'Touch keeps the requested ground point');
     report.flows.push({name:'phone-touch',screen:touch,destination:touched,route:state.worldState.route,message:await page.locator('.hud-notices .message').innerText()});await capture('phone-route');
     phase='phone sampled arrival';await checkpoint();await resizeHeld(page,report.inputs.startupViewport);
-    report.flows.push({name:'phone-travel',...await advanceToDestination(page,{target:touched})});await capture('phone-arrived',{viewport:report.inputs.phone});
+    report.flows.push({name:'phone-travel',...await advanceToDestination(page,{target:touched})});
+    await frameViewport('phone arrival camera settle',report.inputs.phone);await capture('phone-arrived');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal phone overflow');
     const acceptedEntryErrors=report.errors.filter(error=>report.entryAttempts.length===1&&error.phase==='startup'&&error.source!=='crash'&&/山谷的第一帧未能绘制/.test(error.message));
     report.acceptedEntryErrors=acceptedEntryErrors;
