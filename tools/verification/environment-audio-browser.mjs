@@ -17,6 +17,45 @@ export async function reviewEnvironmentAudio({page, context, out, name, viewport
   const diagnostics = async show => page.locator('details.diagnostics').evaluate((element, show) => {
     element.style.display = show ? '' : 'none'; if (show) element.open = true;
   }, show);
+  const screenshotState = () => page.evaluate(() => {
+    const current = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
+    const hold = window.__HOW_CAPTURE_HOLD__.read();
+    return {loop:hold.loop, owners:hold.owners, frameWork:current?.frameWork,
+      audio:window.__HOW_AUDIO_REVIEW__.read(), viewport:{width:innerWidth,height:innerHeight},
+      menuVisible:!!document.querySelector('.environment-audio-controls')?.getBoundingClientRect().width};
+  });
+  const screenshot = async suffix => {
+    // Read the actual composited viewport, as the existing Timber review does.
+    // Playwright's screenshot preparation may wait for RAF stability even when
+    // the real presentation loop is stopped under software rendering.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await wait(() => {
+        const current = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
+        return document.fonts.status === 'loaded' && current?.frameWork?.pending === 0 &&
+          window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+      });
+      const before = await screenshotState();
+      assert.equal(before.owners.manualPause, true); assert.equal(before.menuVisible, true);
+      assert.deepEqual(before.viewport, viewport); assert.equal(before.audio.volume, .3);
+      const session = await context.newCDPSession(page);
+      let timer;
+      try {
+        const frame = await Promise.race([
+          session.send('Page.captureScreenshot', {format:'png',fromSurface:true,captureBeyondViewport:false}),
+          new Promise((_, reject) => {timer = setTimeout(() => {
+            const error = new Error('Composited audio-menu screenshot timed out after 45000ms');
+            error.name = 'TimeoutError'; reject(error);
+          }, 45000);}),
+        ]);
+        await fs.writeFile(path.join(out, name + '-environment-audio-' + suffix + '.png'), Buffer.from(frame.data, 'base64'));
+        return;
+      } catch (error) {
+        report.screenshotAttempts ??= [];
+        report.screenshotAttempts.push({suffix,attempt,error:String(error),before,after:await screenshotState()});
+        if (error.name !== 'TimeoutError' || attempt === 2) throw error;
+      } finally {clearTimeout(timer); await session.detach().catch(() => {});}
+    }
+  };
   const pause = async () => {
     const paused = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.read().owners.manualPause);
     if (!paused) await button('暂停').click();
@@ -71,10 +110,10 @@ export async function reviewEnvironmentAudio({page, context, out, name, viewport
       assert.ok(Math.abs(value.left-grid.content.left) <= 1, key + ': shared content left edge');
       assert.ok(Math.abs(value.right-grid.content.right) <= 1, key + ': shared content right edge');
     }
-    await page.screenshot({path:path.join(out, name + '-environment-audio-menu.png')});
+    await screenshot('menu');
     await page.locator('main[data-how-ui="timber"]').evaluate(element => {element.dataset.uiGridDebug = 'true';});
     await wait(() => !!document.querySelector('[data-ui-grid-overlay] svg'));
-    await page.screenshot({path:path.join(out, name + '-environment-audio-grid.png')});
+    await screenshot('grid');
     await page.locator('main[data-how-ui="timber"]').evaluate(element => {delete element.dataset.uiGridDebug;});
     await wait(() => !document.querySelector('[data-ui-grid-overlay]'));
     report.checks.push({name:'actual-volume-control', volume:(await read()).volume});
@@ -157,6 +196,11 @@ export async function reviewEnvironmentAudio({page, context, out, name, viewport
     await wait(() => {const s = window.__HOW_PREVIOUS_AUDIO_REVIEW__.read(); return s.disposed && s.liveSources === 0 && s.liveNodes === 0 && s.contextState === 'closed';});
     report.disposed = await page.evaluate(() => window.__HOW_PREVIOUS_AUDIO_REVIEW__.read());
     await wait(() => window.__HOW_AUDIO_REVIEW__ && window.__HOW_AUDIO_REVIEW__ !== window.__HOW_PREVIOUS_AUDIO_REVIEW__);
+    report.reentryBeforeReady = await read();
+    // The new owner is registered before the real entry countdown finishes.
+    // App applies presentation preferences at admission, so inspect the user-
+    // accessible scene after that boundary rather than accepting its defaults.
+    await page.locator('.game-entry').waitFor({state:'hidden', timeout:120000});
     const reentered = await read();
     assert.equal(reentered.enabled, false); assert.equal(reentered.liveSources, 0);
     assert.equal(reentered.contextState, 'uninitialized');
