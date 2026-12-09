@@ -13,6 +13,13 @@ import {heightAt} from '../src/world/surface.ts';
 import {BENCH_SEATING,STUMP_SEATING} from '../src/content/seating.ts';
 import {DINING_SEAT} from '../src/content/scene-props.ts';
 
+const visiblePacks=(root:THREE.Object3D)=>{
+  const packs=new Set<THREE.Object3D>();
+  for(const {mesh} of posedMeshes(root))for(let node:THREE.Object3D|null=mesh;node;node=node.parent){
+    if(node.userData.equipment==='backpack'){packs.add(node);break;}
+  }
+  return packs.size;
+};
 function furnitureInnerVolumes(geometry:GeometrySpec){
   const box=(id:string,x:number,y:number,z:number,cx:number,cy:number,cz:number)=>({id,box:new THREE.Box3(new THREE.Vector3(cx-x/2,cy-y/2,cz-z/2),new THREE.Vector3(cx+x/2,cy+y/2,cz+z/2)).expandByScalar(-.015)});
   const p=geometry.parameters,length=p.length as number,width=p.width as number,height=p.height as number,inset=p.supportInset as number;
@@ -33,6 +40,7 @@ test('actual skinned body and starter garments clear seat, backrest and every su
     const sampleTime=checked*3;
     life.restorePose();actors.setReading(true,spot.seat);actors.update(state,index%2===0,sampleTime+1.2);life.setReading(true);life.update(state,0,index%2===0);actors.player.updateMatrixWorld(true);
     const modelMatrix=new THREE.Matrix4().makeRotationY(rotation).setPosition(anchor.x,heightAt(anchor.x,anchor.z)+BENCH_SEATING.baseOffset,anchor.z),frame=modelMatrix.clone().invert();
+    assert.equal(visiblePacks(body),0,'the pack is visually stowed while sitting, rather than piercing the chair');
     const reports=penetrationReport(body,furnitureInnerVolumes(geometry),frame);
     assert.deepEqual(reports.filter(report=>report.vertices||report.triangles),[],JSON.stringify({length,width,height,supportCount,rotation,reports}));
     const posed=posedMeshes(body,frame),hips=posed.flatMap(mesh=>mesh.vertices).filter(vertex=>vertex.bone==='hips');
@@ -50,6 +58,7 @@ test('actual skinned body and starter garments clear seat, backrest and every su
     life.setReading(false);life.cancelMeal();life.restorePose();actors.setReading(false);
     actors.update(state,index%2===0,sampleTime+2.2);life.update(state,0,index%2===0);
     assert.deepEqual(actors.player.position.toArray(),[spot.stand.x,heightAt(spot.stand.x,spot.stand.z),spot.stand.z],'after rising the actor reaches the same safe front standing position');
+    assert.equal(visiblePacks(body),1,'the equipped starter pack returns after standing');
     const standingReports=penetrationReport(body,furnitureInnerVolumes(geometry),frame);
     assert.deepEqual(standingReports.filter(report=>report.vertices||report.triangles),[],`standing skin and garments clear the same real seat, backrest and supports: ${JSON.stringify({length,width,height,supportCount,rotation,standingReports})}`);
     assert.equal(life.group.getObjectByName('forest-storybook')!.visible,false);assert.equal(life.group.getObjectByName('meal-wooden-bowl')!.visible,false);

@@ -234,6 +234,7 @@ export function createCharacterWardrobe(resources:Resources, actor:THREE.Object3
   apply(DEFAULT_WARDROBE);
   return {
     apply,
+    setBackpackStowed(value:boolean){if(!disposed&&travelPack)travelPack.visible=!value;},
     update(seconds:number,moving:boolean,reducedMotion:boolean){
       if(disposed)return;
       const swing=moving&&!reducedMotion?Math.sin(seconds*7)*.075:0;

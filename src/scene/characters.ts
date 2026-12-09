@@ -101,6 +101,12 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     standardClothes.update(state.time,moving,reducedMotion);
     actionClothes.update(state.time,moving,reducedMotion);
   }
+  // Seating clearance is a presentation rule: the equipped pack is stowed
+  // while sitting/rising, without changing inventory or the selected wardrobe.
+  function setPackStowed(value:boolean){
+    standardClothes.setBackpackStowed(value);actionClothes.setBackpackStowed(value);
+    clothing.setBackpackStowed(value);actionClothing.setBackpackStowed(value);
+  }
   const seatBones=new Map<string,THREE.Bone>();body.traverse(o=>{if(o instanceof THREE.Bone)seatBones.set(o.name.replaceAll('.',''),o);});
   const readingPoseBase=new Map<THREE.Bone,{p:THREE.Vector3;q:THREE.Quaternion}>();
   const bodyY=body.position.y;
@@ -400,6 +406,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
         body.visible=false;procedural.root.visible=true;
       }
     }
+    setPackStowed(!inspection&&!procedural.root.visible&&!tool.visible&&(reading||seatPhase>0));
     const near=visit.parked&&Math.hypot(state.player.x-CAMP_VISITOR.x,state.player.z-CAMP_VISITOR.z)<CAMP_VISITOR.waveRange;
     const localTime=ambientTime%CAMP_VISITOR.waveInterval;
     const waving=near&&!reducedMotion&&localTime<partial.duration;
@@ -464,7 +471,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     },
     resetLocomotion(){
       lastMoveSample=null;movementTime=locomotionSpeed=0;
-      seatPhase=seatWeight=retreatPhase=0;seatStep=undefined;
+      seatPhase=seatWeight=retreatPhase=0;seatStep=undefined;setPackStowed(false);
       if(rangerStoppedAt!==null){mixer.stopAllAction();actions[mode].reset().play();rangerStoppedAt=null;}
       localPlayer?.resetMotion();
     },
@@ -473,6 +480,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       strideSample.groundAt=()=>height;
       updatePlayerBase(state,pose,height,reducedMotion);
       logHandsBlocked=true; // Outdoor log presenter is not active inside rooms.
+      setPackStowed(false);
       inspectionProps.visible=false;tool.visible=false;
       setMode(pose.moving&&!reducedMotion?(running?'run':'walk'):'idle',reducedMotion||strideSample.reset?undefined:ambientTime);
       const time=mode==='idle'?ambientTime:movementTime;
