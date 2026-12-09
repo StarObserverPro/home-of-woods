@@ -134,3 +134,23 @@ test('only loudness is stored; missing, invalid and unavailable stores keep the 
   assert.equal(writeEnvironmentAudioVolume(NaN,store),false);assert.equal(writeEnvironmentAudioVolume(.5,null),false);
   assert.equal(readEnvironmentAudioVolume(null),ENVIRONMENT_AUDIO_VOLUME);
 });
+
+// Production buffer seeds, not just a two-second fixture. Every 100 ms
+// contains energy: the overlap and irregular liquid resonances are not gates.
+test('full-length environment loops retain a continuous bed and bounded high-frequency proxy',()=>{
+  for(const [kind,seed] of [['wind',104729],['wind',112648],['leaves',4879],['leaves',9277],['creek',33149]] as const){
+    const samples=synthesizeEnvironmentLoop(kind,seed),window=2400;
+    assert.equal(samples.length,288000);
+    let power=0,difference=0;
+    for(let i=0;i<samples.length;i++){
+      power+=samples[i]**2;
+      difference+=(samples[i]-samples[(i+samples.length-1)%samples.length])**2;
+    }
+    const rms=Math.sqrt(power/samples.length);
+    for(let start=0;start<samples.length;start+=window){
+      let local=0;for(let i=start;i<start+window;i++)local+=samples[i]**2;
+      assert.ok(Math.sqrt(local/window)>rms*.5,kind+' silent window '+start);
+    }
+    assert.ok(Math.sqrt(difference/power)<({wind:.32,leaves:.85,creek:.52}[kind]),kind);
+  }
+});
