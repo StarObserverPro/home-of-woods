@@ -98,22 +98,48 @@ export function clayGrassTuft(){
  const geometry=g.finish();geometry.userData.clayPlant={part:'grass',blades:6,closed:true,rootHeight:0};return geometry;
 }
 
-/** A compact shrub is a few connected woody shoots with broad, thick leaves. */
-export function clayShrub(){
+/** Authored growth postures share their topology and buried root ring. */
+export const CLAY_SHRUB_POSTURES=Object.freeze(['compact','upright','spreading']);
+export function clayShrub(variant=0){
  const g=new ClayGeometry(),stem=new T.Color('#758052'),dark=new T.Color('#63834b'),light=new T.Color('#91a65e');
+ const upright=variant===1,spreading=variant===2;
  for(let shoot=0;shoot<3;shoot++){
   const a=shoot*2.399+.3,radial=new T.Vector3(Math.cos(a),0,Math.sin(a));
   const lateral=new T.Vector3(-Math.sin(a),0,Math.cos(a));
+  const height=upright?[1.10,.65,.87][shoot]:spreading?[.25,.39,.18][shoot]:.53+(shoot%2)*.11;
+  const reach=upright?[.27,.38,.24][shoot]:spreading?[.73,.67,.82][shoot]:.49;
   const points=[new T.Vector3(0,-.58,0),radial.clone().multiplyScalar(.11).setY(-.16),
-   radial.clone().multiplyScalar(.30).setY(.25),radial.clone().multiplyScalar(.49).setY(.53+(shoot%2)*.11)];
+   radial.clone().multiplyScalar(upright?.19:spreading?.40:.30).setY(upright?.35:spreading?.12:.25),
+   radial.clone().multiplyScalar(reach).addScaledVector(lateral,spreading?(shoot-1)*.10:upright?(1-shoot)*.06:0).setY(height)];
   g.stem(points,[.040,.035,.024,.011],stem);
   for(let row=0;row<2;row++)for(const side of [-1,1]){
-   const root=points[row+1].clone().lerp(points[row+2],.32+side*.055);
-   const tip=root.clone().addScaledVector(lateral,side*(.43-row*.055))
-    .addScaledVector(radial,.24).add(new T.Vector3(.0,.10-row*.025,0));
-   g.leaf(root,tip,.19-row*.025,.042-row*.004,dark.clone().lerp(light,(row+shoot*.35)*.31),.05);
+   const along=(upright?.24+shoot*.12:spreading?.38:.32)+side*.055;
+   const root=points[row+1].clone().lerp(points[row+2],along);
+   const tip=root.clone().addScaledVector(lateral,side*(.43-row*.055)*(upright?.70:spreading?1.08:1))
+    .addScaledVector(radial,upright?.18:spreading?.28:.24).add(new T.Vector3(0,(.10-row*.025)*(upright?1.55:spreading?.45:1),0));
+   g.leaf(root,tip,(.19-row*.025)*(upright?.78:spreading?1.07:1),.042-row*.004,dark.clone().lerp(light,(row+shoot*.35)*.31),.05);
   }
-  g.leaf(points[3],points[3].clone().addScaledVector(radial,.31).add(new T.Vector3(0,.15,0)),.15,.035,light,.025);
+  g.leaf(points[3],points[3].clone().addScaledVector(radial,upright?.18:.31)
+   .add(new T.Vector3(0,upright?.21:spreading?.08:.15,0)),upright?.12:.15,.035,light,.025);
  }
- const geometry=g.finish();geometry.userData.clayPlant={part:'shrub',shoots:3,closed:true,rootHeight:-.54};return geometry;
+ const geometry=g.finish();geometry.userData.clayPlant={part:'shrub',shoots:3,closed:true,rootHeight:-.54,posture:CLAY_SHRUB_POSTURES[variant]};return geometry;
+}
+
+/** Built-in instanced morphing keeps three visibly different silhouettes in
+ * one draw. Absolute targets retain their own smooth normals and fixed roots. */
+export function clayShrubPostures(){
+ const geometry=clayShrub(),targets=[clayShrub(1),clayShrub(2)];
+ geometry.morphAttributes.position=targets.map(target=>target.getAttribute('position').clone());
+ geometry.morphAttributes.normal=targets.map(target=>target.getAttribute('normal').clone());
+ geometry.morphTargetsRelative=false;
+ geometry.userData.clayPlant.postures=[...CLAY_SHRUB_POSTURES];
+ geometry.computeBoundingBox();geometry.computeBoundingSphere();
+ targets.forEach(target=>target.dispose());return geometry;
+}
+
+/** Position-derived identity never consumes the established scatter RNG. */
+export function clayShrubPostureAt(x,z){
+ const a=Math.round(x*1000),b=Math.round(z*1000);
+ let key=Math.imul(a^0x6d2b79f5,0x45d9f3b)^Math.imul(b^0x27d4eb2d,0x119de1f3);
+ key=Math.imul(key^key>>>16,0x45d9f3b);return ((key^key>>>16)>>>0)%CLAY_SHRUB_POSTURES.length;
 }
