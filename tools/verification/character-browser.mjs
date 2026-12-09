@@ -602,6 +602,23 @@ async function captureProduction(name, selector = canvasSelector) {
   await checkpoint();
 }
 
+async function productionControl(locator) {
+  await locator.waitFor({ state: 'visible' });
+  assert.equal(await locator.isEnabled(), true, 'The production UI control must be enabled');
+  // These fixed HUD buttons are already in view. Locator.click/tap's extra
+  // scroll-into-view RAF can stall under software WebGL; preserve real input
+  // while checking viewport bounds and the actual hit target explicitly.
+  const point = await locator.evaluate(element => {
+    const rect = element.getBoundingClientRect(), x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    if (rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight)
+      throw Error('Production control is outside the viewport: ' + element.getAttribute('aria-label'));
+    if (!element.contains(document.elementFromPoint(x, y))) throw Error('Production control is covered by another element');
+    return { x, y };
+  });
+  if (flow.mobile) await page.touchscreen.tap(point.x, point.y);
+  else await page.mouse.click(point.x, point.y);
+}
+
 async function productionEntry(viewport, forest = false) {
   const device = viewport.width < 600 ? 'mobile' : 'desktop';
   const selector = forest ? '#forest-canvas' : canvasSelector;
@@ -626,15 +643,15 @@ async function productionEntry(viewport, forest = false) {
     const canvas = document.querySelector(selector); return canvas?.width === width && canvas?.height === height;
   }, { selector, ...viewport }, { timeout: 45000, polling: 100 });
   await captureProduction(flow.name + '-production-entry', selector);
-  if (!forest) await act(button('镜头'));
-  for (let i = 0; i < 2; i++) await act(button(forest ? '拉近镜头' : '放大'));
-  if (!forest) await act(button('镜头'));
+  if (!forest) await productionControl(button('镜头'));
+  for (let i = 0; i < 2; i++) await productionControl(button(forest ? '拉近镜头' : '放大'));
+  if (!forest) await productionControl(button('镜头'));
   // The normal camera owner eases between UI requests. No extra render or clock is installed.
   await delay(1000);
   await captureProduction(flow.name + '-production-near', selector);
-  await act(button('暂停'));
+  await productionControl(button('暂停'));
   const resume = forest ? page.locator('.expedition-resume') : button('回到山谷');
-  await resume.waitFor(); await act(resume);
+  await resume.waitFor(); await productionControl(resume);
   await page.locator(forest ? '.expedition-window-pause' : '.pause-dialog[open]').waitFor({ state: 'hidden' });
   flow.checks.push({ name: 'production-pause-resume', source: 'Visible game controls' });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'No production viewport overflow');

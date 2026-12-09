@@ -66,8 +66,11 @@ jobs:
           node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts tests/local-character-*.test.ts tests/online-character-loading.test.ts tests/entry-models.test.ts tests/model-loading-failure.test.ts tests/seated-skin-contact.test.ts
           node --check tools/verification/local-character-rig-audit.mjs
           node --check tools/verification/character-browser.mjs
-      - run: npm run build
+      - name: Build production assets
+        id: build
+        run: npm run build
       - name: Use the runner browser and install Chinese fonts
+        id: browser
         timeout-minutes: 5
         run: |
           if review_browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser); then
@@ -88,6 +91,7 @@ jobs:
           CHARACTER_REVIEW_MODE: production
           CHARACTER_EVIDENCE_DIR: /tmp/how-character-production
       - name: Review J01 motion, sitting and equipment in the main game
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: npm run verify:character-browser
         env:
           SOURCE_REVISION: ${{ github.sha }}
@@ -103,6 +107,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Check clothing combinations and material diagnostics
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: |
           npm run verify:character-surfaces
           npm run verify:character-materials
