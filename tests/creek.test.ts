@@ -216,7 +216,7 @@ test('reduced motion freezes the water field while moving cameras refresh one bu
       const interval = mobile ? WATER_BUDGET.mobileInterval : WATER_BUDGET.interval;
       const draw = () => {
         clock += 1 / 60; camera.updateMatrixWorld();
-        creek.update(clock, .4, true, true, mobile);
+        creek.update(clock, .4, true, true, mobile, undefined, camera);
         water.onBeforeRender(renderer as unknown as THREE.WebGLRenderer, scene, camera, water.geometry, water.material, creek.group);
         const afterFirstDraw = renders;
         water.onBeforeRender(renderer as unknown as THREE.WebGLRenderer, scene, camera, water.geometry, water.material, creek.group);
@@ -248,6 +248,17 @@ test('reduced motion freezes the water field while moving cameras refresh one bu
       assert.equal(water.material.uniforms.day.value, .4);
       assert.equal(foam.material.uniforms.day.value, .4);
       assert.equal(creek.reflectionTarget.width, mobile ? WATER_BUDGET.mobileSize : WATER_BUDGET.desktopSize);
+      const inViewPosition = camera.position.clone(), inViewQuaternion = camera.quaternion.clone();
+      const beforeReturn = renders;
+      camera.position.set(2000, 100, 2000); camera.lookAt(2100, 100, 2100); camera.updateMatrixWorld();
+      creek.update(clock + .1, .4, true, true, mobile, undefined, camera);
+      assert.equal(creek.stats().reflectionInView, false);
+      assert.equal(renders, beforeReturn, 'fully offscreen water does no reflection work even without a draw callback');
+      camera.position.copy(inViewPosition); camera.position.x += .3; camera.quaternion.copy(inViewQuaternion);
+      draw();
+      assert.equal(renders, beforeReturn + 1, 'the first returning water frame refreshes without waiting for the interval');
+      frames(interval);
+      assert.equal(renders, beforeReturn + 1, 'returning once does not disable the reflection cache');
     }
     for (const [time, mode] of [[1.5, 'foam'], [5.4, 'normals']] as const) {
       creek.setReview(time, mode);

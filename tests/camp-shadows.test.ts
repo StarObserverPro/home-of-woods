@@ -18,6 +18,7 @@ import {createStreamedForest} from '../src/scene/streamed-forest.ts';
 import {createAmbientOcclusion} from '../src/scene/lighting/ambient-occlusion.ts';
 import {createCampShadows,campCanopySource,treeCrownBounds} from '../src/scene/lighting/camp-shadows.ts';
 import {createWeatherPresentation} from '../src/scene/weather-presentation.ts';
+import {treeSolidShadowVertexCount} from '../src/scene/tree-shadow-range.ts';
 
 const allTrees=makeTrees();
 const representatives=[...new Map(allTrees.map(tree=>[treeVisual(tree).key,tree])).values()];
@@ -43,6 +44,7 @@ function fixture(workerFactory?:()=>ShadowBakeWorker){
 test('real near and far tree shapes retain untextured wood cut faces in solid shadows',()=>{
   const resources=new Resources(),models=new Models(resources);
   assert.ok(new Set(representatives.map(tree=>treeVisual(tree).name)).size>=8);
+  let exteriorUntexturedSamples=0;
   for(const tree of representatives.filter(usesActionTree))for(const distant of [false,true]){
     const geometry=models.treeGeometry(tree.kind,true,tree,distant);
     // The action tree's explicit crown group is independent evidence of which parts
@@ -51,7 +53,7 @@ test('real near and far tree shapes retain untextured wood cut faces in solid sh
     actual.update(0,'climb',true,false);
     let expectedSolid=0,expectedCrown=0,expectedUntexturedWood=0;
     actual.root.traverse((object:THREE.Object3D)=>{
-      if(!(object instanceof THREE.Mesh)||!shown(object))return;
+      if(!(object instanceof THREE.Mesh)||!shown(object)||object.userData.treeActionInterior)return;
       const count=object.geometry.index?.count??object.geometry.attributes.position.count;
       if(descendant(object,actual.crown))expectedCrown+=count;
       else {expectedSolid+=count;if(!(object.material as THREE.MeshStandardMaterial).map)expectedUntexturedWood+=count;}
@@ -65,11 +67,14 @@ test('real near and far tree shapes retain untextured wood cut faces in solid sh
     }
     assert.equal(solidCount,expectedSolid,'every visible wooden triangle remains a depth caster');
     assert.equal(crownCount,expectedCrown,'only the real crown group leaves the solid map');
-    assert.ok(expectedUntexturedWood>100,'the production shape includes untextured cut wood');
+    assert.equal(treeSolidShadowVertexCount(geometry),expectedSolid,'the shadow prefix contains exactly the real exterior wood');
+    for(let i=0;i<solid.count;i++)assert.equal(solid.getX(i),i<expectedSolid?1:0,'all wood precedes the crown without removing any vertices');
+    if(expectedUntexturedWood>100)exteriorUntexturedSamples++;
     if(distant)assert.equal(bark,undefined,'far geometry deliberately has no bark material mask');
     else assert.equal(untexturedSolid,expectedUntexturedWood,'barkWeight=0 cut wood is still solid');
     actual.dispose();
   }
+  assert.ok(exteriorUntexturedSamples>0,'actual standing shapes include untextured exterior wood, even though some species do not');
   resources.dispose();
 });
 

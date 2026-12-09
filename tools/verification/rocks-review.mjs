@@ -17,6 +17,8 @@ const suite = process.env.ROCK_REVIEW_SUITE ?? 'all';
 const presets = (process.env.ROCK_REVIEW_VIEWS ?? 'rocksCamp,rocksSlope,rocksBank,rocksDetail,rocksFar').split(',');
 const debugMode = process.env.ROCK_REVIEW_DEBUG ?? 'final';
 const directApp = process.env.ROCK_REVIEW_DIRECT_APP === '1';
+const noPostView = process.env.ROCK_REVIEW_NO_POST_VIEW ?? 'rocksDetail';
+const turnView = process.env.ROCK_REVIEW_TURN_VIEW ?? 'rocksCamp';
 const phonePresetOverrides = { rocksDetail: 'rocksDetailPhone', rocksBank: 'rocksBankPhone' };
 assert.ok(['all', 'desktop', 'phone'].includes(suite), 'Unknown review suite');
 assert.ok(out !== root && !out.startsWith(root + path.sep), 'Keep evidence outside the repository');
@@ -36,7 +38,7 @@ const report = {
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }] },
   limits: [
     'A deterministic starter world is written through the normal world-save serializer/store; the actual game loads it paused. No replacement scene or renderer is used.',
-    'Startup warms the real entry at 160x120 before each capture uses its full declared viewport. The default-follow frame records main\'s current navigation panorama before any bookmark; it is not a close-camera claim.',
+    'Startup warms the real entry at 160x120 before each capture uses its full declared viewport. The default-follow frame records this revision\'s unmodified follow view before any bookmark, including its actual camera pose and effective lens.',
     'Scene bookmarks, close/open inspectors and camera turns are selected through the real UI. Capture hold checks world, fixed-step remainder and inputs.',
     'The adjacent-view sequence samples paused camera turns; it cannot establish continuous temporal shimmer or physical mobile GPU performance.',
     'SwiftShader and a phone viewport provide functional WebGL evidence. CPU frame time is not GPU time.',
@@ -176,6 +178,13 @@ async function inspect(preset) {
 }
 
 async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
+  // A visible camera turn can queue new forest work even when its borrowed
+  // scene pose updates immediately. Capture the completed paused view.
+  await waitState(() => {
+    const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
+    return s?.frameWork?.pending === 0 && (!s.forestView || s.forestView.ready) &&
+      window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
+  });
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
     const image = await page.evaluate(({ selector, modes }) => {
@@ -190,6 +199,8 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
     assert.equal(s.gameTime, report.inputs.gameTime, 'Every visual comparison uses the same time-zero starter state');
     assert.equal(digest(JSON.stringify(s.worldState)), flow.initialWorldSha256, 'Camera and post-process inspection do not change the world');
     assert.equal(s.sceneSpace.active, 'outdoor'); assert.ok(s.drawCalls > 0 && s.triangles > 0);
+    assert.equal(s.frameWork.pending, 0, 'The captured view has no unfinished preparation');
+    if (s.forestView) assert.equal(s.forestView.ready, true, 'The captured current and forecast forest is ready');
     if (s.rocks) {
       assert.equal(s.rocks.debugMode, debugMode, 'The requested diagnostic changes the actual stone batches');
       assert.ok(s.rocks.instances > 59 && s.rocks.instances <= 720, 'The main scene submits the bounded new scatter');
@@ -203,6 +214,8 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
     report.frames.push({ name, preset: s.scenePreset, modes, viewport: flow.viewport, dpr: 1, seed: s.seed, gameTime: s.gameTime,
       worldSha256: digest(JSON.stringify(s.worldState)), camera: s.sceneSpace.outdoorCamera, model: s.characters.model,
       appearance: s.appearance, rocks: s.rocks ?? s.scenery?.rocks ?? null, drawCalls: s.drawCalls, triangles: s.triangles,
+      entryWarmup: s.entryWarmup ?? null, streaming: s.streaming, understory: s.understory, forestView: s.forestView,
+      river: s.river, optics: s.optics, frameWork: s.frameWork,
       gpu: s.gpu, resources: s.resources, frameMsP50: s.frameMsP50, frameMsP95: s.frameMsP95,
       graphicsBackend: s.graphicsBackend, shaderErrors: s.shaderErrors, webgl: image.webgl,
       pngBytes: bytes.length, pngSha256: digest(bytes) });
@@ -220,21 +233,21 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
 async function review() {
   for (const preset of presets) {
     const selected = await inspect(preset); await capture(`${flow.name}-${selected}-${debugMode}`);
-    if (preset === 'rocksDetail' && debugMode === 'final') {
+    if (preset === noPostView && debugMode === 'final') {
       const before = await state(); const after = await capture(`${flow.name}-${selected}-no-post`, { atmosphere: 'off', optics: 'off' });
       assert.deepEqual(after.sceneSpace.outdoorCamera, before.sceneSpace.outdoorCamera, 'No-post uses the same camera');
       assert.deepEqual(after.player, before.player, 'No-post preserves player pose');
     }
   }
-  if (debugMode === 'final' && presets.includes('rocksCamp')) {
-    await inspect('rocksCamp');
+  if (debugMode === 'final' && presets.includes(turnView)) {
+    await inspect(turnView);
     const before = await state();
     if (await button('镜头').getAttribute('aria-expanded') !== 'true') await button('镜头').click();
     const right = page.getByRole('button', { name: '镜头右转', exact: true });
     assert.equal(await right.count(), 1, 'Actual camera right-turn control exists');
     {
       for (let i = 1; i <= 2; i++) {
-        await right.click(); await capture(`${flow.name}-rocksCamp-turn-${i}`);
+        await right.click(); await capture(`${flow.name}-${turnView}-turn-${i}`);
       }
       const after = await state();
       assert.equal(after.gameTime, before.gameTime); assert.deepEqual(after.player, before.player);

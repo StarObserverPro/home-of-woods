@@ -1,0 +1,1906 @@
+{
+  "kind": "Paired real-game WebGL capture diagnostics, not physical-GPU timing",
+  "run": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48180199907",
+  "productionHead": "da73142951084b5af0b9be406ccffc0575008f13",
+  "baseline": "80edd7f1d1c89080a2f2a3737c9ffd5e8a693842",
+  "candidateCaptureRevision": "f644e5ba6717e4c07b3aec68bf3b5589312f6cd1",
+  "candidateRevisionEvidence": "GitHub compare da731429...f644e5ba returned zero changed files; this is the PR merge ref with identical content.",
+  "limits": [
+    "Renderer.info totals are measured submissions across the captured color, solid-shadow and any reflection passes, not world asset capacity or GPU time.",
+    "Capture sets atmosphere mode and invalidates reflection; when water is demanded the sample includes a refreshed reflection. Normal play keeps its existing 3/4-frame reflection interval.",
+    "SwiftShader software WebGL, DPR 1, sunny 14:00, world seed 104729 and game time 0. Phone refers to viewport, not a physical phone.",
+    "Entry uses 160x120 then resizes to the declared capture viewport. Entry timings cannot be interpreted as full-resolution load time.",
+    "Adjacent paused turns do not establish continuous movement shimmer or device performance.",
+    "Pixel differences are diagnostic, not a standalone visual acceptance threshold. Visual review examines all paired views.",
+    "Parallel shader compilation is unavailable in this backend; the selected-shader compileAsync path is covered by CPU tests, not measured shader warmup savings here."
+  ],
+  "pairs": [
+    {
+      "suite": "desktop",
+      "backend": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "baselineReportSha256": "7507f728f7804a86bb85f2fc6b2432f7cdf70a25a0fe9012cdb2834ded9210f0",
+      "candidateReportSha256": "1ae3d6eea252afcc209161b6306e26130e46d9e1397f7a91d0da2b2a9e82ed38",
+      "warnings": {
+        "baseline": [
+          {
+            "phase": "desktop: load actual camp",
+            "message": "[.WebGL-0x2dec02b2c800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now."
+          },
+          {
+            "phase": "desktop: load actual camp",
+            "message": "[.WebGL-0x2dec02b2c800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now."
+          },
+          {
+            "phase": "desktop: understory",
+            "message": "[.WebGL-0x2dec02b2c800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now."
+          }
+        ],
+        "candidate": [
+          {
+            "phase": "desktop: creekNear",
+            "message": "[.WebGL-0x3ec402f2b600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now."
+          },
+          {
+            "phase": "desktop: understory",
+            "message": "[.WebGL-0x3ec402f2b600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now."
+          },
+          {
+            "phase": "desktop: understory",
+            "message": "[.WebGL-0x3ec402f2b600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now."
+          }
+        ]
+      },
+      "entryWarmup": {
+        "parallel": false,
+        "scene": null,
+        "reflection": null,
+        "sceneMs": 0,
+        "reflectionMs": 0,
+        "frameMs": 18516.399999999994,
+        "preparation": {
+          "planningPasses": 2,
+          "queueSlices": 6,
+          "steps": 68,
+          "completedJobs": 52,
+          "wallMs": 493.1999999999971
+        },
+        "models": {
+          "loaded": [
+            "tent",
+            "cabin",
+            "axe",
+            "motions",
+            "field-pack",
+            "field-scarf",
+            "pine",
+            "broadleaf",
+            "branches",
+            "mushrooms",
+            "merchant-wagon",
+            "drying-vessels",
+            "ranger",
+            "visitor",
+            "squirrel",
+            "stag",
+            "mountain-goat",
+            "fox"
+          ],
+          "deferredCharacters": 4,
+          "pendingCharacters": 0,
+          "aborted": false
+        }
+      },
+      "frames": [
+        {
+          "name": "desktop-default-follow-final",
+          "viewport": {
+            "width": 1100,
+            "height": 760
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.13,
+            "elevation": 0,
+            "zoom": 0.76,
+            "target": [
+              -35,
+              23.15,
+              2
+            ],
+            "position": [
+              -36.814877996675726,
+              23.15,
+              15.881866512007031
+            ],
+            "fov": 51.18028538031172,
+            "aspect": 1.4473684210526316
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 732,
+            "candidate": 732
+          },
+          "triangles": {
+            "baseline": 2535417,
+            "candidate": 1722291,
+            "reductionPercent": 32.07070079596374
+          },
+          "pixels": {
+            "changedPercent": 0.00514354066985646,
+            "maxChannelDeltaOver8Percent": 0.001076555023923445,
+            "meanAbsoluteChannelDelta": 0.00015430622009569378,
+            "maxChannelDelta": 14
+          },
+          "pngSha256": {
+            "baseline": "98a05911319218960d814502d8e0f3ba01e9731fe5d03a0aa575b014e2fe73f8",
+            "candidate": "c88dfecb53bb0c39834c8f0f2537436b00b55399c156f2b2e24ffb0d352850d3"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 292,
+              "textures": 34
+            },
+            "candidate": {
+              "geometries": 290,
+              "textures": 34,
+              "programs": 75
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 397,
+              "wanted": 397,
+              "forecastOnly": 0,
+              "direct": 186,
+              "reflection": 14,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 36032,
+              "capacityTriangles": 69462,
+              "instances": 2818,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 392
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 3,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 13.999999999999998,
+              "focusBand": {
+                "focus": 13.999999999999998,
+                "nearFull": 3.92,
+                "nearSharp": 9.52,
+                "farSharp": 36.4,
+                "farFull": 118.99999999999999
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "desktop-understory-final",
+          "viewport": {
+            "width": 1100,
+            "height": 760
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.65,
+            "elevation": 0.36,
+            "zoom": 1,
+            "target": [
+              -67,
+              28,
+              10
+            ],
+            "position": [
+              -76.62866459264423,
+              33.98866196567653,
+              22.665889073539947
+            ],
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 824,
+            "candidate": 824
+          },
+          "triangles": {
+            "baseline": 2870713,
+            "candidate": 1911791,
+            "reductionPercent": 33.40361784685547
+          },
+          "pixels": {
+            "changedPercent": 0.05478468899521532,
+            "maxChannelDeltaOver8Percent": 0.001555023923444976,
+            "meanAbsoluteChannelDelta": 0.0010103668261562998,
+            "maxChannelDelta": 18
+          },
+          "pngSha256": {
+            "baseline": "b3fc589bf5242260ae98ff01426d9c1ac46288225c7c7cb8d2525653be8d746f",
+            "candidate": "ed3b3f3b64938c445c40d680c1f2c3ff970103ad00b8556e7242cdbff0afdbae"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 296,
+              "textures": 34
+            },
+            "candidate": {
+              "geometries": 296,
+              "textures": 34,
+              "programs": 89
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 449,
+              "wanted": 449,
+              "forecastOnly": 0,
+              "direct": 106,
+              "reflection": 216,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 27408,
+              "capacityTriangles": 69462,
+              "instances": 2082,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 512
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 9,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 16.999999999999996,
+              "focusBand": {
+                "focus": 16.999999999999996,
+                "nearFull": 4.76,
+                "nearSharp": 11.559999999999999,
+                "farSharp": 44.199999999999996,
+                "farFull": 144.49999999999997
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "desktop-understory-no-post",
+          "viewport": {
+            "width": 1100,
+            "height": 760
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.65,
+            "elevation": 0.36,
+            "zoom": 1,
+            "target": [
+              -67,
+              28,
+              10
+            ],
+            "position": [
+              -76.62866459264423,
+              33.98866196567653,
+              22.665889073539947
+            ],
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 824,
+            "candidate": 824
+          },
+          "triangles": {
+            "baseline": 2870713,
+            "candidate": 1911791,
+            "reductionPercent": 33.40361784685547
+          },
+          "pixels": {
+            "changedPercent": 0.053827751196172245,
+            "maxChannelDeltaOver8Percent": 0.001555023923444976,
+            "meanAbsoluteChannelDelta": 0.0010199362041467305,
+            "maxChannelDelta": 18
+          },
+          "pngSha256": {
+            "baseline": "d85a0b1d22f878ade61fdf16f370d4dae9645296be5f89a5cbea8ccb6384fd2a",
+            "candidate": "d3057717ff57ec67d2dce13e564ad88fa4257913d0769777b9d1e62ce0525664"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 296,
+              "textures": 34
+            },
+            "candidate": {
+              "geometries": 296,
+              "textures": 34,
+              "programs": 89
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 449,
+              "wanted": 449,
+              "forecastOnly": 0,
+              "direct": 106,
+              "reflection": 216,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 27408,
+              "capacityTriangles": 69462,
+              "instances": 2082,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 512
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 10,
+            "optics": {
+              "enabled": false,
+              "mode": "off",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 16.999999999999996,
+              "focusBand": {
+                "focus": 16.999999999999996,
+                "nearFull": 4.76,
+                "nearSharp": 11.559999999999999,
+                "farSharp": 44.199999999999996,
+                "farFull": 144.49999999999997
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "desktop-creekNear-final",
+          "viewport": {
+            "width": 1100,
+            "height": 760
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0.0,
+          "camera": {
+            "yaw": -0.94,
+            "elevation": 0.52,
+            "zoom": 1,
+            "target": [
+              4.6,
+              1.45,
+              54
+            ],
+            "position": [
+              1.0959279588219624,
+              3.934400689218684,
+              56.55914680033094
+            ],
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 587,
+            "candidate": 584
+          },
+          "triangles": {
+            "baseline": 2461477,
+            "candidate": 1588201,
+            "reductionPercent": 35.47772333440451
+          },
+          "pixels": {
+            "changedPercent": 0.0014354066985645933,
+            "maxChannelDeltaOver8Percent": 0.0,
+            "meanAbsoluteChannelDelta": 5.980861244019139e-06,
+            "maxChannelDelta": 1
+          },
+          "pngSha256": {
+            "baseline": "85dac2c6582e21a2f910886c10a5d4393bc733e11577b869d4e12184da363f54",
+            "candidate": "113285a42f787bdba1ee8c0643851cc97a2b97a853f5700f4c42a8dc4d3fd3f6"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 300,
+              "textures": 36
+            },
+            "candidate": {
+              "geometries": 300,
+              "textures": 36,
+              "programs": 95
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 425,
+              "wanted": 425,
+              "forecastOnly": 0,
+              "direct": 0,
+              "reflection": 170,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 24,
+              "capacityTriangles": 69462,
+              "instances": 4,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 178
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 13,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 4.999999999999999,
+              "focusBand": {
+                "focus": 4.999999999999999,
+                "nearFull": 1.4,
+                "nearSharp": 3.3999999999999995,
+                "farSharp": 12.999999999999998,
+                "farFull": 42.49999999999999
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "desktop-overview-final",
+          "viewport": {
+            "width": 1100,
+            "height": 760
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.13,
+            "elevation": 0.28,
+            "zoom": 0.76,
+            "target": [
+              -5,
+              24,
+              15
+            ],
+            "position": [
+              -19.95027173064942,
+              57.16267782769365,
+              129.35351404515885
+            ],
+            "fov": 51.18028538031172,
+            "aspect": 1.4473684210526316
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 1340,
+            "candidate": 1340
+          },
+          "triangles": {
+            "baseline": 3616299,
+            "candidate": 2532545,
+            "reductionPercent": 29.96859496407791
+          },
+          "pixels": {
+            "changedPercent": 0.03624401913875598,
+            "maxChannelDeltaOver8Percent": 0.008492822966507177,
+            "meanAbsoluteChannelDelta": 0.0012870813397129186,
+            "maxChannelDelta": 32
+          },
+          "pngSha256": {
+            "baseline": "a468e9bede32b5f38e53d4c245215b0b0ae047d89d0f4e8507dae6248f536dcb",
+            "candidate": "2caa414a748aa39be7694c845b233f58e907c0aad16ed6c8bcd847c86d96fd3e"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 335,
+              "textures": 41
+            },
+            "candidate": {
+              "geometries": 335,
+              "textures": 41,
+              "programs": 120
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 513,
+              "wanted": 513,
+              "forecastOnly": 0,
+              "direct": 455,
+              "reflection": 465,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 51378,
+              "capacityTriangles": 69462,
+              "instances": 3975,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 956
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 16,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 120,
+              "focusBand": {
+                "focus": 120,
+                "nearFull": 33.6,
+                "nearSharp": 81.60000000000001,
+                "farSharp": 312,
+                "farFull": 1020
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "desktop-understory-turn-1",
+          "viewport": {
+            "width": 1100,
+            "height": 760
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.30000000000000004,
+            "elevation": 0.36,
+            "zoom": 1,
+            "target": [
+              -67,
+              28,
+              10
+            ],
+            "position": [
+              -71.7017991866989,
+              33.98866196567653,
+              25.19963855717684
+            ],
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 718,
+            "candidate": 716
+          },
+          "triangles": {
+            "baseline": 2605331,
+            "candidate": 1745845,
+            "reductionPercent": 32.98951265693304
+          },
+          "pixels": {
+            "changedPercent": 0.009688995215311004,
+            "maxChannelDeltaOver8Percent": 0.0,
+            "meanAbsoluteChannelDelta": 8.851674641148326e-05,
+            "maxChannelDelta": 5
+          },
+          "pngSha256": {
+            "baseline": "0abf3bc5d1becc9f2475156600b760ae8167930ec6ea080acf21ce2150b3d03c",
+            "candidate": "d01e13c6381c10830848847a4d6b429eab88fac000ff7c0257d114c89df502de"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 335,
+              "textures": 41
+            },
+            "candidate": {
+              "geometries": 335,
+              "textures": 41,
+              "programs": 120
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 396,
+              "wanted": 396,
+              "forecastOnly": 0,
+              "direct": 74,
+              "reflection": 164,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 23374,
+              "capacityTriangles": 69462,
+              "instances": 1696,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 318
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 20,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 17,
+              "focusBand": {
+                "focus": 17,
+                "nearFull": 4.760000000000001,
+                "nearSharp": 11.56,
+                "farSharp": 44.2,
+                "farFull": 144.5
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "desktop-understory-turn-2",
+          "viewport": {
+            "width": 1100,
+            "height": 760
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": 0.04999999999999993,
+            "elevation": 0.36,
+            "zoom": 1,
+            "target": [
+              -67,
+              28,
+              10
+            ],
+            "position": [
+              -66.20481912190168,
+              33.98866196567653,
+              25.890362337969705
+            ],
+            "fov": 40,
+            "aspect": 1.4473684210526316
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 667,
+            "candidate": 529
+          },
+          "triangles": {
+            "baseline": 2374865,
+            "candidate": 1018013,
+            "reductionPercent": 57.133858135093995
+          },
+          "pixels": {
+            "changedPercent": 0.035645933014354064,
+            "maxChannelDeltaOver8Percent": 0.001076555023923445,
+            "meanAbsoluteChannelDelta": 0.0005960925039872408,
+            "maxChannelDelta": 30
+          },
+          "pngSha256": {
+            "baseline": "d97fc72762637e4fd2ab65a5010405907693cd66021cab0d9a5368fe82a290fe",
+            "candidate": "3bea7b05729607bf52cca41fc6bed74b2328b72dc9562f0a33d82b6783bab2c7"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 335,
+              "textures": 41
+            },
+            "candidate": {
+              "geometries": 335,
+              "textures": 41,
+              "programs": 120
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 301,
+              "wanted": 301,
+              "forecastOnly": 0,
+              "direct": 52,
+              "reflection": 0,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 14636,
+              "capacityTriangles": 69462,
+              "instances": 1499,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 59
+              }
+            },
+            "reflectionInView": false,
+            "reflectionPassesTotal": 20,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 16.999999999999996,
+              "focusBand": {
+                "focus": 16.999999999999996,
+                "nearFull": 4.76,
+                "nearSharp": 11.559999999999999,
+                "farSharp": 44.199999999999996,
+                "farFull": 144.49999999999997
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "suite": "phone",
+      "backend": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "baselineReportSha256": "8534b7979cb1df5d92c6cb6ba15826e9adce3e587d0d8b97acfc3206f99a60d2",
+      "candidateReportSha256": "b582d6b1e2e0d889623d59f9296d470c4389760ae96cd894ff8bfb082f649d83",
+      "warnings": {
+        "baseline": [
+          {
+            "phase": "phone: load actual camp",
+            "message": "[.WebGL-0x3bbc00b3f400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now."
+          },
+          {
+            "phase": "phone: load actual camp",
+            "message": "[.WebGL-0x3bbc00b3f400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now."
+          }
+        ],
+        "candidate": []
+      },
+      "entryWarmup": {
+        "parallel": false,
+        "scene": null,
+        "reflection": null,
+        "sceneMs": 0,
+        "reflectionMs": 0,
+        "frameMs": 12899.599999999991,
+        "preparation": {
+          "planningPasses": 2,
+          "queueSlices": 6,
+          "steps": 68,
+          "completedJobs": 52,
+          "wallMs": 411.09999999999854
+        },
+        "models": {
+          "loaded": [
+            "cabin",
+            "tent",
+            "axe",
+            "motions",
+            "field-pack",
+            "field-scarf",
+            "pine",
+            "broadleaf",
+            "branches",
+            "mushrooms",
+            "merchant-wagon",
+            "drying-vessels",
+            "visitor",
+            "ranger",
+            "squirrel",
+            "stag",
+            "mountain-goat",
+            "fox"
+          ],
+          "deferredCharacters": 4,
+          "pendingCharacters": 0,
+          "aborted": false
+        }
+      },
+      "frames": [
+        {
+          "name": "phone-default-follow-final",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.13,
+            "elevation": 0,
+            "zoom": 0.76,
+            "target": [
+              -35,
+              23.15,
+              2
+            ],
+            "position": [
+              -36.814877996675726,
+              23.15,
+              15.881866512007031
+            ],
+            "fov": 36.55486910083039,
+            "aspect": 0.46208530805687204
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 645,
+            "candidate": 556
+          },
+          "triangles": {
+            "baseline": 2229329,
+            "candidate": 1056982,
+            "reductionPercent": 52.5874377447205
+          },
+          "pixels": {
+            "changedPercent": 0.0006076072426783327,
+            "maxChannelDeltaOver8Percent": 0.0,
+            "meanAbsoluteChannelDelta": 1.0126787377972212e-05,
+            "maxChannelDelta": 3
+          },
+          "pngSha256": {
+            "baseline": "ed834c02738bc623ddce1c76ee3d2c4f20658ada450d37a95be9f500dbd010d0",
+            "candidate": "03381eb7848052fe923eb4a2844d479b8d82ef16781f4ffb9631bad28c6110eb"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 294,
+              "textures": 34
+            },
+            "candidate": {
+              "geometries": 292,
+              "textures": 34,
+              "programs": 77
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 334,
+              "wanted": 334,
+              "forecastOnly": 0,
+              "direct": 68,
+              "reflection": 0,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 5606,
+              "capacityTriangles": 69462,
+              "instances": 102,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 101
+              }
+            },
+            "reflectionInView": false,
+            "reflectionPassesTotal": 1,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 13.999999999999998,
+              "focusBand": {
+                "focus": 13.999999999999998,
+                "nearFull": 3.92,
+                "nearSharp": 9.52,
+                "farSharp": 36.4,
+                "farFull": 118.99999999999999
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "phone-understory-final",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.65,
+            "elevation": 0.36,
+            "zoom": 1,
+            "target": [
+              -67,
+              28,
+              10
+            ],
+            "position": [
+              -76.62866459264423,
+              33.98866196567653,
+              22.665889073539947
+            ],
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 728,
+            "candidate": 724
+          },
+          "triangles": {
+            "baseline": 2556961,
+            "candidate": 1720935,
+            "reductionPercent": 32.696079447437796
+          },
+          "pixels": {
+            "changedPercent": 0.09630574796451574,
+            "maxChannelDeltaOver8Percent": 0.0015190181066958317,
+            "meanAbsoluteChannelDelta": 0.0017752258273585288,
+            "maxChannelDelta": 19
+          },
+          "pngSha256": {
+            "baseline": "c705f87ad5849f4d08f1ef5007f42817e900a3a9b2e1244b0be470021f678488",
+            "candidate": "fbf5b8cc1d440c9d3ea87a3833f731de8de07cf20210035ebe5ed90369af058c"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 299,
+              "textures": 34
+            },
+            "candidate": {
+              "geometries": 299,
+              "textures": 34,
+              "programs": 91
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 376,
+              "wanted": 376,
+              "forecastOnly": 0,
+              "direct": 125,
+              "reflection": 117,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 8114,
+              "capacityTriangles": 69462,
+              "instances": 189,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 253
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 7,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 16.999999999999996,
+              "focusBand": {
+                "focus": 16.999999999999996,
+                "nearFull": 4.76,
+                "nearSharp": 11.559999999999999,
+                "farSharp": 44.199999999999996,
+                "farFull": 144.49999999999997
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "phone-understory-no-post",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.65,
+            "elevation": 0.36,
+            "zoom": 1,
+            "target": [
+              -67,
+              28,
+              10
+            ],
+            "position": [
+              -76.62866459264423,
+              33.98866196567653,
+              22.665889073539947
+            ],
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 728,
+            "candidate": 724
+          },
+          "triangles": {
+            "baseline": 2556961,
+            "candidate": 1720935,
+            "reductionPercent": 32.696079447437796
+          },
+          "pixels": {
+            "changedPercent": 0.09630574796451574,
+            "maxChannelDeltaOver8Percent": 0.0015190181066958317,
+            "meanAbsoluteChannelDelta": 0.0018116822619192287,
+            "maxChannelDelta": 20
+          },
+          "pngSha256": {
+            "baseline": "19aefdbd982b5c663fe8fc8a247ed58773b9231f0b6d353f8be2eae0ff759068",
+            "candidate": "e8251c3c87d5b8d412524a5611a294a8a60878dc5e2cddbbbd8a252969a9222f"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 299,
+              "textures": 34
+            },
+            "candidate": {
+              "geometries": 299,
+              "textures": 34,
+              "programs": 91
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 376,
+              "wanted": 376,
+              "forecastOnly": 0,
+              "direct": 125,
+              "reflection": 117,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 8114,
+              "capacityTriangles": 69462,
+              "instances": 189,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 253
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 8,
+            "optics": {
+              "enabled": false,
+              "mode": "off",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 16.999999999999996,
+              "focusBand": {
+                "focus": 16.999999999999996,
+                "nearFull": 4.76,
+                "nearSharp": 11.559999999999999,
+                "farSharp": 44.199999999999996,
+                "farFull": 144.49999999999997
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "phone-creekNear-final",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0.0,
+          "camera": {
+            "yaw": -0.94,
+            "elevation": 0.52,
+            "zoom": 1,
+            "target": [
+              4.6,
+              1.45,
+              54
+            ],
+            "position": [
+              1.0959279588219624,
+              3.934400689218684,
+              56.55914680033094
+            ],
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 557,
+            "candidate": 554
+          },
+          "triangles": {
+            "baseline": 2079797,
+            "candidate": 1386543,
+            "reductionPercent": 33.332772381150654
+          },
+          "pixels": {
+            "changedPercent": 0.0,
+            "maxChannelDeltaOver8Percent": 0.0,
+            "meanAbsoluteChannelDelta": 0.0,
+            "maxChannelDelta": 0
+          },
+          "pngSha256": {
+            "baseline": "fcca64e3f427f98d0749e5bd39fbde4e31e797cabfcaae5eba2c5022a97170a0",
+            "candidate": "fcca64e3f427f98d0749e5bd39fbde4e31e797cabfcaae5eba2c5022a97170a0"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 300,
+              "textures": 35
+            },
+            "candidate": {
+              "geometries": 300,
+              "textures": 35,
+              "programs": 95
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 342,
+              "wanted": 342,
+              "forecastOnly": 0,
+              "direct": 0,
+              "reflection": 54,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 0,
+              "capacityTriangles": 69462,
+              "instances": 0,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 14
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 10,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 4.999999999999999,
+              "focusBand": {
+                "focus": 4.999999999999999,
+                "nearFull": 1.4,
+                "nearSharp": 3.3999999999999995,
+                "farSharp": 12.999999999999998,
+                "farFull": 42.49999999999999
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "phone-overview-final",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.13,
+            "elevation": 0.28,
+            "zoom": 0.76,
+            "target": [
+              -5,
+              24,
+              15
+            ],
+            "position": [
+              -19.95027173064942,
+              57.16267782769365,
+              129.35351404515885
+            ],
+            "fov": 61.81245235259392,
+            "aspect": 0.46208530805687204
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 1110,
+            "candidate": 1110
+          },
+          "triangles": {
+            "baseline": 3046109,
+            "candidate": 2112311,
+            "reductionPercent": 30.65543616462838
+          },
+          "pixels": {
+            "changedPercent": 0.027342325920524973,
+            "maxChannelDeltaOver8Percent": 0.004557054320087495,
+            "meanAbsoluteChannelDelta": 0.0009235630088710657,
+            "maxChannelDelta": 21
+          },
+          "pngSha256": {
+            "baseline": "4e03b38f400a950435780e39f3dd33807e3201f78c92f93f2157755a4fef407a",
+            "candidate": "ef86fb0dc8954314e039094ab8b3e7954ee7b711da6aa5b12169b26afa46adff"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 335,
+              "textures": 41
+            },
+            "candidate": {
+              "geometries": 335,
+              "textures": 41,
+              "programs": 115
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 419,
+              "wanted": 419,
+              "forecastOnly": 0,
+              "direct": 238,
+              "reflection": 250,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 24324,
+              "capacityTriangles": 69462,
+              "instances": 1209,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 647
+              }
+            },
+            "reflectionInView": true,
+            "reflectionPassesTotal": 12,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 120,
+              "focusBand": {
+                "focus": 120,
+                "nearFull": 33.6,
+                "nearSharp": 81.60000000000001,
+                "farSharp": 312,
+                "farFull": 1020
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "phone-understory-turn-1",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": -0.30000000000000004,
+            "elevation": 0.36,
+            "zoom": 1,
+            "target": [
+              -67,
+              28,
+              10
+            ],
+            "position": [
+              -71.7017991866989,
+              33.98866196567653,
+              25.19963855717684
+            ],
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 698,
+            "candidate": 564
+          },
+          "triangles": {
+            "baseline": 2377661,
+            "candidate": 1075623,
+            "reductionPercent": 54.76129692163853
+          },
+          "pixels": {
+            "changedPercent": 0.0006076072426783327,
+            "maxChannelDeltaOver8Percent": 0.0,
+            "meanAbsoluteChannelDelta": 1.721553854255276e-05,
+            "maxChannelDelta": 5
+          },
+          "pngSha256": {
+            "baseline": "febcc510c4952f8cd0f1e5cf9086618fc89d0ecba9bec7d23f840eea3f079c44",
+            "candidate": "6e2ceb20c96852d3ba9e31634abe5405306c640080b9a51cf8e018787661e588"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 335,
+              "textures": 41
+            },
+            "candidate": {
+              "geometries": 335,
+              "textures": 41,
+              "programs": 115
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 312,
+              "wanted": 312,
+              "forecastOnly": 0,
+              "direct": 77,
+              "reflection": 0,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 28660,
+              "capacityTriangles": 69462,
+              "instances": 2753,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 141
+              }
+            },
+            "reflectionInView": false,
+            "reflectionPassesTotal": 13,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 17,
+              "focusBand": {
+                "focus": 17,
+                "nearFull": 4.760000000000001,
+                "nearSharp": 11.56,
+                "farSharp": 44.2,
+                "farFull": 144.5
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        },
+        {
+          "name": "phone-understory-turn-2",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "exactCameraPose": true,
+          "maxCameraPositionTargetDelta": 0,
+          "camera": {
+            "yaw": 0.04999999999999993,
+            "elevation": 0.36,
+            "zoom": 1,
+            "target": [
+              -67,
+              28,
+              10
+            ],
+            "position": [
+              -66.20481912190168,
+              33.98866196567653,
+              25.890362337969705
+            ],
+            "fov": 48.92753782796061,
+            "aspect": 0.46208530805687204
+          },
+          "worldSha256": "7513e151f107df5800d37dccf13d55ab7b1485a45f283a245a51de0641188f7c",
+          "drawCalls": {
+            "baseline": 615,
+            "candidate": 503
+          },
+          "triangles": {
+            "baseline": 2251046,
+            "candidate": 1028356,
+            "reductionPercent": 54.316526628065354
+          },
+          "pixels": {
+            "changedPercent": 0.044659132336857456,
+            "maxChannelDeltaOver8Percent": 0.0003038036213391664,
+            "meanAbsoluteChannelDelta": 0.0007787499493660631,
+            "maxChannelDelta": 17
+          },
+          "pngSha256": {
+            "baseline": "c294c20ab7d900213b27104cac18b90814755498274bda8512e7deae136bc6e5",
+            "candidate": "61bb49bcb2bc529df6274c28bf2427ca450ec8c34cbfe4bba2a8c1971b3a42d6"
+          },
+          "gpu": {
+            "baseline": {
+              "geometries": 335,
+              "textures": 41
+            },
+            "candidate": {
+              "geometries": 335,
+              "textures": 41,
+              "programs": 115
+            }
+          },
+          "candidateDemand": {
+            "forestView": {
+              "sourceCount": 656,
+              "current": 301,
+              "wanted": 301,
+              "forecastOnly": 0,
+              "direct": 59,
+              "reflection": 0,
+              "shadow": 301,
+              "guard": 5,
+              "ready": true,
+              "frameRepairs": 0
+            },
+            "understory": {
+              "version": "forest-ground-cover-3",
+              "ferns": 38,
+              "grassTufts": 320,
+              "grassClumps": 28,
+              "vergeGrassTufts": 224,
+              "shrubs": 40,
+              "stones": 45,
+              "logs": 12,
+              "triangles": 23388,
+              "capacityTriangles": 69462,
+              "instances": 2421,
+              "capacityInstances": 4496,
+              "batches": 10,
+              "shadeThreshold": 0.42,
+              "view": {
+                "enabled": true,
+                "groups": 1040,
+                "visibleGroups": 81
+              }
+            },
+            "reflectionInView": false,
+            "reflectionPassesTotal": 13,
+            "optics": {
+              "enabled": true,
+              "mode": "final",
+              "active": false,
+              "supported": true,
+              "frames": 0,
+              "amount": 0,
+              "focusDistance": 16.999999999999996,
+              "focusBand": {
+                "focus": 16.999999999999996,
+                "nearFull": 4.76,
+                "nearSharp": 11.559999999999999,
+                "farSharp": 44.199999999999996,
+                "farFull": 144.49999999999997
+              },
+              "targets": 0,
+              "sceneResolution": null,
+              "blurResolution": null,
+              "estimatedBytes": 0,
+              "sceneFormat": "RGBA16F + depth24",
+              "blurFormat": "RGBA16F (RGB + signed CoC)",
+              "samples": 0,
+              "extraFullscreenPasses": 0,
+              "blurTaps": 9,
+              "nearCoCDepthTaps": 8,
+              "depthPrepass": false,
+              "disposed": false
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "visualReview": {
+    "scope": "All 14 paired views, 28 original PNGs; main reviewer plus independent visual review.",
+    "result": "No discernible new missing trees, root gaps, crown thinning, broken long shadows, creek-bank changes or missing reflections in these fixed captures.",
+    "existingQualityPriorities": [
+      "Near-crown branch and leaf-cluster scale, preserving silhouettes and gaps.",
+      "Balance close bark detail against dense repetitive ground litter.",
+      "Creek-rock silhouettes/wet response and foam scale/density."
+    ],
+    "limits": "Fixed captures do not establish continuous temporal stability, occlusion-query correctness or physical-GPU speed."
+  },
+  "artifacts": [
+    {
+      "suite": "baseline-desktop",
+      "id": 16225494874,
+      "sha256": "faf2f14372c7c6aeb03dcd169bf1741e698b8a4c60186c115db91128cb07f3db",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48180199907/artifacts/16225494874",
+      "retentionDays": 7
+    },
+    {
+      "suite": "candidate-desktop",
+      "id": 16228515344,
+      "sha256": "5733481ba5b41d7a79fc4f6046a1bb1cb472cfd63000805a57c1b077e80c7c85",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48180199907/artifacts/16228515344",
+      "retentionDays": 7
+    },
+    {
+      "suite": "baseline-phone",
+      "id": 16228246757,
+      "sha256": "54d505a979efff76e6b19ce885d5829871324ed386869ef20c95fea473082eb9",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48180199907/artifacts/16228246757",
+      "retentionDays": 7
+    },
+    {
+      "suite": "candidate-phone",
+      "id": 16227941416,
+      "sha256": "8ae2f69e86e5924ad26deda430cc8baa27e5ae4d15b58bc4c490504da4608ac3",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48180199907/artifacts/16227941416",
+      "retentionDays": 7
+    }
+  ]
+}

@@ -206,11 +206,15 @@ test('local villagers keep the existing route/idle contract and consume unscaled
   const visitStart=(15.25-14)/24*VISUAL_DAY_SECONDS;let parkedAt:number|null=null;
   try{
     assert.deepEqual(view.stats().available,[id]);
+    assert.equal(view.stats().instantiated,0,'unscheduled visitor models have no cloned skeleton or mixer');
+    view.update(state,false,0);
+    assert.equal(view.stats().instantiated,0,'the default entry time does not instantiate later visitors');
     for(let elapsed=0;elapsed<27;elapsed+=.2){
       state.time=visitStart+elapsed;view.update(state,false,elapsed);
       if(view.stats().model===id&&!view.stats().moving){parkedAt=elapsed;break;}
     }
     assert.notEqual(parkedAt,null,'the admitted fixture reaches the existing stop');
+    assert.equal(view.stats().instantiated,1);
     const root=view.group.getObjectByName(id)!,legs=['foot_l','foot_r'].map(name=>root.getObjectByName(name)!);
     const feetBefore=legs.map(bone=>bone.getWorldPosition(new THREE.Vector3()).toArray());
     view.update(state,false,parkedAt!+2);assert.ok(view.stats().liveliness!.idleWeight>.9);
@@ -222,4 +226,23 @@ test('local villagers keep the existing route/idle contract and consume unscaled
     state.time=visitStart;view.update(state,false,parkedAt!+4);assert.equal(view.stats().moving,true);
     assert.equal(view.stats().liveliness!.gesture,'none');assert.equal(view.stats().liveliness!.idleWeight,0);
   }finally{view.dispose();resources.dispose();}
+});
+
+test('a deferred local visitor can join its original schedule after the presentation already exists',async()=>{
+  const {resources,models}=await characterModels(),view=createVillagers(models,()=>[]),state=createState([]);
+  state.player.x=HOME.x;state.player.z=HOME.z;
+  state.time=(15.25-14)/24*VISUAL_DAY_SECONDS;
+  try{
+    view.update(state,false,0);assert.equal(view.stats().model,null);assert.equal(view.stats().instantiated,0);
+    const rig=simpleRig(true),id='villager-j01';
+    Object.assign(rig.root.userData,{np120WalkDuration:.7,np120IdleTime:.8,np120Stride:.7});
+    const clip=new THREE.AnimationClip('deferred-fixture',1,[new THREE.QuaternionKeyframeTrack('spine_02.quaternion',[0,1],[0,0,0,1,0,0,0,1])]);
+    models.templates.set(id,rig.root);models.animations.set(id,[clip]);
+    view.update(state,false,0);
+    assert.equal(view.stats().model,id);assert.equal(view.stats().instantiated,1);assert.equal(view.stats().moving,true);
+    const position=view.stats().position;
+    for(let repeat=0;repeat<3;repeat++)view.update(state,false,0);
+    assert.equal(view.stats().instantiated,1);assert.deepEqual(view.stats().position,position);
+    view.dispose();assert.equal(view.group.children.length,0);assert.equal(view.stats().instantiated,0);
+  }finally{view.dispose();models.clear();resources.dispose();}
 });

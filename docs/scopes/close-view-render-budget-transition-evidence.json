@@ -1,0 +1,2269 @@
+{
+  "kind": "Full-resolution real-game transition evidence; initial CI run incomplete",
+  "run": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48180199907",
+  "sourceRevision": "f644e5ba6717e4c07b3aec68bf3b5589312f6cd1",
+  "productionHead": "da73142951084b5af0b9be406ccffc0575008f13",
+  "reportSha256": "12fcd4d0d1d086d26d137087c221addfef39e804d7fc4623597b9f65a4ffb73f",
+  "artifact": {
+    "id": 16227673312,
+    "sha256": "b586b24a6171a006f7949c416df291f5b46c4cd1977652d3cf2a95f8e9a8837a"
+  },
+  "result": "failed",
+  "failure": "TimeoutError: page.waitForFunction: Timeout 300000ms exceeded.",
+  "scope": "Only desktop startup and outward panorama completed; return timed out and phone/walk did not complete. This is not a passing full-flow report.",
+  "pausedStartup": {
+    "samples": 0,
+    "from": null,
+    "to": {
+      "pending": 0,
+      "completed": 52,
+      "cancelled": 0,
+      "replaced": 0,
+      "totalSteps": 67,
+      "frame": 7,
+      "lastMs": 0,
+      "lastSteps": 0,
+      "lastBudgetMs": 3,
+      "longestStepMs": 0.20000000001164153,
+      "overruns": 0,
+      "peakPending": 52,
+      "disposed": false
+    },
+    "entryWarmup": {
+      "parallel": false,
+      "scene": null,
+      "reflection": null,
+      "sceneMs": 0,
+      "reflectionMs": 0,
+      "frameMs": 15984.300000000003,
+      "preparation": {
+        "planningPasses": 2,
+        "queueSlices": 6,
+        "steps": 67,
+        "completedJobs": 52,
+        "wallMs": 574.4000000000087
+      },
+      "models": {
+        "loaded": [
+          "tent",
+          "axe",
+          "cabin",
+          "motions",
+          "field-pack",
+          "field-scarf",
+          "pine",
+          "broadleaf",
+          "branches",
+          "mushrooms",
+          "merchant-wagon",
+          "drying-vessels",
+          "ranger",
+          "visitor",
+          "stag",
+          "mountain-goat",
+          "squirrel",
+          "fox"
+        ],
+        "deferredCharacters": 4,
+        "pendingCharacters": 0,
+        "aborted": false
+      }
+    },
+    "worldSha256": "02aaedeb6fa1568fc3226d9bcfc3eae050cf8bc5df44d2953f2257d76ca20a9a"
+  },
+  "camera": {
+    "status": "passed",
+    "input": {
+      "start": {
+        "yaw": -0.13,
+        "elevation": 0,
+        "zoom": 0.76,
+        "distance": 14
+      },
+      "zoomOutClicks": 16,
+      "raiseClicks": 4
+    },
+    "pausedWorldSha256": "1ed3be9adbbec758421746887fcfd4da5abe248d304049d1a5a5cfea8faedf16",
+    "overview": {
+      "mode": "overlook",
+      "borrower": null,
+      "advanceScale": 1,
+      "manualFollow": true,
+      "groundReady": false,
+      "pending": false,
+      "current": {
+        "yaw": 0.21999999999999997,
+        "elevation": 0.6108652381980153,
+        "zoom": 0.48,
+        "distance": 220
+      },
+      "desired": {
+        "yaw": 0.21999999999999997,
+        "elevation": 0.6108652381980153,
+        "zoom": 0.48,
+        "distance": 220
+      },
+      "anchor": {
+        "x": -35,
+        "y": 23.15,
+        "z": 2
+      },
+      "destination": {
+        "x": -35,
+        "y": 23.15,
+        "z": 2
+      },
+      "lift": 126.18681599723013,
+      "desiredLift": 126.18681599723013,
+      "distance": 110
+    }
+  },
+  "frames": [
+    {
+      "name": "desktop-camp",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "camera": {
+        "yaw": -0.13,
+        "elevation": 0,
+        "zoom": 0.76,
+        "target": [
+          -35,
+          23.15,
+          2
+        ],
+        "position": [
+          -36.814877996675726,
+          23.15,
+          15.881866512007031
+        ],
+        "fov": 51.18028538031172,
+        "aspect": 1.6,
+        "owner": "navigation",
+        "overlook": {
+          "mode": "follow",
+          "borrower": null,
+          "advanceScale": 1,
+          "manualFollow": true,
+          "groundReady": true,
+          "pending": false,
+          "current": {
+            "yaw": -0.13,
+            "elevation": 0,
+            "zoom": 0.76,
+            "distance": 14
+          },
+          "desired": {
+            "yaw": -0.13,
+            "elevation": 0,
+            "zoom": 0.76,
+            "distance": 14
+          },
+          "anchor": null,
+          "destination": null,
+          "lift": 0,
+          "desiredLift": 0,
+          "distance": 110
+        }
+      },
+      "drawCalls": 656,
+      "triangles": 1248443,
+      "gpu": {
+        "geometries": 292,
+        "textures": 39,
+        "programs": 82
+      },
+      "optics": {
+        "enabled": true,
+        "mode": "final",
+        "active": false,
+        "supported": true,
+        "frames": 0,
+        "amount": 0,
+        "focusDistance": 13.999999999999998,
+        "focusBand": {
+          "focus": 13.999999999999998,
+          "nearFull": 3.92,
+          "nearSharp": 9.52,
+          "farSharp": 36.4,
+          "farFull": 118.99999999999999
+        },
+        "targets": 0,
+        "sceneResolution": null,
+        "blurResolution": null,
+        "estimatedBytes": 0,
+        "sceneFormat": "RGBA16F + depth24",
+        "blurFormat": "RGBA16F (RGB + signed CoC)",
+        "samples": 0,
+        "extraFullscreenPasses": 0,
+        "blurTaps": 9,
+        "nearCoCDepthTaps": 8,
+        "depthPrepass": false,
+        "disposed": false
+      },
+      "river": {
+        "reflectionSize": 512,
+        "interval": 3,
+        "reflectionPasses": 3,
+        "renderTargets": 1,
+        "surfaceTriangles": 63697,
+        "reflectionBounds": 64,
+        "reflectionInView": true,
+        "waterDomain": {
+          "sourceWetPolygons": 4406,
+          "retainedPolygons": 4022,
+          "seededComponents": 4,
+          "excludedPolygons": 384,
+          "sourceTriangles": 4654,
+          "triangles": 63697,
+          "maxNearEdge": 1,
+          "nearPhaseMax": [
+            0.30434438015061405,
+            0.43092339899913784,
+            0.4897704078557703
+          ],
+          "shoreline": "actual-terrain-intersection"
+        },
+        "rocks": 9,
+        "spray": 51,
+        "foam": 1,
+        "rapids": {
+          "rocks": 9,
+          "spray": 51,
+          "sprayCapacity": 54,
+          "foam": 1,
+          "foamTriangles": 10665,
+          "foamVertices": 7838,
+          "emitters": 51,
+          "wetRocks": 9,
+          "contactPoints": [
+            37,
+            40,
+            39,
+            34,
+            39,
+            45,
+            37,
+            37,
+            41
+          ],
+          "visualTime": 0.2332699999999968,
+          "debugMode": "final",
+          "simulation": "authored-stone-wakes",
+          "extraRenderTargets": 0
+        },
+        "visualTime": 0.2332699999999968,
+        "debugMode": "final",
+        "enabled": true,
+        "disposed": false
+      },
+      "frameWork": {
+        "pending": 0,
+        "completed": 52,
+        "cancelled": 0,
+        "replaced": 0,
+        "totalSteps": 67,
+        "frame": 11,
+        "lastMs": 0,
+        "lastSteps": 0,
+        "lastBudgetMs": 3,
+        "longestStepMs": 0.20000000001164153,
+        "overruns": 0,
+        "peakPending": 52,
+        "disposed": false
+      },
+      "forestView": {
+        "sourceCount": 656,
+        "current": 408,
+        "wanted": 408,
+        "forecastOnly": 0,
+        "direct": 207,
+        "reflection": 18,
+        "shadow": 301,
+        "guard": 5,
+        "ready": true,
+        "frameRepairs": 0
+      },
+      "pngSha256": "3287d6ac1dc3fb468ac78986429e9958f4118afd2d5c25da9bcb0fa08c9fcd28"
+    },
+    {
+      "name": "desktop-overlook",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "camera": {
+        "yaw": 0.21999999999999997,
+        "elevation": 0.6108652381980153,
+        "zoom": 0.48,
+        "target": [
+          -35,
+          23.15,
+          2
+        ],
+        "position": [
+          4.327913211644244,
+          149.3368159972301,
+          177.8698459398272
+        ],
+        "fov": 70.22402236884439,
+        "aspect": 1.6,
+        "owner": "navigation",
+        "overlook": {
+          "mode": "overlook",
+          "borrower": null,
+          "advanceScale": 1,
+          "manualFollow": true,
+          "groundReady": false,
+          "pending": false,
+          "current": {
+            "yaw": 0.21999999999999997,
+            "elevation": 0.6108652381980153,
+            "zoom": 0.48,
+            "distance": 220
+          },
+          "desired": {
+            "yaw": 0.21999999999999997,
+            "elevation": 0.6108652381980153,
+            "zoom": 0.48,
+            "distance": 220
+          },
+          "anchor": {
+            "x": -35,
+            "y": 23.15,
+            "z": 2
+          },
+          "destination": {
+            "x": -35,
+            "y": 23.15,
+            "z": 2
+          },
+          "lift": 126.18681599723013,
+          "desiredLift": 126.18681599723013,
+          "distance": 110
+        }
+      },
+      "drawCalls": 887,
+      "triangles": 1703318,
+      "gpu": {
+        "geometries": 343,
+        "textures": 50,
+        "programs": 128
+      },
+      "optics": {
+        "enabled": true,
+        "mode": "final",
+        "active": true,
+        "supported": true,
+        "frames": 72,
+        "amount": 1,
+        "focusDistance": 219.99999999999997,
+        "focusBand": {
+          "focus": 219.99999999999997,
+          "nearFull": 61.6,
+          "nearSharp": 149.6,
+          "farSharp": 572,
+          "farFull": 1869.9999999999998
+        },
+        "targets": 2,
+        "sceneResolution": [
+          1280,
+          800
+        ],
+        "blurResolution": [
+          640,
+          400
+        ],
+        "estimatedBytes": 14336000,
+        "sceneFormat": "RGBA16F + depth24",
+        "blurFormat": "RGBA16F (RGB + signed CoC)",
+        "samples": 0,
+        "extraFullscreenPasses": 2,
+        "blurTaps": 9,
+        "nearCoCDepthTaps": 8,
+        "depthPrepass": false,
+        "disposed": false
+      },
+      "river": {
+        "reflectionSize": 512,
+        "interval": 3,
+        "reflectionPasses": 31,
+        "renderTargets": 1,
+        "surfaceTriangles": 63697,
+        "reflectionBounds": 64,
+        "reflectionInView": true,
+        "waterDomain": {
+          "sourceWetPolygons": 4406,
+          "retainedPolygons": 4022,
+          "seededComponents": 4,
+          "excludedPolygons": 384,
+          "sourceTriangles": 4654,
+          "triangles": 63697,
+          "maxNearEdge": 1,
+          "nearPhaseMax": [
+            0.30434438015061405,
+            0.43092339899913784,
+            0.4897704078557703
+          ],
+          "shoreline": "actual-terrain-intersection"
+        },
+        "rocks": 9,
+        "spray": 51,
+        "foam": 1,
+        "rapids": {
+          "rocks": 9,
+          "spray": 51,
+          "sprayCapacity": 54,
+          "foam": 1,
+          "foamTriangles": 10665,
+          "foamVertices": 7838,
+          "emitters": 51,
+          "wetRocks": 9,
+          "contactPoints": [
+            37,
+            40,
+            39,
+            34,
+            39,
+            45,
+            37,
+            37,
+            41
+          ],
+          "visualTime": 1.2164699999999942,
+          "debugMode": "final",
+          "simulation": "authored-stone-wakes",
+          "extraRenderTargets": 0
+        },
+        "visualTime": 1.2164699999999942,
+        "debugMode": "final",
+        "enabled": true,
+        "disposed": false
+      },
+      "frameWork": {
+        "pending": 0,
+        "completed": 276,
+        "cancelled": 2,
+        "replaced": 0,
+        "totalSteps": 291,
+        "frame": 105,
+        "lastMs": 0,
+        "lastSteps": 0,
+        "lastBudgetMs": 3,
+        "longestStepMs": 0.20000000001164153,
+        "overruns": 0,
+        "peakPending": 52,
+        "disposed": false
+      },
+      "forestView": {
+        "sourceCount": 656,
+        "current": 656,
+        "wanted": 656,
+        "forecastOnly": 0,
+        "direct": 656,
+        "reflection": 649,
+        "shadow": 301,
+        "guard": 5,
+        "ready": true,
+        "frameRepairs": 0
+      },
+      "pngSha256": "6ecec391ef2538911536371214aac5352592f6aefc6cf7da61c69ac8a3035a63"
+    }
+  ],
+  "returnSamples": [
+    {
+      "atMs": 472091.10000000003,
+      "frame": 127,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.5758652381980153,
+          "zoom": 0.5071394950442373,
+          "distance": 217
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 2,
+        "totalSteps": 291,
+        "lastSteps": 0,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 130
+      },
+      "optics": {
+        "active": true,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0.9962680500690316,
+        "frames": 101
+      }
+    },
+    {
+      "atMs": 472238.10000000003,
+      "frame": 127,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.5758652381980153,
+          "zoom": 0.5071394950442373,
+          "distance": 217
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 2,
+        "totalSteps": 291,
+        "lastSteps": 0,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 130
+      },
+      "optics": {
+        "active": true,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0.9962680500690316,
+        "frames": 101
+      }
+    },
+    {
+      "atMs": 472362.50000000006,
+      "frame": 129,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.5058652381980152,
+          "zoom": 0.5661086969814675,
+          "distance": 211
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 3,
+        "totalSteps": 298,
+        "lastSteps": 5,
+        "lastMs": 0.09999999997671694,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 130
+      },
+      "optics": {
+        "active": true,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0.7444527119596294,
+        "frames": 104
+      }
+    },
+    {
+      "atMs": 477726.00000000006,
+      "frame": 131,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.43586523819801526,
+          "zoom": 0.6319347239364583,
+          "distance": 205
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 5,
+        "totalSteps": 303,
+        "lastSteps": 2,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 130
+      },
+      "optics": {
+        "active": true,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0.2686315406533749,
+        "frames": 106
+      }
+    },
+    {
+      "atMs": 487603.50000000006,
+      "frame": 133,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.36590023819800715,
+          "zoom": 0.7053760775405926,
+          "distance": 199.0029999999993
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 8,
+        "totalSteps": 314,
+        "lastSteps": 6,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 487795.60000000003,
+      "frame": 135,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.2959002381980072,
+          "zoom": 0.76,
+          "distance": 193.0029999999993
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 9,
+        "totalSteps": 328,
+        "lastSteps": 6,
+        "lastMs": 0.10000000009313226,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 490673.7,
+      "frame": 137,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.24336523819801534,
+          "zoom": 0.76,
+          "distance": 188.5
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 4,
+        "totalSteps": 339,
+        "lastSteps": 2,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 499632.2,
+      "frame": 139,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.17336523819801533,
+          "zoom": 0.76,
+          "distance": 182.5
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 5,
+        "totalSteps": 348,
+        "lastSteps": 5,
+        "lastMs": 0.09999999997671694,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 505344.3,
+      "frame": 141,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.10336523819801532,
+          "zoom": 0.76,
+          "distance": 176.5
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 8,
+        "totalSteps": 358,
+        "lastSteps": 5,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 508750.60000000003,
+      "frame": 143,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0.05086523819801532,
+          "zoom": 0.76,
+          "distance": 172
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 1,
+        "totalSteps": 370,
+        "lastSteps": 4,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 515240.2,
+      "frame": 146,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 165.49899999999965
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 6,
+        "totalSteps": 378,
+        "lastSteps": 5,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 518923.10000000003,
+      "frame": 148,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 160.0029999999993
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 0,
+        "totalSteps": 388,
+        "lastSteps": 4,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 531128.8999999999,
+      "frame": 150,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 154.0029999999993
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 4,
+        "totalSteps": 392,
+        "lastSteps": 4,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 540689,
+      "frame": 153,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 147.5019999999972
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 4,
+        "totalSteps": 403,
+        "lastSteps": 7,
+        "lastMs": 0.09999999997671694,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 547285.8999999999,
+      "frame": 155,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 141.5019999999972
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 9,
+        "totalSteps": 413,
+        "lastSteps": 6,
+        "lastMs": 0.09999999997671694,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 556841.6,
+      "frame": 157,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 135.5019999999972
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 5,
+        "totalSteps": 425,
+        "lastSteps": 3,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 569549.2,
+      "frame": 159,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 129.5019999999972
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 5,
+        "totalSteps": 434,
+        "lastSteps": 4,
+        "lastMs": 0.2000000000698492,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 588158.5,
+      "frame": 161,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 123.5019999999972
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 6,
+        "totalSteps": 443,
+        "lastSteps": 4,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 606690.5,
+      "frame": 164,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 117.5019999999972
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 3,
+        "totalSteps": 453,
+        "lastSteps": 4,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 606713.2999999999,
+      "frame": 164,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 117.5019999999972
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 3,
+        "totalSteps": 453,
+        "lastSteps": 4,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 619444.7999999999,
+      "frame": 165,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 112.00299999999929
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 5,
+        "totalSteps": 460,
+        "lastSteps": 4,
+        "lastMs": 0.09999999997671694,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 631297.8999999999,
+      "frame": 167,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 106.00299999999929
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 4,
+        "totalSteps": 469,
+        "lastSteps": 4,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 638182,
+      "frame": 169,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 101.00499999999998
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 5,
+        "totalSteps": 474,
+        "lastSteps": 1,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 657119.6,
+      "frame": 171,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 95.00499999999998
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 1,
+        "totalSteps": 485,
+        "lastSteps": 6,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 669332.2999999999,
+      "frame": 173,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 89.00499999999998
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 4,
+        "totalSteps": 487,
+        "lastSteps": 1,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 682464.3999999999,
+      "frame": 175,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 84.50499999999998
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 2,
+        "totalSteps": 493,
+        "lastSteps": 2,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 688719.2,
+      "frame": 177,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 79.50399999999789
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 1,
+        "totalSteps": 496,
+        "lastSteps": 1,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 702055,
+      "frame": 179,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 73.50399999999789
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 3,
+        "totalSteps": 498,
+        "lastSteps": 1,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 721892.7999999999,
+      "frame": 181,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 67.50399999999789
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 2,
+        "totalSteps": 504,
+        "lastSteps": 3,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 735550.1,
+      "frame": 184,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 60.504999999996485
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 1,
+        "totalSteps": 507,
+        "lastSteps": 0,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 748207.5,
+      "frame": 186,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 56.004999999996485
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 4,
+        "totalSteps": 508,
+        "lastSteps": 0,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 761330.8999999999,
+      "frame": 188,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 50.004999999996485
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 2,
+        "totalSteps": 514,
+        "lastSteps": 2,
+        "lastMs": 0,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    },
+    {
+      "atMs": 767574.2,
+      "frame": 190,
+      "camera": {
+        "mode": "returning",
+        "borrower": null,
+        "advanceScale": 1,
+        "groundReady": false,
+        "pending": true,
+        "current": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 44.50599999999858
+        },
+        "desired": {
+          "yaw": 0.21999999999999997,
+          "elevation": 0,
+          "zoom": 0.76,
+          "distance": 14
+        }
+      },
+      "player": {
+        "x": -35,
+        "z": 2,
+        "facing": 0,
+        "moving": false,
+        "y": 21.5
+      },
+      "queue": {
+        "pending": 1,
+        "totalSteps": 517,
+        "lastSteps": 1,
+        "lastMs": 0.09999999997671694,
+        "overruns": 0
+      },
+      "gpu": {
+        "geometries": 345,
+        "textures": 50,
+        "programs": 138
+      },
+      "optics": {
+        "active": false,
+        "targets": 2,
+        "estimatedBytes": 14336000,
+        "amount": 0,
+        "frames": 107
+      }
+    }
+  ],
+  "failureState": {
+    "player": {
+      "x": -35,
+      "z": 2,
+      "facing": 0,
+      "moving": false,
+      "y": 21.5
+    },
+    "routeNodes": 5,
+    "loop": {
+      "paused": false,
+      "mode": "simulation",
+      "destroyed": false,
+      "scheduled": true,
+      "executing": true,
+      "running": true,
+      "frames": 190
+    },
+    "frameWork": {
+      "pending": 1,
+      "completed": 502,
+      "cancelled": 2,
+      "replaced": 0,
+      "totalSteps": 517,
+      "frame": 197,
+      "lastMs": 0.09999999997671694,
+      "lastSteps": 1,
+      "lastBudgetMs": 3,
+      "longestStepMs": 0.20000000001164153,
+      "overruns": 0,
+      "peakPending": 52,
+      "disposed": false
+    },
+    "forestView": {
+      "sourceCount": 656,
+      "current": 388,
+      "wanted": 388,
+      "forecastOnly": 0,
+      "direct": 269,
+      "reflection": 0,
+      "shadow": 303,
+      "guard": 5,
+      "ready": true,
+      "frameRepairs": 0
+    },
+    "cameraControl": {
+      "owner": "navigation",
+      "displayedYaw": 0.21999999999999997,
+      "handoff": {
+        "owner": "navigation",
+        "active": false,
+        "progress": 1
+      },
+      "clearance": {
+        "distance": 44.50599999999858,
+        "limited": false,
+        "fraction": 1,
+        "recovering": false
+      },
+      "treeReveal": {
+        "enabled": true,
+        "boundMaterials": 41,
+        "compiledMaterials": 31,
+        "center": [
+          -35,
+          22.7,
+          2
+        ]
+      }
+    },
+    "sceneSpace": {
+      "active": "outdoor",
+      "outsideFrames": 194,
+      "fade": 0,
+      "cabin": null,
+      "tent": null,
+      "outdoorCamera": {
+        "yaw": 0.21999999999999997,
+        "elevation": 0,
+        "zoom": 0.76,
+        "target": [
+          -35,
+          23.15,
+          2
+        ],
+        "position": [
+          -25.287472395163142,
+          23.15,
+          45.43329187990654
+        ],
+        "fov": 51.18028538031172,
+        "aspect": 1.6,
+        "owner": "navigation",
+        "overlook": {
+          "mode": "returning",
+          "borrower": null,
+          "advanceScale": 1,
+          "manualFollow": true,
+          "groundReady": false,
+          "pending": true,
+          "current": {
+            "yaw": 0.21999999999999997,
+            "elevation": 0,
+            "zoom": 0.76,
+            "distance": 44.50599999999858
+          },
+          "desired": {
+            "yaw": 0.21999999999999997,
+            "elevation": 0,
+            "zoom": 0.76,
+            "distance": 14
+          },
+          "anchor": {
+            "x": -35,
+            "y": 23.15,
+            "z": 2
+          },
+          "destination": {
+            "x": -35,
+            "y": 23.15,
+            "z": 2
+          },
+          "lift": 0,
+          "desiredLift": 0,
+          "distance": 110
+        }
+      }
+    },
+    "gpu": {
+      "geometries": 345,
+      "textures": 50,
+      "programs": 138
+    },
+    "optics": {
+      "enabled": true,
+      "mode": "final",
+      "active": false,
+      "supported": true,
+      "frames": 107,
+      "amount": 0,
+      "focusDistance": 44.50599999999858,
+      "focusBand": {
+        "focus": 44.50599999999858,
+        "nearFull": 12.461679999999603,
+        "nearSharp": 30.264079999999037,
+        "farSharp": 115.71559999999631,
+        "farFull": 378.30099999998794
+      },
+      "targets": 2,
+      "sceneResolution": [
+        1280,
+        800
+      ],
+      "blurResolution": [
+        640,
+        400
+      ],
+      "estimatedBytes": 14336000,
+      "sceneFormat": "RGBA16F + depth24",
+      "blurFormat": "RGBA16F (RGB + signed CoC)",
+      "samples": 0,
+      "extraFullscreenPasses": 0,
+      "blurTaps": 9,
+      "nearCoCDepthTaps": 8,
+      "depthPrepass": false,
+      "disposed": false
+    }
+  },
+  "verificationChange": "Only the groundReady return wait is extended from 300000 to 600000 ms. Runtime camera, complete viewport, normal UI inputs, final 14-unit/0-elevation pose assertions, movement invariant and 35-minute job limit are preserved.",
+  "limits": [
+    "SwiftShader software backend; wall time is not physical GPU performance.",
+    "estimatedBytes comes from target format/dimension arithmetic, not a driver VRAM measurement.",
+    "Program count includes cache growth from all newly visible materials/output variants; no attribution to a single cause.",
+    "Return samples preserve the camera, player, queue and resource fields needed for the timeout diagnosis; the complete original report is identified by hash and artifact."
+  ]
+}

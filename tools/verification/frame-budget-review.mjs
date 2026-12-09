@@ -87,6 +87,7 @@ async function capture(name) {
       report.frames.push({name, viewport:flow.viewport, dpr:1, seed:s.seed, gameTime:s.gameTime,
         player:s.player, camera:s.sceneSpace.outdoorCamera, drawCalls:s.drawCalls, triangles:s.triangles,
         shaderErrors:s.shaderErrors, graphicsBackend:s.graphicsBackend, gpu:s.gpu,
+        optics:s.optics, river:s.river,
         frameWork:s.frameWork, streaming:s.streaming, understory:s.understory, forestView:s.forestView,
         pngBytes:bytes.length, pngSha256:digest(bytes)});
       console.log('FRAME', name, JSON.stringify({drawCalls:s.drawCalls, triangles:s.triangles, pending:s.frameWork.pending}));
@@ -127,6 +128,11 @@ async function fresh(viewport) {
       review.samples.push({at:performance.now(), paused, pauseSegment:review.pauseSegment,
         worldUnchanged:!paused || world === review.frozen, gameTime:s.gameTime, player:s.player,
         loop:s.loop, frameWork:s.frameWork, streaming:s.streaming,
+        gpu:s.gpu,
+        optics:s.optics ? {active:s.optics.active,targets:s.optics.targets,estimatedBytes:s.optics.estimatedBytes,
+          amount:s.optics.amount,frames:s.optics.frames} : null,
+        river:s.river ? {reflectionInView:s.river.reflectionInView,reflectionPasses:s.river.reflectionPasses,
+          reflectionSize:s.river.reflectionSize} : null,
         camera:s.sceneSpace?.outdoorCamera?.overlook ?? null});
       if (review.samples.length > 1000) review.samples.shift();
     }).observe(document, {childList:true, subtree:true, characterData:true});
@@ -151,10 +157,13 @@ async function fresh(viewport) {
   if(requiresCamera){assert.equal(camera(initial).current.elevation,0);assert.equal(camera(initial).current.distance,14);}
   const samples = await page.evaluate(() => window.__HOW_FRAME_REVIEW__.samples);
   const preparing = samples.filter(s => s.paused && s.loop.mode === 'presentation' && s.frameWork.pending > 0);
-  assert.ok(preparing.length > 0, 'Restoring the actual world must show queued work progressing while paused');
-  assert.ok(initial.frameWork.totalSteps > preparing[0].frameWork.totalSteps, 'Paused frames actually execute queued steps');
+  // Entry may finish the initial visible set before revealing the paused world.
+  // A successful preload must not be required to leave obsolete work behind.
+  assert.ok(initial.frameWork.totalSteps > 0, 'Startup actually executes its preparation queue');
+  if (preparing.length) assert.ok(initial.frameWork.totalSteps > preparing[0].frameWork.totalSteps, 'Remaining paused work executes queued steps');
   assert.ok(samples.filter(s => s.paused).every(s => s.worldUnchanged), 'Paused preparation never changes the world');
-  flow.pausedStartup = {samples:preparing.length, from:preparing[0].frameWork, to:initial.frameWork, worldSha256:digest(await readWorld())};
+  flow.pausedStartup = {samples:preparing.length, from:preparing[0]?.frameWork ?? null, to:initial.frameWork,
+    entryWarmup:initial.entryWarmup ?? null, worldSha256:digest(await readWorld())};
   console.log('PAUSED_CONVERGED', flow.name, JSON.stringify(flow.pausedStartup));
   await resume();
   await capture(flow.name + '-camp');
@@ -193,7 +202,7 @@ async function aerialIfPresent() {
   assert.ok(Math.hypot(...actual.position.map((value,index)=>value-actual.target[index]))>=overview.current.distance*.75,
     'The prepared far view reaches a physical panorama, not only a requested pose');
   assert.equal(overview.groundReady, false);
-  flow.camera = {status:'passed', pausedWorldSha256:digest(paused.world), overview};
+  flow.camera = {status:'passed', input:{start:camera(s).current,zoomOutClicks:panoramaZoomClicks,raiseClicks:4}, pausedWorldSha256:digest(paused.world), overview};
   await resume(); await capture(flow.name + '-overlook');
   await page.getByRole('button', {name:'镜头', exact:true}).click();
 }
@@ -215,6 +224,11 @@ async function walkAcrossChunks() {
       const returning = await readStats();
       assert.ok(Math.hypot(returning.player.x-position.x, returning.player.z-position.z) < .001, 'High camera returns before walking');
       assert.deepEqual(returning.worldState.route, route, 'Returning preserves the navigation intent');
+      // A 220 -> 14 return needs about 69 presented frames at maxDelta=.1.
+      // The full-resolution SwiftShader trace was still making bounded progress
+      // (distance 44.506, forest ready, no queue overrun) at the former 300s cap.
+      // Keep the real camera/viewport and exact final-pose assertions; allow
+      // enough wall time for software rendering rather than skipping the return.
       await waitFor(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.overlook.groundReady,600000);
       const recovered=camera(await readStats());
       assert.equal(recovered.current.distance,14);assert.equal(recovered.current.elevation,0);

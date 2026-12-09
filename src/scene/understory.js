@@ -19,6 +19,11 @@ const fallen=new T.BufferGeometry();fallen.setAttribute('position',new T.Float32
 const broken=new T.CylinderGeometry(.83,1,1,7,1);const bp=broken.attributes.position;for(let i=0;i<bp.count;i++){const y=bp.getY(i);bp.setY(i,y+(y>0?.12*Math.sin(bp.getX(i)*13+bp.getZ(i)*9):.04*Math.cos(bp.getX(i)*8)));}broken.computeVertexNormals();
 
 const group=new T.Group();group.name='integrated-understory';let batches={},host=null;
+// Keep a complete plant together at the view boundary. A fern's dozens of
+// leaflets share one bound with its stems; their submission cannot split apart.
+const viewGroups=[];let plant=null;
+const partBounds=new T.Box3();
+function makeViewGroup(){const item={bounds:new T.Box3(),sphere:new T.Sphere(),visible:true,meshes:new Set()};viewGroups.push(item);return item;}
 const height=heightAt;
 const up=new T.Vector3(0,1,0),normal=new T.Vector3(),support=new T.Vector3(),yaw=new T.Quaternion();
 function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,grounded=false){
@@ -36,10 +41,13 @@ function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,grounded=false){
   // Grass roots are slightly buried; leaf litter rests above soil.
   dummy.position.y+=lift+(name==='grass'?-.008:.004);
  }
- dummy.updateMatrix();batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey({x,z}),tint:.88+rnd()*.24});
+ dummy.updateMatrix();
+ const viewGroup=plant??makeViewGroup();
+ if(!g.boundingBox)g.computeBoundingBox();viewGroup.bounds.union(partBounds.copy(g.boundingBox).applyMatrix4(dummy.matrix));
+ batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey({x,z}),tint:.88+rnd()*.24,viewGroup});
 }
-function fern(x,z,size){const y=height(x,z);for(let f=0;f<7;f++){const a=f*Math.PI*2/7+rnd()*.3;for(let j=1;j<=6;j++){const t=j/7,r=t*size;const cy=y+Math.sin(t*Math.PI*.8)*size*.65;for(const side of [-1,1]){const spread=(1-t)*size*.23;put('fern',leaf,0x39744b,x+Math.cos(a)*r+Math.cos(a+1.4)*spread*side,cy,z+Math.sin(a)*r+Math.sin(a+1.4)*spread*side,.075*size,.027*size,spread+.04,0,-a+side*.75,side*.15);}}
-put('stem',rod,0x678347,x+Math.cos(a)*size*.37,y+size*.30,z+Math.sin(a)*size*.37,.012,size*.88,.012,Math.sin(a)*.9,0,-Math.cos(a)*.9);}}
+function fern(x,z,size){const previous=plant;plant=makeViewGroup();const y=height(x,z);for(let f=0;f<7;f++){const a=f*Math.PI*2/7+rnd()*.3;for(let j=1;j<=6;j++){const t=j/7,r=t*size;const cy=y+Math.sin(t*Math.PI*.8)*size*.65;for(const side of [-1,1]){const spread=(1-t)*size*.23;put('fern',leaf,0x39744b,x+Math.cos(a)*r+Math.cos(a+1.4)*spread*side,cy,z+Math.sin(a)*r+Math.sin(a+1.4)*spread*side,.075*size,.027*size,spread+.04,0,-a+side*.75,side*.15);}}
+put('stem',rod,0x678347,x+Math.cos(a)*size*.37,y+size*.30,z+Math.sin(a)*size*.37,.012,size*.88,.012,Math.sin(a)*.9,0,-Math.cos(a)*.9);}plant=previous;}
 
 const eligible=trees.filter(t=>t.role==='managed');
 const crowns=eligible.map(t=>{const mesh=selections.get(t.id);mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox;return {x:t.x,z:t.z,rx:Math.max(.8,(b.max.x-b.min.x)*t.scale*.50),rz:Math.max(.8,(b.max.z-b.min.z)*t.scale*.50),id:t.id};});
@@ -57,7 +65,9 @@ for(let pass=0;pass<160;pass++)for(const tree of eligible){
  if(shrubCount<40&&pass===0){put('shrub',shrub,0x72934d,x,height(x,z)+.38,z,.65+rnd()*.3,.65,.6,0,rnd()*6);shrubCount++;}
  if(stoneCount<45&&pass===1){put('stone',rock,0x969d8d,x,height(x,z)+.07,z,.25+rnd()*.2,.20,.35,0,rnd()*6,0,true);stoneCount++;}
  if(logCount<12&&pass===2&&clear(x+1,z)&&clear(x-1,z)){
+ plant=makeViewGroup();
  const y=height(x,z)+.18;put('log',broken,0x67503c,x,y,z,.25,1.7,.23,0,0,Math.PI/2);put('hollow',rod,0x342c24,x-.85,y,z,.16,.018,.14,0,0,Math.PI/2);put('moss',shrub,0x7f934e,x,y+.17,z,.45,.06,.15);put('snag',broken,0x67503c,x+.2,y+.15,z,.05,.5,.05,.6,0,.5);logCount++;
+ plant=null;
  }
 }
 // Spend the same 320 instances on legible colonies, not isolated points spread
@@ -115,6 +125,7 @@ for(const [name,b] of Object.entries(batches)){
  b.items.forEach((v,i)=>{
   if(!chunks.has(v.chunk))chunks.set(v.chunk,{key:v.chunk,active:true});v.chunkState=chunks.get(v.chunk);
   if(v.host&&!hosts.has(v.host))hosts.set(v.host,{id:v.host,active:true});v.hostState=v.host?hosts.get(v.host):null;
+  v.viewGroup.meshes.add(mesh);
   mesh.setMatrixAt(i,v.matrix);mesh.setColorAt(i,color.setScalar(v.tint));submitted[i]=i;
  });
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.instanceColor.setUsage(T.DynamicDrawUsage);
@@ -122,9 +133,41 @@ for(const [name,b] of Object.entries(batches)){
  capacityTriangles+=trianglesPerInstance*b.items.length;capacityInstances+=b.items.length;
 }
 new Set([sphere,leaf,rod,grassGeometry,box,rock,shrub,fallen,broken]).forEach(g=>g.dispose());
+for(const item of viewGroups)item.bounds.getBoundingSphere(item.sphere);
+const viewProjection=new T.Matrix4(),viewFrusta=[],viewSphere=new T.Sphere(),mirrorSphere=new T.Sphere();
+let viewEnabled=false,visibleGroups=viewGroups.length;
+function viewFrustum(camera,index){
+ camera.updateWorldMatrix(true,false);
+ const result=viewFrusta[index]??(viewFrusta[index]=new T.Frustum());
+ return result.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
+}
+function updateView(input){
+ viewEnabled=!!input;visibleGroups=0;let changed=false;
+ const cameras=input?[input.camera,...(input.forecastCameras??[])]:[];
+ for(let i=0;i<cameras.length;i++)viewFrustum(cameras[i],i);
+ const shadow=input?.shadowCamera?viewFrustum(input.shadowCamera,cameras.length):null;
+ const guard=Number.isFinite(input?.guard)?Math.max(0,input.guard):2;
+ const hasMirror=Number.isFinite(input?.mirrorY);
+ group.updateWorldMatrix(true,false);
+ for(const item of viewGroups){
+  let visible=!input;
+  if(input){
+   viewSphere.copy(item.sphere).applyMatrix4(group.matrixWorld);viewSphere.radius+=guard;
+   if(hasMirror){mirrorSphere.copy(viewSphere);mirrorSphere.center.y=2*input.mirrorY-viewSphere.center.y;}
+   for(let i=0;i<cameras.length&&!visible;i++)visible=viewFrusta[i].intersectsSphere(viewSphere)||hasMirror&&viewFrusta[i].intersectsSphere(mirrorSphere);
+   if(!visible&&shadow){
+    let castsShadow=false;for(const mesh of item.meshes)if(mesh.castShadow){castsShadow=true;break;}
+    if(castsShadow)visible=shadow.intersectsSphere(viewSphere);
+   }
+  }
+  if(visible)visibleGroups++;
+  if(item.visible!==visible){item.visible=visible;changed=true;}
+ }
+ return changed;
+}
 let previousChunks,previousRevision,previousState;
-return {group,update(state,activeChunks,activeChunksRevision){
- let changed=false;
+return {group,update(state,activeChunks,activeChunksRevision,view){
+ let changed=updateView(view);
  // A supplied revision belongs to the caller's chunk set. Legacy callers can
  // mutate the same Set in place: without a revision, its small membership table
  // is checked directly, without sorting or allocating a string every frame.
@@ -146,7 +189,7 @@ return {group,update(state,activeChunks,activeChunksRevision){
  for(const batch of live){
   let count=0,written=false;
   for(let source=0;source<batch.items.length;source++){
-   const item=batch.items[source];if(!item.chunkState.active||(item.hostState&&!item.hostState.active))continue;
+   const item=batch.items[source];if(!item.chunkState.active||!item.viewGroup.visible||(item.hostState&&!item.hostState.active))continue;
    if(batch.submitted[count]!==source){
     batch.mesh.setMatrixAt(count,item.matrix);batch.mesh.setColorAt(count,color.setScalar(item.tint));
     batch.submitted[count]=source;written=true;
@@ -161,5 +204,5 @@ return {group,update(state,activeChunks,activeChunksRevision){
 },stats:()=>({version:'forest-ground-cover-3',ferns:fernCount,grassTufts:grassCount,grassClumps,vergeGrassTufts:vergeGrassCount,shrubs:shrubCount,stones:stoneCount,logs:logCount,
  triangles:live.reduce((sum,batch)=>sum+batch.trianglesPerInstance*batch.mesh.count,0),capacityTriangles,
  instances:live.reduce((sum,batch)=>sum+batch.mesh.count,0),capacityInstances,
- batches:live.length,shadeThreshold:SHADE_THRESHOLD})};
+ batches:live.length,shadeThreshold:SHADE_THRESHOLD,view:{enabled:viewEnabled,groups:viewGroups.length,visibleGroups}})};
 }

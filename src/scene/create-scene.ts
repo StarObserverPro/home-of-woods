@@ -65,6 +65,7 @@ import { TENT_PORTAL, TENT_ROOM } from '../content/tent-room.ts';
 import type { TentPlayer } from '../domain/tent.ts';
 import type { GameState } from "../domain/state.ts";
 import type { EntryWarmup } from '../app/entry-warmup.ts';
+import { selectEntryShaders } from './entry-shader-warmup.ts';
 import {makeColliders} from "../world/layout.ts";
 import type { Collider,Tree } from "../world/layout.ts";
 import { heightAt, clamp } from "../world/surface.ts";
@@ -119,11 +120,12 @@ export async function createScene(
   gatheringRegistry: GatheringRegistry,
   campColliders:()=>Collider[]=()=>makeColliders(trees),
   entry?: EntryWarmup,
+  initialTime = 0,
 ) {
   const resources = new Resources();
   const cleanup: Array<() => void> = [];
   try {
-    return await buildScene(host, trees, intent, gatheringRegistry, campColliders, resources, dispose => cleanup.push(dispose), entry);
+    return await buildScene(host, trees, intent, gatheringRegistry, campColliders, resources, dispose => cleanup.push(dispose), entry, initialTime);
   } catch (error) {
     for (const dispose of cleanup.reverse()) {
       try { dispose(); } catch (cleanupError) { console.warn('Partial scene cleanup failed', cleanupError); }
@@ -142,9 +144,11 @@ async function buildScene(
   r: Resources,
   onFailure: (dispose: () => void) => void,
   entry?: EntryWarmup,
+  initialTime = 0,
 ) {
   const models = new Models(r);
-  await models.load(entry);
+  onFailure(() => models.clear());
+  await models.load(entry, initialTime);
   if (entry) await entry.stage('terrain');
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -288,6 +292,8 @@ async function buildScene(
   const forestViewPlanner=createForestViewPlanner(forest.sceneryBatches);
   let forestViewStats:ReturnType<typeof forestViewPlanner.plan>['stats']|null=null;
   let forestViewReady=true,frameViewRepairs=0;
+  const reflectionPlaneFor = (forecast: readonly THREE.Camera[]) => appearance.reflections &&
+    (river.reflectionVisibleFrom(camera) || forecast.some(next => river.reflectionVisibleFrom(next))) ? WORLD.waterY : undefined;
   if (entry) await entry.stage('camp');
   const props = new Map<string, THREE.Object3D>();
   const tent=createTentExterior(r,{groundAt:tentLocalGround(heightAt,
@@ -610,7 +616,7 @@ async function buildScene(
   atmosphere.bind(scene);
   let airScannedRevision=-1;
   const dynamicSurfaceRoots=[housing.group,housing.mountedGroup,workshop.group,woodcraft.group,hauling.group,gathering.group,
-    characters.campLog.group,broom.group,wildlife.group];
+    characters.campLog.group,broom.group,wildlife.group,villagers.group];
   function drawOutdoorFrame(pose: OrbitPose = overlook.plan().current) {
     renderer.info.reset();renderer.info.autoReset=false;
     optics.render(scene,camera,{amount:cameraOwner==='navigation'?overlookAmount(pose):0,
@@ -619,13 +625,21 @@ async function buildScene(
     outsideFrames++;
     schedulePresentation();
   }
+  const entryShaderStats: {parallel:boolean;scene:ReturnType<typeof selectEntryShaders>['stats']|null;reflection:ReturnType<typeof selectEntryShaders>['stats']|null;
+    sceneMs:number;reflectionMs:number;frameMs:number;preparation:{planningPasses:number;queueSlices:number;steps:number;completedJobs:number;wallMs:number}} = {
+    parallel: false, scene: null, reflection: null, sceneMs:0,reflectionMs:0,frameMs:0,
+    preparation:{planningPasses:0,queueSlices:0,steps:0,completedJobs:0,wallMs:0},
+  };
   async function warmPrograms(target: THREE.WebGLRenderTarget | null, signal: AbortSignal) {
     signal.throwIfAborted();
+    const startedAt=performance.now();
     const previous = renderer.getRenderTarget();
+    const selection = selectEntryShaders(scene, camera, target ? {mirrorY:water.position.y,exclude:[river.group]} : {});
+    entryShaderStats[target ? 'reflection' : 'scene'] = selection.stats;
     let compile: Promise<THREE.Object3D>;
     try {
       renderer.setRenderTarget(target);
-      compile = renderer.compileAsync(scene, camera);
+      compile = renderer.compileAsync(selection.root, camera, scene);
     } finally {
       // Three starts the programs synchronously and polls their completion afterwards.
       renderer.setRenderTarget(previous);
@@ -640,6 +654,7 @@ async function buildScene(
     } finally {
       window.clearTimeout(timer);
       signal.removeEventListener('abort', interrupt);
+      entryShaderStats[target ? 'reflectionMs' : 'sceneMs']=performance.now()-startedAt;
     }
   }
   const view = {
@@ -658,19 +673,39 @@ async function buildScene(
     },
     async prepareFirstFrame(state: GameState, entry: EntryWarmup) {
       await entry.stage('spawn');
-      streaming.update(state);
-      let pending = frameWork.stats().pending;
-      const total = pending;
-      while (pending > 0) {
-        runFrameWork();
-        pending = frameWork.stats().pending;
-        entry.progress(1 - pending / total);
-        if (pending > 0) await entry.paint();
+      const preparation=entryShaderStats.preparation,preparationStartedAt=performance.now(),beforePreparation=frameWork.stats();
+      const resolveView=()=>{
+        entry.signal.throwIfAborted();
+        // Install this saved state's camera, lights, reflection demand and far
+        // view plan before draining. No draw or simulation advance occurs.
+        view.render(state,0,0,false,false);preparation.planningPasses++;
+      };
+      resolveView();
+      let pending=frameWork.stats().pending,total=pending;
+      for (;;) {
+        while (pending > 0) {
+          entry.signal.throwIfAborted();
+          runFrameWork();preparation.queueSlices++;
+          pending=frameWork.stats().pending;
+          entry.progress(total ? 1-pending/total : 1);
+          if(pending>0)await entry.paint();
+        }
+        // Commits can change the residency and bindings. Reconcile those into
+        // the same frozen first frame, and finish any resulting view work too.
+        resolveView();
+        pending=frameWork.stats().pending;
+        if(!pending)break;
+        total=Math.max(total,pending);
+        await entry.paint();
       }
-      // Resolve the saved time, camera, lights and dynamic materials before selecting programs.
-      view.render(state, 0, 0, false, false);
+      const prepared=frameWork.stats();
+      preparation.steps=prepared.totalSteps-beforePreparation.totalSteps;
+      preparation.completedJobs=prepared.completed-beforePreparation.completed;
+      preparation.wallMs=performance.now()-preparationStartedAt;
+      entry.progress(1);
       if (renderer.extensions.has('KHR_parallel_shader_compile')) {
-        if (appearance.reflections) {
+        entryShaderStats.parallel = true;
+        if (appearance.reflections && river.reflectionVisibleFrom(camera)) {
           await entry.stage('reflectionShaders');
           await warmPrograms(river.reflectionTarget, entry.signal);
         }
@@ -678,6 +713,7 @@ async function buildScene(
         await warmPrograms(null, entry.signal);
       }
       await entry.stage('frame');
+      const frameStartedAt=performance.now();
       drawOutdoorFrame();
       const frameError = '山谷的第一帧未能绘制，请重新进入。';
       if (gl.isContextLost() || shaderErrors || !('fenceSync' in gl)) throw new Error(frameError);
@@ -697,7 +733,11 @@ async function buildScene(
         }
       } finally {
         gl.deleteSync(sync);
+        entryShaderStats.frameMs=performance.now()-frameStartedAt;
       }
+      // The first scene and its active character are complete before optional
+      // future visitor appearances begin loading, during the existing countdown.
+      void models.loadDeferredCharacters(requestPresentation);
     },
     hasPendingPresentation:()=>!inside()&&(frameWork.stats().pending>0||overlook.pending()||followTargetPending||cameraHandoff.pending()||cameraClearance.pending())||presentationDirty,
     setPresentationScheduler(callback:()=>void){schedulePresentation=callback;},
@@ -984,7 +1024,7 @@ async function buildScene(
       // Once entry is complete, only the main frame owner grants this slice.
       if(prepareWork)runFrameWork();
       bridge.update(state);
-      forestry.update(state,reducedMotion);understory.update(state,streaming.activeChunks,streaming.residencyRevision);
+      forestry.update(state,reducedMotion);
       if(mealFraming&&(state.player.moving||state.route.length||state.workshop.job||state.forestry.active||state.gathering.action?.phase==='performing'))view.cancelMeal();
       life.restorePose();
       broom.restorePose();
@@ -1029,8 +1069,9 @@ async function buildScene(
         // Recheck new input before advancing, including the first high-view
         // frame. Continuous drag can proceed whenever its next views are ready.
         sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
-        const upcoming=forestViewPlanner.plan({camera,state,forecastCameras:view.getCameraPlan().forecastCameras,
-          shadowCamera:sun.shadow.camera,mirrorY:WORLD.waterY,guard:5});
+        const forecast = view.getCameraPlan().forecastCameras;
+        const upcoming=forestViewPlanner.plan({camera,state,forecastCameras:forecast,
+          shadowCamera:sun.shadow.camera,mirrorY:reflectionPlaneFor(forecast),guard:5});
         streaming.requestView(upcoming.wantedIDs);
         // The solid horizon already exists: keep aerial turns at the requested rate.
         overlook.setAdvanceScale(1);
@@ -1136,7 +1177,7 @@ async function buildScene(
       camera.updateProjectionMatrix();
       environment.update(ambientTime,dt,camera.position,reducedMotion);
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
-      river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light);
+      river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera);
       const selected = state.selected
         ? ((state.selected===RIDGE_NEIGHBOUR.id?neighbour.point():null) ?? (state.selected===CREEK_BRIDGE.id?CREEK_BRIDGE.stand:null) ?? broom.point(state.selected) ?? housing.point(state.selected) ?? hauling.point(state.selected) ?? woodcraft.point(state.selected) ?? workshop.point(state.selected) ?? (state.selected===CAMP_VISITOR.id?CAMP_VISITOR:null) ?? gatheringRegistry.sources.get(state.selected) ?? treeById.get(state.selected) ??
           (state.selected === "cabin"
@@ -1167,14 +1208,17 @@ async function buildScene(
       // Shadow cameras are normally refreshed by Three during the draw. The
       // visibility plan must consume this frame's sun and target instead.
       sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
-      const forestView=forestViewPlanner.plan({camera,state,forecastCameras:view.getCameraPlan().forecastCameras,
-        shadowCamera:sun.shadow.camera,mirrorY:WORLD.waterY,guard:5});
+      const forecast = view.getCameraPlan().forecastCameras, mirrorY = reflectionPlaneFor(forecast);
+      const forestView=forestViewPlanner.plan({camera,state,forecastCameras:forecast,
+        shadowCamera:sun.shadow.camera,mirrorY,guard:5});
       streaming.requestView(forestView.wantedIDs);
       frameViewRepairs=streaming.ensureCurrentView(forestView.currentIDs);
       forestViewReady=streaming.isViewReady(forestView.wantedIDs);
       // Keep readiness in diagnostics; do not stall the camera for fine scenic trees.
       overlook.setAdvanceScale(1);
       forestViewStats=forestView.stats;
+      understory.update(state,streaming.activeChunks,streaming.residencyRevision,
+        {camera,forecastCameras:forecast,shadowCamera:sun.shadow.camera,mirrorY});
       localOcclusion.update(state,dt,camera,sky.night);
       localOcclusion.updateCamera(camera,host.clientHeight);
       characterContacts.update([...characters.footContacts(),...villagers.footContacts()]);
@@ -1200,6 +1244,7 @@ async function buildScene(
         life:life.stats(),broom:broom.stats(),housing:housing.stats(),woodcraft:woodcraft.stats(),workshop:workshop.stats(),understory:understory.stats(),treeShapes:trees.reduce((counts,t)=>{const name=treeVisual(t).name;counts[name]=(counts[name]??0)+1;return counts;},{} as Record<string,number>),appearance:{...appearance},scenePreset,camp:camp.stats(),terrain:ground.geometry.userData,shaderErrors,
         cookingSteam,grillFood,rocks:scenery.rocks(),
         resources: r.stats(),
+        entryWarmup:{...entryShaderStats,models:models.loadStats()},
         navigationFeedback:navigationFeedback.stats(),
         occlusion:(activeInterior()?.occlusion??localOcclusion).stats(),
         tentExterior:{...tent.stats(),doorHitPoint:doorHitPoint.toArray(),doorScreenPoint},
@@ -1211,7 +1256,7 @@ async function buildScene(
         wildlife:wildlife.stats(),
         drawCalls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
-        gpu: { ...renderer.info.memory },
+        gpu: { ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0 },
         zoom,
         yaw,
         elevation,

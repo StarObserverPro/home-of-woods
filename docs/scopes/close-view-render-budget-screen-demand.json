@@ -1,0 +1,770 @@
+{
+  "kind": "CPU screen-demand diagnosis; no occlusion/GPU rasterization or performance claim",
+  "cameraBase": "80edd7f1d1c89080a2f2a3737c9ffd5e8a693842",
+  "sceneRevision": "da73142951084b5af0b9be406ccffc0575008f13",
+  "seed": 104729,
+  "time": 0,
+  "hour": 14,
+  "method": "Maximum width/height of every actual geometry vertex projected into the requested target; full unclipped bounds, so partly offscreen vertices remain counted. Near-plane crossings conservatively count as >=128. Not visible leaf/wood pixels and not an occlusion test.",
+  "thresholds": "Diagnostic bands only, no LOD policy or acceptance thresholds.",
+  "views": [
+    {
+      "name": "newDefault",
+      "viewport": [
+        1280,
+        800
+      ],
+      "camera": {
+        "position": [
+          -36.814877996675726,
+          23.15,
+          15.881866512007031
+        ],
+        "target": [
+          -35,
+          23.15,
+          2
+        ],
+        "zoom": 0.76,
+        "distance": 13.999999999999998
+      },
+      "reflectionRequired": true,
+      "near": {
+        "main": 42,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 10,
+            "triangles": 17878
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 32,
+            "triangles": 81408
+          }
+        ],
+        "shadowCandidatesOutsideColor": 56
+      },
+      "far": {
+        "main": 140,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 5,
+            "triangles": 3406
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 101,
+            "triangles": 59054
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 21,
+            "triangles": 18428
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 13,
+            "triangles": 35526
+          }
+        ],
+        "shadowCandidatesOutsideColor": 138
+      }
+    },
+    {
+      "name": "understory",
+      "viewport": [
+        1280,
+        800
+      ],
+      "camera": {
+        "position": [
+          -76.62866459264423,
+          33.98866196567653,
+          22.665889073539947
+        ],
+        "target": [
+          -67,
+          28,
+          10
+        ],
+        "zoom": 1,
+        "distance": 16.999999999999996
+      },
+      "reflectionRequired": true,
+      "near": {
+        "main": 32,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 1,
+            "triangles": 370
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 5,
+            "triangles": 7180
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 26,
+            "triangles": 78148
+          }
+        ],
+        "shadowCandidatesOutsideColor": 48
+      },
+      "far": {
+        "main": 31,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 6,
+            "triangles": 4682
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 9,
+            "triangles": 7622
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 16,
+            "triangles": 36052
+          }
+        ],
+        "shadowCandidatesOutsideColor": 144
+      }
+    },
+    {
+      "name": "creekNear",
+      "viewport": [
+        1280,
+        800
+      ],
+      "camera": {
+        "position": [
+          1.0959279588219624,
+          3.934400689218684,
+          56.55914680033094
+        ],
+        "target": [
+          4.6,
+          1.45,
+          54
+        ],
+        "zoom": 1,
+        "distance": 4.999999999999999
+      },
+      "reflectionRequired": true,
+      "near": {
+        "main": 1,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 1,
+            "triangles": 1984
+          }
+        ],
+        "shadowCandidatesOutsideColor": 89
+      },
+      "far": {
+        "main": 0,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 0,
+            "triangles": 0
+          }
+        ],
+        "shadowCandidatesOutsideColor": 153
+      }
+    },
+    {
+      "name": "overview",
+      "viewport": [
+        1280,
+        800
+      ],
+      "camera": {
+        "position": [
+          -19.95027173064942,
+          57.16267782769365,
+          129.35351404515885
+        ],
+        "target": [
+          -5,
+          24,
+          15
+        ],
+        "zoom": 0.76,
+        "distance": 120
+      },
+      "reflectionRequired": true,
+      "near": {
+        "main": 98,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 4,
+            "triangles": 2994
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 22,
+            "triangles": 39956
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 40,
+            "triangles": 100230
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 32,
+            "triangles": 101552
+          }
+        ],
+        "shadowCandidatesOutsideColor": 1
+      },
+      "far": {
+        "main": 362,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 1,
+            "triangles": 1148
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 190,
+            "triangles": 109446
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 120,
+            "triangles": 88664
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 36,
+            "triangles": 49018
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 15,
+            "triangles": 47954
+          }
+        ],
+        "shadowCandidatesOutsideColor": 24
+      }
+    },
+    {
+      "name": "newDefault",
+      "viewport": [
+        390,
+        844
+      ],
+      "camera": {
+        "position": [
+          -36.814877996675726,
+          23.15,
+          15.881866512007031
+        ],
+        "target": [
+          -35,
+          23.15,
+          2
+        ],
+        "zoom": 1.1019999999999999,
+        "distance": 13.999999999999998
+      },
+      "reflectionRequired": false,
+      "near": {
+        "main": 14,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 14,
+            "triangles": 34054
+          }
+        ],
+        "shadowCandidatesOutsideColor": 84
+      },
+      "far": {
+        "main": 35,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 7,
+            "triangles": 6030
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 22,
+            "triangles": 14028
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 6,
+            "triangles": 16892
+          }
+        ],
+        "shadowCandidatesOutsideColor": 167
+      }
+    },
+    {
+      "name": "understory",
+      "viewport": [
+        390,
+        844
+      ],
+      "camera": {
+        "position": [
+          -76.62866459264423,
+          33.98866196567653,
+          22.665889073539947
+        ],
+        "target": [
+          -67,
+          28,
+          10
+        ],
+        "zoom": 0.8,
+        "distance": 16.999999999999996
+      },
+      "reflectionRequired": true,
+      "near": {
+        "main": 36,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 6,
+            "triangles": 14384
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 30,
+            "triangles": 84988
+          }
+        ],
+        "shadowCandidatesOutsideColor": 59
+      },
+      "far": {
+        "main": 41,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 19,
+            "triangles": 14096
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 6,
+            "triangles": 4272
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 16,
+            "triangles": 40298
+          }
+        ],
+        "shadowCandidatesOutsideColor": 154
+      }
+    },
+    {
+      "name": "creekNear",
+      "viewport": [
+        390,
+        844
+      ],
+      "camera": {
+        "position": [
+          1.0959279588219624,
+          3.934400689218684,
+          56.55914680033094
+        ],
+        "target": [
+          4.6,
+          1.45,
+          54
+        ],
+        "zoom": 0.8,
+        "distance": 4.999999999999999
+      },
+      "reflectionRequired": true,
+      "near": {
+        "main": 1,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 1,
+            "triangles": 1984
+          }
+        ],
+        "shadowCandidatesOutsideColor": 97
+      },
+      "far": {
+        "main": 0,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 0,
+            "triangles": 0
+          }
+        ],
+        "shadowCandidatesOutsideColor": 171
+      }
+    },
+    {
+      "name": "overview",
+      "viewport": [
+        390,
+        844
+      ],
+      "camera": {
+        "position": [
+          -19.95027173064942,
+          57.16267782769365,
+          129.35351404515885
+        ],
+        "target": [
+          -5,
+          24,
+          15
+        ],
+        "zoom": 0.6080000000000001,
+        "distance": 120
+      },
+      "reflectionRequired": true,
+      "near": {
+        "main": 58,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 0,
+            "triangles": 0
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 5,
+            "triangles": 3346
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 22,
+            "triangles": 47758
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 20,
+            "triangles": 55660
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 11,
+            "triangles": 36292
+          }
+        ],
+        "shadowCandidatesOutsideColor": 34
+      },
+      "far": {
+        "main": 153,
+        "mainBands": [
+          {
+            "min": 0,
+            "max": 16,
+            "count": 8,
+            "triangles": 5586
+          },
+          {
+            "min": 16,
+            "max": 32,
+            "count": 100,
+            "triangles": 62116
+          },
+          {
+            "min": 32,
+            "max": 64,
+            "count": 24,
+            "triangles": 25562
+          },
+          {
+            "min": 64,
+            "max": 128,
+            "count": 12,
+            "triangles": 16942
+          },
+          {
+            "min": 128,
+            "max": null,
+            "count": 9,
+            "triangles": 32076
+          }
+        ],
+        "shadowCandidatesOutsideColor": 113
+      }
+    }
+  ],
+  "fields": {
+    "main": "CPU candidate count whose complete tree bounding sphere intersects the main-camera frustum, without the forest planner 5-world-unit guard; not actual submitted or visible trees.",
+    "mainBands": "Distribution of main candidates by full geometry projection. triangles is their whole-tree triangle capacity, not solid-wood shadow triangles, per-pass submissions or GPU work. max:null includes conservative near-plane crossings; it does not prove at least 128 visible pixels. Main-view projection only; mirror demand must be evaluated separately before choosing a lower model.",
+    "shadowCandidatesOutsideColor": "Required candidates inside the actual shadow frustum but outside unexpanded direct and, when needed, mirrored frusta. The far required set also uses the planner 5-world-unit guard. This is not proof that shadow is the exclusive reason for residency or that these candidates may be removed.",
+    "view": "CPU stable-state reconstruction using the production PR72 rig, framing and clearance; not a browser first-frame sample. near/far denote residency/model representations, not newly implemented screen-size LOD."
+  }
+}

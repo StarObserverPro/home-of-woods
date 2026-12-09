@@ -274,7 +274,7 @@ export async function createRuntime(
       state.selected = null;
       navigate(event);
     }
-  }, registry, activeColliders, entry).catch(error => {
+  }, registry, activeColliders, entry, state.time).catch(error => {
     woodcraft.dispose();
     throw error;
   });

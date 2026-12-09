@@ -18,13 +18,13 @@ const SCALE=1.5*CHARACTER.worldScale;
 export function createVillagers(models:Models,colliders:()=>Collider[]){
   const group=new THREE.Group();
   group.name='passing-villagers';
-  const roster=VILLAGER_MODELS.flatMap(id=>{
+  const createEntry=(id:typeof VILLAGER_MODELS[number])=>{
     const template=models.templates.get(id),clip=models.animations.get(id)?.[0];
-    if(!template||!clip)return [];
+    if(!template||!clip)return null;
     const walk=Number(template.userData.np120WalkDuration);
     const idle=Number(template.userData.np120IdleTime);
     const stride=Number(template.userData.np120Stride)*SCALE;
-    if(!(walk>0&&stride>0&&idle>=walk&&idle<clip.duration))return [];
+    if(!(walk>0&&stride>0&&idle>=walk&&idle<clip.duration))return null;
     const pivot=new THREE.Group(),actor=models.clone(id);
     pivot.name=id;
     pivot.scale.setScalar(SCALE);
@@ -36,19 +36,26 @@ export function createVillagers(models:Models,colliders:()=>Collider[]){
     const action=mixer.clipAction(clip).play();
     pivot.visible=false;
     group.add(pivot);
-    return [{id,pivot,actor,mixer,action,feet,idle,walk,stride,liveliness}];
-  });
-  let active:typeof roster[number]|null=null;
+    return {id,pivot,actor,mixer,action,feet,idle,walk,stride,liveliness};
+  };
+  // Future local visitor skins may arrive after entry. Instantiate only the
+  // scheduled visitor; hidden candidates need neither mixers nor skeletons.
+  type Entry=NonNullable<ReturnType<typeof createEntry>>;
+  const roster=new Map<string,Entry>();
+  let active:Entry|null=null;
   let day=0,moving=false;
   let path:ReturnType<typeof villageRoute>|null=null;
   const hide=()=>{if(active){active.liveliness.reset();active.pivot.visible=false;}active=null;moving=false;};
   return {
     group,
     update(state:GameState,reducedMotion:boolean,seconds=state.time){
-      if(!roster.length)return;
       const visit=scheduledVillager(state.time);
       if(!visit||Math.hypot(state.player.x-HOME.x,state.player.z-HOME.z)>40){hide();return;}
-      const next=roster.find(entry=>entry.id===visit.model);
+      let next=roster.get(visit.model);
+      if(!next){
+        const created=createEntry(visit.model);
+        if(created){roster.set(visit.model,created);next=created;}
+      }
       if(!next){hide();return;}
       const access=travelAccess(state),blockers=colliders();
       if(day!==visit.day){
@@ -74,13 +81,15 @@ export function createVillagers(models:Models,colliders:()=>Collider[]){
       next.liveliness.update(seconds,reducedMotion,!moving);
     },
     footContacts:()=>active?.feet.update()??[],
-    stats:()=>({available:roster.map(entry=>entry.id),model:active?.id??null,moving,position:active?.pivot.position.toArray()??null,liveliness:active?.liveliness.stats()??null}),
+    stats:()=>({available:VILLAGER_MODELS.filter(id=>models.templates.has(id)&&models.animations.get(id)?.length),instantiated:roster.size,
+      model:active?.id??null,moving,position:active?.pivot.position.toArray()??null,liveliness:active?.liveliness.stats()??null}),
     dispose(){
       hide();
-      for(const entry of roster){
+      for(const entry of roster.values()){
         entry.liveliness.dispose();
         entry.mixer.stopAllAction();entry.mixer.uncacheRoot(entry.actor);
       }
+      roster.clear();
       group.removeFromParent();group.clear();
     },
   };

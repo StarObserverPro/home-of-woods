@@ -4,6 +4,7 @@ import {bakeProjectedCanopyField,normalizeShadowDirection,snappedShadowPose} fro
 import type {ProjectedCanopy,ProjectedCanopyField,ShadowBounds,ShadowPoint} from '../../world/shadow-field.ts';
 import type {Resources} from '../resources.ts';
 import type {ShadowBakeRequest,ShadowBakeResponse,ShadowBakeWorker} from '../../world/shadow-field-worker-protocol.ts';
+import {bindTreeSolidShadowRange} from '../tree-shadow-range.ts';
 
 export type OutdoorShadowOptions={renderer:THREE.WebGLRenderer;sun:THREE.DirectionalLight;bounds:ShadowBounds;workerFactory?:()=>ShadowBakeWorker};
 export type OutdoorShadowUpdate={focus:ShadowPoint;sunDirection:ShadowPoint;dt:number;night?:number};
@@ -71,7 +72,7 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
   }
   type Binding={compile:THREE.Material['onBeforeCompile'];key:THREE.Material['customProgramCacheKey'];installed:THREE.Material['onBeforeCompile'];onDispose:()=>void};
   const materials=new Map<THREE.Material,Binding>();
-  type TreeBinding={kind:TreeShadowKind;castShadow:boolean;previous:THREE.Material|undefined;installed:THREE.Material|undefined;onGeometryDispose:()=>void};
+  type TreeBinding={kind:TreeShadowKind;geometry:THREE.BufferGeometry;castShadow:boolean;previous:THREE.Material|undefined;installed:THREE.Material|undefined;releaseRange:()=>void;onGeometryDispose:()=>void};
   const trees=new Map<THREE.Mesh,TreeBinding>();
   const depthVariants=new Map<string,THREE.Material>();
   const fragment=`
@@ -134,7 +135,7 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
   }
   function releaseTree(mesh:THREE.Mesh){
     const old=trees.get(mesh);if(!old)return;
-    mesh.geometry.removeEventListener('dispose',old.onGeometryDispose);
+    old.geometry.removeEventListener('dispose',old.onGeometryDispose);old.releaseRange();
     if(mesh.customDepthMaterial===old.installed)mesh.customDepthMaterial=old.previous;
     mesh.castShadow=old.castShadow;trees.delete(mesh);
   }
@@ -179,13 +180,14 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
   }
   function configureTreeDepth(mesh:THREE.Mesh,kind:TreeShadowKind){
     if(disposed)return;
-    if(trees.get(mesh)?.kind===kind)return;
+    const existing=trees.get(mesh);if(existing?.kind===kind&&existing.geometry===mesh.geometry)return;
     releaseTree(mesh);
     if(kind==='solid-weight'&&!mesh.geometry.hasAttribute('shadowSolidWeight'))throw new Error(`Tree has no shadowSolidWeight: ${mesh.name}`);
     const previous=mesh.customDepthMaterial,castShadow=mesh.castShadow;
     const installed=kind==='solid-weight'||kind==='tree-solid'?treeDepth(previous,kind==='solid-weight'):previous;
     mesh.customDepthMaterial=installed;mesh.castShadow=kind!=='crown';
-    const onGeometryDispose=()=>releaseTree(mesh);trees.set(mesh,{kind,previous,installed,castShadow,onGeometryDispose});mesh.geometry.addEventListener('dispose',onGeometryDispose);
+    const geometry=mesh.geometry,releaseRange=kind==='solid-weight'?bindTreeSolidShadowRange(mesh):()=>{};
+    const onGeometryDispose=()=>releaseTree(mesh);trees.set(mesh,{kind,geometry,previous,installed,castShadow,releaseRange,onGeometryDispose});geometry.addEventListener('dispose',onGeometryDispose);
   }
   function setCanopies(next:readonly ProjectedCanopy[]){
     if(disposed)return;
