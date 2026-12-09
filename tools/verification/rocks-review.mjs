@@ -151,11 +151,12 @@ async function fresh(viewport) {
   assert.equal(follow.scenePreset, null, 'Default framing precedes every scene-bookmark selection');
   assert.equal(follow.sceneSpace.outdoorCamera.owner, 'navigation');
   await capture(`${flow.name}-default-follow-${debugMode}`);
-  flow.resolvedBookmarks = await page.evaluate(async bookmarks => {
+  flow.resolvedBookmarks = await page.evaluate(async ({bookmarks, phone}) => {
     const {VIEWS} = await import('/src/content/scene-props.ts');
     const {heightAt} = await import('/src/world/surface.ts');
     const resolved = {};
-    for (const [name, spec] of Object.entries(bookmarks)) {
+    for (const [name, authored] of Object.entries(bookmarks)) {
+      const spec = {...authored, ...(phone ? authored.phone ?? {} : {})};
       if (!VIEWS[name]) throw Error('Unknown scene bookmark: ' + name);
       if (!Array.isArray(spec.target) || spec.target.length !== 3 || !spec.target.every(Number.isFinite))
         throw Error('Invalid target for ' + name);
@@ -172,7 +173,7 @@ async function fresh(viewport) {
       Object.assign(VIEWS[name], camera); resolved[name] = camera;
     }
     return resolved;
-  }, cameraBookmarks);
+  }, {bookmarks:cameraBookmarks, phone:flow.name === 'phone'});
   await page.setViewportSize({width: 550, height: 380});
   await waitState(() => window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped');
   const transfer = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
@@ -339,6 +340,11 @@ try {
   const viewports = report.inputs.viewports.filter(v => suite === 'all' || (suite === 'desktop') === (v.width > 600));
   for (const viewport of viewports) {
     await fresh(viewport); await review(); await movementSmoke();
+    if (process.env.HOW_REVIEW_ENVIRONMENT_AUDIO === '1') {
+      await step(flow.name + ': environment audio');
+      const {reviewEnvironmentAudio} = await import('./environment-audio-browser.mjs');
+      flow.environmentAudio = await reviewEnvironmentAudio({page, context, out, name:flow.name, viewport});
+    }
     assert.deepEqual(report.errors, []); assert.deepEqual(report.failedRequests, []);
     flow.status = 'passed'; flow.closing = true; await context.close(); context = null; page = null;
   }

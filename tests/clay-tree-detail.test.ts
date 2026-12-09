@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {clayTrunk, clayRoot, clayLowBranch} from '../src/scene/clay-tree-detail.ts';
+import {clayTrunk, clayRoot, clayLowBranch, clayRootedTrunk} from '../src/scene/clay-tree-detail.ts';
 import {makeCampTreeShape} from '../src/scene/camp-tree-shape.ts';
 import {CAMP_TREE_SPECIES} from '../src/content/camp-woodland.ts';
 import type {CampTreeLayer, CampTreeSpecies} from '../src/content/camp-woodland.ts';
@@ -39,6 +39,35 @@ test('rounded trunk, buried root and low branch are closed solids with outward c
     clayLowBranch([V(0,2,0),V(1,2.3,.05),V(2,2.1,.2)],[.18,.1,.02]),
   ];
   try{for(const geometry of geometries)checkClosed(geometry);}finally{geometries.forEach(g=>g.dispose());}
+});
+
+test('the root shoulder and trunk form one closed connected surface without overlapped root caps',()=>{
+  for(const radius of [.113,.48,1.14]){
+    const point=(angle:number,reach:number,y:number)=>V(Math.cos(angle)*reach,y,Math.sin(angle)*reach);
+    const roots=Array.from({length:6},(_,i)=>{
+      const a=(i+.15)*Math.PI/3,reach=radius*(1.9+i*.17);
+      return {points:[point(a,radius*.57,radius*1.7),point(a,radius*1.22,radius*.34),
+        point(a,reach*.77,-reach*.42),point(a,reach,-reach*.85)],radii:[radius*.47,radius*.31,radius*.135,radius*.025]};
+    });
+    const geometry=clayRootedTrunk([V(0,-Math.max(.55,radius),0),V(0,.07,0),V(0,2,0),V(.1,6,0),V(.2,10,0)],
+      [radius*1.35,radius*1.22,radius,radius*.6,radius*.04],71,roots);
+    try{
+      checkClosed(geometry);
+      const positions=geometry.getAttribute('position'),index=geometry.index!;
+      const keys=Array.from({length:positions.count},(_,i)=>[positions.getX(i),positions.getY(i),positions.getZ(i)].map(n=>Math.round(n*1e6)).join(','));
+      const links=new Map<string,Set<string>>();
+      for(let face=0;face<index.count;face+=3)for(let edge=0;edge<3;edge++){
+        const a=keys[index.getX(face+edge)],b=keys[index.getX(face+(edge+1)%3)];
+        if(!links.has(a))links.set(a,new Set());if(!links.has(b))links.set(b,new Set());
+        links.get(a)!.add(b);links.get(b)!.add(a);
+      }
+      const connected=new Set<string>(),pending=[keys[0]];
+      while(pending.length){const key=pending.pop()!;if(connected.has(key))continue;connected.add(key);pending.push(...links.get(key)!);}
+      assert.equal(connected.size,links.size,'roots grow out of the same skin rather than intersecting closed root tubes');
+      const edges=[...links.values()].reduce((sum,neighbours)=>sum+neighbours.size,0)/2;
+      assert.equal(links.size-edges+index.count/3,2,'the whole root/trunk skin has one outward closed shell');
+    }finally{geometry.dispose();}
+  }
 });
 
 test('five camp species keep opaque bodies, reproducible forms and bounded close geometry over three seeds',()=>{

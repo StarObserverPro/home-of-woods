@@ -166,6 +166,14 @@ function checkScene(s, name) {
   assert.ok(s.rocks.maxInsetExposure <= .22001, name + ': traversable inset stones remain shallow');
   if (flow.currentView)
     assert.ok(s.river.reflectionPasses > 0, name + ': reflection rendered in the water view');
+  const transport = s.river.rapids.foamTransport;
+  assert.ok(transport.paths > 0, name + ': wet stone streamlines exist');
+  assert.equal(transport.packetCapacity, transport.paths * transport.packetsPerPath);
+  assert.ok(transport.packetCapacity <= transport.maxPacketCapacity && transport.maxPacketCapacity <= 72,
+    name + ': bounded foam packets');
+  assert.ok(transport.activePackets >= 0 && transport.activePackets <= transport.packetCapacity);
+  assert.equal(transport.drawCalls, 1); assert.equal(transport.extraRenderTargets, 0);
+  assert.equal(transport.perFrameBufferUploads, 0, name + ': transport only updates the shared visual-time uniform');
 }
 
 async function fresh(viewport) {
@@ -482,14 +490,28 @@ async function review() {
   await camera('creekBank');
   const {frames:frameCount, sampledFps:fps} = report.inputs.temporal;
   await held(flow.name + '-temporal', async () => {
-    const hashes = new Set();
+    const hashes = new Set(), transportSamples = [];
     for (let i = 0; i < frameCount; i++) {
       const f = await capture(flow.name + '-motion-' + String(i).padStart(3, '0'), {seconds:i / fps, atmosphere:'off', optics:'off'});
       hashes.add(f.pngSha256);
+      transportSamples.push({seconds:f.requested.seconds, ...f.river.rapids.foamTransport});
     }
     assert.ok(hashes.size > 1, 'River motion changes the rendered image');
+    const packet = sample => sample.tracked.find(item => item.rock === 4 && item.side === -1);
+    const start = packet(transportSamples[0]), end = packet(transportSamples.at(-1));
+    assert.ok(start && end, 'The visible middle rapid has a tracked shoulder packet');
+    assert.ok(end.age > start.age && end.z > start.z + .2, 'The same packet advances downstream over the sampled interval');
+    assert.ok(end.opacity < start.opacity, 'The tracked packet decays as it leaves the stone');
     flow.temporal = {frames:frameCount, sampledFps:fps, firstSeconds:0, lastSeconds:(frameCount - 1) / fps,
-      distinctImages:hashes.size, filePattern:flow.name + '-motion-%03d.png'};
+      distinctImages:hashes.size, filePattern:flow.name + '-motion-%03d.png', transportSamples,
+      trackedShoulder:{start,end},
+      limit:'Tracked coordinates are analytic phase diagnostics; retained PNGs still require checking that the material visibly follows this transport.'};
+    flow.foamLateSamples = [];
+    for (const seconds of [3.8, 5.2]) {
+      const frame = await capture(flow.name + '-foam-later-' + String(seconds).replace('.', '-'),
+        {seconds, atmosphere:'off', optics:'off'});
+      flow.foamLateSamples.push({file:frame.file, seconds, transport:frame.river.rapids.foamTransport});
+    }
   });
   // Video playback reconstructs the declared sample rate; it does not time the renderer.
   try {

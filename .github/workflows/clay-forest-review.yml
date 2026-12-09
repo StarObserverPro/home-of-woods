@@ -10,7 +10,12 @@ on:
       - 'src/scene/ground-surface.ts'
       - 'src/scene/ground-detail-texture.ts'
       - 'src/content/ground-surfaces.ts'
+      - 'src/scene/environment-audio*'
+      - 'src/app/audio-preferences.ts'
+      - 'src/ui/EnvironmentAudioControls.tsx'
+      - 'src/ui/environment-audio-controls.css'
       - 'tools/verification/clay-forest-*'
+      - 'tools/verification/environment-audio-browser.mjs'
       - 'tools/verification/rocks-review.mjs'
       - '.github/workflows/clay-forest-review.yml'
   workflow_dispatch:
@@ -61,6 +66,7 @@ jobs:
           ROCK_REVIEW_ROOT: ${{ github.workspace }}/${{ matrix.revision == 'baseline' && 'baseline' || 'source' }}
           ROCK_REVIEW_SUITE: ${{ matrix.viewport }}
           ROCK_EVIDENCE_DIR: ${{ runner.temp }}/clay-forest-review
+          HOW_REVIEW_ENVIRONMENT_AUDIO: ${{ matrix.revision == 'candidate' && '1' || '0' }}
       - name: Preserve images, actual camera poses and submission counts
         if: always()
         uses: actions/upload-artifact@v4

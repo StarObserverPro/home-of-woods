@@ -10,12 +10,12 @@ import {groundCoverAt,mainRouteFrameAt} from '../world/ground-cover.ts';
 import {sampleGorgeLandform} from '../world/gorge-landform.ts';
 import {createRockGeometry} from './rock-geometry.ts';
 import {seatTerrainRock} from './terrain-rocks.ts';
-import {clayFernLeaves,clayFernRachis,clayShrub} from './understory-clay-geometry.js';
+import {clayFernLeaves,clayFernRachis,clayShrubPostures,clayShrubPostureAt,CLAY_SHRUB_POSTURES} from './understory-clay-geometry.js';
 import {createClayLitterGeometry} from './clay-floor-geometry.ts';
 export function createUnderstory(r,trees,selections){
 let seed=731;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
 const rod=new T.CylinderGeometry(1,1,1,7),dummy=new T.Object3D();
-const grassGeometry=grassTuft(),fernLeaves=clayFernLeaves(),fernRachis=clayFernRachis(),shrub=clayShrub();
+const grassGeometry=grassTuft(),fernLeaves=clayFernLeaves(),fernRachis=clayFernRachis(),shrub=clayShrubPostures();
 const rock=createRockGeometry('field',2,'far');rock.scale(1,.64,.85);
 const moss=new T.IcosahedronGeometry(1,1);const sp=moss.attributes.position;for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i);sp.setXYZ(i,x*(1+.17*Math.sin(y*5+z*3)),y*.72,z*(1+.13*Math.cos(x*6)));}moss.computeVertexNormals();
 const fallen=createClayLitterGeometry();
@@ -49,7 +49,8 @@ function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,grounded=false){
  dummy.updateMatrix();
  const viewGroup=plant??makeViewGroup();
  if(!g.boundingBox)g.computeBoundingBox();viewGroup.bounds.union(partBounds.copy(g.boundingBox).applyMatrix4(dummy.matrix));
- batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey({x,z}),tint:.88+rnd()*.24,viewGroup});
+ batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey({x,z}),tint:.88+rnd()*.24,viewGroup,
+  posture:name==='shrub'?clayShrubPostureAt(x,z):0});
 }
 function fern(x,z,size){
  const previous=plant;plant=makeViewGroup();const y=height(x,z)-.008;
@@ -132,19 +133,35 @@ for(let pass=0;pass<24&&grassCount<320;pass++)for(let index=0;index<colonies.len
 // Keep the generated placements immutable. Visibility only changes the submitted
 // prefix, with matrix and tint moving together; hidden instances never reach a draw.
 const live=[],hosts=new Map(),chunks=new Map(),color=new T.Color();let capacityTriangles=0,capacityInstances=0;
+const shrubPostureCounts=Object.fromEntries(CLAY_SHRUB_POSTURES.map(posture=>[posture,0]));
+let morphTargetBytes=0,morphTextureBytes=0,morphTextureCount=0;
+const setPosture=(mesh,proxy,index,posture)=>{
+ proxy.morphTargetInfluences[0]=posture===1?1:0;proxy.morphTargetInfluences[1]=posture===2?1:0;
+ mesh.setMorphAt(index,proxy);
+};
 for(const [name,b] of Object.entries(batches)){
  const geometry=r.own(b.g.clone()),material=r.own(new T.MeshStandardMaterial({color:b.color,roughness:geometry.userData.clayPlant?.closed ? .90 : .85,vertexColors:geometry.hasAttribute('color'),side:geometry.userData.clayPlant?.closed?T.FrontSide:T.DoubleSide}));
  if(name==='stone')applyGroundSurface(material,r,{kind:'stone'});
  const mesh=r.own(new T.InstancedMesh(geometry,material,b.items.length));mesh.name=`understory-${name}`;mesh.receiveShadow=true;
+ const morphProxy=geometry.morphAttributes.position?.length?new T.Mesh(geometry,material):null;
  const submitted=new Int32Array(b.items.length),trianglesPerInstance=(geometry.index?.count??geometry.attributes.position.count)/3;
  b.items.forEach((v,i)=>{
   if(!chunks.has(v.chunk))chunks.set(v.chunk,{key:v.chunk,active:true});v.chunkState=chunks.get(v.chunk);
   if(v.host&&!hosts.has(v.host))hosts.set(v.host,{id:v.host,active:true});v.hostState=v.host?hosts.get(v.host):null;
   v.viewGroup.meshes.add(mesh);
   mesh.setMatrixAt(i,v.matrix);mesh.setColorAt(i,color.setScalar(v.tint));submitted[i]=i;
+  if(morphProxy){setPosture(mesh,morphProxy,i,v.posture);shrubPostureCounts[CLAY_SHRUB_POSTURES[v.posture]]++;}
  });
+ if(morphProxy){
+  mesh.morphTexture.needsUpdate=true;
+  morphTargetBytes+=Object.values(geometry.morphAttributes).flat().reduce((sum,attribute)=>sum+attribute.array.byteLength,0);
+  // Three.js packs two position/normal targets as RGBA32F and instance weights
+  // as R32F. The 336-texel row fits the renderer's minimum texture capability.
+  morphTextureBytes+=geometry.attributes.position.count*2*2*4*4+mesh.morphTexture.image.data.byteLength;
+  morphTextureCount+=2;
+ }
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.instanceColor.setUsage(T.DynamicDrawUsage);
- mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);live.push({mesh,items:b.items,submitted,trianglesPerInstance});
+ mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);live.push({mesh,items:b.items,submitted,trianglesPerInstance,morphProxy});
  capacityTriangles+=trianglesPerInstance*b.items.length;capacityInstances+=b.items.length;
 }
 new Set([rod,grassGeometry,fernLeaves,fernRachis,rock,shrub,moss,fallen,broken]).forEach(g=>g.dispose());
@@ -207,16 +224,18 @@ return {group,update(state,activeChunks,activeChunksRevision,view){
    const item=batch.items[source];if(!item.chunkState.active||!item.viewGroup.visible||(item.hostState&&!item.hostState.active))continue;
    if(batch.submitted[count]!==source){
     batch.mesh.setMatrixAt(count,item.matrix);batch.mesh.setColorAt(count,color.setScalar(item.tint));
+    if(batch.morphProxy)setPosture(batch.mesh,batch.morphProxy,count,item.posture);
     batch.submitted[count]=source;written=true;
    }
    count++;
   }
-  if(written){batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.instanceColor.needsUpdate=true;}
+  if(written){batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.instanceColor.needsUpdate=true;if(batch.morphProxy)batch.mesh.morphTexture.needsUpdate=true;}
   if(written||batch.mesh.count!==count){
    batch.mesh.count=count;batch.mesh.computeBoundingBox();batch.mesh.computeBoundingSphere();
   }
  }
-},stats:()=>({version:'forest-clay-understory-1',ferns:fernCount,fernFronds:fernCount*7,grassTufts:grassCount,grassClumps,vergeGrassTufts:vergeGrassCount,shrubs:shrubCount,stones:stoneCount,logs:logCount,
+},stats:()=>({version:'forest-clay-understory-2',ferns:fernCount,fernFronds:fernCount*7,grassTufts:grassCount,grassClumps,vergeGrassTufts:vergeGrassCount,shrubs:shrubCount,shrubPostures:shrubPostureCounts,
+ morph:{targetBytes:morphTargetBytes,textureBytes:morphTextureBytes,textures:morphTextureCount},stones:stoneCount,logs:logCount,
  triangles:live.reduce((sum,batch)=>sum+batch.trianglesPerInstance*batch.mesh.count,0),capacityTriangles,
  instances:live.reduce((sum,batch)=>sum+batch.mesh.count,0),capacityInstances,
  batches:live.length,shadeThreshold:SHADE_THRESHOLD,view:{enabled:viewEnabled,groups:viewGroups.length,visibleGroups}})};

@@ -3,7 +3,8 @@ import { CAMP_TREE_SPECIES, CAMP_WOODLAND_DIMENSIONS } from '../content/camp-woo
 import type { CampTreeForm } from '../content/camp-woodland.ts';
 import { campTreeDimensions } from '../world/tree-dimensions.ts';
 import { V, VegetationBuilder, vegetationNoise } from './expedition-vegetation-geometry.ts';
-import { clayTrunk, clayRoot, clayLowBranch } from './clay-tree-detail.ts';
+import { clayRootedTrunk, clayLowBranch } from './clay-tree-detail.ts';
+import type { ClayRootPath } from './clay-tree-detail.ts';
 
 type Segment = { a: number[]; b: number[]; radius: number };
 const TAU = 2 * Math.PI;
@@ -70,10 +71,7 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
   const stemPoints = [V(0, -Math.max(.55, radius), 0), V(0, .07, 0), V(0, referenceHeight, 0),
     stemAt(.28), stemAt(.47), stemAt(.69), stemAt(stemTop)];
   const stemRadii = [radius * 1.35, radius * 1.22, radius, radius * .83, radius * .63, radius * .39, radius * .045];
-  // Poles feed the existing cut-section/landing adapter. Keep its exact source
-  // cross-section, including the radial sample count used for attachment scale.
-  if (distant || form.layer === 'pole') trunk.branch(stemPoints, stemRadii, profile.bark, 1, distant ? 7 : 10);
-  else trunk.add(clayTrunk(stemPoints, stemRadii, seed), profile.bark, 1);
+  const rootPaths:ClayRootPath[]=[];
   if (form.layer !== 'pole') {
     for (let i = 0; i < (distant ? 4 : 6); i++) {
       const a = (i + rng(208 + i) * .42) * TAU / (distant ? 4 : 6);
@@ -82,9 +80,13 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
         point(a, reach * .77, -reach * .42), point(a, reach, -reach * .85)];
       const rootRadii = [radius * .47, radius * .31, radius * .135, radius * .025];
       if (distant) roots.branch(rootPoints, rootRadii, profile.bark, 1, 4);
-      else roots.add(clayRoot(rootPoints, rootRadii), profile.bark, 1);
+      else rootPaths.push({points:rootPoints,radii:rootRadii});
     }
   }
+  // Poles feed the existing cut-section/landing adapter. Keep its exact source
+  // cross-section, including the radial sample count used for attachment scale.
+  if (distant || form.layer === 'pole') trunk.branch(stemPoints, stemRadii, profile.bark, 1, distant ? 7 : 10);
+  else trunk.add(clayRootedTrunk(stemPoints,stemRadii,seed,rootPaths),profile.bark,1);
   if (conifer) {
     const levels = form.layer === 'young' || form.layer === 'pole' ? 5 : form.layer === 'midstory' ? 6 : oldFir ? 8 : 7;
     const fanCount = cedar ? 4 : 3;

@@ -21,7 +21,8 @@ function fixture() {
     const mesh=object as THREE.InstancedMesh;
     const matrices=Float32Array.from(mesh.instanceMatrix.array),colors=Float32Array.from(mesh.instanceColor!.array);
     const chunks=Array.from({length:mesh.count},(_,i)=>chunkKey({x:matrices[i*16+12],z:matrices[i*16+14]}));
-    return {mesh,matrices,colors,chunks,count:mesh.count};
+    const morph=mesh.morphTexture?Float32Array.from(mesh.morphTexture.image.data as Float32Array):null;
+    return {mesh,matrices,colors,chunks,count:mesh.count,morph};
   });
   return {resources,trees,understory,state,batches};
 }
@@ -42,6 +43,8 @@ test('understory submits only active placements and preserves their matrix/color
       const source=expected[index];
       assert.deepEqual(Array.from(mesh.instanceMatrix.array.slice(index*16,index*16+16)),Array.from(batch.matrices.slice(source*16,source*16+16)));
       assert.deepEqual(Array.from(mesh.instanceColor!.array.slice(index*3,index*3+3)),Array.from(batch.colors.slice(source*3,source*3+3)));
+      if(batch.morph)assert.deepEqual(Array.from((mesh.morphTexture!.image.data as Float32Array).slice(index*3,index*3+3)),
+        Array.from(batch.morph.slice(source*3,source*3+3)),'posture stays paired with its exact source placement');
       matrix.fromArray(batch.matrices,source*16);assert.ok(matrix.determinant()>0,'no hidden zero-scale slots are submitted');
       expectedBox.union(itemBox.copy(mesh.geometry.boundingBox!).applyMatrix4(matrix));
       sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(matrix);
@@ -62,6 +65,7 @@ test('understory submits only active placements and preserves their matrix/color
     assert.equal(batch.mesh.count,batch.count);
     assert.deepEqual(Float32Array.from(batch.mesh.instanceMatrix.array),batch.matrices);
     assert.deepEqual(Float32Array.from(batch.mesh.instanceColor!.array),batch.colors);
+    if(batch.morph)assert.deepEqual(Float32Array.from(batch.mesh.morphTexture!.image.data as Float32Array),batch.morph);
   }
   assert.equal(understory.stats().triangles,understory.stats().capacityTriangles);
 
@@ -79,7 +83,7 @@ test('idle understory does not upload and lifecycle changes take effect with an 
   }
   const active=new ChunkSet(batches.flatMap(batch=>batch.chunks));
   understory.update(state,active,7);assert.ok(active.lookups>0);
-  const lookups=active.lookups,versions=()=>batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version]);
+  const lookups=active.lookups,versions=()=>batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version,mesh.morphTexture?.version]);
   const initialVersions=versions();
   for(let frame=0;frame<20;frame++){state.time+=.016;understory.update(state,active,7);}
   assert.equal(active.lookups,lookups,'unchanged chunk revisions skip membership scanning');
@@ -102,6 +106,21 @@ test('idle understory does not upload and lifecycle changes take effect with an 
   understory.update(createState(trees),active,7);
   assert.ok(batches.every(({mesh,count})=>mesh.count===count),'replacing the world at the same revision restores living hosts');
   const stable=versions();understory.update(createState(trees),active,7);assert.deepEqual(versions(),stable);
+});
+
+test('shrub morph targets and instance weights retain the scene resource owner and bounded capacity',()=>{
+  const {resources,understory,batches}=fixture();
+  const {mesh}=batches.find(batch=>batch.mesh.name==='understory-shrub')!;
+  const texture=mesh.morphTexture!;let textureReleased=0,geometryReleased=0;
+  texture.addEventListener('dispose',()=>textureReleased++);mesh.geometry.addEventListener('dispose',()=>geometryReleased++);
+  assert.deepEqual(understory.stats().shrubPostures,{compact:20,upright:13,spreading:7});
+  assert.equal(understory.stats().capacityTriangles,98950);assert.equal(understory.stats().batches,10);
+  assert.equal(understory.stats().capacityInstances,1570);
+  assert.deepEqual(understory.stats().morph,{targetBytes:8064,textureBytes:11232,textures:2});
+  resources.dispose();resources.dispose();
+  assert.equal(textureReleased,1,'InstancedMesh releases its owned weight texture exactly once');
+  assert.equal(geometryReleased,1,'the scene owner releases the shared target-bearing geometry exactly once');
+  assert.equal(mesh.morphTexture,null);
 });
 
 test('low cover follows the shared slope with planted roots and bounded road-edge clumps',t=>{
@@ -177,9 +196,9 @@ test('near views submit complete plants without losing in-frame parts, and rotat
       if(frustum.intersectsSphere(bounds))assert.ok(actual.has(sourceKeys.get(batch.mesh)![i]),`${batch.mesh.name} keeps every possibly visible part`);
     }
   }
-  const counts=batches.map(({mesh})=>mesh.count),versions=batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version]);
+  const counts=batches.map(({mesh})=>mesh.count),versions=batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version,mesh.morphTexture?.version]);
   for(let frame=0;frame<20;frame++)understory.update(state,undefined,1,{camera,guard:2});
-  assert.deepEqual(batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version]),versions,'unchanged visibility does not upload instance attributes');
+  assert.deepEqual(batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version,mesh.morphTexture?.version]),versions,'unchanged visibility does not upload instance attributes or posture weights');
   const previous=camera.clone();camera.lookAt(camera.position.clone().multiplyScalar(2).sub(target));camera.updateMatrixWorld();
   understory.update(state,undefined,1,{camera,guard:2});assert.notDeepEqual(batches.map(({mesh})=>mesh.count),counts);
   understory.update(state,undefined,1,{camera,forecastCameras:[previous],guard:2});
@@ -191,6 +210,7 @@ test('near views submit complete plants without losing in-frame parts, and rotat
     assert.equal(batch.mesh.count,batch.count);
     assert.deepEqual(Float32Array.from(batch.mesh.instanceMatrix.array),batch.matrices);
     assert.deepEqual(Float32Array.from(batch.mesh.instanceColor!.array),batch.colors);
+    if(batch.morph)assert.deepEqual(Float32Array.from(batch.mesh.morphTexture!.image.data as Float32Array),batch.morph,'turning back restores the exact original postures');
   }
 });
 

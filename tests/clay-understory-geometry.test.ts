@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {clayFernLeaves,clayFernRachis,clayGrassTuft,clayShrub} from '../src/scene/understory-clay-geometry.js';
+import {clayFernLeaves,clayFernRachis,clayGrassTuft,clayShrub,clayShrubPostures} from '../src/scene/understory-clay-geometry.js';
 
 test('clay foliage has closed outward shells and finite smooth normals within its geometry budget',()=>{
-  for(const [create,budget] of [[clayFernLeaves,108],[clayFernRachis,44],[clayGrassTuft,80],[clayShrub,280]] as const){
+  for(const [create,budget] of [[clayFernLeaves,108],[clayFernRachis,44],[clayGrassTuft,80],
+    [clayShrub,280],[()=>clayShrub(1),280],[()=>clayShrub(2),280]] as const){
     const geometry=create(),position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal'),index=geometry.index!;
     assert.ok(index.count/3<=budget,create.name);
     const links=new Map<string,{count:number;orientation:number}>(),neighbours=Array.from({length:position.count},()=>new Set<number>());
@@ -46,6 +47,29 @@ test('clay foliage has closed outward shells and finite smooth normals within it
     assert.deepEqual(repeat.getAttribute('position').array,position.array,'plant geometry is independent of runtime random streams');
     assert.deepEqual(repeat.index!.array,index.array);repeat.dispose();geometry.dispose();
   }
+});
+
+test('three shrub postures share planted roots and topology but have clearly different height and spread',()=>{
+  const forms=[clayShrub(),clayShrub(1),clayShrub(2)],morph=clayShrubPostures();
+  try{
+    const base=forms[0].getAttribute('position'),rootHeight=forms[0].userData.clayPlant.rootHeight;
+    for(const [variant,geometry] of forms.entries()){
+      const positions=geometry.getAttribute('position');
+      assert.deepEqual(geometry.index!.array,forms[0].index!.array,'all postures use the same closed topology');
+      assert.equal(geometry.index!.count/3,264,'sparsity comes from authored growth, not extra leaves');
+      for(let i=0;i<positions.count;i++){
+        const point=new THREE.Vector3().fromBufferAttribute(positions,i);
+        assert.ok(morph.boundingBox!.containsPoint(point),'bounds include every selected posture');
+        assert.ok(point.distanceTo(morph.boundingSphere!.center)<=morph.boundingSphere!.radius+1e-6);
+        if(base.getY(i)<=rootHeight)assert.deepEqual(point.toArray(),new THREE.Vector3().fromBufferAttribute(base,i).toArray(),'buried root ring stays fixed');
+        if(variant)assert.deepEqual(point.toArray(),new THREE.Vector3().fromBufferAttribute(morph.morphAttributes.position[variant-1],i).toArray());
+      }
+    }
+    const size=forms.map(form=>form.boundingBox!.getSize(new THREE.Vector3()));
+    assert.ok(size[1].y>size[0].y*1.3,'upright shoots create a visibly taller tier');
+    assert.ok(size[2].y<size[0].y*.85,'spreading shoots stay low');
+    assert.ok(Math.max(size[2].x,size[2].z)>Math.max(size[0].x,size[0].z)*1.2,'spreading foliage opens a wider silhouette');
+  }finally{forms.forEach(form=>form.dispose());morph.dispose();}
 });
 
 test('every fern leaflet starts on its own curved rachis and both parts use the same local frame',()=>{

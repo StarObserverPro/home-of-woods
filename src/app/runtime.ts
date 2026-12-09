@@ -76,6 +76,7 @@ import type { TentVisit } from '../domain/tent.ts';
 import { makeColliders, makeTrees } from "../world/layout.ts";
 import { heightAt, zoneName } from "../world/surface.ts";
 import { createScene } from "../scene/create-scene.ts";
+import type {EnvironmentAudioReviewOptions} from '../scene/environment-audio-field.ts';
 import type {AtmosphereDebug} from '../scene/atmosphere-lite.ts';
 import type {CabinSurfaceDebug} from '../scene/cabin/surface.ts';
 import type {FoxReviewPose} from '../scene/fox-expression.ts';
@@ -173,6 +174,7 @@ export async function createRuntime(
     menuOpen = false,
     inspectionOpen = false,
     contextLost = false,
+    pageExited = false,
     destroyed = false,
     accumulator = 0,
     reportTime = 0;
@@ -625,7 +627,7 @@ export async function createRuntime(
       accumulator -= MOVEMENT.fixedStep;
       if(captureAt!==null){
         const started=state.gathering.action?.phase==='performing'?state.gathering.action.startedAt:state.forestry.active?.startedAt??(state.ritual?.phase==='performing'?state.ritual.startedAt:null);
-        if(started!==null && started!==undefined && state.time-started>=captureAt){captureAt=null;inspectionOpen=true;loop.setPaused(true);accumulator=0;message='动作已停帧；结束动作检视后继续。';publishSnapshot();break;}
+        if(started!==null && started!==undefined && state.time-started>=captureAt){captureAt=null;inspectionOpen=true;view.setEnvironmentAudioBlocked(true);loop.setPaused(true);accumulator=0;message='动作已停帧；结束动作检视后继续。';publishSnapshot();break;}
       }
     }
     const crossed=advanceSpaceCrossing(dt);
@@ -758,10 +760,15 @@ export async function createRuntime(
     manualPause||inspectionOpen,
     view.hasPendingPresentation(),
   );
-  view.setPresentationScheduler(()=>loop.setMode(desiredFrameMode()));
+  const syncFrameMode=()=>{
+    const mode=desiredFrameMode();
+    view.setEnvironmentAudioBlocked(mode!=='simulation'||interfaceOpen||pageExited);
+    loop.setMode(mode);
+  };
+  view.setPresentationScheduler(syncFrameMode);
   const syncPause = () => {
     navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);
-    loop.setMode(desiredFrameMode());
+    syncFrameMode();
     resetMovementInput();
     view.clearCameraInput();
     state.player.moving = false;
@@ -840,7 +847,8 @@ export async function createRuntime(
     syncPause();
   };
   const saveOnHide = () => { syncPause(); if (document.hidden&&!entryLocked&&!inForest()) void persistence.saveNow(state); };
-  const saveOnExit = () => { if(!entryLocked&&!inForest())void persistence.saveNow(state); };
+  const saveOnExit = () => { pageExited=true;view.setEnvironmentAudioBlocked(true);if(!entryLocked&&!inForest())void persistence.saveNow(state); };
+  const resumePage=()=>{pageExited=false;syncFrameMode();};
   try {
     if (entry) await view.prepareFirstFrame(state, entry);
     else view.render(state, 0);
@@ -852,7 +860,7 @@ export async function createRuntime(
   const unsubscribeSave = persistence.subscribe(() => {
     if (destroyed) return;
     if (persistence.status().state === 'protected' || persistence.status().state === 'conflict') {
-      manualPause = true; loop.setMode(desiredFrameMode());
+      manualPause = true; syncFrameMode();
     }
     publishSnapshot();
   });
@@ -861,6 +869,7 @@ export async function createRuntime(
   window.addEventListener("blur", blur);
   document.addEventListener("visibilitychange", saveOnHide);
   window.addEventListener('pagehide', saveOnExit);
+  window.addEventListener('pageshow',resumePage);
   view.canvas.addEventListener("webglcontextlost", lost);
   view.canvas.addEventListener("webglcontextrestored", restored);
   const blocked=()=>inputBlocked()||indoors();
@@ -879,7 +888,7 @@ export async function createRuntime(
   const transferBlocked=()=>destroyed||manualPause||inspectionOpen||contextLost||document.hidden||indoors()||!!crossing||!!placement||workshopBusy(state)||!!state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state);
   const itemTransfers=createItemTransfers(state,woodcraft,view,activeColliders,transferBlocked);
   const clearPlacement=()=>{placement=null;view.setPlacement(null);};
-  loop.setMode(desiredFrameMode());
+  syncFrameMode();
   publishSnapshot();
   // DEV inspection advances the existing fixed-step owner between captured frames.
   // It neither changes movement speed nor creates a second clock/RAF in the shipped game.
@@ -892,7 +901,7 @@ export async function createRuntime(
       begin(){
         if(destroyed||captureHoldToken!==null)throw new Error('Capture hold unavailable or already active');
         const before=snapshot(),token=++nextToken;
-        captureHoldToken=token;loop.setPaused(true);
+        captureHoldToken=token;view.setEnvironmentAudioBlocked(true);loop.setPaused(true);
         return {token,before,held:read()};
       },
       end(token:number){
@@ -902,13 +911,16 @@ export async function createRuntime(
         // Capture release keeps the fixed-step remainder and input intent. Only
         // the existing loop's wall-time/sampling baselines restart after the hold.
         restoringCaptureHold=true;
-        try{loop.setMode(desiredFrameMode());}
+        try{syncFrameMode();}
         finally{restoringCaptureHold=false;}
         return {released:true,held,after:snapshot()};
       },
     };
   }
   type InspectionWindow=Window&{
+    __HOW_AUDIO_REVIEW__?:{read:typeof view.environmentAudioStats;render:(options?:EnvironmentAudioReviewOptions)=>Promise<{
+      wavBase64:string;metrics:{seconds:number;sampleRate:number;channels:number;rms:number[];peak:number};mix:NonNullable<ReturnType<typeof view.environmentAudioStats>['mix']>;
+    }>};
     __HOW_ADVANCE_SIMULATION__?:(seconds:number)=>void;
     __HOW_CAPTURE_HOLD__?:ReturnType<typeof createCaptureHoldInspection>;
     __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;cabinSurface?:CabinSurfaceDebug;ground?:GroundDebugMode})=>void};
@@ -923,7 +935,14 @@ export async function createRuntime(
   let foxInspection:InspectionWindow['__HOW_FOX_REVIEW__'];
   let characterInspection:InspectionWindow['__HOW_CHARACTER_REVIEW__'];
   let waterInspection:InspectionWindow['__HOW_WATER_REVIEW__'];
+  let audioInspection:InspectionWindow['__HOW_AUDIO_REVIEW__'];
   if(import.meta.env.DEV&&new URLSearchParams(window.location.search).has('inspect')){
+    audioInspection={read:view.environmentAudioStats,async render(options){
+      const {wav,...sample}=await view.renderEnvironmentAudioReview(options),bytes=new Uint8Array(wav);
+      let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+      return {...sample,wavBase64:btoa(binary)};
+    }};
+    inspectionWindow.__HOW_AUDIO_REVIEW__=audioInspection;
     waterInspection={sample(pose){
       if(destroyed||contextLost||!inspectionOpen||captureHoldToken===null||!Number.isFinite(pose?.seconds)||pose.seconds<0||pose.seconds>600||
         !['final','normals','crest','foam','flow'].includes(pose.mode))throw Error('Water sample requires a capture hold, scene inspection and 0..600 seconds');
@@ -948,9 +967,9 @@ export async function createRuntime(
     inspectionWindow.__HOW_CAPTURE_HOLD__=captureInspection;
     advanceInspection=seconds=>{
       if(captureHoldToken!==null||inputBlocked()||!Number.isFinite(seconds)||seconds<=0||seconds>5)throw new Error('Inspection step unavailable');
-      loop.setPaused(true);
+      view.setEnvironmentAudioBlocked(true);loop.setPaused(true);
       try{tick(seconds,performance.now());}
-      finally{loop.setMode(desiredFrameMode());publishSnapshot();}
+      finally{syncFrameMode();publishSnapshot();}
     };
     inspectionWindow.__HOW_ADVANCE_SIMULATION__=advanceInspection;
     renderInspection={set(modes){
@@ -979,7 +998,7 @@ export async function createRuntime(
     enter() {
       if (!entryLocked || destroyed) return;
       entryLocked = false;
-      loop.setMode(desiredFrameMode());
+      syncFrameMode();
     },
     requestTentEntry,
     requestTentExit,
@@ -1324,6 +1343,13 @@ export async function createRuntime(
       view.render(state,0);publishSnapshot();
     },
     setAmbientOcclusion(enabled:boolean){if(destroyed||contextLost)return;view.setAmbientOcclusion(enabled);view.render(state,0);publishSnapshot();},
+    async setEnvironmentAudioEnabled(enabled:boolean){
+      if(destroyed)return false;
+      const accepted=await view.setEnvironmentAudioEnabled(enabled);
+      if(!destroyed)publishSnapshot();
+      return accepted;
+    },
+    setEnvironmentAudioVolume(volume:number){if(destroyed)return;view.setEnvironmentAudioVolume(volume);publishSnapshot();},
     captureScene(){const image=view.capture(state),data=stats();const {worldState,...sceneStats}=data;void worldState;return {image,stats:sceneStats};},
     setMenuOpen(value:boolean) {
       menuOpen=value;
@@ -1383,12 +1409,14 @@ export async function createRuntime(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      view.setEnvironmentAudioBlocked(true);
       if(import.meta.env.DEV&&inspectionWindow.__HOW_ADVANCE_SIMULATION__===advanceInspection)delete inspectionWindow.__HOW_ADVANCE_SIMULATION__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_CAPTURE_HOLD__===captureInspection)delete inspectionWindow.__HOW_CAPTURE_HOLD__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_FOX_REVIEW__===foxInspection)delete inspectionWindow.__HOW_FOX_REVIEW__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_CHARACTER_REVIEW__===characterInspection)delete inspectionWindow.__HOW_CHARACTER_REVIEW__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_WATER_REVIEW__===waterInspection)delete inspectionWindow.__HOW_WATER_REVIEW__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_RENDER_REVIEW__===renderInspection)delete inspectionWindow.__HOW_RENDER_REVIEW__;
+      if(import.meta.env.DEV&&inspectionWindow.__HOW_AUDIO_REVIEW__===audioInspection)delete inspectionWindow.__HOW_AUDIO_REVIEW__;
       captureHoldToken=null;
       unsubscribeSave();
       if(!entryLocked&&!inForest())void persistence.saveNow(state);
@@ -1398,6 +1426,7 @@ export async function createRuntime(
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", saveOnHide);
       window.removeEventListener('pagehide', saveOnExit);
+      window.removeEventListener('pageshow',resumePage);
       view.canvas.removeEventListener("webglcontextlost", lost);
       view.canvas.removeEventListener("webglcontextrestored", restored);
       keys.clear();

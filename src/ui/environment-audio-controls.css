@@ -1,0 +1,10 @@
+@layer how-layout {
+  .environment-audio-controls {display:grid;gap:12px;min-width:0;text-align:left;}
+  .environment-audio-controls :is(h2,p) {margin:0;}
+  /* The legacy pause heading rule also matches this nested section heading. */
+  .pause-dialog .environment-audio-controls > h2 {margin:0;}
+  .environment-audio-controls p {font-size:12px;line-height:20px;}
+  .environment-audio-controls button {width:100%;min-height:44px;}
+  .environment-audio-volume {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;}
+  .environment-audio-volume input {grid-column:1 / -1;min-width:0;width:100%;min-height:44px;margin:0;}
+}
