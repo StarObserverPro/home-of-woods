@@ -27,7 +27,23 @@ async function capture(page, out, name) {
   return { name, sceneSpace: state.sceneSpace, cabinVisit: state.cabinVisit, drawCalls: state.drawCalls, graphicsBackend: state.graphicsBackend };
 }
 
-async function approachCabin(page, touch) {
+async function approachState(page) {
+  const state = await stats(page);
+  return {
+    viewport: page.viewportSize(), canvas: state.canvas,
+    player: state.player, routeNodes: state.routeNodes, route: state.worldState?.route,
+    gameTime: state.gameTime, loop: state.loop,
+    frameMsP50: state.frameMsP50, frameMsP95: state.frameMsP95,
+    camera: state.sceneSpace?.outdoorCamera, cameraControl: state.cameraControl,
+  };
+}
+
+async function approachCabin(page, touch, approaches, platform) {
+  const viewport = page.viewportSize();
+  assert.ok(viewport, 'Cabin approach has an explicit input viewport');
+  const compact = { width: viewport.width / 2, height: viewport.height / 2 };
+  assert.ok(Number.isInteger(compact.width) && Number.isInteger(compact.height) && compact.width > 0 && compact.height > 0);
+  assert.equal(viewport.width * compact.height, compact.width * viewport.height, 'Cabin travel preserves the input aspect');
   await act(button(page, '路线'), touch);
   const route = page.getByRole('dialog', { name: '路线', exact: true });
   await act(button(route, '营地'), touch);
@@ -36,11 +52,54 @@ async function approachCabin(page, touch) {
   await act(cabin, touch);
   await act(button(route, '查看'), touch);
   await act(button(page, '走到木屋门前'), touch);
-  await button(page, '进屋').waitFor({ state: 'visible' });
-  await page.waitForFunction(() => {
-    const value = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
-    return value.routeNodes === 0 && !value.player.moving;
-  });
+  const observation = {
+    platform, viewport, compact, timeoutMs: 90000,
+    source: 'Original-size UI clicks; real RAF route travel at the same-aspect compact viewport; original-size entrance check and capture.',
+    limitation: 'Compact rendering may select different optics/LOD detail. This checks portal behavior, not original-size travel performance or physical GPU performance.',
+  };
+  approaches.push(observation);
+  observation.before = await approachState(page);
+  const started = Date.now();
+  let compactError;
+  try {
+    try {
+      await page.setViewportSize(compact);
+      await page.waitForFunction(() => {
+        const value = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+        return value.routeNodes === 0 && !value.player.moving;
+      }, null, { timeout: 90000 });
+      observation.afterCompact = await approachState(page);
+    } catch (error) {
+      compactError = error;
+      observation.failureBeforeRestore = await approachState(page).catch(stateError => ({ viewport: page.viewportSize(), stateError: String(stateError) }));
+      throw error;
+    } finally {
+      observation.travelWaitMs = Date.now() - started;
+      try {
+        await page.setViewportSize(viewport);
+        assert.deepEqual(page.viewportSize(), viewport, 'Cabin entrance restores the original input viewport');
+        observation.restored = await approachState(page);
+      } catch (error) {
+        observation.restoreError = String(error);
+        if (!compactError) throw error;
+      }
+    }
+    const entranceStarted = Date.now();
+    try {
+      await button(page, '进屋').waitFor({ state: 'visible', timeout: 90000 });
+    } finally {
+      observation.entranceWaitMs = Date.now() - entranceStarted;
+    }
+    observation.after = await approachState(page);
+    observation.status = 'passed';
+  } catch (error) {
+    observation.status = 'failed';
+    observation.error = String(error);
+    if (!observation.failureBeforeRestore) {
+      observation.failure = await approachState(page).catch(stateError => ({ viewport: page.viewportSize(), stateError: String(stateError) }));
+    }
+    throw error;
+  }
 }
 
 function project(size, cameraPose, point) {
@@ -55,7 +114,7 @@ function project(size, cameraPose, point) {
 /** Exercise the real game UI, page and one WebGL canvas across repeated door crossings. */
 export async function verifyCabinPortal(browser, origin, out, report) {
   const frames = [];
-  report.portal = { frames, flows: [] };
+  report.portal = { frames, flows: [], approaches: [] };
   for (const touch of [false, true]) {
     const viewport = touch ? { width: 390, height: 844 } : { width: 1000, height: 740 };
     const context = await browser.newContext({ viewport, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1 });
@@ -79,7 +138,7 @@ export async function verifyCabinPortal(browser, origin, out, report) {
       // over the game UI at a phone viewport.
       await page.locator('details.diagnostics').evaluate(details => { details.style.display = 'none'; });
       await waitForSpace(page, 'outdoor');
-      await approachCabin(page, touch);
+      await approachCabin(page, touch, report.portal.approaches, platform);
       const before = await stats(page);
       frames.push(await capture(page, out, `portal-${platform}-entrance`));
       await act(button(page, '进屋'), touch);
