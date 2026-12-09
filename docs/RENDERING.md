@@ -2,7 +2,7 @@
 
 ## 近景资源需求（2026-12-08）
 
-森林后续批次在原 `forest-view-plan` 中计算当前、短前瞻与水面镜像所需的最大 CSS 像素尺寸。9 批营地景观树复用两档树冠，按 96/128 px 迟滞切换；粗档保留近档全部木质属性与实体阴影前缀。完整两档包围球的并集同时用于规划与 renderer 裁剪，切档当帧沿用原阴影 owner 重绑范围。没有新实例批次、材质、贴图或主循环；新增几何缓存约 5.97 MiB。`forestView.crownLod` 区分实例几何容量与实际整帧提交，DEV 检视参数 `forestCrownLod=near` 可冻结近档作对照。实际状态见[树冠档位](scopes/forest-next-lod.md)与[整合胶囊](scopes/forest-next-capsules.md)。
+森林后续批次在原 `forest-view-plan` 中计算当前、短前瞻与水面镜像所需的最大 CSS 像素尺寸。9 批营地景观树复用两档树冠，按 96/128 px 迟滞切换；粗档保留近档全部木质属性与实体阴影前缀。完整两档包围球的并集同时用于规划与 renderer 裁剪，切档当帧沿用原阴影 owner 重绑范围。没有新实例批次、材质、贴图或主循环；新增几何缓存约 5.97 MiB。`forestView.crownLod` 记录档位与实例几何容量，实际整帧提交另看顶层 renderer 计数；DEV 检视参数 `forestCrownLod=near` 可冻结近档作对照。实际状态见[树冠档位](scopes/forest-next-lod.md)与[整合胶囊](scopes/forest-next-capsules.md)。
 
 原 12 组装饰倒木在初始化时，用真实木身下表面与共享地形三角的交集求刚性承托，木身、端面、苔藓和断枝共同消费宿主矩阵、区块与包围体。该求解不进入每帧更新。河中泡沫在原输运脉冲局部坐标内组合宽缓圆钝片团，保留原湿区、绕石、绝对时间和单批次；两者仍使用原资源所有者，不增加玩法状态。各模块的工程及主游戏画面状态分别记录于[倒木](scopes/forest-next-grounding.md)、[泡沫](scopes/forest-next-foam.md)。
 
