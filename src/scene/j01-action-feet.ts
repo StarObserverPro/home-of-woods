@@ -104,21 +104,25 @@ export function createJ01ActionFeet(player:THREE.Group,body:THREE.Object3D,pelvi
         minimum=Math.max(minimum,hips.y+target.y+support-first.y);
       }
     }
-    hips.y=THREE.MathUtils.clamp(hips.y,Math.min(minimum,maximum),maximum);
-    pelvis.position.copy(pelvis.parent!.worldToLocal(hips));
+    // A seat supports the pelvis. Short legs may hang above lower terrain;
+    // pulling that supported pelvis down to reach the floor buries the skin.
+    if(!seated){
+      hips.y=THREE.MathUtils.clamp(hips.y,Math.min(minimum,maximum),maximum);
+      pelvis.position.copy(pelvis.parent!.worldToLocal(hips));
+    }
     for(const {thigh,knee,foot,target,rotation} of chains){
       poseLimbAt(player,thigh,knee,foot,target,forward);
       foot.quaternion.copy(foot.parent!.getWorldQuaternion(inverse).invert().multiply(rotation));
     }
   }
   // Blending two valid joint rotations can arc a sole through the terrain.
-  function clearFloor(groundAt:ActionFooting['groundAt']){
+  function clearFloor(groundAt:ActionFooting['groundAt'],minimum=.001){
     const {clearance}=readSoles(groundAt);
-    if(!clearance.some(height=>height<-.003))return;
+    if(!clearance.some(height=>height<minimum-.004))return;
     for(const {bone,q} of beforeClearance)q.copy(bone.quaternion);
     floorAdjusted=true;
     for(const [index,{thigh,knee,foot,target,rotation}] of chains.entries()){
-      const raise=.001-clearance[index];
+      const raise=minimum-clearance[index];
       if(raise<.004)continue;
       foot.getWorldPosition(target);foot.getWorldQuaternion(rotation);
       target.y+=raise;

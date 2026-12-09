@@ -11,7 +11,7 @@ import {CAMP_PROPS} from '../src/content/scene-props.ts';
 import {TENT} from '../src/content/world.ts';
 import {Resources} from '../src/scene/resources.ts';
 import {createLifePresentation,mealPresentationAt} from '../src/scene/life-presentation.ts';
-import {characterModels} from './glb-fixtures.ts';
+import {localCharacterModels} from './local-character-fixture.ts';
 import {createCharacters} from '../src/scene/characters.ts';
 
 test('eating again today preserves today’s earned work permission and tomorrow’s meal',()=>{
@@ -107,17 +107,18 @@ test('meal/book props use the existing resource owner and never consume a second
   assert.equal(mealPresentationAt(4,true).done,true);
 });
 
-test('the actual standard skeleton holds its book and meal props in both standing and seated poses',async()=>{
-  const {resources,models}=await characterModels();
+test('the published J01 skeleton holds its book and meal props in both standing and seated poses',async()=>{
+  const {resources,models}=await localCharacterModels();
   const actors=createCharacters(resources,models,[],new Map()),state=createState();
   const life=createLifePresentation(resources,actors.player);
   state.player.x=CAMP_PROPS.fire.x;state.player.z=CAMP_PROPS.fire.z;
-  const body=actors.player.children.find(child=>child!==life.group&&!!child.getObjectByName('hips'))!;
+  const body=actors.player.getObjectByName('J01 林工')!;
+  assert.ok(body.visible&&body.getObjectByName('Pelvis') instanceof THREE.Bone);
   const point=(id:string)=>body.getObjectByName(id)!.getWorldPosition(new THREE.Vector3());
   const assertHeld=(name:string)=>{
     actors.player.updateMatrixWorld(true);
     const object=actors.player.getObjectByName(name)!,bounds=new THREE.Box3().setFromObject(object);
-    for(const side of ['l','r'])assert.ok(bounds.distanceToPoint(point('handslot'+side))<.09,`${name} meets both actual hand contact points`);
+    for(const side of ['l','r'])assert.ok(bounds.distanceToPoint(point('J01-hand-contact-'+side))<.09,`${name} meets both actual hand contact points`);
     assert.ok(object.getWorldPosition(new THREE.Vector3()).y<point('head').y+.2,`${name} does not float above the visible head`);
   };
   for(const seated of [false,true]){
@@ -125,13 +126,13 @@ test('the actual standard skeleton holds its book and meal props in both standin
     actors.setReading(seated,seated?{x:-35,z:14,facing:.7,height:.85}:undefined);
     actors.update(state,true);
     for(const kind of ['soup','bread'] as const){
-      life.presentMeal(kind);life.update(state,0,true);assertHeld(kind==='soup'?'meal-wooden-bowl':'meal-black-bread');
-      const upper=body.getObjectByName('upperarml')!.quaternion.clone();
-      for(let i=0;i<10;i++)life.update(state,0,true);
-      assert.ok(upper.angleTo(body.getObjectByName('upperarml')!.quaternion)<1e-7,'identical zero-time renders do not accumulate arm rotation');
+      life.presentMeal(kind);life.update(state,0,true);actors.present(state.time,true,life.isMealPlaying());assertHeld(kind==='soup'?'meal-wooden-bowl':'meal-black-bread');
+      const upper=body.getObjectByName('upperarm_l')!.quaternion.clone();
+      for(let i=0;i<10;i++){life.restorePose();actors.update(state,true);life.update(state,0,true);actors.present(state.time,true,life.isMealPlaying());}
+      assert.ok(upper.angleTo(body.getObjectByName('upperarm_l')!.quaternion)<1e-7,'identical zero-time renders do not accumulate arm rotation');
       life.cancelMeal();
     }
-    if(seated){life.setReading(true);life.update(state,0,true);assertHeld('forest-storybook');life.setReading(false);}
+    if(seated){life.setReading(true);life.restorePose();actors.update(state,true);life.update(state,0,true);actors.present(state.time,true,life.isMealPlaying());assertHeld('forest-storybook');life.setReading(false);}
   }
   life.dispose();actors.dispose();resources.dispose();
 });

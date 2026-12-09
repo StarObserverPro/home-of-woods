@@ -1,5 +1,7 @@
 # 本批 PR 依赖与集成范围
 
+本批原 13 个开放 PR 已处理：#72–#77、#82、#80、#81、#79、#78、#69 共 12 个依次正常合并，主线为 `b26c74c62438e7ba5f54441b93b605ca88ff3124`；#64 全部产品范围由 #77 吸收后关闭，没有重复整枝合并。后续按用户要求清理遗漏的旧玩家断言、当前文档与活跃沙盒，统一正式 J01；见 [当前人物合同](online-worker-integration.md#current-player-contract)。
+
 ## 2026-12-09 本批集成范围
 
 本批按用户授权梳理并合入已有实现。基础链以 #77 `3839b77` 为核对点，先行 #83 `b0f56b7` 的文档与五份断言清理继续保留；第四层已形成 #78–#82，原定任务的工作已经落实，不再重复派发。下表记录实现关系与采用的源码，具体 merge 状态以各 PR 的 GitHub 记录为准。
@@ -12,7 +14,7 @@
 | [#81](https://github.com/StarObserverPro/home-of-woods/pull/81) `32663e6` | 在既有阴影与冠层衰减后加入近处冠叶背光透射；谷地空气按高度积分，零混合近区跳过 LUT 采样 | 继承 #77，与通道统计组合时保留 `create-scene.ts` 两侧接线；复用现有材质和空气 owner。 |
 | [#79](https://github.com/StarObserverPro/home-of-woods/pull/79) `db605f3` | 狐狸与雄鹿按共享地表和碰撞核验整段路径，受惊、观察、退让及回归带迟滞；山羊地标路线保留 | 继承 #77 的窄坡导航修复；[行为与证据](../WILDLIFE_GUIDE.md)。 |
 | [#78](https://github.com/StarObserverPro/home-of-woods/pull/78) `76b712c` | 环境声降低高频尖峰、打散共振节拍并连续拼接；四声源、音量、暂停与释放语义保留 | 独立继承 #77；[声音范围与证据](forest-p1-audio.md)。 |
-| [#69](https://github.com/StarObserverPro/home-of-woods/pull/69) `0f45f0d` | 剩余接触高度 atlas、材质混合、接收端偏移、小石／激流石投影和独立林地三型石已迁移；保留 #77 的植物裁剪、灌木 morph、倒木承托和实例压紧 | 先迁移到 #77，主链完成后再以 main 为 base 进行最后组合；每实例 bounds／tile／tint 随原始 ID 重排与恢复，已吸收的 `seatTerrainRock` 不重复改写。 |
+| [#69](https://github.com/StarObserverPro/home-of-woods/pull/69) `aa3bee2` | 剩余接触高度 atlas、材质混合、接收端偏移、小石／激流石投影和独立林地三型石已迁移；保留 #77 的植物裁剪、灌木 morph、倒木承托和实例压紧 | 已迁移到 #77，并在主链完成后以 main 为 base 完成最后组合与合并；每实例 bounds／tile／tint 随原始 ID 重排与恢复，已吸收的 `seatTerrainRock` 不重复改写。 |
 | [#64](https://github.com/StarObserverPro/home-of-woods/pull/64) | 肩手、步态、蒙皮、坐姿、携木与逐手接触已由 #77 吸收并适配正式 J01、装备与靴面 | 已随 #77 进入 main，本 PR 已关闭并保留来源记录；产品范围全部接续，不再整枝重复合并。 |
 
 采用的串行顺序为 #72–#77 → #82 → #80 → #81 → #79 → #78 → #69；前三个第四层专题涉及共享渲染接线，末尾岩石增量需要保住新树冠与林下规则。音频、动物、渲染与岩石审查可并行，远端合入按该顺序串行处理。#83 的历史 fixture 修正单独保留，不能用旧预清理截面覆盖正式人物或新的森林实现。

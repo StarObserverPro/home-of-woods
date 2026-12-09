@@ -13,7 +13,7 @@ await fs.mkdir(out,{recursive:true});
 const report={status:'running',commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
   sourceHashes:{},frames:[],pairs:[],checks:[],errors:[],warnings:[],
   limits:['Software Chromium WebGL is not physical mobile GPU timing.','This review exercises shared modules in a fixed fixture; it does not replace main-game or expedition navigation checks.','Crown shade is the shared ellipsoid projection approximation, not leaf-level PCSS.','drawMillisecondsCPU includes CPU submission and may include driver stalls; it is not GPU time.']};
-for(const file of ['src/content/shadows.ts','src/content/occlusion.ts','src/world/shadow-field.ts','src/world/shadow-field-worker.ts','src/world/shadow-field-worker-protocol.ts','src/scene/lighting/outdoor-shadows.ts','src/scene/lighting/ambient-occlusion.ts','src/scene/lighting/character-contact-shadows.ts','src/scene/lighting/foot-contact-anchors.ts','src/scene/lighting/camp-shadows.ts','src/scene/create-scene.ts','src/scene/characters.ts','src/scene/models.ts','tools/fixtures/shared-shadow-rules.html','public/assets/characters/player.glb','public/assets/characters/motions.glb']){
+for(const file of ['src/content/shadows.ts','src/content/occlusion.ts','src/world/shadow-field.ts','src/world/shadow-field-worker.ts','src/world/shadow-field-worker-protocol.ts','src/scene/lighting/outdoor-shadows.ts','src/scene/lighting/ambient-occlusion.ts','src/scene/lighting/character-contact-shadows.ts','src/scene/lighting/foot-contact-anchors.ts','src/scene/lighting/camp-shadows.ts','src/scene/create-scene.ts','src/scene/characters.ts','src/scene/models.ts','tools/verification/character-review-fixture.ts','tools/fixtures/shared-shadow-rules.html','public/assets/characters/j01.glb','public/assets/characters/j01-locomotion.glb']){
   report.sourceHashes[file]=createHash('sha256').update(await fs.readFile(file)).digest('hex');
 }
 let phase='startup',serverLog='',browser,page,context;
@@ -50,6 +50,8 @@ async function capture(name,controls={},save=true){
   const result=await page.evaluate(controls=>window.__SHADOW_RULES_REVIEW__.render(controls),controls);
   const {stats,image}=result;
   assert.deepEqual(stats.shaderErrors,[],`${name}: GPU shader compilation failed`);
+  assert.equal(stats.character.model,'J01 林工',`${name}: the actual formal player is drawn`);
+  assert.ok(stats.character.localPlayer.stride,`${name}: fitted native locomotion is present`);
   assertShadowStable(stats.shadow);
   assert.equal(stats.profile,'shared-shadow-rules-v1');assert.equal(stats.shadow.mapCount,1);
   assert.equal(stats.shadow.sourceCount,3);assert.equal(stats.anchor.feet,2);assert.ok(stats.anchor.inspectedVertices>0);
@@ -171,7 +173,8 @@ async function mainSmoke(){
   assert.equal(stats.shaderErrors,0);assert.ok(stats.shadows.sourceCount>0);assert.equal(stats.shadows.mapCount,1);
   assertShadowStable(stats.shadows);
   assert.ok(stats.shadows.treeDepthBindings>0);assert.ok(stats.characterContacts.activeFeet>0);
-  assert.equal(stats.characters.footAnchors.walking.feet,2);assert.equal(stats.occlusion.detailMode,'projected-footprint');
+  assert.equal(stats.characters.model,'J01 林工');assert.ok(stats.characters.localPlayer?.stride);
+  assert.equal(stats.characters.footAnchors.local.feet,2);assert.equal(stats.occlusion.detailMode,'projected-footprint');
   assert.ok(stats.drawCalls>0&&stats.triangles>0);
   const hold=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__?.begin());
   assert.ok(hold,'Main DEV inspection capture hold is missing');
@@ -206,6 +209,7 @@ async function forestSmoke(){
   const snapshot=await page.evaluate(()=>{window.__forestExpedition.camera('near');return window.__forestExpedition.snapshot();});
   const scene=snapshot.scene;
   assert.equal(scene.shaderErrors,0);assert.equal(scene.footAnchors.feet,2);
+  assert.equal(scene.character.model,'J01 林工');assert.ok(scene.character.local?.stride);
   assertShadowStable(scene.lighting.shadows);
   assert.ok(scene.lighting.shadows.sourceCount>0);assert.equal(scene.lighting.shadows.mapCount,1);
   assert.ok(scene.lighting.contact.activeFeet>0);assert.equal(scene.lighting.ambient.detailMode,'projected-footprint');
@@ -276,16 +280,38 @@ async function forestProduceSmoke(){
   }
 }
 
+async function waitCampEntry(label){
+  phase=label;
+  await page.waitForFunction(()=>{
+    const entry=document.querySelector('#game-entry');
+    if(entry?.dataset.entryPhase==='error')throw Error(entry.querySelector('.entry-error')?.textContent||'Camp entry failed');
+    return !entry&&!!window.__HOW_ADVANCE_SIMULATION__;
+  },null,{timeout:120000,polling:250});
+}
+async function waitCampForest(label){
+  phase=label;
+  await page.waitForFunction(()=>{
+    const failure=document.querySelector('.camp-forest-trip [role="alert"]');
+    if(failure)throw Error(failure.textContent||'Forest entry failed');
+    const state=window.__forestExpedition?.snapshot();
+    if(state?.scene?.shaderErrors)throw Error('Restored forest has shader errors');
+    if(state?.saveStatus==='unavailable')throw Error('Restored forest save is unavailable');
+    return !document.querySelector('.camp-forest-loading')&&state?.activeMapId==='upper'&&
+      state.scene?.drawCalls>0&&state.scene?.triangles>0&&state.loop?.frames>=2;
+  },null,{timeout:120000,polling:250});
+}
 async function openCampTrail(){
-  await page.goto(`${origin}/?inspect=1`);
-  await page.waitForFunction(()=>window.__HOW_ADVANCE_SIMULATION__);
+  const openingPhase=phase;
+  await page.goto(`${origin}/?inspect=1`,{waitUntil:'domcontentloaded'});
+  await waitCampEntry(openingPhase+'-entry');
   // Keep the fixed-step diagnostics available without covering the route controls.
   await page.locator('details.diagnostics').evaluate(details=>{details.style.display='none';});
   await page.getByRole('button',{name:'路线',exact:true}).click();
   await page.getByRole('button',{name:'风景',exact:true}).click();
   await page.getByRole('button',{name:'林地小径',exact:true}).click();
   await page.getByRole('button',{name:'进入林地',exact:true}).click();
-  await page.waitForFunction(()=>window.__forestExpedition?.snapshot().activeMapId==='upper');
+  await waitCampForest(openingPhase+'-forest-ready');
+  phase=openingPhase;
 }
 async function campForestRoundtrip(){
   if(!existsSync(path.join(cwd,'src/ui/CampForestTrip.tsx')))return;
@@ -316,8 +342,14 @@ async function campForestRoundtrip(){
     const world=raw&&JSON.parse(raw).world;
     return world?.expedition?.active&&world.inventory.stacks.some(s=>s.itemId===itemId&&s.transport?.kind==='carried'&&s.quantity===1);
   },berry,{polling:250});
-  await page.reload();
+  await page.reload({waitUntil:'domcontentloaded'});
+  // Reload repeats the normal camp model/shader warmup and countdown before
+  // mounting the saved forest trip. Its readiness is not a 45-second save check.
+  await waitCampEntry('camp-forest-roundtrip-reload-entry');
+  await waitCampForest('camp-forest-roundtrip-reload-forest');
+  phase='camp-forest-roundtrip-reload-carried';
   await page.waitForFunction(itemId=>window.__forestExpedition?.snapshot().carried.some(s=>s.itemId===itemId&&s.quantity===1),berry);
+  phase='camp-forest-roundtrip';
   await page.getByRole('button',{name:'去出口',exact:true}).click();
   for(let i=0;i<12&&!await page.getByRole('button',{name:'回营地',exact:true}).isVisible();i++){
     await page.evaluate(()=>window.__forestExpedition.advance(5));
@@ -409,7 +441,16 @@ try{
 }catch(error){
   report.status='failed';report.failure={phase,message:String(error.stack??error)};process.exitCode=1;console.error(error);
   if(page&&!page.isClosed()){
-    report.failureState=await page.evaluate(()=>window.__SHADOW_RULES_REVIEW__?.stats()??window.__SHADOW_REVIEW_ERROR__).catch(()=>null);
+    report.failureState=await page.evaluate(()=>{
+      const entry=document.querySelector('#game-entry'),forest=window.__forestExpedition?.snapshot();
+      return {entry:entry?{phase:entry.dataset.entryPhase,status:entry.querySelector('[data-entry-status]')?.textContent,
+        error:entry.querySelector('.entry-error')?.textContent}:null,
+        forestError:document.querySelector('.camp-forest-trip [role="alert"]')?.textContent??null,
+        forest:forest?{activeMapId:forest.activeMapId,carried:forest.carried,saveStatus:forest.saveStatus,loop:forest.loop,
+          scene:{drawCalls:forest.scene.drawCalls,triangles:forest.scene.triangles,shaderErrors:forest.scene.shaderErrors,
+            character:forest.scene.character}}:null,
+        shadow:window.__SHADOW_RULES_REVIEW__?.stats()??window.__SHADOW_REVIEW_ERROR__??null};
+    }).catch(()=>null);
     await page.screenshot({path:path.join(out,'failure.png'),timeout:15000}).catch(()=>{});
   }
 }finally{

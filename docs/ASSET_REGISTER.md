@@ -1,5 +1,7 @@
 # 资产登记与批准记录
 
+当前玩家、测试和活跃人物检视统一使用下方登记的正式 J01 与匹配动作，见 [当前人物合同](scopes/online-worker-integration.md#current-player-contract)。各日期批次保留原文件、hash、许可和当时测量；旧 `player.glb` 的玩家身份、旧私有缓存与回退说法属于历史记录，现仅保留动作驱动／NPC 所需资源。
+
 ## 人物衣料表面与做工（2026-12-07）
 
 `src/scene/character-surfaces.ts` 的小型织物/皮革贴图由项目代码生成，颜色、法线与粗糙度消费同一结构场，不引入外部图库。KayKit、NP120 及背包装备保留各自已有来源和许可；这次表面适配不改变原资产权属。`character-garment-details.ts` 为既有程序衣装补充门襟、袋口、扣子和宽褶。主游戏沿现有 Models/Resources 加载与回收，未修改已登记 GLB 的字节或 hash。
@@ -16,7 +18,7 @@ J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；
 
 运行件为 `public/assets/characters/field-pack.glb` 和 `field-scarf.glb`，逐文件字节数、SHA-256 与源件校验值以 [manifest](../public/assets/manifest.json) 为准。营地通过 Models 加载；林地通过自己的同源 GLTFLoader 加载并交由同一场景 Resources 管理。穿戴只跟随既有胸骨挂点，不新增骨架、碰撞、命中体或库存物品；卸下与退出只拆实例，GPU 资源由所属 Resources 统一释放。
 
-本轮同时修正两包重叠、旅行包前后朝向与林地漏装装备。公开 KayKit、私有 J01 挂点协议和实机画面的验证范围分别记录在[本批范围与验证](scopes/character-equipment.md)，实现交付不等于合并或部署。
+本轮同时修正两包重叠、旅行包前后朝向与林地漏装装备。该批公开 KayKit、当时本地 J01 挂点协议及实机画面按[原批范围与验证](scopes/character-equipment.md)保留。当前正式 J01 已进入主线，玩家验收统一消费登记原件，见[当前人物合同](scopes/online-worker-integration.md#current-player-contract)。
 
 ## 木屋原木、踏步与石基（2026-12-07）
 
@@ -94,7 +96,7 @@ J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；
 
 用户本轮上传“林工.glb”并明确要求线上人物使用它。正式资源为 `public/assets/characters/j01.glb`，保留上传原件的全部字节：3,901,592 B，SHA-256 `03e7d38547888a2361e82e346052687c001d47fa4afd17cf839d06452aeb9e37`。50 骨、`j01.fit/3` 衣装与 19 张内嵌图片沿用原件；运行时表面、靴面拆分、手肩与动作接触继续由已有 J01/Models/Resources 管理。项目使用授权及来源记在 [随构建通知](../public/assets/licenses/J01-User-Supplied.txt)，不改标 CC0。下节四个村民仍保留原开发审阅范围。
 
-已审阅的站、走、跑动作按原字节复制至 `public/assets/characters/j01-locomotion.glb`，236,988 B，SHA-256 `c8561604ad93f8d863e070695b200c16afd9617fdc275ab3fb9d60b0f4f65f9b`。模型与动作绑定签名完全相同；动作数据与 CMU 来源、使用条件见 [动作通知](../public/assets/licenses/J01-CMU-Locomotion.txt)，完整映射和来源保留在 [清单](../public/assets/manifest.json)。正式构建同时包含模型和动作，主营地与林地共用入口；接线、实际验证及 PR 状态见 [线上林工 scope](scopes/online-worker-integration.md)。
+已审阅的站、走、跑动作按原字节复制至 `public/assets/characters/j01-locomotion.glb`，236,988 B，SHA-256 `c8561604ad93f8d863e070695b200c16afd9617fdc275ab3fb9d60b0f4f65f9b`。模型与动作绑定签名完全相同；动作数据与 CMU 来源、使用条件见 [动作通知](../public/assets/licenses/J01-CMU-Locomotion.txt)，完整映射和来源保留在 [清单](../public/assets/manifest.json)。正式构建同时包含模型和动作，主营地、林地及当前玩家验收共用这组原件；接线、实际验证及 PR 状态见 [线上林工 scope](scopes/online-worker-integration.md#current-player-contract)。历史本地文件和 KayKit 测量结果不替代正式模型、姿势与尺寸核验。
 
 ## NP120 林工与村民本地外观（2026-11-22）
 
@@ -124,7 +126,7 @@ J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；
 | --- | --- | --- |
 | 松果门铃 | 项目原创程序几何及 WebAudio 短木音；`scene/housing-presentation.ts`、`bell-audio.ts`，挂在原木屋真实锚点 | 同一实例装卸；手动响铃解锁声音，卸载关闭 AudioContext |
 | 长凳/边桌与工坊引导 | 项目原创 `supported-surface-presentation.ts`、`workshop-assembly-presentation.ts`；共用几何 parts、尺寸缓存与材质，边桌为空碗/板/勺陈设 | 长凳3/边桌4个基础网格批次，实际尺寸入模型；固定陈设不发食物/库存 |
-| 书、碗、面包与坐姿 | 原创程序道具；`life-presentation.ts`、`seated-pose.ts`、`characters.ts` 复用已准入 KayKit 骨架和真实手掌挂点 | 骨长不变，当前角色/衣装接触单独验证；不新增人体或动作 GLB |
+| 书、碗、面包与坐姿 | 原创程序道具；`life-presentation.ts`、`seated-pose.ts`、`characters.ts` 经既有动作驱动适配正式 J01 的真实皮肤和手掌挂点 | 保持正式骨长与资源来源，当前可见皮肤／衣装接触单独验证；不新增人体或动作 GLB |
 | 枝扫帚与有限落叶 | 原创 `broom-study.ts` / `broom-presentation.ts`；本体3网格/244三角形、可选叶形线段印记；36叶片为3个实例批次/72三角形 | 共享缓存5种几何；三处有限叶堆不增生资源，原物神谕不复制实例 |
 | F100 短谢幕 | 复用原持碗、已建且挂载的汤锅/吊钩、真实附近边桌木勺 | 不召唤缺席器具；有限表现后恢复原 transform，无新增网格/经济结算 |
 
@@ -169,7 +171,7 @@ J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；
 
 | 资产 | 原件、修整与规格 | 运行入口 |
 | --- | --- | --- |
-| how-character-player / visitor | 同一 Rogue 源，移除披风、黑发黑眉，眉眼/高光小幅重绘；玩家苔绿、访客赭红。每个 6,418 顶点、7,574 三角、23 骨、1 蒙皮网格/材质；GLB 447,308 / 447,476 字节 | public/assets/characters/player.glb、visitor.glb；scene/characters；玩家与访客独立骨架 |
+| how-character-player / visitor | 同一 Rogue 源，移除披风、黑发黑眉，眉眼/高光小幅重绘；玩家苔绿、访客赭红。每个 6,418 顶点、7,574 三角、23 骨、1 蒙皮网格/材质；GLB 447,308 / 447,476 字节 | public/assets/characters/player.glb、visitor.glb；前者保留为动作驱动与历史来源，后者用于 NPC；当前玩家另用正式 J01 |
 | how-character-motions | General、MovementBasic、CombatMelee、Simulation 中选用 Idle_A、Walking_A、Running_A、PickUp、Waving、Melee_2H_Attack_Slice / Chop，移除演示人体网格；203,564 字节 | public/assets/characters/motions.glb；消费唯一应用时钟，访客仅抽取头/手臂轨道 |
 | how-character-axe | 本项目 Blender 原创单刃斧，11,400 字节，非金属风格材质；不同于第三方模型，未标 CC0 | public/assets/characters/axe.glb；两掌挂点约束刚性柄，实际刃面接触检测 |
 
@@ -356,7 +358,7 @@ Three、React、ReactDOM、Scheduler的完整MIT版权与许可文字随[公开�
 | 十六种树/灌木形态 | 红杉式巨木、铁杉、云杉、冷杉、松、侧柏式针叶树、栎、枫、山毛榉、桦、杨、榆、白蜡、榛丛、果丛与唐棣；本项目程序几何。松、云杉、冷杉、栎、桦、杨、榆借用既有 `forest-shapes.js` 的冠形与枝级，其余形态补充同一块面、枝干和色板语言；没有逐片树叶或外部叶卡。 | `scene/expedition-vegetation.ts`、`expedition-vegetation-geometry.ts`；固定变体、干根与冠层分离、实例批次和冠层遮挡权重由植被所有者管理；原点在树干落地点，+Y 向上，世界高度来自布局。 |
 | 八种林下地物 | 倒木、育苗倒木、翻起根盘、横枝苔帘、蕨、苔石、灌丛、旧树桩；本项目程序生成。倒木端面、幼苗根与承托枝为可见几何，奖励仍由独立资源来源管理。 | `scene/expedition-vegetation-features.ts`；尺寸与稳定变体由调用者传入，共享几何/材质通过植被及场景 `Resources` 释放。 |
 | 林果与木生菌 | 唐棣果、红莓、蓝果、带苞坚果、平菇、硫磺菌与木耳使用本仓库程序网格，参考出处见林地说明。 | `scene/expedition-produce.ts`，单点果菌合为一份网格，统一材质与场景生命周期。 |
-| 玩家与动作复用 | 沿用已登记 `public/assets/characters/player.glb`、`motions.glb`，源为上文 KayKit Adventurers 2.0 / Character Animations 1.1，保留原 CC0 通知与修整记录；本轮不引入新的角色文件或改写其许可。 | `scene/expedition-actor.ts`；沿用 `CHARACTER.worldScale`，待机、行走、跑步与拾取由宿主时钟驱动，骨架与资源归场景 owner。 |
+| 当前玩家与动作 | 正式 `public/assets/characters/j01.glb`、`j01-locomotion.glb`；来源与授权见上方线上林工登记。旧 `player.glb`、`motions.glb` 继续承担动作重定向驱动，保留原 CC0 通知。 | `scene/expedition-actor.ts`；实际正式 owner 决定模型变换，待机、行走、跑步与拾取由宿主时钟驱动，骨架与资源归场景 owner。 |
 | 菌簇与枝料复用 | 沿用已登记 `public/assets/gathering/mushrooms.glb`、`branches.glb`，源为 Kenney Nature Kit 2.1 的既有修整产物；只在样区按用途缩放/摆放，不把第三方网格改标为原创。 | `expedition-actor.ts` 加载模板，`forest-expedition-scene.ts` 克隆并与稳定来源 ID 关联；原资源与许可文件不变。 |
 | 树皮与界面复用 | 沿用项目原创 `bark-surface.ts` 的共享颜色/法线纹理及 `ui/timber/` 的程序木质表面。树干与树冠材质分开，不增加按树生成的外部贴图组。 | 植被所有者释放树皮资源；`sandbox/forest-expedition/main.tsx` 唯一挂载、卸载 Timber 主题，React 窗口只消费共用原语。 |
 

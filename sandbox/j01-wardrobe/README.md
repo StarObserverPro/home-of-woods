@@ -1,36 +1,63 @@
 # 林工试衣间
 
-本地入口 [林工试衣间](http://127.0.0.1:5296/)。三套样衣使用同一位林工 J01，分别为林场工装、镇上便服和林地巡游。选择整套可直接比较轮廓，选择部位可混搭、换色、切换做工及装卸挂件。预览支持拖转、方向键、四个固定机位、局部查看、站走跑、抬臂和屈膝。「体型对照」在同一姿势切换原始与修整后的底衣。
+本地入口 [林工试衣间](http://127.0.0.1:5296/) 默认直接读取仓库公开的 `public/assets/characters/j01.glb` 与 `j01-locomotion.glb`。它使用正式 J01 的皮肤修整、游戏服装和原尺寸，站、走、跑按当前动作元数据选择；动作文件与人物的 `fitBind` 必须一致。缺少动作或绑定不匹配会报错，不会退回旧 clip、旧站姿或缓存人物。
 
-[词条试穿](http://127.0.0.1:5296/?affix=1) 可在当前穿搭回放 PR #19 的十三个例子。「素材检视」提供单色、配对双色、粒形、排布、触发和四个可变色部位。「默认游玩」和「拉近游玩」使用同一套游戏镜头参数模拟角色的屏幕尺寸。各触发在本地场景回放，月光、日光和精简动效均可单独检查。
+默认页面可拖转、用方向键旋转、选择正面/斜侧/侧面/背面、局部查看，以及站走跑、抬臂和屈膝。未启用候选样衣时，页面明确显示「样衣候选未启用」，隐藏整套样衣、染色、做工、挂件和体型前后对照控件。公开人物不依赖 `.cache` 文件。
 
-## 打开与修改
+[词条试穿](http://127.0.0.1:5296/?affix=1) 可在正式服装上回放现有十三个词条例子。「默认游玩」和「拉近游玩」沿用游戏镜头参数；触发在本地场景回放，月光、日光与精简动效可单独检查。这些候选视觉效果不修改游戏库存、人物装备或存档。
 
-从项目根目录启动独立本地服务。它只监听回环地址，使用本机的 `.cache/j01-player/j01.glb` 和本目录的 `.cache/wearables.glb`。存在 `.cache/j01-gait-review/j01-gait-candidate.glb` 时采用同一绑定上的站走跑候选。若缺少候选，仍可用原有 J01 站姿与步行检查样衣。
+## 打开正式人物
 
-仓库提供制版脚本、试衣入口和验证工具。实际试穿需已有本地 J01，再通过下文命令生成样衣。NP120 模型与由其派生的样衣 GLB、Blender 文件均留在本机缓存。
+从项目根目录启动，只监听回环地址：
 
-```powershell
+```sh
 node node_modules/vite/bin/vite.js --config sandbox/j01-wardrobe/vite.config.mts --configLoader runner
 ```
 
-可在 Blender 中打开 `.cache/J01-wardrobe.blend`，按衣柜集合的槽位与款式切换对象。`Dye.` 材质是可染色布面或皮面，精制与挂件在各自的对象层。用下列命令按源文件重建和读回，或将 `blender` 替换为本机可执行文件路径。
+默认人物与动作均来自公开资产；不读取 `.cache/j01-player` 或 `.cache/j01-gait-review`，也没有本地人物覆盖开关。正式人物加载失败时页面直接显示失败原因；不会借其他模型继续完成验收。
 
-```powershell
-blender --background --factory-startup --python-exit-code 1 --python sandbox/j01-wardrobe/authoring/build.py -- .cache/j01-player/j01.glb sandbox/j01-wardrobe/.cache
-blender --background --factory-startup --python-exit-code 1 --python sandbox/j01-wardrobe/authoring/readback.py -- .cache/j01-player/j01.glb sandbox/j01-wardrobe/.cache
+## 显式审阅样衣候选
+
+三套八槽位样衣仍是独立的制版候选：林场工装、镇上便服和林地巡游。候选包不随当前正式人物自动启用，也不作为默认页面的前置。需要审阅样衣时，先从**当前公开人物**重建并读回：
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python sandbox/j01-wardrobe/authoring/build.py -- public/assets/characters/j01.glb sandbox/j01-wardrobe/.cache
+blender --background --factory-startup --python-exit-code 1 --python sandbox/j01-wardrobe/authoring/readback.py -- public/assets/characters/j01.glb sandbox/j01-wardrobe/.cache
+```
+
+`wearables.glb` 记录源人物 SHA-256 与 `fitBind`；浏览器要求候选与当前正式 J01 的绑定签名一致。旧缓存包没有签名或来自其他绑定时必须重建，不能仅改标签。Blender 的 `J01-wardrobe.blend` 用绑定姿态制版；当前站走跑验收在浏览器中读取匹配的公开 locomotion，不使用模型内的参考 clip 代替。
+
+明确配置候选包，再打开 [样衣候选入口](http://127.0.0.1:5296/?candidate=1)：
+
+```sh
+J01_WARDROBE_PACK=sandbox/j01-wardrobe/.cache/wearables.glb node node_modules/vite/bin/vite.js --config sandbox/j01-wardrobe/vite.config.mts --configLoader runner
+```
+
+Windows PowerShell 可先设置 `$env:J01_WARDROBE_PACK="sandbox/j01-wardrobe/.cache/wearables.glb"`，再运行同一 Vite 命令。路径相对项目根目录，也可传绝对路径。显式候选未配置、文件不存在、缺件或绑定不匹配时，候选页面会明确报错，并提供「打开正式人物预览」链接；不会把缺失候选当作通过，也不会让默认人物页面失效。
+
+候选模式保留原来的整套与单件混搭、染色、做工/挂件及底衣对照。体型前后审阅还须显式配置 `J01_WARDROBE_BEFORE_PACK`，且前后两包都必须由同一正式人物绑定生成；`?candidate=1&verify=1&fit=before` 选择前包。历史旧人物上的 24 样衣与体型修整证据不代表当前正式人物已重验。
+
+## 审阅命令
+
+```sh
+# 默认：公开人物的双端布局、四机位、实际站走跑和自定义姿态
 node sandbox/j01-wardrobe/review.mjs
+# 默认：公开人物与正式衣物上的词条效果
 node sandbox/j01-wardrobe/review-affixes.mjs
+# 候选：服务已明确提供匹配的样衣包
+J01_WARDROBE_REVIEW_CANDIDATE=1 node sandbox/j01-wardrobe/review.mjs
+node sandbox/j01-wardrobe/review-headwear.mjs
+# 需要前后两份显式候选包
 node sandbox/j01-wardrobe/review-body.mjs
 ```
 
-独立验证可用 Vite 的 `--port` 选择空闲端口，并把 `J01_WARDROBE_REVIEW_URL` 设为对应的试衣间地址。体型前后对照还需已有的修整前样衣和步态候选。
+可用 Vite `--port` 与 `J01_WARDROBE_REVIEW_URL` 选择独立端口。默认人物审阅也支持 `J01_WARDROBE_EVIDENCE_DIR` 指定产物目录，以及 `HOW_BROWSER_EXECUTABLE` 指定当前环境的 Chromium。各脚本先校验实际场景的正式人物身份、当前动作名、绑定签名、50 骨与游戏尺寸，再进行对应检查。样衣脚本缺少候选时明确失败；不会把正式服装预览算成 24 件候选检查成功。
 
-## 装配
+## 装配与边界
 
-- 每件样衣保留 `kitSlot`、`kitStyle` 与 `kitLayer`。基础版型、精制部位和挂件可以独立显示，挂件层带 `kitAnchor`。升级和染色沿用原蒙皮与版型。
-- 帽口由 `authoring/headwear.py` 从 J01 额头和两侧截面定尺。三款帽子各配相应的 `hair` 层，帽子与发型同绑 `head`。同机位修订图保存在 `.cache/hat-fit/comparison.png`。
-- 背带、腰带和领巾读取 `kitFit`，根据当前上衣选择对应的缝合形状。其余衣件取同一 J01 站姿坐标，使用原本的 50 骨；试穿时按名称映射到角色本身的骨架和原步态。
-- 上胸和外肩的修形由 `authoring/torso.py` 作用于底衣、上衣、相关配件和领口内层。`kitLayer=fit-body` 取自原底衣，样衣与修形后参考仍沿用原权重。前后对照重跑使用 `.cache/affix-fitting/original-wearables.glb` 的修整前样衣。
-- 灯光采用游戏共享 `interior` 配置，角色以游戏尺寸的 1.55 倍 J01 模型单位站在独立试衣台上。脚下使用共享 `character` 接触阴影，根据实际鞋靴和骨骼采样。`?uiGrid=1` 可显示共享对齐辅助线。
-- 检查结果在本地 `.cache/readback.json`、`.cache/review/` 和 `.cache/affix-fitting/`。模型、纹理及截图留在本机忽略目录。沙盒可独立审阅，后续接线按 [样衣范围](../../docs/scopes/j01-wardrobe-samples.md) 和 [词条与体型范围](../../docs/scopes/j01-affix-visual-review.md) 执行。
+- 每件候选保留 `kitSlot`、`kitStyle`、`kitLayer`；精制和挂件可独立显示，挂件带 `kitAnchor`。三个款式的八槽位、染色与挂件完整性检查保留。
+- 帽口按当前 J01 头部截面定尺，帽子和帽下发型同绑 `head`；背带、腰带和领巾按 `kitFit` 匹配上衣。上胸、外肩和领口的候选修形来自 `authoring/torso.py`，仍保持真实骨段长度与原权重。
+- 灯光消费共享 `interior` 配置；人物使用游戏的外层 `CHARACTER.worldScale` 和正式 J01 内层倍率。脚下阴影来自实际鞋靴、脚骨和 `ball` 趾骨，`?uiGrid=1` 打开共享对齐辅助线。
+- 构建、模型、纹理、截图和报告留在本目录 `.cache` 忽略目录。当前代码/Node/构建通过不代表新提交的浏览器截图已经审阅；新图片以实际 CI 或本地浏览器产物为准。
+
+候选包的后续接线仍以[样衣范围](../../docs/scopes/j01-wardrobe-samples.md)和[词条视觉审阅](../../docs/scopes/j01-affix-visual-review.md)为准；其中历史结果保留原资产与提交的范围。

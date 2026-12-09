@@ -20,6 +20,8 @@ on:
       - 'tests/forest-expedition-lighting.test.ts'
       - 'tests/local-occlusion*.test.ts'
       - 'tools/fixtures/shared-shadow-rules.html'
+      - 'tools/verification/character-review-fixture.ts'
+      - 'tests/character-review-fixture.test.ts'
       - 'tools/verification/shadow-rules-review.mjs'
       - '.github/workflows/shadow-rules-review.yml'
       - 'package.json'
@@ -32,8 +34,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   shared-shadows:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # Keep Playwright system dependencies on a reproducible Ubuntu image.
+    # ubuntu26/20261207.23 could not resolve the required font packages.
+    runs-on: ubuntu-24.04
+    # Leave room for dependency setup and cleanup as well as the full review.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

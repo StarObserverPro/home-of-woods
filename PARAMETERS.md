@@ -1,6 +1,6 @@
 # 参数入口与历史取值
 
-2026-12-09 按 `main@ced2bfd` 核对。当前取值由下列源码所有者维护；本文保留早期参数的来历，旧表中的数量、缓存或“未实现”说明只描述当时版本。后续平视镜头与树冠 LOD 仍在 [#72–#77 整合链](https://github.com/StarObserverPro/home-of-woods/pull/77)，不提前作为 main 的参数入口。
+2026-12-09 按 `main@b26c74c` 核对。#72–#77、#78–#82 和 #69 已进入主线。当前取值由下列源码所有者维护；本文保留早期参数的来历，旧表中的数量、缓存或“未实现”说明只描述当时版本。
 
 ## 当前参数入口
 
@@ -9,7 +9,7 @@
 | 室外镜头、缩放与操作 | [world.ts](src/content/world.ts)、[camera.ts](src/content/camera.ts)；按当前 main 的镜头规则读取 |
 | 地表、道路、草与溪岸 | [surface.ts](src/world/surface.ts)、[ground-surfaces.ts](src/content/ground-surfaces.ts)、[terrain-relief.ts](src/content/terrain-relief.ts)；渲染、角色和接触共用地表事实 |
 | 水体、阴影与帧预算 | [scene-props.ts](src/content/scene-props.ts)、[creek-surface.ts](src/content/creek-surface.ts)、[shadows.ts](src/content/shadows.ts)、[frame-budget.ts](src/content/frame-budget.ts)；模块预算和实际整帧提交分别统计 |
-| 角色、衣装与资源 | [characters.ts](src/content/characters.ts)、[assets.ts](src/content/assets.ts)、[衣装合同](docs/PLAYER_WARDROBE.md)；当前生产 KayKit 与本地开发 J01 按各自骨架适配 |
+| 角色、衣装与资源 | [characters.ts](src/content/characters.ts)、[assets.ts](src/content/assets.ts)、[衣装合同](docs/PLAYER_WARDROBE.md)；生产、普通开发和当前玩家验收统一使用正式 J01。尺寸、站姿与有效缩放由实际角色 owner 测量，见[当前人物合同](docs/scopes/online-worker-integration.md#current-player-contract) |
 | 时间、天气与林业 | [environment.ts](src/content/environment.ts)、[weather.ts](src/content/weather.ts)、[forestry.ts](src/content/forestry.ts)；行为与状态更新由 domain/app 的原所有者执行 |
 | 区域与东岸运输 | [regions.ts](src/content/regions.ts)、[地图扩展](docs/WORLD_EXPANSION.md)；布局、配方和各区规则按所属 content 定义 |
 | 存档与恢复 | [世界存档合同](docs/WORLD_SAVE.md)、[save-controller.ts](src/app/save-controller.ts)、[world-save-store.ts](src/app/world-save-store.ts)；完整现有世界存档已接入，旧“仅同会话保留”属于早期切片 |

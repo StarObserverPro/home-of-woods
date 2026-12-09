@@ -25,6 +25,7 @@ import {bakeCanopyField} from '/src/world/occlusion.ts';
 import {projectedCanopySlice} from '/src/world/shadow-field.ts';
 import {OCCLUSION} from '/src/content/occlusion.ts';
 import {SHADOW_PROFILES} from '/src/content/shadows.ts';
+import {loadReviewPlayer,createReviewPlayer} from '/tools/verification/character-review-fixture.ts';
 
 try{
   const resources=new Resources(),scene=new THREE.Scene();
@@ -75,30 +76,15 @@ try{
   block.position.set(-2,surfaceAt(-2,-1)+.4,-1);block.castShadow=block.receiveShadow=true;scene.add(block);
 
   const loader=new GLTFLoader();
-  const [model,motions]=await Promise.all([
-    loader.loadAsync('/assets/characters/player.glb'),loader.loadAsync('/assets/characters/motions.glb'),
-  ]);
-  function ownModel(root){root.traverse(object=>{
-    if(object instanceof THREE.SkinnedMesh)resources.own(object.skeleton);
-    if(!(object instanceof THREE.Mesh))return;
-    resources.own(object.geometry);object.castShadow=object.receiveShadow=true;
-    for(const material of Array.isArray(object.material)?object.material:[object.material]){
-      resources.own(material);for(const value of Object.values(material))if(value instanceof THREE.Texture)resources.own(value);
-    }
-  });}
-  ownModel(model.scene);ownModel(motions.scene);
-  const actor=new THREE.Group();actor.scale.setScalar(1.5);actor.position.set(-1.4,surfaceAt(-1.4,5),5);
-  actor.add(model.scene);scene.add(actor);
+  const model=await loadReviewPlayer(resources,loader),playerFixture=createReviewPlayer(resources,model);
+  const actor=playerFixture.player;actor.position.set(-1.4,surfaceAt(-1.4,5),5);scene.add(actor);
   // Measure the admitted skin before the mixer changes the bind pose.
-  const anchors=createFootContactAnchors(model.scene,{idPrefix:'review-player'});
-  const mixer=new THREE.AnimationMixer(model.scene);
-  const findClip=name=>{const clip=motions.animations.find(value=>value.name===name);if(!clip)throw Error(`Missing review animation ${name}`);return clip;};
-  const idle=mixer.clipAction(findClip('Idle_A')),running=mixer.clipAction(findClip('Running_A'));
-  function poseAt(action,time){mixer.stopAllAction();action.reset().play();mixer.setTime(time);scene.updateMatrixWorld(true);return anchors.update();}
+  const anchors=createFootContactAnchors(playerFixture.native,{idPrefix:'review-player',toePrefix:'ball'});
+  function poseAt(mode,time){playerFixture.sampleClip(mode,time);scene.updateMatrixWorld(true);return anchors.update();}
   // Select one reproducible phase from the real gait; no synthetic displacement of feet.
   let liftedPhase={time:0,heightDifference:-Infinity};
   for(let i=0;i<24;i++){
-    const time=running.getClip().duration*i/24,feet=poseAt(running,time);
+    const time=playerFixture.clipDuration('run')*i/24,feet=poseAt('run',time);
     const heights=feet.map(foot=>foot.position.y-surfaceAt(foot.position.x,foot.position.z));
     const heightDifference=Math.max(...heights)-Math.min(...heights);
     if(heightDifference>liftedPhase.heightDifference)liftedPhase={time,heightDifference};
@@ -141,7 +127,7 @@ try{
     sunlight.intensity=current.sunlight?2.5:0;outdoor.setEnabled(current.canopy);
     outdoor.update({focus:[1,0,0],sunDirection:direction,dt:0});
     await settleShadows(direction);
-    const feet=poseAt(current.pose==='lifted'?running:idle,current.pose==='lifted'?liftedPhase.time:.01);
+    const feet=poseAt(current.pose==='lifted'?'run':'stand',current.pose==='lifted'?liftedPhase.time:.01);
     contacts.setEnabled(current.contact);contacts.update(feet);ao.setCharacterContacts(contacts.contacts());
     ao.setEnabled(current.ambient);ao.updateCamera(camera,innerHeight);ao.setNight(0);
     scene.updateMatrixWorld(true);
@@ -156,7 +142,7 @@ try{
     const gl=renderer.getContext(),extension=gl.getExtension('WEBGL_debug_renderer_info');
     return {profile:SHADOW_PROFILES.version,controls:{...current},seed:'fixed-authored-shadow-review-1',
       viewport:[renderer.domElement.width,renderer.domElement.height],dpr:renderer.getPixelRatio(),cameraPosition:camera.position.toArray(),cameraQuaternion:camera.quaternion.toArray(),cameraProjection:camera.projectionMatrix.toArray(),
-      actorPosition:actor.position.toArray(),sunDirection,appliedSunDirection:appliedSunDirection(),slices,liftedPhase,anchor:anchors.stats(),
+      actorPosition:actor.position.toArray(),character:playerFixture.stats(),sunDirection,appliedSunDirection:appliedSunDirection(),slices,liftedPhase,anchor:anchors.stats(),
       solePoints:anchors.update().map(foot=>({id:foot.id,position:foot.position.toArray(),scale:foot.scale})),
       shadow:outdoor.stats(),ambient:ao.stats(),contact:contacts.stats(),resources:resources.stats(),
       drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,
@@ -238,7 +224,7 @@ try{
     return {profile:SHADOW_PROFILES.outdoor.treeHeightFade,trunks,frames:{faded,solid,restored}};
   }
   window.__SHADOW_RULES_REVIEW__={render:frame,stats,workerRoundtrip,treeHeightFadeProbe,dispose(){
-    if(disposed)return;disposed=true;mixer.stopAllAction();mixer.uncacheRoot(model.scene);
+    if(disposed)return;disposed=true;playerFixture.dispose();
     ao.dispose();outdoor.dispose();contacts.dispose();resources.dispose();sunlight.shadow.dispose();scene.clear();renderer.dispose();
     return {resources:resources.stats(),ambient:ao.stats(),shadow:outdoor.stats(),contact:contacts.stats()};
   }};

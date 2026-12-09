@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {localCharacterModels} from './local-character-fixture.ts';
 import {characterModels} from './glb-fixtures.ts';
 import {createNeighbourPresentation} from '../src/scene/neighbour.ts';
 import {createCharacters} from '../src/scene/characters.ts';
@@ -24,7 +25,9 @@ function arriving(){
 }
 
 test('the real neighbour rig and wardrobe load without changing the existing merchant or cached materials',async()=>{
-  const {resources,models}=await characterModels(),actors=createCharacters(resources,models,[],new Map());
+  const {resources,models}=await localCharacterModels(),actors=createCharacters(resources,models,[],new Map());
+  assert.equal(actors.stats().model,'J01 林工');
+  assert.ok(actors.player.getObjectByName('J01 林工')?.getObjectByName('Pelvis') instanceof THREE.Bone);
   const merchantSkin=skin(actors.visitor),sourceGeometry=merchantSkin.geometry,sourceMaterial=merchantSkin.material;
   const merchantPose=pose(actors.visitor),cachedCap=resources.material('#647889',.84),originalCapColor=cachedCap.color.clone();
   const view=createNeighbourPresentation(resources,models),state=createStarterState([]);

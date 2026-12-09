@@ -15,6 +15,8 @@ on:
       - 'src/scene/cabin/**'
       - 'src/scene/cabin-repair.ts'
       - 'src/scene/characters.ts'
+      - 'src/scene/j01-*.ts'
+      - 'src/scene/local-character-model.ts'
       - 'src/scene/create-scene.ts'
       - 'src/scene/lighting/sky-light.ts'
       - 'src/scene/resources.ts'
@@ -37,7 +39,9 @@ permissions:
   contents: read
 jobs:
   cabin-browser:
-    runs-on: ubuntu-latest
+    # Keep Playwright system dependencies on a reproducible Ubuntu image.
+    # ubuntu26/20261207.23 could not resolve the required font packages.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -59,7 +63,10 @@ jobs:
       - run: npm run build
       - run: npm run test:cabin
       - run: npm run verify:cabin-assets
-      - name: Exercise the built cabin with real browser input
+      - name: Check the formal player against actual seat, bed and floor contacts
+        if: matrix.suite == 'audit'
+        run: node --experimental-strip-types sandbox/cabin-interior/review-character.mjs
+      - name: Exercise the built cabin audit or fixed-step portal UI
         run: node tools/verification/cabin-interior-browser.mjs ${{ matrix.suite }}
       - name: Keep screenshots, recordings and exact run report
         if: always()

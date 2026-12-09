@@ -47,7 +47,7 @@ export const WARDROBE_DESIGN_LIBRARY = Object.entries(DESIGN_FORMS).flatMap(([gr
     designId: `apparel.design.${group}.${String(i+1).padStart(2,'0')}`,
     slotId: `player:${group}`,
     name, status: 'design-only' as const,
-    // No implicit compatibility with the existing KayKit rig.
+    // Each candidate needs an explicit fit to the admitted J01 rig and garments.
     meshAssetId: null,
   }))
 );

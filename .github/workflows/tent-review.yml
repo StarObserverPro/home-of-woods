@@ -30,7 +30,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   tent:
-    runs-on: ubuntu-latest
+    # Keep Playwright system dependencies on a reproducible Ubuntu image.
+    # ubuntu26/20261207.23 could not resolve the required font packages.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false

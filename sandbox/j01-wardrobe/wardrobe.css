@@ -1,7 +1,7 @@
 @layer how-layout {
   :root { color-scheme: dark; background: #192620; }
   body { margin: 0; }
-  button[hidden], [hidden] { display: none; }
+  button[hidden], [hidden], [data-candidate-only][hidden] { display: none; }
 
   #wardrobe {
     min-height: 100dvh;

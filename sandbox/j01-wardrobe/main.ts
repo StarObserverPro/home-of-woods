@@ -22,7 +22,7 @@ app.innerHTML = `
   <div class="wardrobe-layout" data-ui-grid="content">
     <section class="wardrobe-stage" data-ui-grid="window" aria-label="试穿预览">
       <div class="wardrobe-canvas" id="stage" tabindex="0" aria-label="角色预览，拖动或用方向键旋转"></div>
-      <div id="load-state" data-ui-grid="notice" role="status">正在载入 J01 和样衣</div>
+      <div id="load-state" data-ui-grid="notice" role="status">正在载入正式 J01 和匹配动作</div>
       <div class="stage-controls" data-ui-grid="row" role="group" aria-label="镜头">
         ${Object.entries(cameras).map(([id, label]) => makeButton('camera', id, label)).join('')}
         ${makeButton('detail', 'detail', '看局部')}
@@ -35,7 +35,8 @@ app.innerHTML = `
         ${makeButton('page', 'affix', '词条试穿')}
       </div>
       <div class="controls-inner" id="outfit-panel" data-ui-grid="content">
-        <fieldset>
+        <p id="source-status" data-ui-grid="notice" role="status">正式人物预览</p>
+        <fieldset data-candidate-only>
           <legend>整套试穿</legend>
           <div class="wardrobe-three" data-ui-grid="row">
             ${styleIds.map(id => makeButton('outfit', id, styles[id])).join('')}
@@ -47,19 +48,19 @@ app.innerHTML = `
             ${slotIds.map(id => makeButton('slot', id, slots[id])).join('')}
           </div>
         </fieldset>
-        <fieldset aria-label="版型">
+        <fieldset data-candidate-only aria-label="版型">
           <div class="wardrobe-pieces" data-ui-grid="row">
             ${styleIds.map(id => makeButton('pattern', id, `<span data-pattern-text="${id}"></span>`)).join('')}
             ${makeButton('pattern', 'none', '取下')}
           </div>
         </fieldset>
-        <fieldset>
+        <fieldset data-candidate-only>
           <legend>配色</legend>
           <div class="wardrobe-dyes" data-ui-grid="row">
             ${dyeIds.map(id => makeButton('dye', id, `<span class="dye-mark" data-dye="${id}" aria-hidden="true"></span><span>${dyes[id].name}</span>`)).join('')}
           </div>
         </fieldset>
-        <div class="wardrobe-trims" data-ui-grid="row" role="group" aria-label="做工和挂件">
+        <div data-candidate-only class="wardrobe-trims" data-ui-grid="row" role="group" aria-label="做工和挂件">
           ${makeButton('upgrade', 'upgrade', '<span>基础做工</span><small id="upgrade-name"></small>')}
           ${makeButton('attachment', 'attachment', '<span>挂件</span><small id="attachment-name"></small>')}
         </div>
@@ -69,7 +70,7 @@ app.innerHTML = `
             ${Object.entries(poses).map(([id, label]) => makeButton('pose', id, label)).join('')}
           </div>
         </fieldset>
-        <div data-ui-grid="row">
+        <div data-candidate-only data-ui-grid="row">
           <label class="affix-field"><span>体型对照</span><select id="body-display">
             <option value="outfit">穿全套</option><option value="fitted">修整后的底衣</option><option value="source">原始底衣</option>
           </select></label>
@@ -85,7 +86,8 @@ const host = app.querySelector<HTMLElement>('#stage')!;
 const notice = app.querySelector<HTMLElement>('#load-state')!;
 const query = new URLSearchParams(location.search);
 const verifying = query.has('verify');
-const beforeFit = verifying && query.get('fit') === 'before';
+const candidate = query.get('candidate') === '1';
+const beforeFit = candidate && verifying && query.get('fit') === 'before';
 const bodySelect = app.querySelector<HTMLSelectElement>('#body-display')!;
 const replayButton = app.querySelector<HTMLButtonElement>('#affix-play')!;
 let outfit = chooseOutfit('yard');
@@ -146,7 +148,8 @@ function syncControls() {
     if (command === 'detail') button.textContent = detail ? '看全身' : '看局部';
     if (command === 'upgrade') button.firstElementChild!.textContent = selected.upgraded ? '精制做工' : '基础做工';
   }
-  bodySelect.disabled = !stage;
+  bodySelect.disabled = !stage?.candidate;
+  app.querySelectorAll<HTMLElement>('[data-candidate-only]').forEach(node => { node.hidden = !stage?.candidate; });
   app.dataset.ready = stage ? 'true' : 'false';
 }
 
@@ -228,15 +231,27 @@ host.addEventListener('keydown', event => {
 });
 
 try {
-  stage = await mountStage(host, outfit, beforeFit);
+  stage = await mountStage(host, outfit, { candidate, beforeFit });
+  app.querySelector<HTMLElement>('#source-status')!.textContent = stage.candidate
+    ? '正式 J01 · 显式样衣候选，当前绑定与动作'
+    : '正式 J01 · 当前游戏服装与站走跑动作。样衣候选未启用。';
   if (verifying) {
     Object.assign(window, { wardrobePreview: { stats: stage.stats, phase: stage.setPhase, affixTime: stage.seekAffix, measureBody: stage.measureBody } });
   }
   notice.hidden = true;
   switchPage();
 } catch (error) {
+  app.dataset.failure = error instanceof Error ? error.message : String(error);
   console.error(error);
-  notice.textContent = '试穿模型加载失败。请确认本地 J01 和样衣 GLB 已就绪，然后刷新。';
+  notice.textContent = candidate
+    ? `样衣候选未载入：${error instanceof Error ? error.message : String(error)}。`
+    : '正式 J01 或匹配动作加载失败，请检查公开角色资产后刷新。';
+  if (candidate) {
+    const openFormal = document.createElement('a');
+    openFormal.href = location.pathname;
+    openFormal.textContent = '打开正式人物预览';
+    notice.append(' ', openFormal);
+  }
 }
 
 window.addEventListener('pagehide', event => {

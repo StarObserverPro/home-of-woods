@@ -1,6 +1,6 @@
 # 散石接地与近处投影
 
-当前整合状态：PR #69 已推送 `22f7ed39ba03e667e9f7699c8de108f10690e42d`，纳入 main `68634e6498959bf39aa9d58bb74c23387d52a342`；GitHub 已重新计算为 `mergeable: true`，未合并、未部署。整合后的定向测试、构建/资产检查及桌面 3 帧、林地 1 帧运行复核见下方“主线后续整合”。
+当前整合状态：PR #69 已正常合并为 `main@b26c74c62438e7ba5f54441b93b605ca88ff3124`。最终产品 head `aa3bee2` 与 CI 合并提交 `32ca39e` 同树 `751daeff71abff39abc7745948576ff4047a05ed`；[岩石检查 48329378320](https://github.com/StarObserverPro/home-of-woods/actions/runs/48329378320) 第二次运行的桌面／手机均成功，各 14 帧／14 holds，实际人物为正式 J01。页面与 shader 错误、警告及失败请求均为空；[合入后 Prototype](https://github.com/StarObserverPro/home-of-woods/actions/runs/48334293529) 成功。人物尺寸及当前玩家断言的后续清理见 [当前人物合同](online-worker-integration.md#current-player-contract)。本任务未执行部署。
 
 原接地续作的 17 帧主游戏与 1 帧林地验收对应生产提交 `b94cf7adae5c4e8682ec7abc95347e183e5a1414`、实际捕获提交 `71467ae5e3eab10a1ac1bab569ca9250f9987115`，两者树均为 `05015ce0dea06e246344daa2c28e54911c61ac52`。下列原 A/B 证据与预算保留这一版本身份，不改标为后续整合结果。
 

@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const origin = process.env.HOW_REVIEW_ORIGIN ?? 'http://127.0.0.1:5198';
 const out = path.resolve(process.env.CHARACTER_EVIDENCE_DIR ?? '/tmp/how-character-evidence');
 const naturalTimeout = Number(process.env.CHARACTER_NATURAL_TIMEOUT_MS ?? 60000);
-const expectedModel = process.env.CHARACTER_EXPECT_MODEL ?? 'J01 林工';
+const expectedModel = 'J01 林工';
 const reviewMode = process.env.CHARACTER_REVIEW_MODE ?? 'inspection';
 assert.ok(['inspection', 'production'].includes(reviewMode), 'Character review mode must be inspection or production');
 const production = reviewMode === 'production';
@@ -49,7 +49,7 @@ const report = {
     'Sampling changes only the hero presentation pose. The capture hold verifies that GameState and its clock remain unchanged.',
     'Side/rear and near/far scale views use the visible camera controls. Near/far change optical zoom at the existing inspector radius, not the character or world scale.',
     'The no-post comparison disables the existing atmosphere and optics modes, captures the same front pose, and restores both modes to final.',
-    'Travel-pack rear frames use the visible wardrobe select when it exists. The local J01 inspector does not expose this select and is explicitly recorded as unavailable.',
+    'Travel-pack rear frames use the visible wardrobe select when it exists. The formal J01 inspector does not expose this select and is explicitly recorded as unavailable.',
     'J01 and its matching locomotion GLB are required public assets. Browser response bytes and SHA-256 must match the checked-in files in each fresh context.',
     'Production mode serves the built dist through Vite preview and enters without inspect. Model identity is evidenced by the required asset responses and actual frames; production does not expose or query private scene diagnostics.',
     'SwiftShader and a phone viewport provide functional evidence, not physical mobile GPU performance. Actual PNGs still require visual inspection.',
@@ -150,7 +150,8 @@ function checkScene(s, label) {
   assert.equal(s.sceneSpace.active, 'outdoor', label + ': actual camp renderer');
   assert.ok(s.drawCalls > 0 && s.triangles > 0, label + ': real geometry is drawn');
   assert.ok(rig(s), label + ': player liveliness diagnostics are present');
-  if (expectedModel) assert.equal(s.characters.model, expectedModel, label + ': the requested character is actually loaded');
+  assert.equal(s.characters.model, expectedModel, label + ': the formal character is actually loaded');
+  assert.ok(s.characters.localPlayer?.stride, label + ': the fitted native locomotion is active');
   finite(rig(s));
 }
 
@@ -470,9 +471,9 @@ async function travelPackRear(rear) {
   const select = page.getByLabel(input.label, { exact: true });
   const count = await select.count();
   if (count === 0) {
-    assert.equal(flow.model, 'J01 林工', 'The public KayKit wardrobe must expose its back-equipment select');
+    assert.equal(flow.model, 'J01 林工', 'The formal player owns this wardrobe view');
     flow.travelPreview = { status: 'unavailable', model: flow.model, selectAvailable: false,
-      reason: 'The existing local J01 inspector exposes top and headwear only; no travel-pack UI preview is available.' };
+      reason: 'The formal J01 inspector exposes top and headwear only; no travel-pack UI preview is available.' };
     flow.checks.push({ name: 'travel-pack-preview', ...flow.travelPreview });
     return;
   }

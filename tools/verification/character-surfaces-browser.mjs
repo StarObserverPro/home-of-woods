@@ -21,9 +21,7 @@ const labels = { hair: '发型', top: '上衣', bottom: '裤装', footwear: '鞋
 const original = { hair: 'original', top: 'original', bottom: 'original', footwear: 'original', headwear: 'none', back: 'none' };
 const outfits = [
   { id: 'original', look: original },
-  { id: 'field-shirt', look: { hair: 'swept', top: 'field-shirt', bottom: 'patched-trousers', footwear: 'boots', headwear: 'cap', back: 'pack' } },
-  { id: 'canvas-vest', look: { hair: 'cropped', top: 'canvas-vest', bottom: 'field-trousers', footwear: 'shoes', headwear: 'straw', back: 'pack' } },
-  { id: 'work-jacket', look: { hair: 'swept', top: 'work-jacket', bottom: 'patched-trousers', footwear: 'boots', headwear: 'beanie', back: 'pack' } },
+  { id: 'field-shirt', look: { ...original, top: 'field-shirt', headwear: 'cap' } },
 ];
 const report = {
   status: 'running', runtimeStatus: 'running', visualReview: 'pending', origin, startedAt: new Date().toISOString(),
@@ -31,14 +29,14 @@ const report = {
   workingDiffSha256: hash(execFileSync('git', ['diff', '--binary', 'HEAD'], { cwd: root })),
   captureInputs: { seed: 104729, hour: 14, seconds: 0, dpr: 1, loadingViewport: { width: 550, height: 380 },
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }], outfits,
-    garmentMotionSample: { viewport: 'desktop', outfit: 'work-jacket', seconds: 25.5 },
+    garmentMotionSample: { viewport: 'desktop', outfit: 'field-shirt', seconds: 25.5 },
     noPost: { optics: 'off' }, rearRotation: { button: '镜头右转', presses: 8 }, farZoom: { button: '缩小', presses: 3 } },
   limits: [
     'Fresh contexts enter the real main game. No model, inventory, runtime state or save is injected.',
     'Outfits are selected using WardrobeLab controls. Every PNG records its explicitly sampled paused pose; the additional garment-motion view uses 25.5 seconds and the others use 0.',
     'The capture hold checks world state, fixed-step remainder, input and frame ownership while the existing renderer draws.',
     'No-post disables the optics pass only; shared game lighting and atmosphere remain active.',
-    'The report identifies the actual loaded character. Missing J01 and its local samples are not treated as verified.',
+    'The published J01 and fitted locomotion are required. Both authored shirts and the real headwear control are checked on that player.',
     'Runtime checks and screenshot production do not approve material appearance. The PNGs require a separate visual review.',
     'Software WebGL and a simulated touch viewport do not establish physical mobile GPU performance.',
   ],
@@ -118,6 +116,8 @@ async function waitStopped() {
 }
 
 function checkScene(s, label) {
+  assert.equal(s.characters.model, 'J01 林工', label + ': the formal player is loaded');
+  assert.ok(s.characters.localPlayer?.stride, label + ': fitted native locomotion is active');
   assert.equal(s.seed, report.captureInputs.seed, label + ': seed');
   assert.equal(s.appearance.hour, 14, label + ': fixed lighting hour');
   assert.equal(s.shaderErrors, 0, label + ': shaders compile');
@@ -159,14 +159,18 @@ async function capture(name, outfit, optics = 'final', seconds = 0) {
     }, { selector: canvasSelector, optics, seconds });
     const s = await state(); checkScene(s, name);
     assert.equal(s.characters.inspection, 'wardrobe');
+    assert.equal(s.characters.localPlayer.nativePose, 'idle', name + ': the formal player uses its fitted standing pose');
     assert.equal(s.characters.reviewSeconds, seconds, name + ': deterministic pose');
     assert.equal(pixels.width, flow.viewport.width); assert.equal(pixels.height, flow.viewport.height);
     assert.equal(pixels.webgl.available, true); assert.equal(pixels.webgl.error, 0); assert.equal(pixels.webgl.contextLost, false);
     assert.ok(pixels.nonblackSamples > 1000 && pixels.colorBins > 16, name + ': rendered image has content');
-    if (flow.model === 'KayKit R3') {
-      assert.deepEqual(s.characters.wardrobe.standard.look, outfit.actual, name + ': selected look is applied');
-      assert.deepEqual(s.characters.wardrobe.action.look, outfit.actual, name + ': action rig shares appearance');
-    }
+    assert.deepEqual(s.characters.wardrobe.standard.look, outfit.actual, name + ': selected look is applied');
+    assert.deepEqual(s.characters.wardrobe.action.look, outfit.actual, name + ': action rig shares appearance');
+    assert.equal(s.characters.localPlayer.shirt, outfit.actual.top === 'field-shirt' ? 'shirt-canvas' : 'shirt-indigo',
+      name + ': the visible formal player wears the selected shirt');
+    assert.equal(s.characters.localPlayer.wearingTop, true, name + ': the selected top is visible');
+    assert.equal(s.characters.localPlayer.wearingLegs, true, name + ': the formal trousers remain visible');
+    assert.equal(s.characters.localPlayer.wearingHat, outfit.actual.headwear !== 'none', name + ': headwear follows its real control');
     const bytes = await cdpScreenshot();
     assert.ok(bytes.length > 10000, name + ': nonempty PNG');
     await fs.writeFile(path.join(out, name + '.png'), bytes);
@@ -235,6 +239,8 @@ async function fresh(viewport) {
     }
     return options;
   }, labels);
+  for (const value of ['original', 'field-shirt']) assert.ok(flow.options.top?.includes(value), 'Both formal J01 shirts are available');
+  for (const value of ['none', 'cap']) assert.ok(flow.options.headwear?.includes(value), 'The formal J01 headwear control is available');
   await button('近景看穿搭').click();
   await waitState(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.characters.inspection === 'wardrobe');
   await diagnostics(false);
@@ -278,7 +284,7 @@ try {
       return supported;
     });
     assert.ok(available.length > 0, 'The actual wardrobe exposes at least the original outfit');
-    // Inspect the fitted jacket first, then preserve the named original/shirt/vest comparisons.
+    // Inspect the fitted canvas shirt first, then its authored indigo counterpart.
     const selected = flow.mobile ? [available[0], available.at(-1)].filter((preset, i, list) => list.indexOf(preset) === i)
       : [available.at(-1), ...available.slice(0, -1)];
     let last;

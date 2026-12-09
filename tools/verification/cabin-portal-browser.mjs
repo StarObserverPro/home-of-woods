@@ -14,6 +14,8 @@ const waitForSpace = async (page, expected) => page.waitForFunction(space => {
 
 async function capture(page, out, name) {
   const state = await stats(page);
+  assert.equal(state.characters.model, 'J01 林工', name + ': the same formal player crosses the cabin portal');
+  assert.ok(state.characters.localPlayer?.stride, name + ': fitted native locomotion remains loaded');
   assert.equal(state.shaderErrors, 0);
   assert.ok(state.drawCalls > 10);
   assert.equal(state.contextLost, false);
@@ -24,7 +26,7 @@ async function capture(page, out, name) {
   } finally {
     await session.detach();
   }
-  return { name, sceneSpace: state.sceneSpace, cabinVisit: state.cabinVisit, drawCalls: state.drawCalls, graphicsBackend: state.graphicsBackend };
+  return { name, character: state.characters, sceneSpace: state.sceneSpace, cabinVisit: state.cabinVisit, drawCalls: state.drawCalls, graphicsBackend: state.graphicsBackend };
 }
 
 async function approachState(page) {
@@ -53,22 +55,46 @@ async function approachCabin(page, touch, approaches, platform) {
   await act(button(route, '查看'), touch);
   await act(button(page, '走到木屋门前'), touch);
   const observation = {
-    platform, viewport, compact, timeoutMs: 90000,
-    source: 'Original-size UI clicks; real RAF route travel at the same-aspect compact viewport; original-size entrance check and capture.',
-    limitation: 'Compact rendering may select different optics/LOD detail. This checks portal behavior, not original-size travel performance or physical GPU performance.',
+    platform, viewport, compact, readinessTimeoutMs: 90000, maxSteps: 24, secondsPerStep: 1,
+    requestedSimulationSeconds: 0, steps: [],
+    source: 'Original-size UI clicks create the actual route; the existing DEV inspector advances that runtime in at most 24 one-second steps at the same-aspect compact viewport; entrance checks and captures use the original viewport.',
+    limitation: 'This is DEV portal functionality, not production or physical GPU performance. Compact rendering may select different optics/LOD detail; no player position, route or movement speed is injected.',
   };
   approaches.push(observation);
   observation.before = await approachState(page);
+  const destination = observation.before.route?.at(-1);
+  observation.destination = destination;
   const started = Date.now();
   let compactError;
   try {
+    assert.ok(destination && Number.isFinite(destination.x) && Number.isFinite(destination.z), 'The cabin UI creates an actual route to its landing');
     try {
       await page.setViewportSize(compact);
-      await page.waitForFunction(() => {
-        const value = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
-        return value.routeNodes === 0 && !value.player.moving;
-      }, null, { timeout: 90000 });
+      let arrived = false;
+      for (let step = 0; step <= observation.maxSteps; step++) {
+        const state = await approachState(page);
+        observation.steps.push(state);
+        if (state.routeNodes === 0) {
+          assert.ok(Math.hypot(state.player.x - destination.x, state.player.z - destination.z) < .85, 'The real route reaches the cabin landing');
+          if (!state.player.moving) { arrived = true; break; }
+          // The final movement step can empty the route before the next sample
+          // reports a settled player. Keep that final idle step inside the bound.
+        } else {
+          assert.ok(state.routeNodes > 0, 'Cabin travel retains its actual navigable route until arrival');
+        }
+        if (step === observation.maxSteps) break;
+        if (state.camera?.overlook?.groundReady === false) {
+          // Let the existing presentation owner finish a camera handoff before
+          // consuming movement time, as in the close-detail browser review.
+          await page.waitForFunction(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current
+            .sceneSpace.outdoorCamera.overlook?.groundReady === true, null, { timeout: 90000 });
+        }
+        await page.evaluate(seconds => window.__HOW_ADVANCE_SIMULATION__(seconds), observation.secondsPerStep);
+        observation.requestedSimulationSeconds += observation.secondsPerStep;
+      }
+      assert.equal(arrived, true, 'Normal cabin navigation completes within 24 one-second runtime steps');
       observation.afterCompact = await approachState(page);
+      observation.observedSimulationSeconds = observation.afterCompact.gameTime - observation.before.gameTime;
     } catch (error) {
       compactError = error;
       observation.failureBeforeRestore = await approachState(page).catch(stateError => ({ viewport: page.viewportSize(), stateError: String(stateError) }));
@@ -138,6 +164,12 @@ export async function verifyCabinPortal(browser, origin, out, report) {
       // over the game UI at a phone viewport.
       await page.locator('details.diagnostics').evaluate(details => { details.style.display = 'none'; });
       await waitForSpace(page, 'outdoor');
+      await page.waitForFunction(() => {
+        const state = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
+        const main = document.querySelector('main.game-shell');
+        return typeof window.__HOW_ADVANCE_SIMULATION__ === 'function' &&
+          state?.frameWork?.pending === 0 && state.drawCalls > 0 && main && !main.inert;
+      });
       await approachCabin(page, touch, report.portal.approaches, platform);
       const before = await stats(page);
       frames.push(await capture(page, out, `portal-${platform}-entrance`));
@@ -214,7 +246,8 @@ export async function verifyCabinPortal(browser, origin, out, report) {
       console.log(`CABIN_PORTAL_PASS ${platform}`);
     } catch (error) {
       report.portal.failure = { platform, state: await stats(page).catch(() => null) };
-      await page.screenshot({ path: join(out, `portal-${platform}-failure.png`), timeout: 12000 }).catch(() => {});
+      await page.screenshot({ path: join(out, `portal-${platform}-failure.png`), timeout: 12000 })
+        .catch(screenshotError => { report.portal.failure.screenshotError = String(screenshotError); });
       throw error;
     } finally {
       await context.close();

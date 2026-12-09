@@ -135,6 +135,58 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   }
   const skinRepair=repairJ01Skin(resources,actor);
   const hipBone=pelvis;
+  // Cache the actual hip surface once; clothing selection still controls which
+  // samples are visible. A bone pivot is not the seated contact of the worker.
+  const seatSkin:Array<{mesh:THREE.SkinnedMesh;indices:number[]}>=[];
+  actor.traverse(object=>{
+    if(!(object instanceof THREE.SkinnedMesh))return;
+    const joints=object.geometry.getAttribute('skinIndex'),weights=object.geometry.getAttribute('skinWeight');
+    if(!joints||!weights)return;
+    const geometry:THREE.BufferGeometry=object.geometry,index=geometry.getIndex(),count=index?.count??joints.count;
+    const start=Math.max(0,geometry.drawRange.start),end=Math.min(count,start+geometry.drawRange.count);
+    const material=object.material;
+    const ranges=Array.isArray(material)?geometry.groups.filter(group=>material[group.materialIndex??0]?.visible!==false):[{start:0,count}];
+    const drawn=new Set<number>();
+    for(const range of ranges)for(let offset=Math.max(start,range.start);offset<Math.min(end,range.start+range.count);offset++)drawn.add(index?index.getX(offset):offset);
+    const indices:number[]=[];
+    for(const vertex of drawn){
+      let strongest=0;
+      for(let axis=1;axis<weights.itemSize;axis++)if(weights.getComponent(vertex,axis)>weights.getComponent(vertex,strongest))strongest=axis;
+      if(object.skeleton.bones[joints.getComponent(vertex,strongest)]===hipBone)indices.push(vertex);
+    }
+    if(indices.length)seatSkin.push({mesh:object,indices});
+  });
+  const seatPoint=new THREE.Vector3(),seatHip=new THREE.Vector3();
+  let seatSampledVertices=0,seatVisibleVertices=0;
+  let seatContact:{visibleVertices:number;sampledVertices:number;passes:number;amount:number}|null=null;
+  function seatSkinSurface(track=true){
+    root.updateWorldMatrix(true,true);root.updateMatrixWorld(true);
+    let bottom=Infinity,samples=0;
+    for(const {mesh,indices} of seatSkin){
+      let visible=true;
+      for(let node:THREE.Object3D|null=mesh;node&&node!==root;node=node.parent)visible&&=node.visible;
+      if(!visible||(Array.isArray(mesh.material)?mesh.material.every(material=>!material.visible):!mesh.material.visible))continue;
+      for(const vertex of indices){bottom=Math.min(bottom,mesh.getVertexPosition(vertex,seatPoint).applyMatrix4(mesh.matrixWorld).y);samples++;}
+    }
+    if(track){seatSampledVertices+=samples;seatVisibleVertices=samples;}
+    return {bottom,samples};
+  }
+  function alignSeatSkin(amount:number){
+    if(amount<=0)return;
+    const {bottom}=seatSkinSurface();
+    if(!Number.isFinite(bottom))return;
+    // The scene's existing seat owner places this root at surface + clearance.
+    const delta=(player.getWorldPosition(seatPoint).y-bottom)*amount;
+    hipBone.getWorldPosition(seatHip);seatHip.y+=delta;
+    hipBone.position.copy(hipBone.parent!.worldToLocal(seatHip));
+  }
+  function seatContactStats(){
+    if(!seatContact)return null;
+    // The final, post-blend residual is a requested diagnostic, not a third
+    // full skin traversal on every normal presentation frame.
+    const {bottom,samples}=seatSkinSurface(false);
+    return {...seatContact,diagnosticVertices:samples,residual:bottom-player.getWorldPosition(seatPoint).y};
+  }
   const walkDuration=Number(actor.userData.j01WalkDuration)||walk.duration;
   const idleTime=Number(actor.userData.j01IdleTime);
   const blink=faceBlink(resources,face,atlas);
@@ -216,7 +268,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     show('beret',hat);show('hair-tucked',hat);show('hair',!hat);
   }
 
-  function hold(source:Map<string,THREE.Bone>,seated:boolean,footing:ActionFooting|undefined,free:FreeHands){
+  function hold(source:Map<string,THREE.Bone>,seated:boolean,footing:ActionFooting|undefined,free:FreeHands,seatAmount:number){
     const targets=(['l','r'] as const).filter(side=>free[side]<1).map(side=>{
       const shoulder=contactBones.get('upperarm'+side)!.getWorldPosition(new THREE.Vector3());
       const elbow=contactBones.get('lowerarm'+side)!.getWorldPosition(new THREE.Vector3());
@@ -251,19 +303,45 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
       }
     }
     if(footing)actionFeet?.place(footing,source);
-    if(footing&&(footing.kind==='crouch'||footing.kind==='ground'||footing.kind==='sweep')){
+    if(seated&&footing?.seat){
+      // Keep the actual garment on its seat while solving the original leg
+      // lengths. Re-evaluate once because thigh weights also affect this skin.
+      for(let pass=0;pass<2;pass++){
+        alignSeatSkin(seatAmount);
+        actionFeet?.place(footing,source);
+      }
+    }
+    if(footing&&(footing.kind==='crouch'||footing.kind==='ground'||footing.kind==='sweep'||footing.kind==='cut')){
       const spine=bones.get('spine_01')!;
+      const cutting=footing.kind==='cut';
       const lateral=new THREE.Vector3(1,0,0).applyQuaternion(player.getWorldQuaternion(q));
+      const origin=spine.getWorldPosition(new THREE.Vector3()),shoulder=new THREE.Vector3(),toward=new THREE.Vector3(),axis=new THREE.Vector3();
       const distanceError=()=>Math.max(...targets.map(({side,wrist,reach})=>
         contactBones.get('upperarm'+side)!.getWorldPosition(p).distanceTo(wrist)-reach));
-      for(let pass=0;pass<6;pass++){
+      const reachCost=()=>targets.reduce((total,{side,wrist,reach})=>total+
+        Math.max(0,contactBones.get('upperarm'+side)!.getWorldPosition(p).distanceTo(wrist)-reach)**2,0);
+      for(let pass=0;pass<(cutting?12:6);pass++){
         const error=distanceError();
         if(error<=.003)break;
+        if(cutting){
+          // The chopping torso is already twisted across the axe. Its actual
+          // shoulder-to-wrist directions define the remaining reach correction.
+          axis.set(0,0,0);
+          for(const {side,wrist,reach} of targets){
+            contactBones.get('upperarm'+side)!.getWorldPosition(shoulder);
+            toward.subVectors(wrist,shoulder);
+            const excess=Math.max(0,toward.length()-reach);
+            axis.addScaledVector(shoulder.sub(origin).cross(toward.normalize()),excess);
+          }
+          if(axis.lengthSq()<1e-10)break;
+          lateral.copy(axis).normalize();
+        }
+        const before=cutting?reachCost():error;
         const saved=spine.quaternion.clone();
         const tilt=new THREE.Quaternion().setFromAxisAngle(lateral,Math.min(.10,error*.76));
         spine.getWorldQuaternion(q).premultiply(tilt);
         spine.quaternion.copy(spine.parent!.getWorldQuaternion(inverse).invert().multiply(q));
-        if(distanceError()>=error){spine.quaternion.copy(saved);break;}
+        if((cutting?reachCost():distanceError())>=before){spine.quaternion.copy(saved);break;}
       }
     }
     for(const {side,slot,grip,wrist} of targets){
@@ -274,7 +352,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
 
   function present(driver:THREE.Object3D,walkTime:number|null,idle:boolean,time:number,reducedMotion:boolean,
       seated:boolean,pinHands:boolean,handsFree=true,sample?:StrideSample,footing?:ActionFooting,seatAmount=1,freeHands?:FreeHands){
-    liveliness.beforeAnimation();
+    liveliness.beforeAnimation();seatSampledVertices=seatVisibleVertices=0;seatContact=null;
     const native=!!(stride&&sample)||walkTime!==null||idle&&Number.isFinite(idleTime);
     const free=native&&!pinHands?1:0;
     availableHands=freeHands?{l:THREE.MathUtils.clamp(freeHands.l,0,1),r:THREE.MathUtils.clamp(freeHands.r,0,1)}:{l:free,r:free};
@@ -335,7 +413,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
         spine.getWorldQuaternion(q).premultiply(lean);
         spine.quaternion.copy(spine.parent!.getWorldQuaternion(inverse).invert().multiply(q));
       }
-      if(pinHands)hold(source,seated,footing,availableHands);
+      if(pinHands)hold(source,seated,footing,availableHands,seatAmount);
       else if(footing)actionFeet?.place(footing,source);
     }
     // handsFree also suppresses idle gestures during conversation. It must
@@ -367,9 +445,12 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
       }
     }
     const floor=footing?.groundAt??sample?.groundAt;
-    if(floor&&(!sample||sample.mode!=='idle'||stride?.inMotion||transition))actionFeet?.clearFloor(floor);
+    if(floor&&(!sample||sample.mode!=='idle'||stride?.inMotion||transition))actionFeet?.clearFloor(floor,seated?.03:.001);
     liveliness.update(time,reducedMotion,idle&&!seated&&!pinHands,handsFree&&!pinHands);
     root.updateWorldMatrix(true,true);
+    if(seated&&footing?.seat){
+      seatContact={visibleVertices:seatVisibleVertices,sampledVertices:seatSampledVertices,passes:2,amount:seatAmount};
+    }
   }
   function resetMotion(){
     liveliness.beforeAnimation();
@@ -380,7 +461,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     previousKind='';transition=null;nativePose=null;availableHands={l:0,r:0};
     root.rotation.set(0,-Math.PI/2,0);
   }
-  return {root,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,upperBody:upperBody?.stats()??null,hands:handPose?.stats()??null,freeHands:{...availableHands},shirt,wearingTop,wearingLegs,wearingHat,gripGap,liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
+  return {root,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,upperBody:upperBody?.stats()??null,hands:handPose?.stats()??null,freeHands:{...availableHands},shirt,wearingTop,wearingLegs,wearingHat,gripGap,seatContact:seatContactStats(),liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
     liveliness.dispose();
     handPose?.reset();
     upperBody?.reset();

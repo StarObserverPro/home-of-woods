@@ -1,7 +1,7 @@
 import { MOVEMENT, TENT } from './world.ts';
 import { TENT_FURNISHINGS, TENT_SCALE, TENT_SHAPE } from './tent.ts';
 
-/** A local room in the same metre scale and +Z doorway frame as the exterior. */
+/** A local room in the same game-unit scale and +Z doorway frame as the exterior. */
 export const TENT_ROOM = {
   id: 'tent:interior', parentId: 'tent',
   width: TENT_SHAPE.halfWidth * 2 * TENT_SCALE,
@@ -9,12 +9,12 @@ export const TENT_ROOM = {
   height: TENT_SHAPE.ridgeY * TENT_SCALE,
   floorY: TENT_SHAPE.floorY * TENT_SCALE,
   actorRadius: MOVEMENT.radius,
-  // The real ranger is ~2.53 m tall and its turned head/hat reaches ~.66 m
-  // beyond the standing point. The central band leaves room below the curved
-  // inner canvas, including the full authored wind excursion.
+  // Check the admitted J01's actual posed skin against the curved inner canvas,
+  // including its headwear and the full authored wind excursion. The walking
+  // band remains a navigation bound, not a cached height from the former player.
   walkHalfX: 1.45,
-  // The turned silhouette reaches .714 m; add the .056 m canvas thickness and
-  // a small clearance. Feet still use the smaller radius around low belongings.
+  // Reserve space for the turned body and canvas thickness. Verify the complete
+  // J01 silhouette; feet still use the smaller radius around low belongings.
   wallClearance: .8,
 } as const;
 
@@ -22,7 +22,7 @@ export const TENT_ENTRY = { x: 0, z: 2.85 };
 export const TENT_USE_REACH = .4;
 export const TENT_PORTAL = {
   threshold: { x: TENT.x, z: TENT.z + TENT_SHAPE.doorZ * TENT_SCALE },
-  // The door and workbench leave a clear strip too narrow for the 1.5 m grid.
+  // The door and workbench leave a clear strip too narrow for the 1.5-unit grid.
   // Enter it from the right shoulder instead of snapping the landing into either object.
   landing: { x: TENT.x, z: TENT.z + 5.15 },
   approach: { x: TENT.x + 5, z: TENT.z + 5.15 },

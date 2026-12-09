@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {measureActorReference, assertActorReference} from './actor-reference.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const out = path.resolve(process.env.EVIDENCE_DIR ?? '/tmp/how-creek-review');
@@ -84,36 +84,14 @@ async function checkpoint() {
 
 async function sourceManifest() {
   const files = [...new Set(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
-    'src', 'tools/verification/creek-browser.mjs'], {cwd:root, encoding:'utf8'}).split('\0').filter(Boolean))].sort();
+    'src', 'tools/verification/creek-browser.mjs', 'tools/verification/actor-reference.mjs',
+    'tests/local-character-fixture.ts', 'tests/glb-fixtures.ts'], {cwd:root, encoding:'utf8'}).split('\0').filter(Boolean))].sort();
   const entries = await Promise.all(files.map(async file => {
     const bytes = await fs.readFile(path.join(root, file)); return {file, bytes:bytes.length, sha256:digest(bytes)};
   }));
   return {sha256:digest(JSON.stringify(entries)), files:entries,
-    status:execFileSync('git', ['status', '--short', '--', 'src', 'tools/verification/creek-browser.mjs'], {cwd:root, encoding:'utf8'}).trim()};
-}
-
-async function measureActor() {
-  // Same admitted asset, Idle_A pose and scale used by the main-game actor.
-  globalThis.self = globalThis;
-  globalThis.ProgressEvent ??= class {constructor(type, fields) {this.type = type; Object.assign(this, fields);}};
-  globalThis.createImageBitmap = async () => ({width:256, height:256, close() {}});
-  const assets = [];
-  const load = async file => {
-    const bytes = await fs.readFile(path.join(root, file)); assets.push({file, bytes:bytes.length, sha256:digest(bytes)});
-    return new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-  };
-  const player = await load('public/assets/characters/player.glb'), motions = await load('public/assets/characters/motions.glb');
-  const {CHARACTER} = await import(new URL('../../src/content/characters.ts', import.meta.url));
-  const idle = motions.animations.find(clip => clip.name === 'Idle_A');
-  assert.ok(idle, 'The measured player must have the actual Idle_A animation');
-  player.scene.scale.setScalar(CHARACTER.worldScale);
-  const mixer = new THREE.AnimationMixer(player.scene); mixer.clipAction(idle).play(); mixer.setTime(.01);
-  player.scene.updateMatrixWorld(true); player.scene.traverse(object => {if (object.isSkinnedMesh) object.skeleton.update();});
-  const bounds = new THREE.Box3().setFromObject(player.scene, true), height = bounds.max.y - bounds.min.y;
-  assert.ok(Number.isFinite(height) && height > 0, 'Measure a finite positive character height');
-  return {assetId:'ranger', asset:'public/assets/characters/player.glb', runtimeModel:'KayKit R3', assets,
-    pose:'Idle_A at .01 seconds', worldScale:CHARACTER.worldScale, bounds:{min:bounds.min.toArray(), max:bounds.max.toArray()},
-    heightWorldUnits:height, limitation:'Geometry scale reference; final visibility and any small live idle-pose difference still need image review.'};
+    status:execFileSync('git', ['status', '--short', '--', 'src', 'tools/verification/creek-browser.mjs',
+      'tools/verification/actor-reference.mjs', 'tests/local-character-fixture.ts', 'tests/glb-fixtures.ts'], {cwd:root, encoding:'utf8'}).trim()};
 }
 
 function actorProjection(s, width, height) {
@@ -151,8 +129,7 @@ function checkScene(s, name) {
   assert.equal(s.seed, report.inputs.seed, name + ': fixed seed');
   assert.ok(Math.abs(s.gameTime - flow.reviewTime) < .02, name + ': fixed world time');
   if (flow.frozenWorldSha256) assert.equal(digest(JSON.stringify(s.worldState)), flow.frozenWorldSha256, name + ': frozen world state');
-  assert.equal(s.characters.model, report.actorReference.runtimeModel, name + ': actual player matches the measured asset');
-  assert.equal(s.characters.localPlayer, null, name + ': no unmeasured character replacement');
+  assertActorReference(s.characters, report.actorReference, name);
   assert.equal(s.shaderErrors, 0, name + ': shaders compile');
   assert.equal(s.contextLost, false, name + ': live WebGL context');
   assert.equal(s.sceneSpace.active, 'outdoor', name + ': actual outdoor scene');
@@ -531,7 +508,7 @@ async function review() {
 await fs.mkdir(out, {recursive:true});
 try {
   report.sourceManifest = await sourceManifest();
-  report.actorReference = await measureActor();
+  report.actorReference = await measureActorReference(root);
   console.log('CREEK_ACTOR_REFERENCE', JSON.stringify(report.actorReference));
   await startServer();
   browser = await chromium.launch({headless:true,

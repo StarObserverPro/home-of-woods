@@ -8,7 +8,7 @@
 | 蕨类片区、带状草、单体灌木、棱角石、朽木、落叶 | createScene → createUnderstory | 10 批实例；树冠阈值 .42、道路/水岸/建筑/坡度避让；伐后隐藏宿主蕨丛，幼树长成后恢复；只做装饰，不发放资源 |
 | 溪流倒影/水花、山崖/封边、雪山/天光 | createTerrain / createEnvironment / createCreek | 主场景现行调用；地形统计含 166 处碎面与封闭地形，反射单目标 |
 | 昼夜篝火、原木架、石基与悬浮祭坛/纸页 | createCampProps | 当前场景仍加载；原木架数量来自真实库存，日间焦木与夜火通过场景检视切换 |
-| KayKit 人物、双手工具、访客与接触止点 | createCharacters / character-grip / axe-contact | 主体角色运行，原包及修改许可记录保留；新树动作沿用现有接触系统 |
+| 正式 J01 玩家、双手工具、访客与接触止点 | createCharacters / j01-player / character-grip / axe-contact | 玩家使用正式模型及匹配动作；工作动作重定向、NPC 和原资产许可各按实际用途保留，新树动作沿用现有接触系统 |
 | 上树采枝、蹲采蘑菇、拾碎柴、定向断口伐倒、祈祷 | runtime → player-actions → characters/actions + forestry-presentation | 原有事务与镜头仍在主操作链；新树源用于动作树，避免动作切回旧树形 |
 | 库存、木料规格、完整世界保存 | domain/inventory / world-save + app/save-controller | 未改变数据结构；回归包含树位、库存守恒、幂等、存档往返与损坏保护 |
 

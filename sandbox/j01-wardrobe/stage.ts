@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CHARACTER, LOCAL_PLAYER } from '../../src/content/characters.ts';
+import { DEFAULT_WARDROBE, wardrobeForMountedItems } from '../../src/content/wardrobe-preview.ts';
+import { createStarterState } from '../../src/domain/state.ts';
+import { loadJ01Locomotion } from '../../src/scene/local-character-model.ts';
+import { createJ01Player } from '../../src/scene/j01-player.ts';
 import { Resources } from '../../src/scene/resources.ts';
 import { applyCharacterSurfaces } from '../../src/scene/character-surfaces.ts';
 import { createInteriorLighting } from '../../src/scene/lighting/interior-lighting.ts';
@@ -33,11 +38,13 @@ interface Piece {
 
 const poseAngles: Record<CameraAngle, number> = { front: 0, quarter: Math.PI / 5.6, side: Math.PI / 2, back: Math.PI };
 const centers: Record<Slot, number> = { top: 1.08, legs: .55, feet: .23, head: 1.43, back: 1.06, hands: .82, waist: .88, neck: 1.22 };
+const formalTintParts = [['shirt-indigo', 'top'], ['shirt-canvas', 'top'], ['trousers', 'legs'], ['beret', 'head'], ['boots', 'feet']] as const;
 const tintSlots: Record<TintTarget, Slot> = { 'upper-body': 'top', 'lower-body': 'legs', headwear: 'head', footwear: 'feet' };
 
 function preservePbr(resources: Resources, root: THREE.Object3D) {
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
+    if (object instanceof THREE.SkinnedMesh) resources.own(object.skeleton);
     resources.own(object.geometry);
     for (const mat of Array.isArray(object.material) ? object.material : [object.material]) {
       resources.own(mat);
@@ -125,25 +132,38 @@ function bindPieces(pack: THREE.Object3D, reference: THREE.SkinnedMesh, actor: T
   return pieces;
 }
 
-export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit = false) {
+export async function mountStage(host: HTMLElement, initial: Outfit, options: { candidate: boolean; beforeFit: boolean }) {
   const loader = new GLTFLoader();
-  const [base, pack] = await Promise.all([
-    loader.loadAsync('/j01-assets/actor.glb'), loader.loadAsync(beforeFit ? '/j01-assets/wearables-before.glb' : '/j01-assets/wearables.glb'),
-  ]);
   const resources = new Resources();
+  const base = await loader.loadAsync(LOCAL_PLAYER.url);
   preservePbr(resources, base.scene);
-  preservePbr(resources, pack.scene);
-  // Keep material names and dye multipliers; use the same cloth, leather and
-  // small hardware response as the game. Old cached wearables are classified
-  // from their authored names when clothSurface export metadata is absent.
+  let pack: Awaited<ReturnType<GLTFLoader['loadAsync']>> | null = null;
+  try {
+    await loadJ01Locomotion(loader, base);
+    if (options.candidate) {
+      const response = await fetch('/j01-assets/config.json');
+      if (!response.ok) throw new Error('样衣候选只在显式配置的本地服务中提供');
+      const available = await response.json();
+      if (!available[options.beforeFit ? 'beforeFit' : 'wearables'])
+        throw new Error(`未配置${options.beforeFit ? '修整前' : ''}样衣候选；请设置 ${options.beforeFit ? 'J01_WARDROBE_BEFORE_PACK' : 'J01_WARDROBE_PACK'}，或打开正式人物预览`);
+      pack = await loader.loadAsync(options.beforeFit ? '/j01-assets/wearables-before.glb' : '/j01-assets/wearables.glb');
+      preservePbr(resources, pack.scene);
+      if (pack.scene.userData.fitBind !== base.scene.userData.fitBind)
+        throw new Error('样衣与正式 J01 的绑定签名不匹配，请从当前公开人物重新制版');
+    }
+  } catch (error) { resources.dispose(); throw error; }
+  const failureCleanup: Array<() => void> = [() => resources.dispose()];
+  try {
+  // Published J01 and candidate garments keep the game's material owner.
   applyCharacterSurfaces(resources, base.scene, 'j01');
-  applyCharacterSurfaces(resources, pack.scene, 'wardrobe');
+  if (pack) applyCharacterSurfaces(resources, pack.scene, 'wardrobe');
   const stage = new THREE.Scene();
   const background = new THREE.Color('#62756f');
   const fog = new THREE.Fog('#62756f', 6, 15);
   stage.background = background;
   stage.fog = fog;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  failureCleanup.push(() => { renderer.dispose(); renderer.domElement.remove(); });
   renderer.setPixelRatio(Math.min(1.65, window.devicePixelRatio));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -186,12 +206,21 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
   ao.bind(table);
   const contact = createCharacterContactShadows(resources, { surfaceAt: (x, z) => x * x + z * z <= .77 ** 2 ? 0 : -.116 });
 
-  const avatar = new THREE.Group();
-  avatar.name = '林工 J01';
-  avatar.scale.setScalar(1.55);
-  avatar.rotation.y = -Math.PI / 2;
-  avatar.add(base.scene);
-  stage.add(avatar);
+  const player = new THREE.Group();
+  player.name = 'wardrobe-player';
+  player.scale.setScalar(CHARACTER.worldScale);
+  const owner = createJ01Player(resources, {
+    templates: new Map([[LOCAL_PLAYER.model, base.scene]]),
+    animations: new Map([[LOCAL_PLAYER.model, base.animations]]),
+    clone: () => base.scene,
+  }, player, []);
+  if (!owner?.stats().stride) throw new Error('试衣间正式 J01 人物装配失败');
+  failureCleanup.push(() => owner.dispose());
+  const inventory = createStarterState([]).inventory;
+  const publishedLook = wardrobeForMountedItems({ ...DEFAULT_WARDROBE }, inventory.instances);
+  owner.clothes(inventory, publishedLook, false);
+  const avatar = owner.root;
+  stage.add(player);
   const sourceParts = new Map<string, THREE.Object3D[]>();
   let skin: THREE.SkinnedMesh | null = null;
   base.scene.traverse(object => {
@@ -200,7 +229,7 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
       const list = sourceParts.get(part) ?? [];
       list.push(object);
       sourceParts.set(part, list);
-      object.visible = part === 'face' || part === 'wrist';
+      if (pack) object.visible = part === 'face' || part === 'wrist';
     }
     if (object instanceof THREE.SkinnedMesh) {
       object.castShadow = object.receiveShadow = true;
@@ -208,26 +237,36 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
       if (part === 'face') skin = object;
     }
   });
+  // A formal garment may share its source material with another slot. The
+  // optional affix tint belongs only to its selected visible garment.
+  if (!pack) for (const [part] of formalTintParts) for (const object of sourceParts.get(part) ?? []) object.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const materials = (Array.isArray(node.material) ? node.material : [node.material])
+      .map(material => resources.own(material.clone()));
+    node.material = Array.isArray(node.material) ? materials : materials[0];
+  });
   const reference = skin as THREE.SkinnedMesh | null;
-  const walk = base.animations[0];
-  if (!reference || reference.skeleton.bones.length !== 50 || !walk) throw new Error('缺少已认可的 J01 版型和步态');
+  if (!reference || reference.skeleton.bones.length !== 50) throw new Error('正式 J01 的 50 骨版型缺失');
   resources.own(reference.skeleton);
-  const pieces = bindPieces(pack.scene, reference, base.scene);
+  const pieces = pack ? bindPieces(pack.scene, reference, base.scene) : [];
   const fittedTorso = pieces.find(part => part.layer === 'fit-body');
-  const showSkin = separateBootAtlas(reference, resources, fittedTorso?.root.userData.kitFaceDeltas);
+  const showSkin = pack ? separateBootAtlas(reference, resources, fittedTorso?.root.userData.kitFaceDeltas) : null;
   const bodyParts = ['under-top', 'under-legs', 'boots'] as const;
   const hairStyles = new Set(pieces.filter(part => part.slot === 'head' && part.layer === 'hair').map(part => part.style));
-  const footAnchors = Object.fromEntries(styleIds.map(style => [style, createFootContactAnchors(
+  const formalFeet = createFootContactAnchors(base.scene, { toePrefix: 'ball', idPrefix: 'j01' });
+  const footAnchors = Object.fromEntries(styleIds.map(style => [style, pack ? createFootContactAnchors(
     pieces.find(p => p.slot === 'feet' && p.style === style && p.layer === 'base')!.root, { toePrefix: 'ball', idPrefix: style },
-  )])) as Record<Style, ReturnType<typeof createFootContactAnchors>>;
+  ) : formalFeet])) as Record<Style, ReturnType<typeof createFootContactAnchors>>;
 
   const rig = createFittingRig(avatar, base.scene, base.animations, reference);
+  failureCleanup.push(() => rig.dispose());
   const bones = rig.bones;
   const scenery = createAffixScenery(resources, stage);
   const affixes = createAffixPresentation(resources, stage);
   const head = new THREE.Vector3(), left = new THREE.Vector3(), right = new THREE.Vector3(), body = new THREE.Vector3();
   const forward = new THREE.Vector3(), side = new THREE.Vector3();
   const dyed = new Map<THREE.MeshStandardMaterial, { slot: Slot; base: THREE.Color }>();
+  const publishedTints = new Map<THREE.MeshStandardMaterial, THREE.Color>();
 
   let outfit = initial;
   let frame = 0, last = 0, phase: number | null = null;
@@ -248,7 +287,7 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
   }
 
   function fittingHeight() {
-    return focus ? focus === 'head' || focus === 'feet' ? .31 : .43 : affixEnabled ? 1.15 : .98;
+    return (focus ? focus === 'head' || focus === 'feet' ? .31 : .43 : affixEnabled ? 1.15 : .98) * CHARACTER.worldScale;
   }
 
   function tell(value: AffixPhase) {
@@ -265,8 +304,8 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
       tell('fired');
     }
     const input = motion?.input;
-    avatar.position.x = input?.x ?? 0;
-    avatar.position.z = input?.z ?? 0;
+    player.position.x = input?.x ?? 0;
+    player.position.z = input?.z ?? 0;
     avatar.rotation.y = -Math.PI / 2;
     if (input?.walking && replay?.id === 'place.riverside') avatar.rotation.y -= .82;
     if (input?.walking && replay?.id === 'place.campfire') avatar.rotation.y += .82;
@@ -311,8 +350,8 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
       navigationCamera.fov = lens.fov;
       navigationCamera.zoom = lens.zoom;
       navigationCamera.aspect = width / height;
-      navigationCamera.position.set(Math.sin(angle) * horizontal, .82 + Math.sin(CAMERA.elevation) * OVERLOOK.distance, Math.cos(angle) * horizontal);
-      navigationCamera.lookAt(0, .82, 0);
+      navigationCamera.position.set(Math.sin(angle) * horizontal, .82 * CHARACTER.worldScale + Math.sin(CAMERA.elevation) * OVERLOOK.distance, Math.cos(angle) * horizontal);
+      navigationCamera.lookAt(0, .82 * CHARACTER.worldScale, 0);
       navigationCamera.updateProjectionMatrix();
       fog.near = hasMist ? 105 : 125;
       fog.far = hasMist ? 126 : 510;
@@ -320,7 +359,7 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
       renderer.render(stage, navigationCamera);
       return;
     }
-    const center = focus ? centers[focus] : affixEnabled ? .95 : .81;
+    const center = (focus ? centers[focus] : affixEnabled ? .95 : .81) * CHARACTER.worldScale;
     const half = fittingHeight();
     const aspect = width / height;
     camera.left = -half * aspect;
@@ -339,8 +378,24 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
   function paintOutfit(next: Outfit) {
     outfit = next;
     const wearing = bodyView === 'outfit';
+    if (!pack) {
+      owner!.clothes(inventory, publishedLook, false);
+      dyed.clear();
+      for (const [part, slot] of formalTintParts)
+        for (const object of sourceParts.get(part) ?? []) object.traverseVisible(node => {
+          if (!(node instanceof THREE.Mesh) || !node.visible) return;
+          for (const material of Array.isArray(node.material) ? node.material : [node.material])
+            if (material instanceof THREE.MeshStandardMaterial) {
+              if (!publishedTints.has(material)) publishedTints.set(material, material.color.clone());
+              material.color.copy(publishedTints.get(material)!);
+              dyed.set(material, { slot, base: material.color.clone() });
+            }
+        });
+      dirty = true;
+      return;
+    }
     const hat = wearing ? outfit.head.style : 'none';
-    showSkin(!wearing || outfit.hands.style === 'none' || outfit.hands.style === 'yard', !wearing, bodyView !== 'source');
+    showSkin!(!wearing || outfit.hands.style === 'none' || outfit.hands.style === 'yard', !wearing, bodyView !== 'source');
     for (const part of sourceParts.get('hair') ?? []) part.visible = hat === 'none';
     for (const part of sourceParts.get('hair-tucked') ?? []) part.visible = hat !== 'none' && !hairStyles.has(hat);
     for (const key of bodyParts) for (const part of sourceParts.get(key) ?? [])
@@ -406,14 +461,21 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
     dirty = true;
   });
   observer.observe(host);
+  failureCleanup.push(() => observer.disconnect());
   const updatePreference = () => { dirty = true; };
   reduced.addEventListener('change', updatePreference);
+  failureCleanup.push(() => reduced.removeEventListener('change', updatePreference));
   paintOutfit(initial);
   frame = requestAnimationFrame(loop);
+  failureCleanup.push(() => cancelAnimationFrame(frame));
 
   return {
+    candidate: !!pack,
     paintOutfit,
-    setBodyView(value: BodyView) { bodyView = value; paintOutfit(outfit); },
+    setBodyView(value: BodyView) {
+      if (!pack && value !== 'outfit') throw new Error('体型修整对照需要显式样衣候选');
+      bodyView = value; paintOutfit(outfit);
+    },
     setCamera(key: CameraAngle) { angle = poseAngles[key]; tilt = .13; dirty = true; },
     orbit(dx: number, dy: number) { angle += dx; tilt = THREE.MathUtils.clamp(tilt + dy, -.19, .43); dirty = true; },
     detail(slot: Slot | null) { focus = slot; dirty = true; },
@@ -447,13 +509,20 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
     stats() {
       const poseValues = ['Pelvis', 'upperarm_l', 'upperarm_r', 'calf_l', 'calf_r']
         .map(name => bones.get(name)!.quaternion.toArray().map(value => Number(value.toFixed(6))));
-      return { pose: mode, poseValues, samples, joints: bones.size, attached: pointOwners, clips: rig.clips, bodyView,
+      return { model: 'J01 林工', asset: LOCAL_PLAYER.url, motion: LOCAL_PLAYER.locomotionUrl,
+        fitBind: base.scene.userData.fitBind, localPlayer: owner!.stats(), worldScale: avatar.getWorldScale(new THREE.Vector3()).y,
+        candidate: !!pack, pose: mode, poseValues, samples, joints: bones.size, attached: pointOwners, clips: rig.clips, bodyView,
         affix: { ...affixes.stats(), elapsed: replay?.elapsed ?? null, phase: shown, trigger: run?.recipe.trigger ?? null,
           input: replay?.sample() ?? null, events, view: affixView, quality },
         hair: { original: sourceParts.get('hair')?.some(part => part.visible) ?? false },
         outfit, lights: lights.stats(), contact: contact.stats(), render: { ...renderer.info.render },
-        active: pieces.filter(p => p.root.visible).map(p => ({slot: p.slot, style: p.style, fit:p.fit,
-          layer:p.layer, anchor:p.anchor, dyes:[...p.dye.keys()].map(mat => '#' + mat.color.getHexString())})),
+        active: pack ? pieces.filter(p => p.root.visible).map(p => ({slot: p.slot, style: p.style, fit:p.fit,
+          layer:p.layer, anchor:p.anchor, dyes:[...p.dye.keys()].map(mat => '#' + mat.color.getHexString())}))
+          : slotIds.flatMap(slot => {
+            const materials = [...dyed].filter(([, value]) => value.slot === slot).map(([material]) => material);
+            return materials.length ? [{ slot, style: 'published', fit: '', layer: 'base', anchor: '',
+              dyes: materials.map(material => '#' + material.color.getHexString()) }] : [];
+          }),
       };
     },
     dispose() {
@@ -461,9 +530,14 @@ export async function mountStage(host: HTMLElement, initial: Outfit, beforeFit =
       observer.disconnect();
       reduced.removeEventListener('change', updatePreference);
       rig.dispose();
+      owner.dispose();
       resources.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },
   };
+  } catch (error) {
+    for (const dispose of failureCleanup.reverse()) dispose();
+    throw error;
+  }
 }

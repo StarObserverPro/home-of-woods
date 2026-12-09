@@ -23,8 +23,8 @@ const turnView = process.env.ROCK_REVIEW_TURN_VIEW ?? 'rocksCamp';
 const groundView = process.env.ROCK_REVIEW_GROUND_VIEW;
 const scaleView = process.env.ROCK_REVIEW_SCALE_VIEW;
 const scaleSteps = Number(process.env.ROCK_REVIEW_SCALE_STEPS ?? 3);
-const characterFixtureMode = process.env.ROCK_REVIEW_J01_FIXTURE ?? null;
-assert.ok([null, 'local', 'published'].includes(characterFixtureMode), 'Unknown J01 fixture entry');
+const characterFixtureMode = process.env.ROCK_REVIEW_J01_FIXTURE ?? 'published';
+assert.ok(['local', 'published'].includes(characterFixtureMode), 'Every rock review must use the admitted J01 fixture');
 assert.ok(Number.isInteger(scaleSteps) && scaleSteps >= 1 && scaleSteps <= 8,
   'Scale review steps must be an integer between 1 and 8');
 // Optional subject-specific bookmarks share the real scene inspector. The same
@@ -54,9 +54,7 @@ const report = {
     'Scene bookmarks, close/open inspectors and camera turns are selected through the real UI. Capture hold checks world, fixed-step remainder and inputs.',
     'The adjacent-view sequence samples paused camera turns; it cannot establish continuous temporal shimmer or physical mobile GPU performance.',
     'SwiftShader and a phone viewport provide functional WebGL evidence. CPU frame time is not GPU time.',
-    characterFixtureMode
-      ? 'Both revisions must load the same admitted J01 model and motion bytes through their existing entries. This is an integration comparison: #64 rig/skin changes remain, so whole-frame submission differences do not isolate forest performance.'
-      : 'The public checkout can use the shipped KayKit fallback when optional private characters are absent; the actual model is recorded.',
+    'Both revisions must load the same admitted J01 model and motion bytes through their existing entries. Whole-frame submission differences do not isolate forest performance when the actor implementation changes.',
     'Every PNG must still be inspected for composition, visible count, scale and ground contact.',
   ],
   flows: [], frames: [], holds: [], errors: [], warnings: [], failedRequests: [], optionalAssets: [],
