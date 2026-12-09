@@ -32,10 +32,10 @@ export function campCanopySource(tree:Tree,localBounds:THREE.Box3,factor:number)
 
 type Options={resources:Resources;renderer:THREE.WebGLRenderer;sun:THREE.DirectionalLight;scene:THREE.Scene;
   models:Models;forest:ReturnType<Models['createForest']>;ground:THREE.BufferGeometry;
-  workerFactory?:OutdoorShadowOptions['workerFactory']};
+  workerFactory?:OutdoorShadowOptions['workerFactory'];leafTransmission?:boolean};
 
 /** Main-valley adapter: authoritative tree lifecycle and geometry feed the shared outdoor rules. */
-export function createCampShadows({resources,renderer,sun,scene,models,forest,ground,workerFactory}:Options){
+export function createCampShadows({resources,renderer,sun,scene,models,forest,ground,workerFactory,leafTransmission=true}:Options){
   const boundsByGeometry=new Map<THREE.BufferGeometry,THREE.Box3>();
   const sources=forest.canopyTrees.map(tree=>{
     const geometry=models.treeGeometry(tree.kind,true,tree);
@@ -58,6 +58,8 @@ export function createCampShadows({resources,renderer,sun,scene,models,forest,gr
     });
     shadows.bind(root);
   }
+  // This shared material is used only with the packed wood/crown vertex mask.
+  forest.material.userData.howLeafTransmission=leafTransmission;
   bindTree(forest.group);
   function update(state:GameState,dt:number,sunDirection:THREE.Vector3,night:number,focus:THREE.Vector3){
     if(disposed)return;
@@ -89,7 +91,7 @@ export function createCampShadows({resources,renderer,sun,scene,models,forest,gr
     });
   }
   return {update,bindTree,bind:shadows.bind,unbind:shadows.unbind,bindMaterial:shadows.bindMaterial,setEnabled:shadows.setEnabled,
-    stats:()=>({...shadows.stats(),sourceGeometryCount:boundsByGeometry.size,sourceRule:'actual-crown-vertices; authoritative tree lifecycle'}),
+    stats:()=>({...shadows.stats(),sourceGeometryCount:boundsByGeometry.size,leafTransmission,sourceRule:'actual-crown-vertices; authoritative tree lifecycle'}),
     dispose(){if(disposed)return;disposed=true;shadows.dispose();boundsByGeometry.clear();},
   };
 }

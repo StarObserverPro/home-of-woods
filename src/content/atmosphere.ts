@@ -4,6 +4,8 @@ export const ATMOSPHERE = {
   baseY: 0,
   rayleighScaleHeightM: 8000,
   aerosolScaleHeightM: 1200,
+  valleyAerosolScaleHeightM: 160,
+  valleyAerosolStrength: .28,
   rayleighPerMeter: [5.802e-6, 13.558e-6, 33.1e-6] as const,
   aerosolExtinctionPerMeter: 3.0e-5,
   aerosolAlbedo: .9,
