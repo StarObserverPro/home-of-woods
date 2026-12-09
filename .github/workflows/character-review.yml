@@ -3,22 +3,28 @@ on:
   pull_request:
     paths:
       - 'src/content/character-*.ts'
+      - 'src/content/characters.ts'
       - 'src/content/assets.ts'
       - 'src/scene/character*.ts'
       - 'src/scene/wardrobe-visual.ts'
       - 'src/scene/expedition-actor.ts'
       - 'src/scene/j01-*.ts'
       - 'src/scene/local-character-model.ts'
+      - 'src/scene/models.ts'
       - 'src/scene/seated-pose.ts'
       - 'src/scene/camp-log-carry.ts'
       - 'src/scene/neighbour.ts'
       - 'src/scene/villagers.ts'
       - 'tests/character-*.test.ts'
       - 'tests/local-character-*.ts'
+      - 'tests/online-character-loading.test.ts'
+      - 'tests/entry-models.test.ts'
+      - 'tests/model-loading-failure.test.ts'
       - 'tests/seated-skin-contact.test.ts'
       - 'tests/wardrobe.test.ts'
       - 'tests/forest-expedition-work-contact.test.ts'
       - 'public/assets/characters/**'
+      - 'sources/np120/j01-locomotion.glb'
       - 'public/assets/manifest.json'
       - 'public/assets/licenses/**'
       - 'tools/verification/character-browser.mjs'
@@ -38,6 +44,10 @@ jobs:
   characters:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      J01_MODEL_PATH: ${{ github.workspace }}/public/assets/characters/j01.glb
+      J01_SURFACE_ASSET: ${{ github.workspace }}/public/assets/characters/j01.glb
+      CHARACTER_EXPECT_MODEL: J01 林工
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,10 +59,13 @@ jobs:
       - run: npm ci
       - name: Check existing characters and motion ownership
         run: |
+          test -s public/assets/characters/j01.glb
+          test -s public/assets/characters/j01-locomotion.glb
           npm run verify:assets
           npx tsc --noEmit -p sandbox/j01-wardrobe/tsconfig.json
-          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts tests/local-character-*.test.ts tests/seated-skin-contact.test.ts
+          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts tests/local-character-*.test.ts tests/online-character-loading.test.ts tests/entry-models.test.ts tests/model-loading-failure.test.ts tests/seated-skin-contact.test.ts
           node --check tools/verification/local-character-rig-audit.mjs
+          node --check tools/verification/character-browser.mjs
       - run: npm run build
       - name: Use the runner browser and install Chinese fonts
         timeout-minutes: 5
@@ -67,7 +80,14 @@ jobs:
           if [[ -z "$(fc-list :lang=zh -f '%{family}')" ]]; then
             sudo apt-get install -y -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 fonts-noto-cjk
           fi
-      - name: Review desktop and mobile characters and equipment in the main game
+      - name: Review built camp and forest entries on desktop and mobile
+        timeout-minutes: 10
+        run: npm run verify:character-browser
+        env:
+          SOURCE_REVISION: ${{ github.sha }}
+          CHARACTER_REVIEW_MODE: production
+          CHARACTER_EVIDENCE_DIR: /tmp/how-character-production
+      - name: Review J01 motion, sitting and equipment in the main game
         run: npm run verify:character-browser
         env:
           SOURCE_REVISION: ${{ github.sha }}
@@ -77,7 +97,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: character-review-evidence
-          path: /tmp/how-character-evidence/
+          path: |
+            /tmp/how-character-evidence/
+            /tmp/how-character-production/
           if-no-files-found: warn
           retention-days: 14
       - name: Check clothing combinations and material diagnostics

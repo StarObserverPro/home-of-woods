@@ -13,7 +13,12 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const origin = process.env.HOW_REVIEW_ORIGIN ?? 'http://127.0.0.1:5198';
 const out = path.resolve(process.env.CHARACTER_EVIDENCE_DIR ?? '/tmp/how-character-evidence');
 const naturalTimeout = Number(process.env.CHARACTER_NATURAL_TIMEOUT_MS ?? 60000);
-const expectedModel = process.env.CHARACTER_EXPECT_MODEL ?? null;
+const expectedModel = process.env.CHARACTER_EXPECT_MODEL ?? 'J01 林工';
+const reviewMode = process.env.CHARACTER_REVIEW_MODE ?? 'inspection';
+assert.ok(['inspection', 'production'].includes(reviewMode), 'Character review mode must be inspection or production');
+const production = reviewMode === 'production';
+const requiredAssets = ['/assets/characters/j01.glb', '/assets/characters/j01-locomotion.glb'];
+const assetReads = new WeakMap();
 const actionTimeout = Number(process.env.CHARACTER_ACTION_TIMEOUT_MS ?? 30000);
 assert.ok(Number.isFinite(actionTimeout) && actionTimeout >= 10000 && actionTimeout <= 120000, 'Input timeout must be 10000–120000 ms');
 assert.ok(out !== path.resolve(root) && !out.startsWith(path.resolve(root) + path.sep), 'Keep evidence outside the repository');
@@ -23,7 +28,7 @@ const canvasSelector = 'canvas[aria-label="森林之家可玩山谷"]';
 const digest = value => createHash('sha256').update(value).digest('hex');
 const optionalLocalCharacter = url => /^\/__local-character\/(?:j01|villager-j01|villager-j01-02|villager-j02|villager-j02-02)\.glb$/.test(new URL(url, origin).pathname);
 const report = {
-  status: 'running', origin, startedAt: new Date().toISOString(),
+  status: 'running', origin, reviewMode, startedAt: new Date().toISOString(),
   sourceRevision: process.env.SOURCE_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   captureInputs: { seed: 104729, hour: 14, dpr: 1, naturalViewport: { width: 550, height: 380 }, naturalDeltaSeconds: .5,
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }], sampledSeconds: [0, 25.5], naturalTimeoutMs: naturalTimeout, actionTimeoutMs: actionTimeout, expectedModel,
@@ -31,13 +36,15 @@ const report = {
       travelPreview: { label: '衣装背负', value: 'pack', restore: 'none' }, noPost: { atmosphere: 'off', optics: 'off' } } },
   limits: [
     'Fresh browser contexts enter the real new-game flow. No runtime state, save record or model is injected.',
-    'Two compact-viewport snapshots establish 0.5 seconds of natural animation progress. No game-clock advance or second RAF is used.',
-    'All PNGs are explicitly sampled paused views of the actual game: wardrobe seconds 0 and 25.5, equipment camera views, reduced motion, and the existing horizontal contact inspector.',
+    'Inspection mode observes natural idle, samples the existing wardrobe/contact inspectors, and captures real walk/run input under the existing capture hold.',
+    'The reading route uses normal route and fire-pit controls, with the existing DEV fixed-step owner only after those controls create a route. No player position, inventory or save is injected.',
+    'The seated frame hides the open story panel only for visibility after the normal sitting transition has settled; the reading owner and world remain unchanged.',
     'Sampling changes only the hero presentation pose. The capture hold verifies that GameState and its clock remain unchanged.',
     'Side/rear and near/far scale views use the visible camera controls. Near/far change optical zoom at the existing inspector radius, not the character or world scale.',
     'The no-post comparison disables the existing atmosphere and optics modes, captures the same front pose, and restores both modes to final.',
     'Travel-pack rear frames use the visible wardrobe select when it exists. The local J01 inspector does not expose this select and is explicitly recorded as unavailable.',
-    'Private J01 may be absent. The report names the actual loaded model and does not claim acceptance of missing local assets.',
+    'J01 and its matching locomotion GLB are required public assets. Browser response bytes and SHA-256 must match the checked-in files in each fresh context.',
+    'Production mode serves the built dist through Vite preview and enters without inspect. Model identity is evidenced by the required asset responses and actual frames; production does not expose or query private scene diagnostics.',
     'SwiftShader and a phone viewport provide functional evidence, not physical mobile GPU performance. Actual PNGs still require visual inspection.',
   ],
   flows: [], frames: [], holds: [], errors: [], warnings: [], failedRequests: [], optionalAssets: [],
@@ -76,7 +83,7 @@ function checkScene(s, label) {
 async function startServer() {
   if (!process.env.HOW_REVIEW_ORIGIN) {
     const url = new URL(origin);
-    server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', url.hostname, '--port', url.port, '--strictPort'],
+    server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', ...(production ? ['preview'] : []), '--host', url.hostname, '--port', url.port, '--strictPort'],
       { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const stream of [server.stdout, server.stderr]) stream.on('data', bytes => { serverLog = (serverLog + bytes).slice(-60000); });
     server.on('error', error => { serverFailure = String(error); });
@@ -114,6 +121,8 @@ async function doctor() {
 
 function observePage() {
   const observedFlow = flow;
+  observedFlow.assets = []; observedFlow.privateAssetRequests = [];
+  assetReads.set(observedFlow, []);
   page.setDefaultTimeout(actionTimeout); page.setDefaultNavigationTimeout(60000);
   page.on('pageerror', error => report.errors.push({ phase, source: 'pageerror', message: String(error) }));
   page.on('crash', () => report.errors.push({ phase, source: 'crash', message: 'Page crashed' }));
@@ -128,6 +137,14 @@ function observePage() {
   });
   page.on('response', response => {
     if (!response.url().startsWith(origin)) return;
+    const pathname = new URL(response.url()).pathname;
+    if (requiredAssets.includes(pathname)) {
+      const asset = { path: pathname, status: response.status() }; observedFlow.assets.push(asset);
+      assetReads.get(observedFlow).push(response.body().then(bytes => {
+        asset.bytes = bytes.length; asset.sha256 = digest(bytes);
+      }).catch(error => { asset.error = String(error); }));
+    }
+    if (pathname.startsWith('/__local-character/') || pathname.startsWith('/sources/np120/')) observedFlow.privateAssetRequests.push(pathname);
     if (response.url().includes('/__local-character/') && response.status() === 204 || optionalLocalCharacter(response.url()) && response.status() === 404) {
       report.optionalAssets.push({ url: response.url(), status: response.status() }); return;
     }
@@ -135,17 +152,31 @@ function observePage() {
   });
 }
 
+async function checkRequiredAssets() {
+  await Promise.all(assetReads.get(flow));
+  for (const expected of report.publicAssets) {
+    const responses = flow.assets.filter(asset => asset.path === expected.path);
+    assert.ok(responses.length > 0, flow.name + ': browser requested ' + expected.path);
+    for (const response of responses) {
+      assert.equal(response.status, 200, response.path + ': successful public response');
+      assert.equal(response.bytes, expected.bytes, response.path + ': complete GLB bytes, not an HTML fallback');
+      assert.equal(response.sha256, expected.sha256, response.path + ': browser loaded the admitted asset');
+    }
+  }
+  if (production) assert.deepEqual(flow.privateAssetRequests, [], 'Production must not request private development character paths');
+}
+
 async function capture(name, reviewPose = null, { renderModes = null, bookmark = null,
-    source = 'Actual main-game character inspector; existing paused pose sampler' } = {}) {
+    source = 'Actual main-game character inspector; existing paused pose sampler', live = false } = {}) {
   const viewport = page.viewportSize(), dpr = report.captureInputs.dpr;
   const expectedPixels = { width: Math.round(viewport.width * dpr), height: Math.round(viewport.height * dpr) };
   // Resizing schedules the game's own render. Wait for its backing buffer before holding or sampling it.
-  await waitState(({ selector, width, height }) => {
+  await waitState(({ selector, width, height, live }) => {
     const canvas = document.querySelector(selector);
     const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
     return canvas?.width === width && canvas?.height === height && s.frameWork.pending === 0 &&
-      window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
-  }, { selector: canvasSelector, ...expectedPixels }, 90000);
+      (live || window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped');
+  }, { selector: canvasSelector, ...expectedPixels, live }, 90000);
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
     const pixels = await page.evaluate(async ({ selector, reviewPose, renderModes }) => {
@@ -178,7 +209,7 @@ async function capture(name, reviewPose = null, { renderModes = null, bookmark =
     finally { await cdp.detach(); }
     const bytes = Buffer.from(shot.data, 'base64'); assert.ok(bytes.length > 10000, name + ': nonempty screenshot');
     await fs.writeFile(path.join(out, name + '.png'), bytes);
-    report.frames.push({ name, sampled: true, source, bookmark,
+    report.frames.push({ name, sampled: !live, source, bookmark,
       requested: { ...(reviewPose ?? { inspection: s.characters.inspection }), ...(renderModes ? { renderModes } : {}) },
       viewport: page.viewportSize(), dpr: 1, seed: s.seed, gameTime: s.gameTime,
       camera: s.sceneSpace.outdoorCamera, characters: s.characters, merchant: s.merchant,
@@ -231,6 +262,7 @@ async function fresh(viewport) {
       !!s?.characters?.liveliness && s.frameWork.pending === 0 && s.drawCalls > 0;
   }, null, 90000);
   const initial = await state(); checkScene(initial, phase); flow.model = initial.characters.model;
+  await checkRequiredAssets();
   assert.equal(initial.appearance.hour, 14);
   assert.equal((await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.read())).owners.manualPause, false, 'Fresh game entered normally');
   await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
@@ -445,20 +477,26 @@ async function desktopActions() {
   await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
   await page.setViewportSize(report.captureInputs.naturalViewport);
   await waitState(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.characters.reviewSeconds === null);
-  await page.keyboard.down('w');
-  try {
+  for (const motion of ['walk', 'run']) {
+    if (motion === 'run') await page.keyboard.down('Shift');
+    await page.keyboard.down('w');
+    try {
+      await waitState(motion => {
+        const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+        return s.player.moving && s.characters.mode === motion;
+      }, motion, 45000);
+      const s = await capture('desktop-' + motion, null, { live: true,
+        source: 'Actual keyboard locomotion in the camp; the existing capture hold freezes this live pose without advancing the world' });
+      const r = rig(s);
+      assert.equal(s.characters.mode, motion); assert.equal(s.characters.localPlayer.nativePose, motion);
+      assert.equal(r.idleWeight, 0); assert.equal(r.gestureWeight, 0); assert.equal(r.suppressed, 'action-or-locomotion');
+      flow.checks.push({ name: 'locomotion-' + motion, mode: s.characters.mode, rig: r, stride: s.characters.localPlayer.stride });
+    } finally { await page.keyboard.up('w'); if (motion === 'run') await page.keyboard.up('Shift'); }
     await waitState(() => {
       const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
-      return s.player.moving && ['walk', 'run'].includes(s.characters.mode);
-    }, null, 15000);
-    const s = await state(), r = rig(s);
-    assert.equal(r.idleWeight, 0); assert.equal(r.gestureWeight, 0); assert.equal(r.suppressed, 'action-or-locomotion');
-    flow.checks.push({ name: 'locomotion-suppression', mode: s.characters.mode, rig: r });
-  } finally { await page.keyboard.up('w'); }
-  await waitState(() => {
-    const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
-    return !s.player.moving && s.characters.mode === 'idle';
-  });
+      return !s.player.moving && s.characters.mode === 'idle';
+    });
+  }
   await enterPhase('desktop: sampled action');
   await page.locator('details.diagnostics').evaluate(element => { element.style.display = ''; element.open = true; });
   await button('检视横砍止点').click();
@@ -474,26 +512,166 @@ async function desktopActions() {
   await checkpoint();
 }
 
+async function seatedReview() {
+  await enterPhase(flow.name + ': real reading seat');
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = ''; element.open = true; });
+  await button('结束动作检视').click();
+  await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
+  await page.setViewportSize(report.captureInputs.naturalViewport);
+  await act(page.locator('.bottom-toolbar').getByRole('button', { name: '路线', exact: true }));
+  const route = page.getByRole('dialog', { name: '路线', exact: true });
+  const fire = route.getByRole('group', { name: '路线图标', exact: true }).getByRole('button', { name: '火塘', exact: true });
+  for (let i = 0; !await fire.count() && i < 3; i++)
+    await act(route.getByRole('navigation', { name: '物品分页', exact: true }).getByRole('button', { name: '下一页', exact: true }));
+  await act(fire); await act(route.getByRole('button', { name: '查看', exact: true }));
+  const target = page.getByRole('dialog', { name: '当前目标', exact: true });
+  const fireItems = target.getByRole('group', { name: '火塘图标', exact: true });
+  async function arrive(ready) {
+    if (await ready()) return;
+    const before = await state(), journey = { before: before.player, steps: 0, source: 'UI-created route; existing DEV fixed-step owner' };
+    assert.ok(before.routeNodes > 0, 'The normal UI must create the reading approach route');
+    for (let i = 0; !await ready() && i < 40; i++) {
+      await page.evaluate(async () => {
+        window.__HOW_ADVANCE_SIMULATION__(2);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      journey.steps++;
+    }
+    assert.ok(await ready(), 'Reading approach must complete through the existing navigation owner');
+    journey.after = (await state()).player; flow.checks.push({ name: 'reading-approach', ...journey });
+  }
+  if (!await fireItems.isVisible()) {
+    await act(target.getByRole('button', { name: '走近', exact: true }).first());
+    await arrive(() => fireItems.isVisible());
+  }
+  await act(fireItems.getByRole('button', { name: '森林故事', exact: true }));
+  const read = target.getByRole('button', { name: '坐下阅读', exact: true });
+  await act(read);
+  const reader = page.locator('.forest-reader');
+  await waitState(() => document.querySelector('.forest-reader') ||
+    JSON.parse(document.querySelector('#runtime-stats').textContent).current.routeNodes > 0);
+  if (!await reader.isVisible()) {
+    await arrive(async () => { const s = await state(); return s.routeNodes === 0 && !s.player.moving; });
+    await act(read);
+  }
+  await reader.waitFor();
+  const started = await state();
+  await waitState(minimum => {
+    const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+    return s.presentations?.life?.reading === true && s.characters.localPlayer?.nativePose === null &&
+      s.characters.localPlayer.liveliness.seconds >= minimum;
+  }, rig(started).seconds + 1.3, naturalTimeout);
+  await page.setViewportSize(flow.viewport);
+  const shell = page.locator('.forest-reader-shell');
+  await shell.evaluate(element => { element.style.visibility = 'hidden'; });
+  try {
+    const s = await capture(flow.name + '-seated', null, { live: true,
+      source: 'Actual fire-pit reading entered through normal route and story controls; only the story panel is hidden for this frame' });
+    assert.equal(s.presentations.life.reading, true); assert.equal(s.characters.localPlayer.nativePose, null);
+    assert.equal(rig(s).suppressed, 'action-or-locomotion');
+    assert.equal(s.gameTime, started.gameTime, 'Reading freezes the gameplay clock throughout the sitting transition');
+    flow.checks.push({ name: 'reading-seated', player: s.player, life: s.presentations.life, localPlayer: s.characters.localPlayer });
+  } finally { await shell.evaluate(element => { element.style.visibility = ''; }); }
+  await act(button('合上故事书'));
+  await reader.waitFor({ state: 'hidden' });
+  await act(target.getByRole('button', { name: '关闭目标详情', exact: true }));
+  await waitState(() => {
+    const s = JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+    return s.presentations?.life?.reading === false && s.characters.localPlayer?.nativePose === 'idle';
+  }, null, naturalTimeout);
+  flow.checks.push({ name: 'reading-return-to-stand', localPlayer: (await state()).characters.localPlayer });
+  await checkpoint();
+}
+
+async function captureProduction(name, selector = canvasSelector) {
+  const canvas = await page.locator(selector).evaluate(element => {
+    const gl = element.getContext('webgl2');
+    return { width: element.width, height: element.height, available: !!gl, contextLost: gl?.isContextLost(), error: gl?.getError() };
+  });
+  assert.equal(canvas.available, true); assert.equal(canvas.contextLost, false); assert.equal(canvas.error, 0);
+  assert.equal(canvas.width, flow.viewport.width); assert.equal(canvas.height, flow.viewport.height);
+  const cdp = await context.newCDPSession(page);
+  let shot;
+  try { shot = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true }); }
+  finally { await cdp.detach(); }
+  const bytes = Buffer.from(shot.data, 'base64');
+  assert.ok(bytes.length > 10000, name + ': nonempty production screenshot');
+  await fs.writeFile(path.join(out, name + '.png'), bytes);
+  report.frames.push({ name, sampled: false, source: 'Built production entry, normal UI, no inspect parameter or scene hooks',
+    viewport: page.viewportSize(), canvas, assets: flow.assets, pngBytes: bytes.length, pngSha256: digest(bytes) });
+  await checkpoint();
+}
+
+async function productionEntry(viewport, forest = false) {
+  const device = viewport.width < 600 ? 'mobile' : 'desktop';
+  const selector = forest ? '#forest-canvas' : canvasSelector;
+  flow = { name: device + (forest ? '-forest' : ''), mobile: viewport.width < 600, viewport, checks: [], production: true,
+    entry: forest ? '/sandbox/forest-expedition/' : '/' };
+  report.flows.push(flow); await enterPhase(flow.name + ': production new game');
+  context = await browser.newContext({ viewport: report.captureInputs.naturalViewport, deviceScaleFactor: 1,
+    hasTouch: flow.mobile, isMobile: flow.mobile, reducedMotion: 'no-preference' });
+  page = await context.newPage(); observePage();
+  await page.goto(origin + flow.entry + (forest ? '' : '?hour=14'), { waitUntil: 'domcontentloaded' });
+  await page.locator(forest ? '#forest-loading' : '#game-entry').waitFor({ state: 'hidden', timeout: 120000 });
+  await page.locator(forest ? '.expedition-status' : 'main.game-shell:not([inert])').waitFor({ timeout: 120000 });
+  await page.locator(selector).waitFor();
+  await checkRequiredAssets();
+  const boundary = await page.evaluate(() => ({ diagnostics: !!document.querySelector('#runtime-stats'),
+    hooks: ['__HOW_CAPTURE_HOLD__', '__HOW_CHARACTER_REVIEW__', '__HOW_RENDER_REVIEW__', '__HOW_ADVANCE_SIMULATION__', '__forestExpedition']
+      .filter(name => name in window) }));
+  assert.deepEqual(boundary, { diagnostics: false, hooks: [] }, 'Production acceptance must not enable the development inspection API');
+  flow.checks.push({ name: 'production-entry', expectedModel, identityEvidence: 'Public model and motion response SHA-256 plus actual frame; no scene introspection', boundary });
+  await page.setViewportSize(viewport);
+  await page.waitForFunction(({ selector, width, height }) => {
+    const canvas = document.querySelector(selector); return canvas?.width === width && canvas?.height === height;
+  }, { selector, ...viewport }, { timeout: 45000, polling: 100 });
+  await captureProduction(flow.name + '-production-entry', selector);
+  if (!forest) await act(button('镜头'));
+  for (let i = 0; i < 2; i++) await act(button(forest ? '拉近镜头' : '放大'));
+  if (!forest) await act(button('镜头'));
+  // The normal camera owner eases between UI requests. No extra render or clock is installed.
+  await delay(1000);
+  await captureProduction(flow.name + '-production-near', selector);
+  await act(button('暂停'));
+  const resume = forest ? page.locator('.expedition-resume') : button('回到山谷');
+  await resume.waitFor(); await act(resume);
+  await page.locator(forest ? '.expedition-window-pause' : '.pause-dialog[open]').waitFor({ state: 'hidden' });
+  flow.checks.push({ name: 'production-pause-resume', source: 'Visible game controls' });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'No production viewport overflow');
+  flow.status = 'passed'; flow.closing = true; await context.close(); context = null; page = null;
+}
+
 await fs.mkdir(out, { recursive: true });
 try {
+  report.publicAssets = await Promise.all(requiredAssets.map(async assetPath => {
+    const bytes = await fs.readFile(path.join(root, 'public', assetPath));
+    if (production) assert.equal(digest(await fs.readFile(path.join(root, 'dist', assetPath))), digest(bytes), assetPath + ': build contains the admitted public asset');
+    return { path: assetPath, bytes: bytes.length, sha256: digest(bytes) };
+  }));
+  if (production) report.buildEntrySha256 = digest(await fs.readFile(path.join(root, 'dist/index.html')));
   await startServer();
   browser = await chromium.launch({ headless: true,
     ...(process.env.HOW_BROWSER_EXECUTABLE ? { executablePath: process.env.HOW_BROWSER_EXECUTABLE } : {}),
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   report.browser = browser.version(); report.browserExecutable = process.env.HOW_BROWSER_EXECUTABLE ?? 'Playwright-managed Chromium'; await doctor();
   for (const viewport of report.captureInputs.viewports) {
+    if (production) { await productionEntry(viewport); await productionEntry(viewport, true); continue; }
     await fresh(viewport); await idlePair(); await pauseFreeze(); await wardrobeReview(); await reducedMotion();
     if (!flow.mobile) await desktopActions();
+    await seatedReview();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'No horizontal viewport overflow');
     flow.samples = await page.evaluate(() => window.__HOW_CHARACTER_OBSERVATION__.samples);
     flow.status = 'passed'; flow.closing = true; await context.close(); context = null; page = null;
   }
   assert.deepEqual(report.errors, []); assert.deepEqual(report.failedRequests, []);
-  const expectedFrames = report.flows.flatMap(({ name, mobile, travelPreview }) => [
+  const expectedFrames = report.flows.flatMap(({ name, mobile, travelPreview }) => production ? [
+    name + '-production-entry', name + '-production-near',
+  ] : [
     name + '-idle-sampled', name + '-gesture-sampled', name + '-reduced-sampled',
+    name + '-seated',
     ...['side', 'rear', 'near', 'far', 'no-post'].map(view => name + '-equipment-' + view + '-sampled'),
     ...(travelPreview?.status === 'captured' ? [name + '-equipment-travel-rear-sampled'] : []),
-    ...(!mobile ? ['desktop-action-sampled'] : []),
+    ...(!mobile ? ['desktop-walk', 'desktop-run', 'desktop-action-sampled'] : []),
   ]);
   assert.deepEqual(report.frames.map(frame => frame.name).sort(), expectedFrames.sort(), 'Every original and equipment frame exists once');
   report.expectedFrames = expectedFrames.length;
