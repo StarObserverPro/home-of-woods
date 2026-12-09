@@ -9,6 +9,8 @@ on:
       - 'src/content/regions.ts'
       - 'src/scene/create-scene.ts'
       - 'src/scene/frame-work-queue.ts'
+      - 'src/scene/frame-channel-audit.ts'
+      - 'tests/frame-channel-audit.test.ts'
       - 'src/scene/streamed-forest.ts'
       - 'src/scene/anchored-overlook.ts'
       - 'src/scene/camera-forecast.ts'
@@ -69,6 +71,7 @@ jobs:
         run: >-
           node --experimental-strip-types --test
           tests/frame-work-queue.test.ts
+          tests/frame-channel-audit.test.ts
           tests/streamed-forest-budget.test.ts
           tests/forest-residency-revision.test.ts
           tests/presentation-loop.test.ts

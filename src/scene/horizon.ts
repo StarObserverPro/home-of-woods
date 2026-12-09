@@ -34,15 +34,17 @@ export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree
   paintSceneryTrails(material);
   const apron=new THREE.Mesh(geometry,material);apron.name='continuous-exterior-apron';apron.receiveShadow=true;
   const sample=createTerrainSampler([ground,geometry]),forest=createOuterForest(r,sample,trees,{mode:visual,atlas});
-  group.add(apron,forest,createRocks(r,sample),portalProps(r,sample));
+  const rocks=createRocks(r,sample),portals=portalProps(r,sample);
+  group.add(apron,forest,rocks,portals);
   // Creek owns presentation of every segment and shares its reflection/lighting uniforms.
   const riverExtensions=[[-720,WORLD.minZ],[WORLD.maxZ,720]].map(([start,end])=>r.own(buildRiver(start,end).translate(0,-WORLD.waterY,0)));
   let disposed=false;
   return {group,groundGeometry:geometry,riverExtensions,canopySeeds:forest.userData.canopySeeds as CanopySeed[],surfaceAt:sample,
     stats(){
-      let meshes=0,triangles=0;group.traverse(object=>{if(object instanceof THREE.Mesh){meshes++;triangles+=(object.geometry.index?.count??object.geometry.getAttribute('position').count)/3*(object instanceof THREE.InstancedMesh?object.count:1);}});
+      const measure=(root:THREE.Object3D)=>{let meshes=0,triangles=0;root.traverse(object=>{if(object instanceof THREE.Mesh){meshes++;triangles+=(object.geometry.index?.count??object.geometry.getAttribute('position').count)/3*(object instanceof THREE.InstancedMesh?object.count:1);}});return {meshes,triangles};};
+      const {meshes,triangles}=measure(group),components={apron:measure(apron),forest:measure(forest),rocks:measure(rocks),portals:measure(portals)};
       const {canopySeeds:_,...forestSummary}=forest.userData;
-      return {meshes,triangles,forest:forestSummary,seam:{...geometry.userData},riverExtensions:riverExtensions.length,disposed};
+      return {meshes,triangles,components,forest:forestSummary,seam:{...geometry.userData},riverExtensions:riverExtensions.length,disposed};
     },
     dispose(){if(disposed)return;disposed=true;group.removeFromParent();group.clear();},
   };

@@ -82,7 +82,7 @@ test('mainline horizon and creek share water presentation and release every adde
   try{
     const {ground,water}=createTerrain(r),horizon=createHorizon(r,ground.geometry,makeTrees()),river=createCreek(r,water,horizon.riverExtensions);
     assert.equal(ground.material[0].userData.sceneryTrails.independentRoadMeshes,0);
-    assert.ok(horizon.stats().triangles<100000);
+    const budget=horizon.stats();assert.ok(budget.triangles<100000,JSON.stringify({triangles:budget.triangles,components:budget.components}));
     const visual=horizon.stats().forest;
     assert.ok(visual.trees>1500&&visual.trees<=OUTER_FOREST.maxTrees);
     assert.equal(visual.biome,'rainier-southwest-foothills');
