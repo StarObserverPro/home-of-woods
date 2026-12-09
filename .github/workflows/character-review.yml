@@ -7,17 +7,22 @@ on:
       - 'src/scene/character*.ts'
       - 'src/scene/wardrobe-visual.ts'
       - 'src/scene/expedition-actor.ts'
-      - 'src/scene/j01-player.ts'
-      - 'src/scene/j01-boot-surface.ts'
+      - 'src/scene/j01-*.ts'
+      - 'src/scene/local-character-model.ts'
+      - 'src/scene/seated-pose.ts'
+      - 'src/scene/camp-log-carry.ts'
       - 'src/scene/neighbour.ts'
       - 'src/scene/villagers.ts'
       - 'tests/character-*.test.ts'
+      - 'tests/local-character-*.ts'
+      - 'tests/seated-skin-contact.test.ts'
       - 'tests/wardrobe.test.ts'
       - 'tests/forest-expedition-work-contact.test.ts'
       - 'public/assets/characters/**'
       - 'public/assets/manifest.json'
       - 'public/assets/licenses/**'
       - 'tools/verification/character-browser.mjs'
+      - 'tools/verification/local-character-rig-audit.mjs'
       - 'tools/verification/character-surfaces-browser.mjs'
       - 'tools/verification/character-material-browser.mjs'
       - 'tools/verification/character-material-fixture.ts'
@@ -46,7 +51,8 @@ jobs:
         run: |
           npm run verify:assets
           npx tsc --noEmit -p sandbox/j01-wardrobe/tsconfig.json
-          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts
+          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts tests/local-character-*.test.ts tests/seated-skin-contact.test.ts
+          node --check tools/verification/local-character-rig-audit.mjs
       - run: npm run build
       - name: Use the runner browser and install Chinese fonts
         timeout-minutes: 5
