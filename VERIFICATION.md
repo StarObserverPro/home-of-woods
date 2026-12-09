@@ -14,6 +14,10 @@ node --experimental-strip-types --test --test-reporter=spec --test-concurrency=4
 
 [#72–#77 的在途实现](https://github.com/StarObserverPro/home-of-woods/pull/77)未包含在本次主线测试目标内。正式 J01、默认平视、森林分档及其分支 CI／预算状态分别由对应 PR 负责，本页不借用其检查总数或失败项描述当前 main。
 
+## 2026-12-08：森林后续批次原记录
+
+2026-12-08 森林后续批次：倒木承托、泡沫团簇与景观树冠档位的独立实现已进入 draft PR #76。组合后 57 项定向检查与生产构建通过。`forest-next-review.mjs` 复用真实主游戏与同状态配对，覆盖三组实际倒木、原林窗/全景、最大合法远景及实际转镜、双向缩放和跨档回降；河水继续使用 `creek-browser.mjs` 的相邻时间片。被测提交、实际看图范围与 CI 原图状态统一见[本批胶囊](docs/scopes/forest-next-capsules.md)，本节不把原 P1 的通过记录当成本次验收。
+
 ## 日常 CI 与本机专题
 
 `Prototype Check` 在 PR 和 main 推送上检查干净检出的锁定安装、公共资产、生产构建及核心玩法。纯文档改动只检查改动范围与补丁格式。自动检查用 `npm run test:prototype` 覆盖物品取放、时钟与保存、换装、行商食物、住房、移动和跨桥采运。全套源码测试可用 `npm test`，聚合命令 `npm run check` 依次执行资产、全套源码与构建；它们不取代按改动选择证据，也不是每项功能额外必跑的历史回放门槛。木作包可单独执行 `npm --prefix sandbox/woodworking test` 和 `npm --prefix sandbox/woodworking run build`。

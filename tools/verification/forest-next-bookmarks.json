@@ -1,0 +1,26 @@
+{
+  "understory": {
+    "target": [-11.9109801, 0.28, -71.2102166], "heightAnchor": [-11.9109801, -71.2102166],
+    "yaw": 0.25, "elevation": 0.20, "distance": 4.0, "zoom": 1,
+    "phone": {"distance": 6.0},
+    "review": "Existing decorative log 4 on gentler ground, in a chunk retained at the unchanged starter-player position: inspect the whole wooden body, attached moss, snag and end cap."
+  },
+  "regenerationTerrace": {
+    "target": [-49.2561798, 0.28, -65.9642040], "heightAnchor": [-49.2561798, -65.9642040],
+    "yaw": 0.25, "elevation": 0.20, "distance": 4.0, "zoom": 1,
+    "phone": {"distance": 6.0},
+    "review": "Existing decorative log 2 on a slope along its length: check both ends and the underside against the same real terrain in both revisions."
+  },
+  "branches": {
+    "target": [-59.6280557, 0.28, -68.0056741], "heightAnchor": [-59.6280557, -68.0056741],
+    "yaw": 0.25, "elevation": 0.20, "distance": 4.0, "zoom": 1,
+    "phone": {"distance": 6.0},
+    "review": "Existing decorative log 1 on a combined transverse and longitudinal slope, in a retained chunk: inspect the uphill soil contact and attached pieces from the downhill side."
+  },
+  "edge": {
+    "target": [-35, 23.15, 2],
+    "yaw": -0.13, "elevation": 0.6108652381980153, "distance": 220, "zoom": 0.46826579847113753,
+    "phone": {"zoom": 0.4044113714068915},
+    "review": "The ordinary camera's far distance and 35-degree downward limit, at the same player-area focus. The bookmark compensates for the inspector's phone multiplier and reproduces navigationOpticsProjection at pose.zoom 0.48. Original overview remains separate. Compare crown tiers, then use real zoom and turn controls."
+  }
+}

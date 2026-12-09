@@ -12,6 +12,7 @@ import {createRockGeometry} from './rock-geometry.ts';
 import {seatTerrainRock} from './terrain-rocks.ts';
 import {clayFernLeaves,clayFernRachis,clayShrubPostures,clayShrubPostureAt,CLAY_SHRUB_POSTURES} from './understory-clay-geometry.js';
 import {createClayLitterGeometry} from './clay-floor-geometry.ts';
+import {createFallenLogSupport} from './fallen-log-support.ts';
 export function createUnderstory(r,trees,selections){
 let seed=731;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
 const rod=new T.CylinderGeometry(1,1,1,7),dummy=new T.Object3D();
@@ -20,6 +21,8 @@ const rock=createRockGeometry('field',2,'far');rock.scale(1,.64,.85);
 const moss=new T.IcosahedronGeometry(1,1);const sp=moss.attributes.position;for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i);sp.setXYZ(i,x*(1+.17*Math.sin(y*5+z*3)),y*.72,z*(1+.13*Math.cos(x*6)));}moss.computeVertexNormals();
 const fallen=createClayLitterGeometry();
 const broken=new T.CylinderGeometry(.83,1,1,7,1);const bp=broken.attributes.position;for(let i=0;i<bp.count;i++){const y=bp.getY(i);bp.setY(i,y+(y>0?.12*Math.sin(bp.getX(i)*13+bp.getZ(i)*9):.04*Math.cos(bp.getX(i)*8)));}broken.computeVertexNormals();
+const logLocal=new T.Matrix4().makeRotationZ(Math.PI/2).scale(new T.Vector3(.25,1.7,.23));
+const logSupport=createFallenLogSupport(broken,logLocal),logGrounding=[];
 
 const group=new T.Group();group.name='integrated-understory';let batches={},host=null;
 // Keep a complete plant together at the view boundary. A fern's dozens of
@@ -29,7 +32,7 @@ const partBounds=new T.Box3();
 function makeViewGroup(){const item={bounds:new T.Box3(),sphere:new T.Sphere(),visible:true,meshes:new Set()};viewGroups.push(item);return item;}
 const height=heightAt;
 const up=new T.Vector3(0,1,0),normal=new T.Vector3(),support=new T.Vector3(),yaw=new T.Quaternion();
-function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,grounded=false){
+function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,grounded=false,frame=null){
  if(!batches[name])batches[name]={g,color,items:[]};dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(rx,ry,rz);
  if(name==='stone')seatTerrainRock(dummy,g,{id:`understory-stone-${stoneCount}`,x,z,radius:sx,height:sy,aspect:sz/sx,yaw:ry,kind:'field',variant:2,tint:1,role:'inset',maxExposure:.13},height);
  else if(grounded){
@@ -47,9 +50,10 @@ function put(name,g,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,grounded=false){
   }
  }
  dummy.updateMatrix();
+ if(frame)dummy.matrix.premultiply(frame);
  const viewGroup=plant??makeViewGroup();
  if(!g.boundingBox)g.computeBoundingBox();viewGroup.bounds.union(partBounds.copy(g.boundingBox).applyMatrix4(dummy.matrix));
- batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey({x,z}),tint:.88+rnd()*.24,viewGroup,
+ batches[name].items.push({matrix:dummy.matrix.clone(),host,chunk:chunkKey(frame?{x:frame.elements[12],z:frame.elements[14]}:{x,z}),tint:.88+rnd()*.24,viewGroup,
   posture:name==='shrub'?clayShrubPostureAt(x,z):0});
 }
 function fern(x,z,size){
@@ -82,7 +86,15 @@ for(let pass=0;pass<160;pass++)for(const tree of eligible){
  if(stoneCount<45&&pass===1){put('stone',rock,0x969d8d,x,height(x,z)+.07,z,.25+rnd()*.2,.20,.35,0,rnd()*6,0,true);stoneCount++;}
  if(logCount<12&&pass===2&&clear(x+1,z)&&clear(x-1,z)){
  plant=makeViewGroup();
- const y=height(x,z)+.18;put('log',broken,0x67503c,x,y,z,.25,1.7,.23,0,0,Math.PI/2);put('hollow',rod,0x342c24,x-.85,y,z,.16,.018,.14,0,0,Math.PI/2);put('moss',moss,0x7f934e,x,y+.17,z,.45,.06,.15);put('snag',broken,0x67503c,x+.2,y+.15,z,.05,.5,.05,.6,0,.5);logCount++;
+ const seated=logSupport.place(x,z,height),frame=seated.matrix;
+ // All four existing parts share one rigid host and one chunk. Their local
+ // offsets and the four tint draws preserve the established scatter stream.
+ put('log',broken,0x67503c,0,0,0,.25,1.7,.23,0,0,Math.PI/2,false,frame);
+ put('hollow',rod,0x342c24,-.85,0,0,.16,.018,.14,0,0,Math.PI/2,false,frame);
+ put('moss',moss,0x7f934e,0,.17,0,.45,.06,.15,0,0,0,false,frame);
+ put('snag',broken,0x67503c,.2,.15,0,.05,.5,.05,.6,0,.5,false,frame);
+ logGrounding.push({x,z,y:frame.elements[13],tilt:seated.tilt,contactDepth:seated.contactDepth,
+  contactVertices:seated.contactVertices,terrainFaces:seated.terrainFaces,placementEvaluations:seated.placementEvaluations});logCount++;
  plant=null;
  }
 }
@@ -235,7 +247,7 @@ return {group,update(state,activeChunks,activeChunksRevision,view){
   }
  }
 },stats:()=>({version:'forest-clay-understory-2',ferns:fernCount,fernFronds:fernCount*7,grassTufts:grassCount,grassClumps,vergeGrassTufts:vergeGrassCount,shrubs:shrubCount,shrubPostures:shrubPostureCounts,
- morph:{targetBytes:morphTargetBytes,textureBytes:morphTextureBytes,textures:morphTextureCount},stones:stoneCount,logs:logCount,
+ morph:{targetBytes:morphTargetBytes,textureBytes:morphTextureBytes,textures:morphTextureCount},stones:stoneCount,logs:logCount,logGrounding,
  triangles:live.reduce((sum,batch)=>sum+batch.trianglesPerInstance*batch.mesh.count,0),capacityTriangles,
  instances:live.reduce((sum,batch)=>sum+batch.mesh.count,0),capacityInstances,
  batches:live.length,shadeThreshold:SHADE_THRESHOLD,view:{enabled:viewEnabled,groups:viewGroups.length,visibleGroups}})};

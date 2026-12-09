@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WORLD } from '../content/world.ts';
 import { WATER_BUDGET } from '../content/scene-props.ts';
-import { CREEK_FOAM } from '../content/creek-foam.ts';
+import { CREEK_FOAM, CREEK_FOAM_CLUSTER } from '../content/creek-foam.ts';
 import { riverX } from '../world/river.ts';
 import {heightAt} from '../world/surface.ts';
 import type { Resources } from './resources.ts';
@@ -10,6 +10,7 @@ import {createRockGeometry} from './rock-geometry.ts';
 import {createStoneSurface} from './ground-surface.ts';
 import {clipCreekFoam,creekDropSweepIsWet,creekRockSupportY} from './creek-wet-region.ts';
 import {buildCreekFoamFlow,sampleFoamPacket} from './creek-foam-flow.ts';
+import {CREEK_FOAM_CLUSTER_GLSL} from './creek-foam-shape.ts';
 
 /** These are the existing nine river stones, with stable placement and identity. */
 export const RAPID_GROUPS = [{ z: 36, offset: -1.1 }, { z: 54, offset: .7 }, { z: 77, offset: -.8 }] as const;
@@ -91,16 +92,17 @@ float noise21(vec2 p) {
   vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x), mix(hash21(i+vec2(0,1)),hash21(i+1.),f.x),f.y);
 }
+${CREEK_FOAM_CLUSTER_GLSL}
 void main() {
   float alpha, tint;
   if(vFlow.y>0.) {
     // Boundary emission at (time - travelTime) solves transport along the
     // actual curved path. A complete raft moves; its surface does not shimmer.
-    float local=(fract((time+vFlow.w-vFlow.x)/vFlow.z)-.5)/${CREEK_FOAM.pulseHalfWidth};
-    float scallop=.055*sin(vFoam.x*5.+vFoam.w*6.283)*cos(local*2.4+vFoam.w*3.);
-    float radius=length(vec2(vFoam.x,local))+scallop;
-    float edge=max(.035,fwidth(radius)*.75);
-    float raftMask=1.-smoothstep(.67-edge,1.+edge,radius);
+    float emitted=(time+vFlow.w-vFlow.x)/vFlow.z;
+    float local=(fract(emitted)-.5)/${CREEK_FOAM.pulseHalfWidth};
+    vec2 packet=vec2(vFoam.x,local);
+    vec2 footprint=max(fwidth(packet),vec2(.0001));
+    float raftMask=foamClusterCoverage(packet,vFoam.w,floor(emitted),footprint);
     float progress=vFlow.x/vFlow.y;
     float ageFade=smoothstep(0.,${CREEK_FOAM.birthSeconds},vFlow.x)*exp(-progress*${CREEK_FOAM.decay})
       *(1.-smoothstep(${CREEK_FOAM.fadeStart},1.,progress));
@@ -275,6 +277,7 @@ export function createCreekRapids(r: Resources) {
       foamVertices: wetDepths.length, emitters: emitters.length, wetRocks:contacts.filter(p=>p.wet).length, contactPoints: profiles.map(p => p.length), visualTime: time, debugMode: mode,
       simulation: 'bounded-stone-streamline-transport', extraRenderTargets: 0,
       foamTransport:{paths:transport.paths.length,packetsPerPath:CREEK_FOAM.packetsPerPath,
+        clusterShapes:CREEK_FOAM_CLUSTER.shapes.length,clusterLobes:3,clusterMirroring:true,
         packetCapacity:transport.paths.length*CREEK_FOAM.packetsPerPath,maxPacketCapacity:RAPID_ROCKS.length*CREEK_FOAM.pathsPerRock*CREEK_FOAM.packetsPerPath,
         activePackets:transport.paths.reduce((sum,path)=>sum+Array.from({length:CREEK_FOAM.packetsPerPath},(_,slot)=>sampleFoamPacket(path,time,slot)).filter(packet=>packet.opacity>.02).length,0),
         rejectedSources:transport.rejectedSources,shortenedPaths:transport.shortenedPaths,

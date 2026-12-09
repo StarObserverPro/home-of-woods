@@ -22,6 +22,8 @@ import {loadLocalCharacter} from './local-character-model.ts';
 import {applyCharacterSurfaces} from './character-surfaces.ts';
 import {createDetailedCabin} from './cabin/exterior.ts';
 import {mergeTreeGeometry} from './tree-shadow-range.ts';
+import {createSceneryCrownLodGeometry} from './forest-crown-lod.ts';
+import type {ForestCrownLodTemplates} from './forest-crown-lod.ts';
 
 /** Current player and any already scheduled visitor must be complete at reveal. */
 export function entryCharacterModels(time: number) {
@@ -272,16 +274,29 @@ export class Models {
       }),
     );
     const mappings = new Map<THREE.Object3D, string[]>();
-    const sceneryBatches:{mesh:THREE.InstancedMesh;members:Tree[]}[]=[];
+    const sceneryBatches:{mesh:THREE.InstancedMesh;members:Tree[];crownLod?:ForestCrownLodTemplates}[]=[];
     for (const kind of ["pine", "broadleaf"] as const) {
       const far = canopyTrees.filter(t=>t.kind===kind&&(t.role==='scenery'||streaming&&t.role==='managed'));
       const keys=[...new Set(far.map(t=>treeVisual(t).key))];
       for(const key of keys){const members=far.filter(t=>treeVisual(t).key===key);
         const localScenery=members[0].role==='scenery'&&!!members[0].woodland&&!members[0].regeneration;
-        const instances=this.r.own(new THREE.InstancedMesh(this.treeGeometry(kind,true,members[0],!localScenery),localScenery?material:sceneryMaterial,members.length));
+        const geometry=this.treeGeometry(kind,true,members[0],!localScenery);
+        let crownLod:ForestCrownLodTemplates|undefined;
+        if(localScenery&&streaming){
+          const coarse=this.r.geometry(`scenery-crown-lod-${key}`,()=>
+            createSceneryCrownLodGeometry(geometry,this.treeGeometry(kind,true,members[0],true)));
+          geometry.computeBoundingSphere();
+          crownLod={near:geometry,coarse,bounds:geometry.boundingSphere!.clone().union(coarse.boundingSphere!)};
+        }
+        const instances=this.r.own(new THREE.InstancedMesh(geometry,localScenery?material:sceneryMaterial,members.length));
         const dummy=new THREE.Object3D();members.forEach((t,i)=>{dummy.position.set(t.x,heightAt(t.x,t.z),t.z);dummy.rotation.y=t.variant*Math.PI*2;dummy.scale.setScalar(t.scale);dummy.updateMatrix();instances.setMatrixAt(i,dummy.matrix);});
         instances.name=`scenic-shape-${key}`;instances.castShadow=instances.receiveShadow=true;
-        instances.computeBoundingSphere();group.add(instances);sceneryBatches.push({mesh:instances,members});
+        instances.computeBoundingSphere();
+        if(crownLod){
+          const sphere=new THREE.Sphere(),matrix=new THREE.Matrix4();instances.boundingSphere!.makeEmpty();
+          members.forEach((_,i)=>{instances.getMatrixAt(i,matrix);instances.boundingSphere!.union(sphere.copy(crownLod.bounds).applyMatrix4(matrix));});
+        }
+        group.add(instances);sceneryBatches.push({mesh:instances,members,crownLod});
       }
       const near = trees.filter((t) => t.kind === kind && t.role !== "scenery");
       near.forEach((t) => {
