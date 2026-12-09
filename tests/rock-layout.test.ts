@@ -15,7 +15,8 @@ import {makeColliders, makeRocks, makeTrees} from '../src/world/layout.ts';
 import {planCampRocks} from '../src/world/rock-layout.ts';
 import type {RockPlacement} from '../src/world/rock-layout.ts';
 import {heightAt, slopeAt} from '../src/world/surface.ts';
-import {createTerrainRockBatches} from '../src/scene/terrain-rocks.ts';
+import {createTerrainRockBatches,seatTerrainRock} from '../src/scene/terrain-rocks.ts';
+import {createRockGeometry} from '../src/scene/rock-geometry.ts';
 import {Resources} from '../src/scene/resources.ts';
 import {Models} from '../src/scene/models.ts';
 import {createUnderstory} from '../src/scene/understory.js';
@@ -166,6 +167,7 @@ test('submitted geometry stays grounded, fits collision bounds and obeys the exp
       for (const [wa, wb, wc] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3, 1 / 3, 1 / 3]]) {
         point.copy(a).multiplyScalar(wa).addScaledVector(b, wb).addScaledVector(c, wc);
         const ground = heightAt(point.x, point.z);
+        if (point.y-ground > .025) visible.add(placement.id);
         if (ground > WORLD.waterY + .15 && slopeAt(point.x, point.z) <= MOVEMENT.maxSlope) assert.ok(
           point.y - ground <= placement.maxExposure + epsilon,
           `${placement.id} is higher than its walking-surface cap`,
@@ -185,6 +187,38 @@ test('submitted geometry stays grounded, fits collision bounds and obeys the exp
     p.colliderRadius === undefined && Math.hypot(p.x + 30.2, p.z - 13) <= 3);
   assert.ok(campShoulder.some(p => p.radius >= .45), 'the close camp shoulder retains a visible main stone');
   assert.ok(campShoulder.filter(p => p.radius < .35).length >= 2, 'the close camp shoulder retains smaller companions');
+});
+
+test('lower-band faces and shallow caps stay supported across the detailed terrain creases', t => {
+  const resources = new Resources(); t.after(() => resources.dispose());
+  const dummy = new THREE.Object3D(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), point = new THREE.Vector3();
+  // Real slope stones and inset stones previously escaped vertex/midpoint-only seating.
+  const ids = ['rock-13','gorge-deposit-6-main','gorge-deposit-4-4','gorge-deposit-3-main','gorge-deposit-14-main'];
+  for (const id of ids) {
+    const p = byId.get(id)!; assert.ok(p, `regression stone ${id} exists in the actual plan`);
+    const geometry = resources.own(createRockGeometry(p.kind,p.variant,p.radius < .28 ? 'far' : 'near'));
+    seatTerrainRock(dummy,geometry,p,heightAt);
+    const positions = geometry.getAttribute('position'), index = geometry.index, count = index?.count ?? positions.count;
+    const bounds = geometry.boundingBox!, lower = bounds.min.y + (bounds.max.y - bounds.min.y) * .34;
+    let visible = false;
+    for (let i = 0; i < count; i += 3) {
+      const vertices = [0,1,2].map(k => index ? index.getX(i+k) : i+k);
+      a.fromBufferAttribute(positions,vertices[0]).applyMatrix4(dummy.matrix);
+      b.fromBufferAttribute(positions,vertices[1]).applyMatrix4(dummy.matrix);
+      c.fromBufferAttribute(positions,vertices[2]).applyMatrix4(dummy.matrix);
+      // Eleven divisions probe between the cached six-division support samples.
+      for (let u = 0; u <= 11; u++) for (let v = 0; v <= 11-u; v++) {
+        const weights = [1-(u+v)/11,u/11,v/11];
+        point.copy(a).multiplyScalar(weights[0]).addScaledVector(b,weights[1]).addScaledVector(c,weights[2]);
+        const exposure = point.y-heightAt(point.x,point.z);
+        visible ||= exposure > .025;
+        const localY = vertices.reduce((sum,vertex,k) => sum+positions.getY(vertex)*weights[k],0);
+        if (localY <= lower) assert.ok(exposure <= .005, `${id} exposes its lower-band face at ${point.x}, ${point.z}`);
+        if (p.maxExposure !== undefined) assert.ok(exposure <= p.maxExposure+.005, `${id} exceeds its shallow cap inside a face`);
+      }
+    }
+    assert.ok(visible, `${id} must remain visible after seating`);
+  }
 });
 
 test('all shared rock GPU objects are owned and disposed exactly once', () => {
