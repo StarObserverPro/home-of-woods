@@ -100,11 +100,11 @@ void main() {
     float scallop=.055*sin(vFoam.x*5.+vFoam.w*6.283)*cos(local*2.4+vFoam.w*3.);
     float radius=length(vec2(vFoam.x,local))+scallop;
     float edge=max(.035,fwidth(radius)*.75);
-    float patch=1.-smoothstep(.67-edge,1.+edge,radius);
+    float raftMask=1.-smoothstep(.67-edge,1.+edge,radius);
     float progress=vFlow.x/vFlow.y;
     float ageFade=smoothstep(0.,${CREEK_FOAM.birthSeconds},vFlow.x)*exp(-progress*${CREEK_FOAM.decay})
       *(1.-smoothstep(${CREEK_FOAM.fadeStart},1.,progress));
-    alpha=${CREEK_FOAM.peakAlpha}*patch*ageFade;
+    alpha=${CREEK_FOAM.peakAlpha}*raftMask*ageFade;
     tint=.94+.06*cos(local*2.+vFoam.w*6.);
   } else {
     // Only the thin impact collar stays attached to the rock. Broad, fixed
