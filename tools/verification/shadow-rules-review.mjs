@@ -280,16 +280,38 @@ async function forestProduceSmoke(){
   }
 }
 
+async function waitCampEntry(label){
+  phase=label;
+  await page.waitForFunction(()=>{
+    const entry=document.querySelector('#game-entry');
+    if(entry?.dataset.entryPhase==='error')throw Error(entry.querySelector('.entry-error')?.textContent||'Camp entry failed');
+    return !entry&&!!window.__HOW_ADVANCE_SIMULATION__;
+  },null,{timeout:120000,polling:250});
+}
+async function waitCampForest(label){
+  phase=label;
+  await page.waitForFunction(()=>{
+    const failure=document.querySelector('.camp-forest-trip [role="alert"]');
+    if(failure)throw Error(failure.textContent||'Forest entry failed');
+    const state=window.__forestExpedition?.snapshot();
+    if(state?.scene?.shaderErrors)throw Error('Restored forest has shader errors');
+    if(state?.saveStatus==='unavailable')throw Error('Restored forest save is unavailable');
+    return !document.querySelector('.camp-forest-loading')&&state?.activeMapId==='upper'&&
+      state.scene?.drawCalls>0&&state.scene?.triangles>0&&state.loop?.frames>=2;
+  },null,{timeout:120000,polling:250});
+}
 async function openCampTrail(){
-  await page.goto(`${origin}/?inspect=1`);
-  await page.waitForFunction(()=>window.__HOW_ADVANCE_SIMULATION__);
+  const openingPhase=phase;
+  await page.goto(`${origin}/?inspect=1`,{waitUntil:'domcontentloaded'});
+  await waitCampEntry(openingPhase+'-entry');
   // Keep the fixed-step diagnostics available without covering the route controls.
   await page.locator('details.diagnostics').evaluate(details=>{details.style.display='none';});
   await page.getByRole('button',{name:'路线',exact:true}).click();
   await page.getByRole('button',{name:'风景',exact:true}).click();
   await page.getByRole('button',{name:'林地小径',exact:true}).click();
   await page.getByRole('button',{name:'进入林地',exact:true}).click();
-  await page.waitForFunction(()=>window.__forestExpedition?.snapshot().activeMapId==='upper');
+  await waitCampForest(openingPhase+'-forest-ready');
+  phase=openingPhase;
 }
 async function campForestRoundtrip(){
   if(!existsSync(path.join(cwd,'src/ui/CampForestTrip.tsx')))return;
@@ -320,8 +342,14 @@ async function campForestRoundtrip(){
     const world=raw&&JSON.parse(raw).world;
     return world?.expedition?.active&&world.inventory.stacks.some(s=>s.itemId===itemId&&s.transport?.kind==='carried'&&s.quantity===1);
   },berry,{polling:250});
-  await page.reload();
+  await page.reload({waitUntil:'domcontentloaded'});
+  // Reload repeats the normal camp model/shader warmup and countdown before
+  // mounting the saved forest trip. Its readiness is not a 45-second save check.
+  await waitCampEntry('camp-forest-roundtrip-reload-entry');
+  await waitCampForest('camp-forest-roundtrip-reload-forest');
+  phase='camp-forest-roundtrip-reload-carried';
   await page.waitForFunction(itemId=>window.__forestExpedition?.snapshot().carried.some(s=>s.itemId===itemId&&s.quantity===1),berry);
+  phase='camp-forest-roundtrip';
   await page.getByRole('button',{name:'去出口',exact:true}).click();
   for(let i=0;i<12&&!await page.getByRole('button',{name:'回营地',exact:true}).isVisible();i++){
     await page.evaluate(()=>window.__forestExpedition.advance(5));
@@ -413,7 +441,16 @@ try{
 }catch(error){
   report.status='failed';report.failure={phase,message:String(error.stack??error)};process.exitCode=1;console.error(error);
   if(page&&!page.isClosed()){
-    report.failureState=await page.evaluate(()=>window.__SHADOW_RULES_REVIEW__?.stats()??window.__SHADOW_REVIEW_ERROR__).catch(()=>null);
+    report.failureState=await page.evaluate(()=>{
+      const entry=document.querySelector('#game-entry'),forest=window.__forestExpedition?.snapshot();
+      return {entry:entry?{phase:entry.dataset.entryPhase,status:entry.querySelector('[data-entry-status]')?.textContent,
+        error:entry.querySelector('.entry-error')?.textContent}:null,
+        forestError:document.querySelector('.camp-forest-trip [role="alert"]')?.textContent??null,
+        forest:forest?{activeMapId:forest.activeMapId,carried:forest.carried,saveStatus:forest.saveStatus,loop:forest.loop,
+          scene:{drawCalls:forest.scene.drawCalls,triangles:forest.scene.triangles,shaderErrors:forest.scene.shaderErrors,
+            character:forest.scene.character}}:null,
+        shadow:window.__SHADOW_RULES_REVIEW__?.stats()??window.__SHADOW_REVIEW_ERROR__??null};
+    }).catch(()=>null);
     await page.screenshot({path:path.join(out,'failure.png'),timeout:15000}).catch(()=>{});
   }
 }finally{

@@ -16,6 +16,10 @@
 
 本机没有可启动的 Chromium。浏览器证据由本 PR 同一提交的 Character（含正式试衣间）、Creek、Ground、Cabin 和 Shared Shadow 等既有工作流生成，最终 head、run、图像审查和限制记录在 PR 说明中；上述 Node 几何和构建结果不替代新浏览器画面。试衣间候选样衣仍需显式配置；本次没有运行 Blender 或重做历史 24 套候选样衣。
 
+首轮线上 [Prototype 48345929252](https://github.com/StarObserverPro/home-of-woods/actions/runs/48345929252) 在同树合并提交 `308216d` 完成 79/79 核心检查、正式资产核验与构建。[木屋 portal](https://github.com/StarObserverPro/home-of-woods/actions/runs/48345929335/job/148452882945) 则分配到 `ubuntu26/20261207.23`，在 Playwright 系统依赖安装阶段无法找到多项字体包，尚未进入游戏。为固定此安装前提，本次实际触发、使用 `playwright install --with-deps` 的八个浏览器工作流改用 `ubuntu-24.04`；保留原测试命令、全部用例和证据上传。该环境失败不计作人物或画面失败，也不改写为验收通过。
+
+首轮 [Shared Shadow 48345929454](https://github.com/StarObserverPro/home-of-woods/actions/runs/48345929454) 在刷新后的林地恢复步骤超时，报告无页面错误。脚本原先把重新加载的预热／倒计时也放进 45 秒的携带物恢复等待；现在先分别等待正常入场和林地运行时就绪，并对加载、shader 和保存错误立即失败，再保留原 45 秒携带物检查、完整往返与阴影断言。失败报告补充实际入场阶段及林地快照。此修正与镜像固定均只涉及验证入口，人物、玩法和测试源码未再改变。
+
 ## 2026-12-09：本批集成验证
 
 本批以 #77 `3839b77` 接续 #72–#76，保留 #83 的断言维护，再组合 #78–#82 与已迁移到 #77 的 #69。各 PR 的检查仍归属于表中具体提交或运行；合并关系与实现范围见 [PR 协调](docs/scopes/forest-pr-coordination.md)。
