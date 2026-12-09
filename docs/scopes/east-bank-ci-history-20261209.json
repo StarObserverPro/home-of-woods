@@ -1,0 +1,1757 @@
+{
+  "observedAt": "2026-12-09T17:16:07Z",
+  "scope": {
+    "repository": "StarObserverPro/home-of-woods",
+    "workflow": ".github/workflows/east-bank-review.yml",
+    "latestRuns": 30,
+    "createdFrom": "2026-12-09T00:30:08Z",
+    "createdTo": "2026-12-09T16:37:17Z",
+    "uniqueHeads": 27,
+    "attempts": [
+      1
+    ]
+  },
+  "counts": {
+    "workflowConclusion": {
+      "success": 9,
+      "failure": 9,
+      "cancelled": 12
+    },
+    "jobs": {
+      "success": 30,
+      "failure": 11,
+      "cancelled": 17
+    },
+    "headGroups": {
+      "fullSuccess": 9,
+      "atLeastOneFailedJob": 11,
+      "incompleteOnly": 7
+    },
+    "travel": {
+      "success": 19,
+      "failure": 4,
+      "cancelled": 6
+    },
+    "haulMobile": {
+      "success": 11,
+      "failure": 7,
+      "cancelled": 11
+    },
+    "directFailures": {
+      "initialLoading60s": 4,
+      "reloadLoading60s": 1,
+      "interactionBudget900s": 6,
+      "installationFailure": 0,
+      "gameplayAssertionFailureObserved": 0
+    }
+  },
+  "limits": [
+    "30 recent pull_request workflow runs; heads, runner load and source changes are correlated. Rates are observed sample frequencies, not independent long-run reliability estimates.",
+    "17 cancelled jobs are censored, and a no-jobs cancelled duplicate exists. Cancelled workflows may still contain already-failed or successful jobs.",
+    "A wrapper exit-code assertion is not a bridge, inventory or route assertion. Hard deadlines can prevent the child from writing report.json; lack of console assertions is not proof of error-free runtime.",
+    "Product src/tests/public and East Bank script/wrapper/workflow are identical for 901a38e, de8956a and main 5bd0554; runtime scheduling and machine performance were not controlled or measured."
+  ],
+  "sameProductIdentity": {
+    "heads": [
+      "901a38e3fead730907c545ca80fce35007e1a903",
+      "de8956aec9ce50f74e310ad67fded788b0be28f8",
+      "5bd0554b90bb1d1b345dd5e6c7ed434f3265c5f4"
+    ],
+    "src": "07bc99a168f41701941ed1d0f92bb7f45874e311",
+    "tests": "1cd8d565053ab0b557123deae01f3cfa222717ed",
+    "public": "27f988cbe35ac1b4e5f452486e636a82e3d0d3b8",
+    "eastScript": "6c95b9a14bd7107548b91621b12e681990793763",
+    "eastWrapper": "fbcb535a98452e5fda00484030491bd122ea7826",
+    "eastWorkflow": "90de841bfda53d464eb253d9f98a7a92315cc7a4"
+  },
+  "runs": [
+    {
+      "id": 48351345347,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48351345347",
+      "head": "de8956aec9ce50f74e310ad67fded788b0be28f8",
+      "branch": "fix/formal-j01-acceptance",
+      "created": "2026-12-09T16:37:17Z",
+      "updated": "2026-12-09T16:52:42Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 148472456717,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "failure",
+          "started": "2026-12-09T16:37:21Z",
+          "completed": "2026-12-09T16:52:41Z",
+          "durationSeconds": 920,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        },
+        {
+          "id": 148472457385,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T16:37:21Z",
+          "completed": "2026-12-09T16:47:20Z",
+          "durationSeconds": 599,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48347911923,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48347911923",
+      "head": "901a38e3fead730907c545ca80fce35007e1a903",
+      "branch": "fix/formal-j01-acceptance",
+      "created": "2026-12-09T16:21:09Z",
+      "updated": "2026-12-09T16:32:24Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 148460283536,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T16:21:31Z",
+          "completed": "2026-12-09T16:32:23Z",
+          "durationSeconds": 652,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148460284293,
+          "name": "east-bank (travel)",
+          "conclusion": "failure",
+          "started": "2026-12-09T16:21:33Z",
+          "completed": "2026-12-09T16:23:51Z",
+          "durationSeconds": 138,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48345929293,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48345929293",
+      "head": "f8d79af31f5f833e3d3a62d89a37bcac4b7fe351",
+      "branch": "fix/formal-j01-acceptance",
+      "created": "2026-12-09T16:11:53Z",
+      "updated": "2026-12-09T16:21:29Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148452883393,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T16:11:57Z",
+          "completed": "2026-12-09T16:21:28Z",
+          "durationSeconds": 571,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        },
+        {
+          "id": 148452884238,
+          "name": "east-bank (travel)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T16:11:57Z",
+          "completed": "2026-12-09T16:21:26Z",
+          "durationSeconds": 569,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48329377789,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48329377789",
+      "head": "aa3bee2439823cabf34ee2d8439eeb7f084a64a4",
+      "branch": "codex/terrain-aware-close-rocks",
+      "created": "2026-12-09T14:53:20Z",
+      "updated": "2026-12-09T14:53:21Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": []
+    },
+    {
+      "id": 48329377725,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48329377725",
+      "head": "aa3bee2439823cabf34ee2d8439eeb7f084a64a4",
+      "branch": "codex/terrain-aware-close-rocks",
+      "created": "2026-12-09T14:53:20Z",
+      "updated": "2026-12-09T15:18:46Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 148393513452,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T15:08:37Z",
+          "completed": "2026-12-09T15:18:45Z",
+          "durationSeconds": 608,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148393514093,
+          "name": "east-bank (travel)",
+          "conclusion": "failure",
+          "started": "2026-12-09T15:10:40Z",
+          "completed": "2026-12-09T15:12:46Z",
+          "durationSeconds": 126,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48328546458,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48328546458",
+      "head": "40981d6d036505624fbaf8b9cf8a2fc03742a411",
+      "branch": "codex/forest-layer-4-channel-audit",
+      "created": "2026-12-09T14:49:19Z",
+      "updated": "2026-12-09T15:10:59Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148390278323,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T14:49:19Z",
+          "completed": "2026-12-09T15:10:57Z",
+          "durationSeconds": 1298,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148390279043,
+          "name": "east-bank (travel)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T14:49:19Z",
+          "completed": "2026-12-09T15:10:57Z",
+          "durationSeconds": 1298,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48328539748,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48328539748",
+      "head": "40981d6d036505624fbaf8b9cf8a2fc03742a411",
+      "branch": "codex/forest-layer-4-channel-audit",
+      "created": "2026-12-09T14:49:16Z",
+      "updated": "2026-12-09T15:08:10Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148390254376,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T14:57:31Z",
+          "completed": "2026-12-09T15:08:09Z",
+          "durationSeconds": 638,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        },
+        {
+          "id": 148390255004,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T14:50:49Z",
+          "completed": "2026-12-09T15:03:05Z",
+          "durationSeconds": 736,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48328146175,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48328146175",
+      "head": "98b9eecf410fa8697d245d7d3a5ad6e4e7174019",
+      "branch": "codex/forest-layer-2-3",
+      "created": "2026-12-09T14:47:18Z",
+      "updated": "2026-12-09T15:07:30Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148388830824,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T14:56:00Z",
+          "completed": "2026-12-09T15:05:40Z",
+          "durationSeconds": 580,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148388831568,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T14:59:21Z",
+          "completed": "2026-12-09T15:07:29Z",
+          "durationSeconds": 488,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48328142036,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48328142036",
+      "head": "98b9eecf410fa8697d245d7d3a5ad6e4e7174019",
+      "branch": "codex/forest-layer-2-3",
+      "created": "2026-12-09T14:47:17Z",
+      "updated": "2026-12-09T14:47:20Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148388807554,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T14:47:18Z",
+          "completed": "2026-12-09T14:47:19Z",
+          "durationSeconds": 1,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148388808113,
+          "name": "east-bank (travel)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T14:47:18Z",
+          "completed": "2026-12-09T14:47:19Z",
+          "durationSeconds": 1,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48327814498,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48327814498",
+      "head": "3746e0c9ae2cb90d44bcdbf39b6133cbf784714c",
+      "branch": "codex/forest-next-capsules",
+      "created": "2026-12-09T14:45:41Z",
+      "updated": "2026-12-09T15:02:38Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 148387628572,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T14:47:25Z",
+          "completed": "2026-12-09T15:02:38Z",
+          "durationSeconds": 913,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148387629116,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T14:47:25Z",
+          "completed": "2026-12-09T14:54:25Z",
+          "durationSeconds": 420,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48327075370,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48327075370",
+      "head": "0f45f0d1b15911f785516b8e5f973f1273e1abe5",
+      "branch": "codex/terrain-aware-close-rocks",
+      "created": "2026-12-09T14:42:11Z",
+      "updated": "2026-12-09T14:53:40Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148385010311,
+          "name": "east-bank (travel)",
+          "conclusion": "failure",
+          "started": "2026-12-09T14:42:14Z",
+          "completed": "2026-12-09T14:44:13Z",
+          "durationSeconds": 119,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        },
+        {
+          "id": 148385011086,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T14:42:14Z",
+          "completed": "2026-12-09T14:53:39Z",
+          "durationSeconds": 685,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48326634315,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48326634315",
+      "head": "3b02abfe1908ba82fd1c5aaab7cd4b7026f7dd09",
+      "branch": "codex/level-camera-view",
+      "created": "2026-12-09T14:40:04Z",
+      "updated": "2026-12-09T14:56:06Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 148383438847,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "failure",
+          "started": "2026-12-09T14:40:08Z",
+          "completed": "2026-12-09T14:56:05Z",
+          "durationSeconds": 957,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        },
+        {
+          "id": 148383439246,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T14:40:08Z",
+          "completed": "2026-12-09T14:51:14Z",
+          "durationSeconds": 666,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48236746509,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48236746509",
+      "head": "6a8ba0559de6ea43e9b2ae46e07bd05a0f9cce02",
+      "branch": "codex/forest-layer-4-exterior-rock-budget",
+      "created": "2026-12-09T05:32:07Z",
+      "updated": "2026-12-09T05:56:02Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 148073612839,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T05:39:34Z",
+          "completed": "2026-12-09T05:46:39Z",
+          "durationSeconds": 425,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148073613526,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "failure",
+          "started": "2026-12-09T05:40:02Z",
+          "completed": "2026-12-09T05:56:01Z",
+          "durationSeconds": 959,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48236636502,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48236636502",
+      "head": "d60be92657e05090953b81985c6233044c003f0c",
+      "branch": "codex/forest-layer-4-exterior-rock-budget",
+      "created": "2026-12-09T05:31:13Z",
+      "updated": "2026-12-09T05:32:08Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148073236987,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T05:31:14Z",
+          "completed": "2026-12-09T05:32:07Z",
+          "durationSeconds": 53,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148073237470,
+          "name": "east-bank (travel)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T05:31:14Z",
+          "completed": "2026-12-09T05:32:07Z",
+          "durationSeconds": 53,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48236387326,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48236387326",
+      "head": "32663e677242d7cad27055dad05bccf224d2600c",
+      "branch": "codex/forest-layer-4-canopy-air",
+      "created": "2026-12-09T05:29:23Z",
+      "updated": "2026-12-09T05:45:48Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 148072432417,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "failure",
+          "started": "2026-12-09T05:29:30Z",
+          "completed": "2026-12-09T05:45:24Z",
+          "durationSeconds": 954,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        },
+        {
+          "id": 148072432735,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T05:35:44Z",
+          "completed": "2026-12-09T05:45:47Z",
+          "durationSeconds": 603,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48236121550,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48236121550",
+      "head": "80a034a3febec066718a282c81ee5103abd1898a",
+      "branch": "codex/forest-layer-4-channel-audit",
+      "created": "2026-12-09T05:27:14Z",
+      "updated": "2026-12-09T05:43:24Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 148071533319,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T05:27:18Z",
+          "completed": "2026-12-09T05:38:19Z",
+          "durationSeconds": 661,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148071533742,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "failure",
+          "started": "2026-12-09T05:27:18Z",
+          "completed": "2026-12-09T05:43:24Z",
+          "durationSeconds": 966,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48235525179,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48235525179",
+      "head": "db605f3e8e003a6a74c379c7a76845c7ae205338",
+      "branch": "codex/forest-layer-4-wildlife",
+      "created": "2026-12-09T05:22:29Z",
+      "updated": "2026-12-09T05:38:28Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 148069522245,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "failure",
+          "started": "2026-12-09T05:22:32Z",
+          "completed": "2026-12-09T05:38:27Z",
+          "durationSeconds": 955,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        },
+        {
+          "id": 148069522611,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T05:22:32Z",
+          "completed": "2026-12-09T05:33:34Z",
+          "durationSeconds": 662,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48235354148,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48235354148",
+      "head": "76b712c44f8bf149222840105011220ee854cda8",
+      "branch": "codex/forest-layer-4-audio",
+      "created": "2026-12-09T05:21:11Z",
+      "updated": "2026-12-09T05:37:12Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "id": 148068956222,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T05:21:14Z",
+          "completed": "2026-12-09T05:32:30Z",
+          "durationSeconds": 676,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148068956566,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "failure",
+          "started": "2026-12-09T05:21:14Z",
+          "completed": "2026-12-09T05:37:11Z",
+          "durationSeconds": 957,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48231538227,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538227",
+      "head": "3839b77376e32a436e6441cf318af5c4d2a9ae00",
+      "branch": "codex/forest-layer-2-3",
+      "created": "2026-12-09T04:50:52Z",
+      "updated": "2026-12-09T05:00:17Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 148056320127,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T04:50:55Z",
+          "completed": "2026-12-09T04:58:32Z",
+          "durationSeconds": 457,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148056320401,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T04:50:55Z",
+          "completed": "2026-12-09T05:00:17Z",
+          "durationSeconds": 562,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48227525304,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48227525304",
+      "head": "b406d938936d123365faa27d6422ea803e360742",
+      "branch": "codex/forest-layer-2-3",
+      "created": "2026-12-09T04:18:53Z",
+      "updated": "2026-12-09T04:31:06Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 148042863821,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T04:18:57Z",
+          "completed": "2026-12-09T04:31:05Z",
+          "durationSeconds": 728,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148042864177,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T04:18:57Z",
+          "completed": "2026-12-09T04:27:54Z",
+          "durationSeconds": 537,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48222225860,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48222225860",
+      "head": "c24420c2a99e6ecb18747eb5f17c02833814aeff",
+      "branch": "codex/forest-layer-2-3",
+      "created": "2026-12-09T03:36:58Z",
+      "updated": "2026-12-09T03:47:32Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 148025131890,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T03:37:18Z",
+          "completed": "2026-12-09T03:45:37Z",
+          "durationSeconds": 499,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148025132361,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T03:37:17Z",
+          "completed": "2026-12-09T03:47:32Z",
+          "durationSeconds": 615,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48221366079,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48221366079",
+      "head": "768e27c87b623e56e0b4957eef28c33460c4c3af",
+      "branch": "codex/forest-layer-2-3",
+      "created": "2026-12-09T03:30:17Z",
+      "updated": "2026-12-09T03:37:15Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148022122874,
+          "name": "east-bank (travel)",
+          "conclusion": "failure",
+          "started": "2026-12-09T03:30:20Z",
+          "completed": "2026-12-09T03:33:21Z",
+          "durationSeconds": 181,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "failure"
+            }
+          ]
+        },
+        {
+          "id": 148022123347,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T03:30:20Z",
+          "completed": "2026-12-09T03:37:14Z",
+          "durationSeconds": 414,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48217445282,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48217445282",
+      "head": "97ac4c7e03641ac148ec616037f44e6a9a3080cb",
+      "branch": "codex/forest-layer-2-3",
+      "created": "2026-12-09T02:59:55Z",
+      "updated": "2026-12-09T03:08:27Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 148008952300,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T03:00:15Z",
+          "completed": "2026-12-09T03:08:11Z",
+          "durationSeconds": 476,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 148008952570,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T03:00:15Z",
+          "completed": "2026-12-09T03:08:26Z",
+          "durationSeconds": 491,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48217296881,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48217296881",
+      "head": "5dff17e2498466f1b27d42efe745df01b9fef9ab",
+      "branch": "codex/forest-layer-2-3",
+      "created": "2026-12-09T02:58:42Z",
+      "updated": "2026-12-09T03:00:13Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148008426710,
+          "name": "east-bank (travel)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T02:59:03Z",
+          "completed": "2026-12-09T03:00:12Z",
+          "durationSeconds": 69,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        },
+        {
+          "id": 148008426963,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T02:59:03Z",
+          "completed": "2026-12-09T03:00:11Z",
+          "durationSeconds": 68,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Install browser and fonts",
+              "conclusion": "cancelled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48216622973,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48216622973",
+      "head": "a5118e357e04258ab1bbdbc1ed6f7016c40c5f4b",
+      "branch": "codex/forest-layer-2-3",
+      "created": "2026-12-09T02:53:19Z",
+      "updated": "2026-12-09T02:59:00Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 148005993216,
+          "name": "east-bank (travel)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T02:53:22Z",
+          "completed": "2026-12-09T02:58:59Z",
+          "durationSeconds": 337,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        },
+        {
+          "id": 148005993525,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T02:53:22Z",
+          "completed": "2026-12-09T02:59:00Z",
+          "durationSeconds": 338,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48212472088,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48212472088",
+      "head": "63c574b93d4e719d1361f491d76f16a1121339e9",
+      "branch": "codex/forest-next-capsules",
+      "created": "2026-12-09T02:21:54Z",
+      "updated": "2026-12-09T02:37:03Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 147991889722,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T02:21:58Z",
+          "completed": "2026-12-09T02:37:02Z",
+          "durationSeconds": 904,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 147991889976,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T02:21:57Z",
+          "completed": "2026-12-09T02:29:31Z",
+          "durationSeconds": 454,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48210520680,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48210520680",
+      "head": "c0fcd20c6ef8cc56dc4e296803bd867d6b16b8ae",
+      "branch": "codex/forest-next-capsules",
+      "created": "2026-12-09T02:07:42Z",
+      "updated": "2026-12-09T02:20:22Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 147985382122,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T02:08:02Z",
+          "completed": "2026-12-09T02:19:53Z",
+          "durationSeconds": 711,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 147985382460,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T02:08:02Z",
+          "completed": "2026-12-09T02:20:22Z",
+          "durationSeconds": 740,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48209134082,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48209134082",
+      "head": "750d38ee6fe94be8f9dfa1d9f542078831fc0652",
+      "branch": "codex/forest-next-capsules",
+      "created": "2026-12-09T01:57:40Z",
+      "updated": "2026-12-09T02:07:59Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "cancelled",
+      "jobs": [
+        {
+          "id": 147980573722,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T01:57:44Z",
+          "completed": "2026-12-09T02:05:49Z",
+          "durationSeconds": 485,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 147980574000,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "cancelled",
+          "started": "2026-12-09T01:57:43Z",
+          "completed": "2026-12-09T02:07:59Z",
+          "durationSeconds": 616,
+          "failedOrCancelledSteps": [
+            {
+              "name": "Build, cross and haul through the live UI",
+              "conclusion": "cancelled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48198888256,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48198888256",
+      "head": "424abc98eb6e3ec7e1290d583023ffa68abf2960",
+      "branch": "codex/clay-forest-p1",
+      "created": "2026-12-09T00:45:38Z",
+      "updated": "2026-12-09T00:57:24Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 147945736441,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T00:45:41Z",
+          "completed": "2026-12-09T00:57:24Z",
+          "durationSeconds": 703,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 147945736971,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T00:45:41Z",
+          "completed": "2026-12-09T00:51:42Z",
+          "durationSeconds": 361,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    },
+    {
+      "id": 48196566345,
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48196566345",
+      "head": "8801075b74d1be21ad1dba27cf4bd949a2267fa0",
+      "branch": "codex/clay-forest-p1",
+      "created": "2026-12-09T00:30:08Z",
+      "updated": "2026-12-09T00:42:58Z",
+      "event": "pull_request",
+      "attempt": 1,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 147937974790,
+          "name": "east-bank (haul-mobile)",
+          "conclusion": "success",
+          "started": "2026-12-09T00:30:29Z",
+          "completed": "2026-12-09T00:42:57Z",
+          "durationSeconds": 748,
+          "failedOrCancelledSteps": []
+        },
+        {
+          "id": 147937975170,
+          "name": "east-bank (travel)",
+          "conclusion": "success",
+          "started": "2026-12-09T00:30:29Z",
+          "completed": "2026-12-09T00:42:10Z",
+          "durationSeconds": 701,
+          "failedOrCancelledSteps": []
+        }
+      ]
+    }
+  ],
+  "failures": [
+    {
+      "run": 48351345347,
+      "head": "de8956aec9ce50f74e310ad67fded788b0be28f8",
+      "job": 148472456717,
+      "name": "east-bank (haul-mobile)",
+      "type": "reload-loading-60s",
+      "lastEntryPhase": "frame",
+      "workflowDurationSec": 920,
+      "interactionBeforeErrorSec": 855.398,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "ac2bd20755dfd0e535132f2b11b9c3a84e216fcb",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48351345347/job/148472456717",
+      "phases": [
+        {
+          "at": "2026-12-09T16:39:28.1301101Z",
+          "secondsFromWrapperStart": 67.41,
+          "message": "READY felling 1280"
+        },
+        {
+          "at": "2026-12-09T16:42:21.5090695Z",
+          "secondsFromWrapperStart": 240.789,
+          "message": "FRAME desktop-east-carrying"
+        },
+        {
+          "at": "2026-12-09T16:45:09.5540285Z",
+          "secondsFromWrapperStart": 408.834,
+          "message": "FRAME desktop-hauling-over-bridge"
+        },
+        {
+          "at": "2026-12-09T16:50:51.9947888Z",
+          "secondsFromWrapperStart": 751.274,
+          "message": "FRAME desktop-home-partial-delivery"
+        },
+        {
+          "at": "2026-12-09T16:52:36.0773020Z",
+          "secondsFromWrapperStart": 855.357,
+          "message": "REPORT {\"flows\":[\"live eastern felling, one-log pickup, slowed physical haul across the bridge, and partial camp delivery preserve the remaining eastern batch\"],\"errors\":[],\"failedRequests\":[],\"frames\":3}"
+        },
+        {
+          "at": "2026-12-09T16:52:36.1187549Z",
+          "secondsFromWrapperStart": 855.398,
+          "message": "locator.waitFor: Timeout 60000ms exceeded."
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank.mjs:117",
+      "directFailure": "locator.waitFor: Timeout 60000ms exceeded while waiting for .loading to be hidden"
+    },
+    {
+      "run": 48347911923,
+      "head": "901a38e3fead730907c545ca80fce35007e1a903",
+      "job": 148460284293,
+      "name": "east-bank (travel)",
+      "type": "initial-loading-60s",
+      "lastEntryPhase": "frame",
+      "workflowDurationSec": 138,
+      "interactionBeforeErrorSec": 66.155,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "253bdd78f058266ed9859c58fefc4ae323457d0a",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48347911923/job/148460284293",
+      "phases": [
+        {
+          "at": "2026-12-09T16:23:46.3195862Z",
+          "secondsFromWrapperStart": 66.119,
+          "message": "REPORT {\"flows\":[],\"errors\":[],\"failedRequests\":[],\"frames\":0}"
+        },
+        {
+          "at": "2026-12-09T16:23:46.3555173Z",
+          "secondsFromWrapperStart": 66.155,
+          "message": "locator.waitFor: Timeout 60000ms exceeded."
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank.mjs:66",
+      "directFailure": "locator.waitFor: Timeout 60000ms exceeded while waiting for .loading to be hidden"
+    },
+    {
+      "run": 48329377725,
+      "head": "aa3bee2439823cabf34ee2d8439eeb7f084a64a4",
+      "job": 148393514093,
+      "name": "east-bank (travel)",
+      "type": "initial-loading-60s",
+      "lastEntryPhase": "frame",
+      "workflowDurationSec": 126,
+      "interactionBeforeErrorSec": 65.494,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "32ca39ea1d9dd8121bf32c350909fabd42c90864",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48329377725/job/148393514093",
+      "phases": [
+        {
+          "at": "2026-12-09T15:12:41.0173913Z",
+          "secondsFromWrapperStart": 65.312,
+          "message": "REPORT {\"flows\":[],\"errors\":[],\"failedRequests\":[],\"frames\":0}"
+        },
+        {
+          "at": "2026-12-09T15:12:41.1998732Z",
+          "secondsFromWrapperStart": 65.494,
+          "message": "locator.waitFor: Timeout 60000ms exceeded."
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank.mjs:66",
+      "directFailure": "locator.waitFor: Timeout 60000ms exceeded while waiting for .loading to be hidden"
+    },
+    {
+      "run": 48327075370,
+      "head": "0f45f0d1b15911f785516b8e5f973f1273e1abe5",
+      "job": 148385010311,
+      "name": "east-bank (travel)",
+      "type": "initial-loading-60s",
+      "lastEntryPhase": "frame",
+      "workflowDurationSec": 119,
+      "interactionBeforeErrorSec": 63.39,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "8d358ce942767b8d96aa96bde2adb289fb631230",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48327075370/job/148385010311",
+      "phases": [
+        {
+          "at": "2026-12-09T14:44:08.4928713Z",
+          "secondsFromWrapperStart": 63.358,
+          "message": "REPORT {\"flows\":[],\"errors\":[],\"failedRequests\":[],\"frames\":0}"
+        },
+        {
+          "at": "2026-12-09T14:44:08.5242798Z",
+          "secondsFromWrapperStart": 63.39,
+          "message": "locator.waitFor: Timeout 60000ms exceeded."
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank.mjs:66",
+      "directFailure": "locator.waitFor: Timeout 60000ms exceeded while waiting for .loading to be hidden"
+    },
+    {
+      "run": 48326634315,
+      "head": "3b02abfe1908ba82fd1c5aaab7cd4b7026f7dd09",
+      "job": 148383438847,
+      "name": "east-bank (haul-mobile)",
+      "type": "interaction-deadline-900s",
+      "workflowDurationSec": 957,
+      "interactionBeforeErrorSec": 901.637,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "2d31ce59c420d1b367f16ec57161c415a2c30c38",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48326634315/job/148383438847",
+      "phases": [
+        {
+          "at": "2026-12-09T14:42:03.7023001Z",
+          "secondsFromWrapperStart": 62.856,
+          "message": "READY felling 1280"
+        },
+        {
+          "at": "2026-12-09T14:45:13.1243198Z",
+          "secondsFromWrapperStart": 252.278,
+          "message": "FRAME desktop-east-carrying"
+        },
+        {
+          "at": "2026-12-09T14:47:14.0996367Z",
+          "secondsFromWrapperStart": 373.253,
+          "message": "FRAME desktop-hauling-over-bridge"
+        },
+        {
+          "at": "2026-12-09T14:50:45.0388541Z",
+          "secondsFromWrapperStart": 584.192,
+          "message": "FRAME desktop-home-partial-delivery"
+        },
+        {
+          "at": "2026-12-09T14:53:15.2643857Z",
+          "secondsFromWrapperStart": 734.418,
+          "message": "READY bridge 390"
+        },
+        {
+          "at": "2026-12-09T14:53:36.6991823Z",
+          "secondsFromWrapperStart": 755.853,
+          "message": "FRAME mobile-390-bridge-unbuilt"
+        },
+        {
+          "at": "2026-12-09T14:54:07.5014178Z",
+          "secondsFromWrapperStart": 786.655,
+          "message": "FRAME mobile-390-bridge-built"
+        },
+        {
+          "at": "2026-12-09T14:55:06.7443303Z",
+          "secondsFromWrapperStart": 845.898,
+          "message": "READY bridge 844"
+        },
+        {
+          "at": "2026-12-09T14:55:42.2474397Z",
+          "secondsFromWrapperStart": 881.401,
+          "message": "FRAME mobile-844-bridge-unbuilt"
+        },
+        {
+          "at": "2026-12-09T14:56:02.4839911Z",
+          "secondsFromWrapperStart": 901.637,
+          "message": "Error: East-bank interaction review exceeded 15 minutes"
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank-ci.mjs:108",
+      "directFailure": "East-bank interaction review exceeded 15 minutes"
+    },
+    {
+      "run": 48236746509,
+      "head": "6a8ba0559de6ea43e9b2ae46e07bd05a0f9cce02",
+      "job": 148073613526,
+      "name": "east-bank (haul-mobile)",
+      "type": "interaction-deadline-900s",
+      "workflowDurationSec": 959,
+      "interactionBeforeErrorSec": 901.759,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "621ba9c3318b0fe6087103eba5b364d895024218",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48236746509/job/148073613526",
+      "phases": [
+        {
+          "at": "2026-12-09T05:42:16.3909760Z",
+          "secondsFromWrapperStart": 81.351,
+          "message": "READY felling 1280"
+        },
+        {
+          "at": "2026-12-09T05:45:02.6079713Z",
+          "secondsFromWrapperStart": 247.568,
+          "message": "FRAME desktop-east-carrying"
+        },
+        {
+          "at": "2026-12-09T05:47:41.3245723Z",
+          "secondsFromWrapperStart": 406.285,
+          "message": "FRAME desktop-hauling-over-bridge"
+        },
+        {
+          "at": "2026-12-09T05:53:34.8629871Z",
+          "secondsFromWrapperStart": 759.823,
+          "message": "FRAME desktop-home-partial-delivery"
+        },
+        {
+          "at": "2026-12-09T05:55:56.7984350Z",
+          "secondsFromWrapperStart": 901.759,
+          "message": "Error: East-bank interaction review exceeded 15 minutes"
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank-ci.mjs:108",
+      "directFailure": "East-bank interaction review exceeded 15 minutes"
+    },
+    {
+      "run": 48236387326,
+      "head": "32663e677242d7cad27055dad05bccf224d2600c",
+      "job": 148072432417,
+      "name": "east-bank (haul-mobile)",
+      "type": "interaction-deadline-900s",
+      "workflowDurationSec": 954,
+      "interactionBeforeErrorSec": 901.632,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "ff583224121081e695e1f8fc3f15efe41e03708f",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48236387326/job/148072432417",
+      "phases": [
+        {
+          "at": "2026-12-09T05:31:21.1598160Z",
+          "secondsFromWrapperStart": 60.332,
+          "message": "READY felling 1280"
+        },
+        {
+          "at": "2026-12-09T05:34:06.1797873Z",
+          "secondsFromWrapperStart": 225.352,
+          "message": "FRAME desktop-east-carrying"
+        },
+        {
+          "at": "2026-12-09T05:36:48.4124388Z",
+          "secondsFromWrapperStart": 387.585,
+          "message": "FRAME desktop-hauling-over-bridge"
+        },
+        {
+          "at": "2026-12-09T05:42:28.9176269Z",
+          "secondsFromWrapperStart": 728.09,
+          "message": "FRAME desktop-home-partial-delivery"
+        },
+        {
+          "at": "2026-12-09T05:45:03.8106872Z",
+          "secondsFromWrapperStart": 882.983,
+          "message": "READY bridge 390"
+        },
+        {
+          "at": "2026-12-09T05:45:22.4591180Z",
+          "secondsFromWrapperStart": 901.632,
+          "message": "Error: East-bank interaction review exceeded 15 minutes"
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank-ci.mjs:108",
+      "directFailure": "East-bank interaction review exceeded 15 minutes"
+    },
+    {
+      "run": 48236121550,
+      "head": "80a034a3febec066718a282c81ee5103abd1898a",
+      "job": 148071533742,
+      "name": "east-bank (haul-mobile)",
+      "type": "interaction-deadline-900s",
+      "workflowDurationSec": 966,
+      "interactionBeforeErrorSec": 901.812,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "49fe6938dd8eba467601405421a35a9221f1ba42",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48236121550/job/148071533742",
+      "phases": [
+        {
+          "at": "2026-12-09T05:29:17.5230445Z",
+          "secondsFromWrapperStart": 60.332,
+          "message": "READY felling 1280"
+        },
+        {
+          "at": "2026-12-09T05:32:10.5166279Z",
+          "secondsFromWrapperStart": 233.325,
+          "message": "FRAME desktop-east-carrying"
+        },
+        {
+          "at": "2026-12-09T05:34:51.8957129Z",
+          "secondsFromWrapperStart": 394.704,
+          "message": "FRAME desktop-hauling-over-bridge"
+        },
+        {
+          "at": "2026-12-09T05:40:34.8306478Z",
+          "secondsFromWrapperStart": 737.639,
+          "message": "FRAME desktop-home-partial-delivery"
+        },
+        {
+          "at": "2026-12-09T05:43:17.2719003Z",
+          "secondsFromWrapperStart": 900.08,
+          "message": "READY bridge 390"
+        },
+        {
+          "at": "2026-12-09T05:43:19.0033560Z",
+          "secondsFromWrapperStart": 901.812,
+          "message": "Error: East-bank interaction review exceeded 15 minutes"
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank-ci.mjs:108",
+      "directFailure": "East-bank interaction review exceeded 15 minutes"
+    },
+    {
+      "run": 48235525179,
+      "head": "db605f3e8e003a6a74c379c7a76845c7ae205338",
+      "job": 148069522245,
+      "name": "east-bank (haul-mobile)",
+      "type": "interaction-deadline-900s",
+      "workflowDurationSec": 955,
+      "interactionBeforeErrorSec": 901.823,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "ae16ff6e78d56bff1c685f46c68e387ec4e5240f",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48235525179/job/148069522245",
+      "phases": [
+        {
+          "at": "2026-12-09T05:24:23.4308522Z",
+          "secondsFromWrapperStart": 60.055,
+          "message": "READY felling 1280"
+        },
+        {
+          "at": "2026-12-09T05:27:09.9687517Z",
+          "secondsFromWrapperStart": 226.593,
+          "message": "FRAME desktop-east-carrying"
+        },
+        {
+          "at": "2026-12-09T05:29:53.5462311Z",
+          "secondsFromWrapperStart": 390.171,
+          "message": "FRAME desktop-hauling-over-bridge"
+        },
+        {
+          "at": "2026-12-09T05:35:36.9544469Z",
+          "secondsFromWrapperStart": 733.579,
+          "message": "FRAME desktop-home-partial-delivery"
+        },
+        {
+          "at": "2026-12-09T05:38:16.0800326Z",
+          "secondsFromWrapperStart": 892.705,
+          "message": "READY bridge 390"
+        },
+        {
+          "at": "2026-12-09T05:38:25.1984819Z",
+          "secondsFromWrapperStart": 901.823,
+          "message": "Error: East-bank interaction review exceeded 15 minutes"
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank-ci.mjs:108",
+      "directFailure": "East-bank interaction review exceeded 15 minutes"
+    },
+    {
+      "run": 48235354148,
+      "head": "76b712c44f8bf149222840105011220ee854cda8",
+      "job": 148068956566,
+      "name": "east-bank (haul-mobile)",
+      "type": "interaction-deadline-900s",
+      "workflowDurationSec": 957,
+      "interactionBeforeErrorSec": 901.726,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "8cdc2d7b006783171f1ccbd3c87d84cdebf13699",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48235354148/job/148068956566",
+      "phases": [
+        {
+          "at": "2026-12-09T05:23:08.2278545Z",
+          "secondsFromWrapperStart": 61.243,
+          "message": "READY felling 1280"
+        },
+        {
+          "at": "2026-12-09T05:25:56.6492262Z",
+          "secondsFromWrapperStart": 229.665,
+          "message": "FRAME desktop-east-carrying"
+        },
+        {
+          "at": "2026-12-09T05:28:40.7456219Z",
+          "secondsFromWrapperStart": 393.761,
+          "message": "FRAME desktop-hauling-over-bridge"
+        },
+        {
+          "at": "2026-12-09T05:34:29.0772002Z",
+          "secondsFromWrapperStart": 742.093,
+          "message": "FRAME desktop-home-partial-delivery"
+        },
+        {
+          "at": "2026-12-09T05:37:08.7104225Z",
+          "secondsFromWrapperStart": 901.726,
+          "message": "Error: East-bank interaction review exceeded 15 minutes"
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank-ci.mjs:108",
+      "directFailure": "East-bank interaction review exceeded 15 minutes"
+    },
+    {
+      "run": 48221366079,
+      "head": "768e27c87b623e56e0b4957eef28c33460c4c3af",
+      "job": 148022122874,
+      "name": "east-bank (travel)",
+      "type": "initial-loading-60s",
+      "lastEntryPhase": "countdown",
+      "workflowDurationSec": 181,
+      "interactionBeforeErrorSec": 113.133,
+      "tests": [
+        "# tests 8",
+        "# pass 8",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "revision": "4ff3045a5367ba0e6f00a9a76719d64af4700846",
+      "url": "https://github.com/StarObserverPro/home-of-woods/actions/runs/48221366079/job/148022122874",
+      "phases": [
+        {
+          "at": "2026-12-09T03:33:16.6156961Z",
+          "secondsFromWrapperStart": 113.039,
+          "message": "REPORT {\"flows\":[],\"errors\":[],\"failedRequests\":[],\"frames\":0}"
+        },
+        {
+          "at": "2026-12-09T03:33:16.7098405Z",
+          "secondsFromWrapperStart": 113.133,
+          "message": "locator.waitFor: Timeout 60000ms exceeded."
+        }
+      ],
+      "testsPassed": 8,
+      "sourceScriptLine": "east-bank.mjs:66",
+      "directFailure": "locator.waitFor: Timeout 60000ms exceeded while waiting for .loading to be hidden"
+    }
+  ],
+  "contrasts": {
+    "sameSource901Haul": [
+      {
+        "at": "2026-12-09T16:22:58.8124343Z",
+        "secondsFromWrapperStart": 45.108,
+        "message": "READY felling 1280"
+      },
+      {
+        "at": "2026-12-09T16:24:22.3594557Z",
+        "secondsFromWrapperStart": 128.655,
+        "message": "FRAME desktop-east-carrying"
+      },
+      {
+        "at": "2026-12-09T16:25:42.2752968Z",
+        "secondsFromWrapperStart": 208.571,
+        "message": "FRAME desktop-hauling-over-bridge"
+      },
+      {
+        "at": "2026-12-09T16:28:33.6824921Z",
+        "secondsFromWrapperStart": 379.978,
+        "message": "FRAME desktop-home-partial-delivery"
+      },
+      {
+        "at": "2026-12-09T16:30:26.4887997Z",
+        "secondsFromWrapperStart": 492.784,
+        "message": "READY bridge 390"
+      },
+      {
+        "at": "2026-12-09T16:30:36.3950087Z",
+        "secondsFromWrapperStart": 502.691,
+        "message": "FRAME mobile-390-bridge-unbuilt"
+      },
+      {
+        "at": "2026-12-09T16:30:51.3267099Z",
+        "secondsFromWrapperStart": 517.622,
+        "message": "FRAME mobile-390-bridge-built"
+      },
+      {
+        "at": "2026-12-09T16:31:44.2624449Z",
+        "secondsFromWrapperStart": 570.558,
+        "message": "READY bridge 844"
+      },
+      {
+        "at": "2026-12-09T16:31:57.5171345Z",
+        "secondsFromWrapperStart": 583.813,
+        "message": "FRAME mobile-844-bridge-unbuilt"
+      },
+      {
+        "at": "2026-12-09T16:32:18.3048562Z",
+        "secondsFromWrapperStart": 604.6,
+        "message": "FRAME mobile-844-bridge-built"
+      },
+      {
+        "at": "2026-12-09T16:32:18.3247295Z",
+        "secondsFromWrapperStart": 604.62,
+        "message": "REPORT {\"flows\":[\"live eastern felling, one-log pickup, slowed physical haul across the bridge, and partial camp delivery preserve the remaining eastern batch\",\"browser refresh restores bridge construction and undelivered eastern timber\",\"390×844 touch and 844×390 landscape layouts expose the same construction action with a 44px target\"],\"errors\":[],\"failedRequests\":[],\"frames\":7}"
+      },
+      {
+        "at": "2026-12-09T16:32:18.4035607Z",
+        "secondsFromWrapperStart": 604.699,
+        "message": "East-bank haul-mobile review passed: 3 flows, 7 frames at 253bdd78f058266ed9859c58fefc4ae323457d0a"
+      }
+    ],
+    "sameSourceDeHaul": [
+      {
+        "at": "2026-12-09T16:39:28.1301101Z",
+        "secondsFromWrapperStart": 67.41,
+        "message": "READY felling 1280"
+      },
+      {
+        "at": "2026-12-09T16:42:21.5090695Z",
+        "secondsFromWrapperStart": 240.789,
+        "message": "FRAME desktop-east-carrying"
+      },
+      {
+        "at": "2026-12-09T16:45:09.5540285Z",
+        "secondsFromWrapperStart": 408.834,
+        "message": "FRAME desktop-hauling-over-bridge"
+      },
+      {
+        "at": "2026-12-09T16:50:51.9947888Z",
+        "secondsFromWrapperStart": 751.274,
+        "message": "FRAME desktop-home-partial-delivery"
+      },
+      {
+        "at": "2026-12-09T16:52:36.0773020Z",
+        "secondsFromWrapperStart": 855.357,
+        "message": "REPORT {\"flows\":[\"live eastern felling, one-log pickup, slowed physical haul across the bridge, and partial camp delivery preserve the remaining eastern batch\"],\"errors\":[],\"failedRequests\":[],\"frames\":3}"
+      },
+      {
+        "at": "2026-12-09T16:52:36.1187549Z",
+        "secondsFromWrapperStart": 855.398,
+        "message": "locator.waitFor: Timeout 60000ms exceeded."
+      }
+    ],
+    "oldSuccessful77Haul": [
+      {
+        "at": "2026-12-09T04:52:06.5487898Z",
+        "secondsFromWrapperStart": 34.329,
+        "message": "READY felling 1280"
+      },
+      {
+        "at": "2026-12-09T04:53:20.8462433Z",
+        "secondsFromWrapperStart": 108.627,
+        "message": "FRAME desktop-east-carrying"
+      },
+      {
+        "at": "2026-12-09T04:54:36.8186659Z",
+        "secondsFromWrapperStart": 184.599,
+        "message": "FRAME desktop-hauling-over-bridge"
+      },
+      {
+        "at": "2026-12-09T04:57:18.7545333Z",
+        "secondsFromWrapperStart": 346.535,
+        "message": "FRAME desktop-home-partial-delivery"
+      },
+      {
+        "at": "2026-12-09T04:58:43.6070394Z",
+        "secondsFromWrapperStart": 431.388,
+        "message": "READY bridge 390"
+      },
+      {
+        "at": "2026-12-09T04:58:53.4367210Z",
+        "secondsFromWrapperStart": 441.217,
+        "message": "FRAME mobile-390-bridge-unbuilt"
+      },
+      {
+        "at": "2026-12-09T04:59:06.3831629Z",
+        "secondsFromWrapperStart": 454.164,
+        "message": "FRAME mobile-390-bridge-built"
+      },
+      {
+        "at": "2026-12-09T04:59:41.9525592Z",
+        "secondsFromWrapperStart": 489.733,
+        "message": "READY bridge 844"
+      },
+      {
+        "at": "2026-12-09T04:59:53.7905407Z",
+        "secondsFromWrapperStart": 501.571,
+        "message": "FRAME mobile-844-bridge-unbuilt"
+      },
+      {
+        "at": "2026-12-09T05:00:12.4944778Z",
+        "secondsFromWrapperStart": 520.275,
+        "message": "FRAME mobile-844-bridge-built"
+      },
+      {
+        "at": "2026-12-09T05:00:12.5090603Z",
+        "secondsFromWrapperStart": 520.29,
+        "message": "REPORT {\"flows\":[\"live eastern felling, one-log pickup, slowed physical haul across the bridge, and partial camp delivery preserve the remaining eastern batch\",\"browser refresh restores bridge construction and undelivered eastern timber\",\"390×844 touch and 844×390 landscape layouts expose the same construction action with a 44px target\"],\"errors\":[],\"failedRequests\":[],\"frames\":7}"
+      },
+      {
+        "at": "2026-12-09T05:00:12.5888299Z",
+        "secondsFromWrapperStart": 520.369,
+        "message": "East-bank haul-mobile review passed: 3 flows, 7 frames at 6c9bf5b12a4ce2688b275b7f0266b0cb1d18697e"
+      }
+    ]
+  }
+}

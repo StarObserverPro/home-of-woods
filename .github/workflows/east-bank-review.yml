@@ -3,8 +3,16 @@ on:
   pull_request:
     paths:
       - 'src/**'
-      - 'tests/east-bank.test.ts'
+      - 'public/assets/**'
+      - 'tests/east-bank*.ts'
+      - 'tests/east-bank*.mjs'
+      - 'tests/local-character-fixture.ts'
+      - 'tests/glb-fixtures.ts'
+      - 'tests/seated-geometry.ts'
       - 'tools/verification/east-bank*.mjs'
+      - 'tools/verification/actor-reference.mjs'
+      - 'index.html'
+      - '.nvmrc'
       - 'package.json'
       - 'package-lock.json'
       - 'vite.config.*'
@@ -16,15 +24,54 @@ concurrency:
   group: east-bank-review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      flows: ${{ steps.scope.outputs.flows }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Verify conservative change selection
+        run: node --test tests/east-bank-plan.test.mjs
+      - name: Select the required east-bank groups
+        id: scope
+        env:
+          EAST_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EAST_HEAD_SHA: ${{ github.sha }}
+          EAST_EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EAST_EVENT" = "workflow_dispatch" ]; then
+            node tools/verification/east-bank-plan.mjs --manual --head "$EAST_HEAD_SHA" --output east-bank-plan.json
+          else
+            node tools/verification/east-bank-plan.mjs --base "$EAST_BASE_SHA" --head "$EAST_HEAD_SHA" --output east-bank-plan.json
+          fi
+      - name: Keep the change classification and reasons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: east-bank-check-plan
+          path: east-bank-plan.json
+          if-no-files-found: warn
+          retention-days: 7
   east-bank:
+    needs: plan
     # Keep Playwright system dependencies on a reproducible Ubuntu image.
     # ubuntu26/20261207.23 could not resolve the required font packages.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Allow bounded installation plus the unchanged 15-minute interaction run
+    # and evidence upload. Run 48364029707 needed 5m32s just for installation.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        flow: [travel, haul-mobile]
+        flow: ${{ fromJSON(needs.plan.outputs.flows) }}
     env:
       EVIDENCE_DIR: /tmp/how-east-bank-evidence
       TEST_FLOW: ${{ matrix.flow }}
@@ -37,10 +84,13 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
-      - name: East-bank domain checks
-        run: node --experimental-strip-types --test tests/east-bank.test.ts
+      - name: East-bank behavior and verification contracts
+        run: |
+          node --test tests/east-bank*.test.mjs
+          node --experimental-strip-types --test tests/east-bank.test.ts
       - run: npm run build
       - name: Install browser and fonts
+        timeout-minutes: 8
         run: |
           npx playwright install --with-deps chromium
           sudo apt-get install -y fonts-noto-cjk

@@ -7,13 +7,13 @@ import os from 'node:os';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
+import {coverage,casesForFlow,assertCoverage} from './east-bank-contract.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const origin='http://127.0.0.1:5187',cdp='http://127.0.0.1:9333';
 const out=path.resolve(process.env.EVIDENCE_DIR??'/tmp/how-east-bank-evidence');
 const playwrightModule=process.env.PLAYWRIGHT_MODULE??'playwright';
 const flow=process.env.TEST_FLOW??'all';
-const coverage={all:{flows:6,frames:13},travel:{flows:3,frames:6},'haul-mobile':{flows:3,frames:7}};
 const abort=new AbortController(),children=[];
 const report={result:'running',startedAt:new Date().toISOString(),origin,cdp,flow,sourceRevision:null};
 let profile;
@@ -79,8 +79,9 @@ async function stop(record){
 }
 
 try{
-  assert.ok(Object.hasOwn(coverage,flow),'TEST_FLOW must be all, travel or haul-mobile');
-  report.sourceRevision=process.env.SOURCE_REVISION??execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  report.selectedCases=casesForFlow(flow);
+  report.sourceRevision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  if(process.env.SOURCE_REVISION)assert.equal(process.env.SOURCE_REVISION,report.sourceRevision,'The requested evidence revision must match the actual checkout');
   fs.accessSync(path.join(root,'tools/verification/east-bank.mjs'));
   const {chromium}=await import(playwrightModule);
   await freePort(5187);await freePort(9333);
@@ -111,15 +112,17 @@ try{
   const evidence=JSON.parse(fs.readFileSync(path.join(out,'report.json'),'utf8'));
   assert.equal(evidence.sourceRevision,report.sourceRevision);
   assert.equal(evidence.result,'passed');
-  assert.equal(evidence.flows.length,coverage[flow].flows,`Every ${flow} interaction flow must finish`);
-  assert.equal(evidence.frames.length,coverage[flow].frames,`All ${flow} review frames must be captured`);
+  assertCoverage(flow,evidence);
   assert.deepEqual(evidence.errors,[]);assert.deepEqual(evidence.failedRequests,[]);
   for(const frame of evidence.frames){
     assert.equal(frame.shaderErrors,0,`${frame.name}: shader errors`);
+    assert.equal(frame.contextLost,false,`${frame.name}: WebGL context`);
+    assert.equal(frame.character?.model,'J01 林工',`${frame.name}: formal player`);
+    assert.ok(frame.character.localPlayer?.stride,`${frame.name}: fitted native locomotion`);
     assert.ok(frame.drawCalls>0&&frame.triangles>0,`${frame.name}: no rendered scene`);
   }
-  report.result='passed';report.flows=evidence.flows.length;report.frames=evidence.frames.length;
-  console.log(`East-bank ${flow} review passed: ${report.flows} flows, ${report.frames} frames at ${report.sourceRevision}`);
+  report.result='passed';report.cases=evidence.cases.map(value=>({id:value.id,status:value.status}));report.frames=coverage[flow].frames;
+  console.log(`East-bank ${flow} review passed: ${report.cases.length} cases, ${report.frames} frames at ${report.sourceRevision}`);
 }catch(error){
   report.result='failed';report.failure=String(error);report.stack=error.stack;
   console.error(error);process.exitCode=1;
@@ -132,6 +135,7 @@ try{
     (report.cleanupErrors??=[]).push(`browser profile: ${error}`);process.exitCode=1;report.result='failed';
   }
   report.finishedAt=new Date().toISOString();
-  fs.writeFileSync(path.join(out,'runner-report.json'),JSON.stringify(report,null,2));
+  const filename=path.join(out,'runner-report.json');
+  fs.writeFileSync(filename+'.tmp',JSON.stringify(report,null,2));fs.renameSync(filename+'.tmp',filename);
   process.removeListener('SIGINT',onInt);process.removeListener('SIGTERM',onTerm);
 }
