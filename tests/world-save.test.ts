@@ -16,6 +16,7 @@ import { makeTrees, makeColliders } from '../src/world/layout.ts';
 import { RUNTIME_MODELS } from '../src/content/assets.ts';
 import { GATHERABLES } from '../src/content/gatherables.ts';
 import { FORESTRY } from '../src/content/forestry.ts';
+import { canStand, canWalkSegment, move } from '../src/domain/navigation.ts';
 
 const context = createSaveContext(), trees = makeTrees(), blockers = makeColliders(trees);
 const meta = { sequence: 1, savedAt: 123.5 };
@@ -60,6 +61,15 @@ test('a pending collection resumes its frozen result and settles once through re
   const ctx = createSaveContext(trees, registry), state = createState(), source = [...registry.sources.values()][0];
   state.player = { ...state.player, x: source.x - 1, z: source.z }; state.selected = source.sourceId;
   assert.ok(beginGather(state, source.sourceId, registry, blockers).ok);
+  // Being one unit from a source is no longer an implicit guarantee of clear contact.
+  // Complete the registered approach through real movement before timing the action.
+  for(const target of [...state.route]){
+    assert.equal(canWalkSegment(state.player,target,blockers),true);
+    const next=move(state.player,target.x-state.player.x,target.z-state.player.z,blockers);
+    assert.ok(Math.hypot(next.x-target.x,next.z-target.z)<1e-8,'the action stand is actually reachable');
+    assert.equal(canStand(next,blockers),true);
+    Object.assign(state.player,next);state.route.shift();
+  }
   advancePlayerGather(state, registry, blockers); state.time = 1; advancePlayerGather(state, registry, blockers);
   const loaded = await roundtrip(state, ctx);
   assert.equal(loaded.gathering.action!.phase, 'performing'); assert.equal(loaded.gathering.action!.progress, .5);

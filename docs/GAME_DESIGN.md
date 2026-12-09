@@ -2,7 +2,7 @@
 
 用户后续决定已授权天气与木材湿度回接。当前游戏支持晴、阴、雨、雪及自动轮换，强度调节完整范围内的密度；露天与遮雨木料有不同湿度，精细木作按实际选料湿度增加工时，存取保湿。该有限切片的范围和实际验证见 [天气回接记录](scopes/running-selection-weather.md)。
 
-基线 ID：**HOW-BASELINE-1.0**；批准日期：2026-10-29。基线 PR #2 已合并为 d22ac56。2026-10-30，用户明确允许将冻结的 R4 成果回接主体并准备实现 PR；代码和选定资产现已进入实现工作分支，已通过 PR #3/#4 合并至 main，未部署。实施范围和阶段状态见 [MILESTONES](MILESTONES.md)。
+基线 ID：**HOW-BASELINE-1.0**；批准日期：2026-10-29。基线 PR #2 已合并为 d22ac56。2026-10-30 的 R4 接入通过 PR #3/#4 合并，以下保留其来源与阶段范围；当时的发布状态不代表今日部署状态。当前实现与阶段边界见 [MILESTONES](MILESTONES.md)，当前 main 与后续在途功能的边界见 [预清理范围](scopes/docs-assertion-precleanup.md)。
 
 本基线 PR 之前的初步试稿与旧原型均失效为产品依据。旧代码或资源需按本版重新准入与验收，旧完成结论不继承。此规则覆盖早期种田循环、美术样式、布局、示例数值和截图。
 
@@ -14,9 +14,9 @@
 
 2026-11-05：PR25/26 营地生活的代表范围已获授权回接本地主体，包含普通住房物件、参数家具装配、真实扫叶/原物神谕、饮食与生活日、坐读及持物恢复。当前合同与主线验证统一见 [营地生活接入](CAMP_LIFE_INTEGRATION.md)；以下 R4 段落保留阶段来源，完整 M1/M2 仍按各自验收条件判断。
 
-当前实现为 M0 可行走山谷，加上用户本轮要求的有限采伐交互：统一地表、营地与破屋、针阔两类经营树、受保护巨木、角色移动与碰撞、选树与镜头、透明 HUD，以及明确开始的挥斧、倒树、树桩和原位换代。R4 同时加入规划地被色块、PNW 启发的原创雪山、白昼天光和河水表现。
+2026-10-30 的 R4 切片包括 M0 可行走山谷和有限采伐交互：统一地表、营地与破屋、针阔两类经营树、受保护巨木、角色移动与碰撞、选树与镜头、透明 HUD，以及明确开始的挥斧、倒树、树桩和原位换代。R4 同时加入规划地被色块、PNW 启发的原创雪山、白昼天光和河水表现。这是早期范围，后续已经接入的衣装、生活、林地和修缮由各模块合同维护。
 
-冻结 R4 的工程检查、实机截图、操作录像及资源循环记录位于 [evidence/r4](../evidence/r4/)，版本由 [source-freeze.json](../evidence/r4/source-freeze.json) 标识。回接授权与原文件清单记录在 [integration/intake.json](../evidence/integration/intake.json)；工作分支的最终检查另存 evidence/integration，结论统一维护于 [VERIFICATION](../VERIFICATION.md)。沙盒原证据不自动成为回接后修改的通过结论。
+冻结 R4 的工程检查、实机截图、操作录像及资源循环记录由 [evidence/r4](../evidence/r4/) 索引，版本由 [source-freeze.json](../evidence/r4/source-freeze.json) 标识。回接授权与原文件清单保留在固定历史提交的 [integration/intake.json](https://github.com/StarObserverPro/home-of-woods/blob/5911ac2fdf3ca25615a8292180207ef3ead9f758/evidence/integration/intake.json)；早期回接检查归属于同版本的 evidence/integration。当前工程入口统一见 [VERIFICATION](../VERIFICATION.md)，沙盒原证据不自动成为回接后修改的通过结论。
 
 有限采伐提供资格校验、短暂预留、一次结算、原树位补生与同一会话内的状态保留。2026-10-30 采集支线另接入落枝堆、蘑菇簇及最小库存，恢复契约可用而正式调度未启用，见 [GATHERING_GUIDE](GATHERING_GUIDE.md)。现有世界已整体持久化；当前已有有限营地制作、炊食、行商与原物神谕，完整修屋、森林季节经营及完整 M1/M2 仍按对应阶段条件验收。
 
