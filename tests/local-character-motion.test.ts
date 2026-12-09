@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {hasLocalCharacter,localCharacterGLTF,localCharacterModels} from './local-character-fixture.ts';
+import {localCharacterGLTF,localCharacterModels} from './local-character-fixture.ts';
 import {createJ01Player} from '../src/scene/j01-player.ts';
 import {createActor} from '../src/scene/actions/actor.js';
 import {createShoeSoles} from '../src/scene/character-soles.ts';
@@ -16,7 +16,7 @@ import type {CampGatherWork} from '../src/scene/camp-gather-work.ts';
 
 const vector=()=>new THREE.Vector3();
 
-test('actual J01 gait keeps knees forward without changing leg lengths or boot contacts', {skip:!hasLocalCharacter},async()=>{
+test('actual J01 gait keeps knees forward without changing leg lengths or boot contacts',async()=>{
   const {resources,models}=await localCharacterModels(),player=new THREE.Group();
   player.scale.setScalar(1.5);
   const source=models.clone('ranger'),driver=createActor(models.templates.get('ranger')!,models.animations.get('motions')!);
@@ -61,7 +61,7 @@ test('actual J01 gait keeps knees forward without changing leg lengths or boot c
   }finally{native.dispose();driver.dispose();resources.dispose();}
 });
 
-test('actual J01 arms and legs retain a finite bend plane for collinear and root targets', {skip:!hasLocalCharacter},async()=>{
+test('actual J01 arms and legs retain a finite bend plane for collinear and root targets',async()=>{
   const gltf=await localCharacterGLTF(),root=new THREE.Group();root.scale.setScalar(2.325);root.rotation.y=-Math.PI/2;root.add(gltf.scene);
   const bones=new Map<string,THREE.Bone>();root.traverse(bone=>{if(bone instanceof THREE.Bone)bones.set(bone.name,bone);});
   const saved=[...bones.values()].map(bone=>({bone,p:bone.position.clone(),q:bone.quaternion.clone()}));
@@ -86,7 +86,7 @@ test('actual J01 arms and legs retain a finite bend plane for collinear and root
   }
 });
 
-test('the local scene adapter keeps work, pickup and sitting grounded through acquisition and exit', {skip:!hasLocalCharacter},async()=>{
+test('the local scene adapter keeps work, pickup and sitting grounded through acquisition and exit',async()=>{
   let pickupWork:CampGatherWork|undefined;
   const {resources,models}=await localCharacterModels(),actor=createCharacters(resources,models,[],new Map(),()=>pickupWork);
   const state=createState([]),native=actor.player.getObjectByName('J01 林工')!;

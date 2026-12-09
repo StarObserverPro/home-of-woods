@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {hasLocalCharacter,localCharacterGLTF,localCharacterModels} from './local-character-fixture.ts';
+import {localCharacterGLTF,localCharacterModels} from './local-character-fixture.ts';
 import {createJ01UpperBody} from '../src/scene/j01-upper-body.ts';
 import {createJ01Player} from '../src/scene/j01-player.ts';
 import {createCharacters} from '../src/scene/characters.ts';
@@ -11,7 +11,6 @@ import {diningReadingSpot} from '../src/domain/housing.ts';
 import {WORKBENCH} from '../src/content/workshop.ts';
 import {interactNpcVisit,tickNpcVisit} from '../src/domain/npc-visit.ts';
 
-const localOnly={skip:!hasLocalCharacter&&'Requires the fitted local worker via J01_MODEL_PATH'};
 const vector=()=>new THREE.Vector3(),quaternion=()=>new THREE.Quaternion();
 const radians=THREE.MathUtils.degToRad;
 const sides=['l','r'] as const;
@@ -42,7 +41,7 @@ function measurements(actor:THREE.Object3D,bones:ReadonlyMap<string,THREE.Bone>)
   };
 }
 
-test('the fitted worker keeps arm room while retaining its captured swing, elbow bends and lower body',localOnly,async()=>{
+test('the fitted worker keeps arm room while retaining its captured swing, elbow bends and lower body',async()=>{
   const gltf=await localCharacterGLTF(),root=new THREE.Group();root.rotation.y=-Math.PI/2;root.scale.setScalar(2.325);root.add(gltf.scene);
   const bones=boneMap(gltf.scene),read=measurements(gltf.scene,bones),owner=createJ01UpperBody(gltf.scene,bones)!;
   const mixer=new THREE.AnimationMixer(gltf.scene);
@@ -84,7 +83,7 @@ test('the fitted worker keeps arm room while retaining its captured swing, elbow
   owner.reset();mixer.stopAllAction();mixer.uncacheRoot(gltf.scene);
 });
 
-test('shoulder room and walking head posture follow the body frame across heading and scale',localOnly,async()=>{
+test('shoulder room and walking head posture follow the body frame across heading and scale',async()=>{
   const gltf=await localCharacterGLTF(),root=new THREE.Group();root.add(gltf.scene);
   const bones=boneMap(gltf.scene),read=measurements(gltf.scene,bones),owner=createJ01UpperBody(gltf.scene,bones)!,mixer=new THREE.AnimationMixer(gltf.scene);
   const clip=gltf.animations.find(clip=>clip.name===gltf.scene.userData.j01Gait.clips.walk.name)!,action=mixer.clipAction(clip).play();
@@ -101,7 +100,7 @@ test('shoulder room and walking head posture follow the body frame across headin
   owner.reset();mixer.stopAllAction();mixer.uncacheRoot(gltf.scene);
 });
 
-test('the native owner restores repeated samples without treating gesture suppression as a new body pose',localOnly,async()=>{
+test('the native owner restores repeated samples without treating gesture suppression as a new body pose',async()=>{
   const {resources,models}=await localCharacterModels(),player=new THREE.Group();player.scale.setScalar(1.5);
   const source=models.clone('ranger'),procedural=createActor(models.templates.get('ranger')!,models.animations.get('motions')!);procedural.root.scale.setScalar(1);player.add(source,procedural.root);
   const native=createJ01Player(resources,models,player,[source,procedural.body])!,bones=boneMap(native.root);
@@ -132,7 +131,7 @@ test('the native owner restores repeated samples without treating gesture suppre
   }finally{native.dispose();procedural.dispose();resources.dispose();}
 });
 
-test('the scene restores relaxed arms after seated and two-hand work contacts',localOnly,async()=>{
+test('the scene restores relaxed arms after seated and two-hand work contacts',async()=>{
   const {resources,models}=await localCharacterModels(),actor=createCharacters(resources,models,[],new Map(),()=>undefined),state=createState([]);
   const native=actor.player.getObjectByName('J01 林工')!,bones=boneMap(native),read=measurements(native,bones);
   const tick=(time:number)=>{state.time=30+time;actor.update(state,false,time);actor.present(time,false,false);return actor.stats().localPlayer!;};

@@ -4,10 +4,9 @@ import * as THREE from 'three';
 import {buildExpeditionActor} from '../src/scene/expedition-actor.ts';
 import {Resources} from '../src/scene/resources.ts';
 import {parseGeometryFile} from './glb-fixtures.ts';
-import {hasLocalCharacter,localCharacterGLTF} from './local-character-fixture.ts';
+import {localCharacterGLTF} from './local-character-fixture.ts';
 
-test('the real local worker and carried wood turn together without snapping to the input heading',
-  {skip:!hasLocalCharacter&&'Requires the private fitted worker via J01_MODEL_PATH'},async()=>{
+test('the real local worker and carried wood turn together without snapping to the input heading',async()=>{
   const [player,motions,j01]=await Promise.all([
     parseGeometryFile('public/assets/characters/player.glb'),
     parseGeometryFile('public/assets/characters/motions.glb'),localCharacterGLTF(),

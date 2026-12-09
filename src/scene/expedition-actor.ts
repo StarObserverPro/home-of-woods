@@ -41,12 +41,11 @@ function ownModel(owner:Resources,asset:GLTF){
   return asset;
 }
 
-/** Use the same admitted local player and authored motion as the camp, with KayKit as fallback. */
+/** Use the same published player and authored motion as the camp; KayKit remains the action driver. */
 export async function createExpeditionActor(owner:Resources,appearance?:ExpeditionAppearance){
   const loader = new GLTFLoader();
   const get=(url:string)=>loader.loadAsync(url).then(asset=>ownModel(owner,asset));
-  const local=loadLocalCharacter(loader,LOCAL_PLAYER.model).then(asset=>asset&&ownModel(owner,asset))
-    .catch(error=>{console.warn('Local expedition character unavailable',error);return null;});
+  const local=loadLocalCharacter(loader,LOCAL_PLAYER.model).then(asset=>asset&&ownModel(owner,asset));
   const [player,motions,mushrooms,branches,j01,fieldPack,fieldScarf]=await Promise.all([
     get('/assets/characters/player.glb'),get('/assets/characters/motions.glb'),
     get('/assets/gathering/mushrooms.glb'),get('/assets/gathering/branches.glb'),local,
@@ -70,6 +69,7 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
   },root,[body]):null;
   const local=configured?.walkSpeed&&configured?.runSpeed?configured:null;
   if(configured&&!local)configured.dispose();
+  if(asset&&!local)throw new Error('J01 character cannot initialize its fitted locomotion');
   const walkSpeed=local?.walkSpeed??3.8,runSpeed=local?.runSpeed??6.08;
   const reducedMotion=appearance?.reducedMotion??globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
   const footing=local?null:createRangerFooting(root,body);

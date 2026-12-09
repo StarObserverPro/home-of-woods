@@ -112,14 +112,16 @@ export class Models {
         },
       };
     });
-    const local = import.meta.env?.DEV ? LOCAL_CHARACTER_MODELS.map(name => ({name,load:async () => {
+    const characterModels = import.meta.env?.DEV ? LOCAL_CHARACTER_MODELS : [LOCAL_PLAYER.model];
+    const local = characterModels.map(name => ({name,load:async () => {
       try {
         const model=await loadLocalCharacter(loader,name,this.loadAbort.signal);
         if(model)register(name,model);
       } catch (error) {
+        if(name===LOCAL_PLAYER.model)throw error;
         if (!this.loadAbort.signal.aborted) console.warn(`Local character unavailable: ${name}`, error);
       }
-    }})) : [];
+    }}));
     const firstCharacters = entryCharacterModels(initialTime);
     this.deferredCharacters = entry ? local.filter(job => !firstCharacters.has(job.name)).map(job => job.load) : [];
     this.deferredTotal = this.deferredPending = this.deferredCharacters.length;

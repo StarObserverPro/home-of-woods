@@ -6,9 +6,8 @@ import {repairJ01Skin} from '../src/scene/j01-skin-repair.ts';
 import {applyCharacterSurfaces} from '../src/scene/character-surfaces.ts';
 import {createJ01Player} from '../src/scene/j01-player.ts';
 import {createActor} from '../src/scene/actions/actor.js';
-import {hasLocalCharacter,localCharacterGLTF,localCharacterModels} from './local-character-fixture.ts';
+import {localCharacterGLTF,localCharacterModels} from './local-character-fixture.ts';
 
-const localOnly={skip:!hasLocalCharacter&&'Requires the fitted local character via J01_MODEL_PATH'};
 const key=(point:THREE.Vector3)=>point.toArray().map(value=>Math.round(value*1e5)).join(',');
 function skin(root:THREE.Object3D,name:string){
   const mesh=root.getObjectByName(name);assert.ok(mesh instanceof THREE.SkinnedMesh,name);return mesh;
@@ -67,7 +66,7 @@ function seamProbe(face:THREE.SkinnedMesh,sole:THREE.SkinnedMesh){
   };
 }
 
-test('actual local boot soles close the four shell openings with consistently oriented faces and scoped resource ownership',localOnly,async()=>{
+test('actual local boot soles close the four shell openings with consistently oriented faces and scoped resource ownership',async()=>{
   const gltf=await localCharacterGLTF(),resources=new Resources();
   const face=skin(gltf.scene,'J01_face_0'),sole=skin(gltf.scene,'J01_boots_0');
   const original=sole.geometry,material=sole.material,skeleton=sole.skeleton;
@@ -100,7 +99,7 @@ test('actual local boot soles close the four shell openings with consistently or
   assert.equal(generatedDisposals,1);assert.equal(sourceDisposals,0,'the GLB owner retains its shared source geometry');
 });
 
-test('actual local boot seam stays welded through signed walk/run clips, toe bends and the live pickup retarget',localOnly,async()=>{
+test('actual local boot seam stays welded through signed walk/run clips, toe bends and the live pickup retarget',async()=>{
   const {resources,models}=await localCharacterModels(),player=new THREE.Group();player.scale.setScalar(1.5);
   const source=models.clone('ranger'),driver=createActor(models.templates.get('ranger')!,models.animations.get('motions')!);
   driver.root.scale.setScalar(1);player.add(source,driver.root);
@@ -133,7 +132,7 @@ test('actual local boot seam stays welded through signed walk/run clips, toe ben
 });
 
 // The current main loader prepares clothing surfaces before cloning the actor.
-test('prepared boot-upper split still closes the same sole seams and retains the leather UV contract',localOnly,async()=>{
+test('prepared boot-upper split still closes the same sole seams and retains the leather UV contract',async()=>{
   const gltf=await localCharacterGLTF(),resources=new Resources();
   try{
     applyCharacterSurfaces(resources,gltf.scene,'j01');

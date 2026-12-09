@@ -4,6 +4,7 @@ import {Group, AnimationClip} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {RUNTIME_MODELS, ENABLED_RUNTIME_MODELS, runtimeModelEnabled} from '../src/content/assets.ts';
+import {LOCAL_PLAYER} from '../src/content/characters.ts';
 import {INSPECTABLE_VIEWS} from '../src/content/scene-props.ts';
 import {Models} from '../src/scene/models.ts';
 import {Resources} from '../src/scene/resources.ts';
@@ -32,6 +33,7 @@ test('production loader admits fox, original mountain goat and deer without reti
   GLTFLoader.prototype.loadAsync=async function(url){
     calls.push(url);
     if(url==='/assets/wildlife/fox.glb')return parseGeometryFile('public/assets/wildlife/fox.glb');
+    if(url===LOCAL_PLAYER.url||url===LOCAL_PLAYER.locomotionUrl)return parseGeometryFile('public'+url);
     return {scene:new Group(),animations:['idle','walk','survey'].map(name=>new AnimationClip(name,1,[]))} as unknown as GLTF;
   };
   let presentation:ReturnType<typeof createWildlifePresentation>|undefined;

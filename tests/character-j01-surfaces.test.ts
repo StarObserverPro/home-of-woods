@@ -82,14 +82,20 @@ test('a changed J01 primitive with animated boot morphs is left intact',()=>{
   resources.dispose();
 });
 
-// The private admitted model is supplied explicitly for local/authorized review.
-// CI still exercises the same original-index and atlas contracts above.
-test('uploaded J01 preserves 1798 original face vertices and blinks independently of its 522 boot triangles',
-  {skip:!process.env.J01_SURFACE_ASSET},async()=>{
-  const bytes=await readFile(process.env.J01_SURFACE_ASSET!),size=bytes.readUInt32LE(12);
+// The admitted online worker exercises the same original-index and atlas contracts in CI.
+test('uploaded J01 preserves 1798 original face vertices and blinks independently of its 522 boot triangles',async()=>{
+  const bytes=await readFile(process.env.J01_SURFACE_ASSET??new URL('../public/assets/characters/j01.glb',import.meta.url)),size=bytes.readUInt32LE(12);
   const document=JSON.parse(bytes.subarray(20,20+size).toString());
-  delete document.images;delete document.textures;delete document.materials;
-  for(const mesh of document.meshes)for(const primitive of mesh.primitives)delete primitive.material;
+  delete document.images;delete document.textures;
+  // Keep actual source material scalars, including glTF's default metalness=1
+  // when the exporter omitted metallicFactor. Only browser image decoding is excluded here.
+  function removeTextureInputs(value:Record<string,unknown>){
+    for(const [key,input] of Object.entries(value)){
+      if(key.endsWith('Texture'))delete value[key];
+      else if(input&&typeof input==='object')removeTextureInputs(input as Record<string,unknown>);
+    }
+  }
+  for(const material of document.materials)removeTextureInputs(material);
   let text=Buffer.from(JSON.stringify(document));text=Buffer.concat([text,Buffer.alloc((4-text.length%4)%4,32)]);
   const header=Buffer.from(bytes.subarray(0,20)),tail=bytes.subarray(20+size);
   header.writeUInt32LE(20+text.length+tail.length,8);header.writeUInt32LE(text.length,12);
@@ -103,11 +109,28 @@ test('uploaded J01 preserves 1798 original face vertices and blinks independentl
   const face=asset.scene.getObjectByName('J01_face_0') as THREE.SkinnedMesh;
   const atlas=asset.scene.getObjectByName('J01_blink-atlas_0') as THREE.Mesh;
   const geometry=face.geometry,open=resources.own(new THREE.Texture()),closed=resources.own(new THREE.Texture());
+  let importedMetallicDefaults=0;
+  asset.scene.traverse(object=>{
+    if(object instanceof THREE.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material]){
+      if((material as THREE.MeshStandardMaterial).metalness===1)importedMetallicDefaults++;
+    }
+  });
+  assert.ok(importedMetallicDefaults>0,'the fixture retains the uploaded GLB material defaults before mapping');
   face.material=resources.own((face.material as THREE.MeshStandardMaterial).clone());
   atlas.material=resources.own((atlas.material as THREE.MeshStandardMaterial).clone());
   (face.material as THREE.MeshStandardMaterial).map=open;(atlas.material as THREE.MeshStandardMaterial).map=closed;
   assert.equal(geometry.getAttribute('position').count,1798);assert.equal(geometry.index!.count,2601*3);
   applyCharacterSurfaces(resources,asset.scene,'j01');
+  let admittedMeshes=0;
+  asset.scene.traverse(object=>{
+    if(!(object instanceof THREE.Mesh))return;
+    admittedMeshes++;
+    for(const material of Array.isArray(object.material)?object.material:[object.material]){
+      assert.ok(material.userData.characterSurface,`${object.name} has an admitted surface identity`);
+      assert.equal((material as THREE.MeshStandardMaterial).metalness,0,`${object.name} stays nonmetallic after the shared surface mapping`);
+    }
+  });
+  assert.ok(admittedMeshes>=18,'the surface contract covers the full uploaded worker, including hidden wardrobe parts');
   const boots=asset.scene.getObjectByName('J01_face_0-boot-uppers') as THREE.SkinnedMesh;
   assert.ok(boots);assert.equal(boots.geometry.index!.count,522*3);assert.equal(face.geometry.index!.count,2079*3);
   sameAttributes(face.geometry,geometry);sameAttributes(boots.geometry,geometry,['uv1']);

@@ -1,21 +1,20 @@
-import {existsSync} from 'node:fs';
 import {relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {LOCAL_PLAYER} from '../src/content/characters.ts';
 import {loadJ01Locomotion} from '../src/scene/local-character-model.ts';
 import {characterModels,parseGeometryFile} from './glb-fixtures.ts';
 
 const projectRoot=fileURLToPath(new URL('../',import.meta.url));
-export const localCharacterPath=process.env.J01_MODEL_PATH??fileURLToPath(new URL('../.cache/j01-player/j01.glb',import.meta.url));
-export const hasLocalCharacter=existsSync(localCharacterPath);
+export const localCharacterPath=process.env.J01_MODEL_PATH??fileURLToPath(new URL('../public'+LOCAL_PLAYER.url,import.meta.url));
 
-/** Private mesh bytes stay outside git; attach the same signed motion bundle as the dev loader. */
+/** Exercise the published worker and motion bytes; J01_MODEL_PATH remains available for candidate exports. */
 export async function localCharacterGLTF(){
   const gltf=await parseGeometryFile(relative(projectRoot,localCharacterPath));
   const loader=new GLTFLoader();
   loader.loadAsync=async url=>{
-    if(url!=='/sources/np120/j01-locomotion.glb')throw new Error(`Unexpected local motion URL: ${url}`);
-    return parseGeometryFile(url.slice(1));
+    if(url!==LOCAL_PLAYER.locomotionUrl)throw new Error(`Unexpected character motion URL: ${url}`);
+    return parseGeometryFile('public'+url);
   };
   await loadJ01Locomotion(loader,gltf);
   return gltf;

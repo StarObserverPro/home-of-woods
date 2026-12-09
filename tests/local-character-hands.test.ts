@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {hasLocalCharacter,localCharacterGLTF,localCharacterModels} from './local-character-fixture.ts';
+import {localCharacterGLTF,localCharacterModels} from './local-character-fixture.ts';
 import {parseGeometryFile} from './glb-fixtures.ts';
 import {createJ01Hands} from '../src/scene/j01-hands.ts';
 import {createJ01Player} from '../src/scene/j01-player.ts';
@@ -15,7 +15,6 @@ import {interactNpcVisit,tickNpcVisit} from '../src/domain/npc-visit.ts';
 import {diningReadingSpot} from '../src/domain/housing.ts';
 import {WORKBENCH} from '../src/content/workshop.ts';
 
-const localOnly={skip:!hasLocalCharacter&&'Requires the fitted local worker via J01_MODEL_PATH'};
 const sides=['l','r'] as const,digits=['thumb','index','middle'] as const;
 const vector=()=>new THREE.Vector3(),quaternion=()=>new THREE.Quaternion(),radians=THREE.MathUtils.degToRad;
 function boneMap(root:THREE.Object3D){
@@ -60,7 +59,7 @@ function samePose(saved:ReturnType<typeof pose>,message:string,tolerance=1e-7){
   }
 }
 
-test('actual free-hand cycles relax the wrists and fingers without altering the captured arm path',localOnly,async()=>{
+test('actual free-hand cycles relax the wrists and fingers without altering the captured arm path',async()=>{
   const gltf=await localCharacterGLTF(),root=new THREE.Group();root.rotation.y=-Math.PI/2;root.scale.setScalar(2.325);root.add(gltf.scene);
   const bones=boneMap(gltf.scene),owner=createJ01Hands(gltf.scene,bones)!,mixer=new THREE.AnimationMixer(gltf.scene);
   const modified=new Set(sides.flatMap(handNames));
@@ -95,7 +94,7 @@ test('actual free-hand cycles relax the wrists and fingers without altering the 
   }finally{owner.reset();mixer.stopAllAction();mixer.uncacheRoot(gltf.scene);}
 });
 
-test('per-hand freedom blends continuously, respects occupied fingers and survives heading, scale and repeated samples',localOnly,async()=>{
+test('per-hand freedom blends continuously, respects occupied fingers and survives heading, scale and repeated samples',async()=>{
   const gltf=await localCharacterGLTF(),root=new THREE.Group();root.scale.setScalar(2.325);root.rotation.y=-Math.PI/2;root.add(gltf.scene);
   const bones=boneMap(gltf.scene),owner=createJ01Hands(gltf.scene,bones)!,mixer=new THREE.AnimationMixer(gltf.scene);
   const clip=gltf.animations.find(clip=>clip.name===gltf.scene.userData.j01Gait.clips.walk.name)!,action=mixer.clipAction(clip).play();
@@ -124,7 +123,7 @@ test('per-hand freedom blends continuously, respects occupied fingers and surviv
   }finally{owner.reset();mixer.stopAllAction();mixer.uncacheRoot(gltf.scene);}
 });
 
-test('the real native adapter restores the hand layer before resampling and preserves gesture suppression',localOnly,async()=>{
+test('the real native adapter restores the hand layer before resampling and preserves gesture suppression',async()=>{
   const {resources,models}=await localCharacterModels(),player=new THREE.Group();player.scale.setScalar(1.5);
   const source=models.clone('ranger'),procedural=createActor(models.templates.get('ranger')!,models.animations.get('motions')!);procedural.root.scale.setScalar(1);player.add(source,procedural.root);
   const native=createJ01Player(resources,models,player,[source,procedural.body])!,bones=boneMap(native.root);
@@ -141,7 +140,7 @@ test('the real native adapter restores the hand layer before resampling and pres
   }finally{native.dispose();procedural.dispose();resources.dispose();}
 });
 
-test('running hands relax back to the initial idle pose as the real locomotion settles',localOnly,async()=>{
+test('running hands relax back to the initial idle pose as the real locomotion settles',async()=>{
   const {resources,models}=await localCharacterModels(),player=new THREE.Group();player.scale.setScalar(1.5);
   const source=models.clone('ranger');player.add(source);
   const native=createJ01Player(resources,models,player,[source])!,bones=boneMap(native.root);
@@ -182,7 +181,7 @@ test('running hands relax back to the initial idle pose as the real locomotion s
   }finally{native.dispose();resources.dispose();}
 });
 
-test('actual camp dialogue preserves free hands and work or reading contacts release without a hand jump',localOnly,async()=>{
+test('actual camp dialogue preserves free hands and work or reading contacts release without a hand jump',async()=>{
   const {resources,models}=await localCharacterModels(),actor=createCharacters(resources,models,[],new Map(),()=>undefined),state=createState([]);
   const bones=boneMap(actor.player.getObjectByName('J01 林工')!);
   // The existing workbench adapter moves the presentation root to its work
@@ -218,7 +217,7 @@ test('actual camp dialogue preserves free hands and work or reading contacts rel
   }finally{actor.dispose();resources.dispose();}
 });
 
-test('the relaxed running hand skin retains room beside the actual blue shirt at the observed close passes',localOnly,async()=>{
+test('the relaxed running hand skin retains room beside the actual blue shirt at the observed close passes',async()=>{
   const {models,resources}=await localCharacterModels(),player=new THREE.Group();player.scale.setScalar(1.5);
   const driver=models.clone('ranger');player.add(driver);
   const native=createJ01Player(resources,models,player,[driver])!,actor=native.root.children[0];
@@ -285,7 +284,7 @@ test('the relaxed running hand skin retains room beside the actual blue shirt at
   }finally{native.dispose();resources.dispose();}
 });
 
-test('the actual forest adapter leaves the other hand relaxed throughout a weighted one-hand contact',localOnly,async()=>{
+test('the actual forest adapter leaves the other hand relaxed throughout a weighted one-hand contact',async()=>{
   const [player,motions,j01]=await Promise.all([parseGeometryFile('public/assets/characters/player.glb'),parseGeometryFile('public/assets/characters/motions.glb'),localCharacterGLTF()]);
   const resources=new Resources(),decoration={...motions,scene:new THREE.Group()};
   const [fieldPack,fieldScarf]=await Promise.all([parseGeometryFile('public/assets/characters/field-pack.glb'),parseGeometryFile('public/assets/characters/field-scarf.glb')]);
