@@ -28,8 +28,10 @@ export const CAMERA_TREE_REVEAL = {
   core: .9,
   rim: 1.35,
   coverage: .08,
-  nearClear: 1,
-  nearFull: 3,
+  // A level eye sees a nearby trunk as a wall. Clear that foreground beyond
+  // the body window, then restore its material gradually before six units.
+  nearClear: 3,
+  nearFull: 6,
   depthBefore: .35,
   depthBehind: .15,
 } as const;

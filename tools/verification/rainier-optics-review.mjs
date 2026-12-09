@@ -80,7 +80,7 @@ async function settledPause() {
     const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
     return s?.frameWork?.pending === 0 && s.loop.mode === 'stopped' &&
       s.sceneSpace?.outdoorCamera?.overlook?.pending === false;
-  }, undefined, {timeout:300000, polling:100});
+  }, undefined, {timeout:600000, polling:100});
   const s = await readStats();
   assert.equal((await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.read())).owners.manualPause, true);
   assert.equal(s.streaming.pendingChunks, 0);

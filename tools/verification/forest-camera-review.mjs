@@ -8,7 +8,7 @@ const angular=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 
 export async function reviewForestCamera(browser,{origin,out,name,viewport}){
   const context=await browser.newContext({viewport,deviceScaleFactor:1,hasTouch:viewport.width<600,isMobile:viewport.width<600});
-  const page=await context.newPage(),result={name:name+'-forest',frames:[],errors:[],failedRequests:[]};
+  const page=await context.newPage(),result={name:name+'-forest',status:'running',startedAt:new Date().toISOString(),frames:[],errors:[],failedRequests:[]};
   let closing=false;
   page.setDefaultTimeout(90000);page.setDefaultNavigationTimeout(90000);
   page.on('pageerror',error=>result.errors.push(String(error)));
@@ -17,6 +17,8 @@ export async function reviewForestCamera(browser,{origin,out,name,viewport}){
   const read=()=>page.evaluate(()=>window.__forestExpedition.snapshot());
   const button=label=>page.getByRole('button',{name:label,exact:true});
   const click=locator=>viewport.width<600?locator.tap():locator.click();
+  const bounded=promise=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Forest failure evidence timed out after 15 seconds')),15000);
+    promise.then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});});
   async function settle(){
     await page.waitForFunction(()=>{
       const s=window.__forestExpedition?.snapshot(),c=s?.scene?.camera;
@@ -83,7 +85,27 @@ export async function reviewForestCamera(browser,{origin,out,name,viewport}){
     const reset=(await read()).scene.camera;
     assert.ok(Math.abs(pitch(reset))<.01);assert.ok(Math.abs(reset.requestedDistance-14)<.02);
     await capture('reset');
-    assert.deepEqual(result.errors,[]);assert.deepEqual(result.failedRequests,[]);
+    assert.deepEqual(result.errors,[]);assert.deepEqual(result.failedRequests,[]);result.status='passed';
     return result;
-  }finally{closing=true;await context.close();}
+  }catch(error){
+    result.status='failed';result.failure=String(error);result.stack=error.stack;result.evidenceErrors=[];
+    try{result.failureState=await bounded(page.evaluate(()=>{
+      let snapshot=null,snapshotError=null;
+      try{snapshot=window.__forestExpedition?.snapshot()??null;}catch(error){snapshotError=String(error);}
+      return {snapshot,snapshotError,url:location.href,title:document.title,bodyText:document.body?.innerText?.slice(0,16000)??''};
+    }));}catch(failure){result.evidenceErrors.push({kind:'snapshot',error:String(failure)});}
+    try{
+      const current=await bounded(page.evaluate(()=>{const canvas=document.querySelector('#forest-canvas');
+        return canvas?{png:canvas.toDataURL('image/png').split(',')[1],width:canvas.width,height:canvas.height}:null;}));
+      if(current){const file=name+'-forest-failure-canvas.png',bytes=Buffer.from(current.png,'base64');
+        await fs.writeFile(path.join(out,file),bytes);result.failureCanvas={file,width:current.width,height:current.height,bytes:bytes.length};}
+    }catch(failure){result.evidenceErrors.push({kind:'canvas',error:String(failure)});}
+    try{const file=name+'-forest-failure.png';await page.screenshot({path:path.join(out,file),timeout:15000});result.failureScreenshot=file;}
+    catch(failure){result.evidenceErrors.push({kind:'page',error:String(failure)});}
+    throw error;
+  }finally{
+    result.finishedAt=new Date().toISOString();
+    try{await fs.writeFile(path.join(out,name+'-forest-report.json'),JSON.stringify(result,null,2));}
+    finally{closing=true;await context.close();}
+  }
 }
