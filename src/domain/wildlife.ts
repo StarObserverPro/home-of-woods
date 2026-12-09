@@ -4,7 +4,7 @@ import type { Point } from '../content/world.ts';
 import type { Collider } from '../world/layout.ts';
 import { WILDLIFE_ANCHORS } from '../world/wildlife-layout.ts';
 import type { WildlifeAnchor } from '../world/wildlife-layout.ts';
-import { canStand, move } from './navigation.ts';
+import { canStand, canWalkSegment, move } from './navigation.ts';
 import { sceneAppearanceAt } from './scene-props.ts';
 import { heightAt, slopeAt, cliffFaceAt } from '../world/surface.ts';
 
@@ -62,12 +62,9 @@ export function wildlifeHasCapacity(state: WildlifeState, definitionId: Wildlife
     (d.category !== 'landmark' || state.encounters.filter(e => byId.get(e.definitionId)?.category === 'landmark').length < WILDLIFE.maxLandmarks);
 }
 function legalSegment(from: Point, to: Point, colliders: Collider[]) {
-  const steps = Math.max(1, Math.ceil(distance(from, to) / .15));
-  for (let i = 0; i <= steps; i++) {
-    const k = i / steps;
-    if (!canStand({ x: from.x + (to.x - from.x) * k, z: from.z + (to.z - from.z) * k }, colliders)) return false;
-  }
-  return true;
+  // Use the same terrain-triangle and collider segment contract as player
+  // navigation, rather than a second coarse probe that can miss narrow slopes.
+  return canWalkSegment(from,to,colliders);
 }
 /** Cliff scenery is outside normal player navigation: validate a flat, solid mini-route instead. */
 export function landmarkRouteLegal(anchor: WildlifeAnchor) {
@@ -85,7 +82,9 @@ export function landmarkRouteLegal(anchor: WildlifeAnchor) {
 function chooseTarget(e: WildlifeEncounter, anchor: WildlifeAnchor, player: Point, seed: number, colliders: Collider[], flee: boolean) {
   const n = random(seed, `${e.id}:${e.sequence++}`);
   const base = flee ? Math.atan2(e.z - player.z, e.x - player.x) : n / 4294967296 * Math.PI * 2;
-  const length = flee ? 3.4 : 1 + (n % 200) / 100;
+  // A short legal retreat is preferable to repeatedly asking for an
+  // impossible full-length sprint at the edge of the authored roam circle.
+  for (const length of flee ? [3.4,2.2,1.2] : [1 + (n % 200) / 100])
   for (const turn of [0, .55, -.55, 1.1, -1.1, 1.57, -1.57]) {
     const p = { x: e.x + Math.cos(base + turn) * length, z: e.z + Math.sin(base + turn) * length };
     if (distance(p, anchor) > WILDLIFE.roamRadius || distance(p, player) < 1.3) continue;
@@ -162,26 +161,47 @@ export function advanceWildlife(
     if (near < WILDLIFE.fleeDistance && e.behavior !== 'flee' && e.behavior !== 'alert') {
       e.behavior = 'alert'; e.until = time + .45; e.target = null; e.revision++;
     }
+    // Notice during a walk, not only when the old three-second timer
+    // expires. Watch has a small release hysteresis to avoid boundary chatter.
+    if(near>=WILDLIFE.fleeDistance&&near<WILDLIFE.noticeDistance&&(e.behavior==='idle'||e.behavior==='walk')){
+      e.behavior='watch';e.target=null;e.until=time+1.2;e.revision++;
+    }
     if (e.behavior === 'alert' && time >= e.until) {
-      e.target = chooseTarget(e, anchor, player, seed, colliders, true);
-      e.behavior = e.target ? 'flee' : 'watch'; e.until = time + 1.8; e.revision++;
+      if(near>=WILDLIFE.fleeDistance){
+        e.behavior=near<WILDLIFE.noticeDistance+.5?'watch':'idle';
+        e.target=null;e.until=time+1.2;
+      }else{
+        e.target = chooseTarget(e, anchor, player, seed, colliders, true);
+        // Hold alert and retry at a bounded cadence if there is no safe route.
+        e.behavior = e.target ? 'flee' : 'alert';
+        e.until = time + (e.target?distance(e,e.target)/def.fleeSpeed+.25:1.2);
+      }
+      e.revision++;
     } else if (time >= e.until) {
-      if (near < WILDLIFE.noticeDistance) {e.behavior='watch';e.target=null;e.until=time+1.2;}
+      if (near < WILDLIFE.noticeDistance+(e.behavior==='watch'?.5:0)) {e.behavior='watch';e.target=null;e.until=time+1.2;}
       else if (e.behavior === 'idle' || e.behavior === 'watch') {
         e.target = chooseTarget(e, anchor, player, seed, colliders, false);
-        e.behavior = e.target ? 'walk' : 'idle'; e.until = time + 3;
+        e.behavior = e.target ? 'walk' : 'idle';
+        e.until = time + (e.target?distance(e,e.target)/def.walkSpeed+.25:3);
       } else {e.behavior='idle';e.target=null;e.until=time+2+random(seed,`${e.id}:rest:${e.sequence}`)%400/100;}
       e.revision++;
     }
     if (e.behavior === 'watch' || e.behavior === 'alert') e.facing = Math.atan2(player.x-e.x,player.z-e.z);
     if (e.target && (e.behavior === 'walk' || e.behavior === 'flee')) {
       const length=distance(e,e.target),speed=e.behavior==='flee'?def.fleeSpeed:def.walkSpeed;
-      if (length < .08) {e.target=null;e.behavior='idle';e.until=time+2;e.revision++;}
+      const finish=()=>{
+        e.target=null;e.behavior=distance(e,player)<WILDLIFE.noticeDistance?'watch':'idle';
+        e.until=time+2;e.revision++;
+      };
+      if (length < 1e-6) finish();
       else {
         const step=Math.min(length,speed*Math.min(dt,.1)),dx=(e.target.x-e.x)/length,dz=(e.target.z-e.z)/length;
+        const intended={x:e.x+dx*step,z:e.z+dz*step};
         const next=move(e,dx*step,dz*step,colliders);
-        if (distance(next,e)<.00001){e.target=null;e.behavior='idle';e.until=time+2;}
-        else {e.x=next.x;e.z=next.z;e.facing=Math.atan2(dx,dz);}
+        // A new obstacle may invalidate the planned line. Stop instead of
+        // sliding sideways out of the authored roam envelope.
+        if (distance(next,intended)>1e-6) finish();
+        else {e.x=next.x;e.z=next.z;e.facing=Math.atan2(dx,dz);if(step===length)finish();}
       }
     }
   }
