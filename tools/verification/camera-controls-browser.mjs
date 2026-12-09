@@ -132,6 +132,18 @@ async function fresh(kind,viewport){
   report.flows.push({name:phase,fixture,viewport,model:s.characters.model,checks:[]});
   return report.flows.at(-1);
 }
+async function readHeldCamera(hold,viewport){
+  const outsideFrames=(await stats()).sceneSpace.outsideFrames;
+  await page.evaluate(()=>window.__HOW_RENDER_REVIEW__.set({}));
+  // The renderer publishes through React. Wait for this held draw to reach the
+  // diagnostic DOM before comparing poses, even when a handoff is in progress.
+  await wait(({outsideFrames,frames,width,height})=>{
+    const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+    return s.sceneSpace.outsideFrames>outsideFrames&&s.loop.mode==='stopped'&&s.loop.frames===frames&&
+      s.canvas.width===Math.round(width*devicePixelRatio)&&s.canvas.height===Math.round(height*devicePixelRatio);
+  },{outsideFrames,frames:hold.held.loop.frames,...viewport});
+  return camera(await stats());
+}
 async function resizeHeld(viewport){
   const from=page.viewportSize();
   if(from.width===viewport.width&&from.height===viewport.height)return;
@@ -139,16 +151,14 @@ async function resizeHeld(viewport){
   const hold=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.begin());
   let before,after,release;
   try{
-    // Runtime diagnostic publication is throttled during normal play. Refresh
-    // it while held so these two poses describe the actual resize, not two RAFs.
-    before=await page.evaluate(()=>{window.__HOW_RENDER_REVIEW__.set({});
-      return JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera;});
+    before=await readHeldCamera(hold,from);
     await page.setViewportSize(viewport);
     await wait(({selector,width,height})=>{const canvas=document.querySelector(selector);
       return canvas?.width===Math.round(width*devicePixelRatio)&&canvas?.height===Math.round(height*devicePixelRatio);
     },{selector:canvas,...viewport});
-    after=await page.evaluate(()=>{window.__HOW_RENDER_REVIEW__.set({});
-      return JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera;});
+    after=await readHeldCamera(hold,viewport);
+    report.resizeChecks.push({phase,from,to:viewport,before,after,
+      worldSha256:hash(hold.before.world),frames:hold.held.loop.frames});
     for(const key of ['position','target'])assert.ok(Math.hypot(...before[key].map((value,index)=>value-after[key][index]))<.002,'Held same-aspect resize preserves '+key);
     assert.ok(Math.abs(before.fov-after.fov)<1e-4&&Math.abs(before.aspect-after.aspect)<1e-6,'Held same-aspect resize preserves projection');
   }finally{
@@ -158,8 +168,6 @@ async function resizeHeld(viewport){
     assert.deepEqual(release.held.input,hold.before.input,'Resize preserves inputs');
     assert.equal(release.held.loop.frames,hold.before.loop.frames,'Resize does not advance the loop');
   }
-  report.resizeChecks.push({phase,from,to:viewport,before,after,
-    worldSha256:hash(hold.before.world),frames:release.held.loop.frames});
 }
 async function settle(timeout=90000){
   const ready=()=>{const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;

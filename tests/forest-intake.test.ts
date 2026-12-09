@@ -7,7 +7,9 @@ import {makeTrees} from '../src/world/layout.ts';
 import {treeVisual} from '../src/world/tree-appearance.ts';
 import {createTree} from '../src/scene/actions/tree.js';
 import {createUnderstory} from '../src/scene/understory.js';
-import {heightAt,pathDistance} from '../src/world/surface.ts';
+import {heightAt} from '../src/world/surface.ts';
+import {groundCoverAt} from '../src/world/ground-cover.ts';
+import {sampleGorgeLandform} from '../src/world/gorge-landform.ts';
 import {createState} from '../src/domain/state.ts';
 import {usesActionTree} from '../src/world/tree-dimensions.ts';
 
@@ -30,7 +32,20 @@ test('production understory has all admitted families, stays bounded and follows
  assert.ok(Number(stats.ferns)>20);assert.ok(Number(stats.triangles)<100000);assert.ok(Number(stats.batches)<=10);
  for(const name of ['fern','grass','shrub','stone','log','litter'])assert.ok(under.group.getObjectByName(`understory-${name}`));
  const grass=under.group.getObjectByName('understory-grass') as T.InstancedMesh,mat=new T.Matrix4(),pos=new T.Vector3();
- for(let i=0;i<grass.count;i++){grass.getMatrixAt(i,mat);pos.setFromMatrixPosition(mat);assert.ok(Math.abs(pos.y-heightAt(pos.x,pos.z)-.01)<.001);assert.ok(pathDistance(pos.x,pos.z)>2.79);}
+ const vertices=grass.geometry.getAttribute('position');
+ for(let i=0;i<grass.count;i++){
+  grass.getMatrixAt(i,mat);pos.setFromMatrixPosition(mat);
+  const cover=groundCoverAt(pos.x,pos.z,sampleGorgeLandform(pos.x,pos.z));
+  assert.ok(cover.grass>.28&&cover.roadCoverage<.61,'road-edge tufts keep the compacted road clear');
+  let min=Infinity,max=-Infinity;
+  for(let vertex=0;vertex<vertices.count;vertex++){
+   if(vertices.getY(vertex)>.001)continue;
+   pos.fromBufferAttribute(vertices,vertex).applyMatrix4(mat);
+   const gap=pos.y-heightAt(pos.x,pos.z);min=Math.min(min,gap);max=Math.max(max,gap);
+  }
+  assert.ok(Number.isFinite(min)&&Number.isFinite(max),'the actual tuft has a rooted base');
+  assert.ok(Math.abs(min+.008)<3e-5&&max-min<.06,'the full transformed root stays planted on the shared slope');
+ }
  const state=createState(trees);under.update(state);const fern=under.group.getObjectByName('understory-fern') as T.InstancedMesh;fern.getMatrixAt(0,mat);assert.ok(mat.determinant()>0);
  for(const life of Object.values(state.forestry.slots))life.status='stump';under.update(state);assert.equal(fern.count,0);
  assert.equal(JSON.stringify(trees),before);r.dispose();assert.equal(r.stats().extras,0);
