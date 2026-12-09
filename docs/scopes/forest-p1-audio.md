@@ -11,6 +11,7 @@
 - `environment-audio-field.ts` 从现有角色世界位置和活动镜头的水平朝向计算距离与左右声像。溪流投影消费 `RIVER_KNOTS`，候选必须经过 `sampleRiverBed` 的真实地表三角形湿区验证；不会为声音再画一条河。近处树冠来自现有树位和尺寸，采伐状态仍消费 forestry，倒伏、树桩和幼树不会残留成熟树冠叶声。树位索引只建一次，河流位置在角色移动后重新取样。
 - `environment-audio-synth.ts` 用固定种子的低频气流、柔和叶片频段和稀疏水流共振生成 12 秒循环。实时与离线试听使用同一个 Web Audio 合成图。固定 4 个 `AudioBufferSourceNode`、14 个音频节点、5,760,000 字节 PCM 缓冲；不随走动、转向、开关次数增生声源。
 - `environment-audio.ts` 拥有唯一可选环境音 `AudioContext`。未点击开启时不创建 context；按钮事件内直接调用 `resume()` 解锁，暂停菜单内仍维持静音。增益、声像和室内低通平滑变化；暂停/隐藏先同步清零总增益，再异步 `suspend()`。快速暂停/恢复和待完成的解锁不得逆转最新开关状态，销毁停止和断开所有源并关闭 context。
+- Context 的 `statechange` 监听由同一 owner 注册和清理。浏览器/设备额外挂起时，按当前开关、音量和阻塞状态恢复；暂停时设备自行恢复仍会被静音和挂起。重复事件和未真正恢复的设备不触发连续重试。关闭环境声时，主循环只缓存最新角色/镜头 pose，开启手势内再计算最新声音场；独立离线试听仍使用最新 pose。
 - `create-scene.ts` 在既有主循环内更新空间状态，帐篷/木屋提前返回分支也消费相同环境声模块。室外听觉位置在角色耳部，方位随镜头；缩远镜头不把听觉位置带到空中。室内坐标按既有门口坐标系转回世界空间。
 - `runtime.ts` 在停止主循环前直接同步音频阻塞状态，覆盖暂停、检视、捕获保持、库存/阅读、文档隐藏、图形上下文丢失、林地转场、`pagehide` 和销毁。没有独立 RAF、interval 或世界时钟。
 - `EnvironmentAudioControls.tsx` 复用 Timber 按钮、原生滑块和现有暂停窗口焦点所有者，最小控件目标 44 CSS px。音量是浏览器展示偏好，不写入世界存档。
@@ -38,7 +39,7 @@ Web Audio 生命周期及离线合成依据：[AudioContext](https://www.w3.org/
 
 本模块本地完成：
 
-- `node --experimental-strip-types --test tests/environment-audio*.test.ts tests/presentation-loop.test.ts`：16 项通过。覆盖真实水岸与营地距离差、湿区、镜头反向、海拔距离、室内衰减、树木采伐状态、未授权不建 context、暂停中解锁、同步静音、快速恢复、零音量、关闭/销毁竞态、资源释放、PCM 有界与 WAV、音量偏好和原单帧链。
+- `node --experimental-strip-types --test tests/environment-audio*.test.ts tests/presentation-loop.test.ts`：17 项通过。覆盖真实水岸与营地距离差、湿区、镜头反向、海拔距离、室内衰减、树木采伐状态、未授权不建 context、暂停中解锁、同步静音、快速恢复、零音量、关闭/销毁竞态、外部挂起恢复、监听释放、资源释放、PCM 有界与 WAV、音量偏好和原单帧链。
 - `npm run build`：通过。保留既有大型 bundle 提示。
 - `npm run verify:ui` 与 `git diff --check`：通过。
 - 空间查询的本地固定角色位置、连续旋转朝向 1,000 次测量约 0.024 ms/次，仅作该执行环境的 CPU 观察，不是设备性能保证。

@@ -7,9 +7,11 @@ export function createEnvironmentAudio(createContext:()=>AudioContext=()=>new Au
   let enabled=false,unlocked=false,blocked=true,disposed=false,volume=ENVIRONMENT_AUDIO_VOLUME;
   let transitioning=false,lastError:string|null=null,mix:EnvironmentAudioMix|null=null;
   let activation:Promise<boolean>|null=null;
+  let detachStateListener:(()=>void)|null=null;
   const shouldPlay=()=>enabled&&unlocked&&!blocked&&!disposed&&volume>0;
   function fail(error:unknown){
     lastError=error instanceof Error?error.message:'环境音暂时无法开启。';
+    detachStateListener?.();detachStateListener=null;activation=null;transitioning=false;
     enabled=false;unlocked=false;graph?.dispose();graph=null;
     const audio=context;context=null;
     if(audio&&audio.state!=='closed')void audio.close().catch(()=>{});
@@ -21,10 +23,29 @@ export function createEnvironmentAudio(createContext:()=>AudioContext=()=>new Au
     if(play&&audio.state!=='running'||!play&&audio.state==='running'){
       transitioning=true;
       const action=play?audio.resume():audio.suspend();
-      void action.then(()=>{transitioning=false;if(!disposed)syncTransport();}).catch(error=>{transitioning=false;if(!disposed)fail(error);});
+      void action.then(()=>{
+        if(disposed||audio!==context)return;
+        transitioning=false;
+        // Reconcile a newer pause/enable decision, but do not recursively retry
+        // a resume that the device left suspended. A later state change or user
+        // action may try again; a stuck device must not create a promise storm.
+        if(shouldPlay()!==play)syncTransport();
+      }).catch(error=>{if(!disposed&&audio===context)fail(error);});
     }
   }
+  function observeContext(audio:AudioContext){
+    let observed=audio.state;
+    const changed=()=>{
+      if(disposed||audio!==context||audio.state===observed)return;
+      observed=audio.state;
+      if(observed==='closed'){fail(Error('环境声已被浏览器关闭，可以重新开启。'));return;}
+      syncTransport();
+    };
+    audio.addEventListener('statechange',changed);
+    detachStateListener=()=>audio.removeEventListener('statechange',changed);
+  }
   return {
+    isEnabled:()=>enabled,
     /** Called directly from the player's button gesture, including while the pause menu is open. */
     setEnabled(value:boolean):Promise<boolean>{
       if(disposed)return Promise.resolve(false);
@@ -34,7 +55,7 @@ export function createEnvironmentAudio(createContext:()=>AudioContext=()=>new Au
       if(activation)return activation;
       try{
         if(!context||context.state==='closed'){
-          context=createContext();graph=createEnvironmentAudioGraph(context);
+          context=createContext();observeContext(context);graph=createEnvironmentAudioGraph(context);
           if(mix)graph.setMix(mix);
         }
         const audio=context;
@@ -42,10 +63,10 @@ export function createEnvironmentAudio(createContext:()=>AudioContext=()=>new Au
         // callback or a later frame. The graph remains muted during unlock.
         transitioning=true;
         activation=audio.resume().then(()=>{
-          transitioning=false;activation=null;
           if(disposed||audio!==context)return false;
+          transitioning=false;activation=null;
           unlocked=true;syncTransport();return enabled;
-        }).catch(error=>{transitioning=false;activation=null;if(!disposed)fail(error);return false;});
+        }).catch(error=>{if(!disposed&&audio===context)fail(error);return false;});
         return activation;
       }catch(error){transitioning=false;fail(error);return Promise.resolve(false);}
     },
@@ -61,6 +82,7 @@ export function createEnvironmentAudio(createContext:()=>AudioContext=()=>new Au
       ...(graph?.stats()??{liveSources:0,liveNodes:0,bufferBytes:0}),mix};},
     dispose(){
       if(disposed)return;disposed=true;enabled=false;unlocked=false;blocked=true;
+      detachStateListener?.();detachStateListener=null;
       graph?.dispose();graph=null;
       const audio=context;
       if(audio&&audio.state!=='closed')void audio.close().catch(()=>{});

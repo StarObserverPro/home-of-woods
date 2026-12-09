@@ -22,6 +22,7 @@ class Node{
 class Context{
   state='suspended';currentTime=0;destination=new Node();nodes:Node[]=[];gains:Node[]=[];sources:Node[]=[];
   resumes=0;suspends=0;closes=0;
+  stateListeners=new Set<()=>void>();resumeStaysSuspended=false;
   resumeGate:Promise<void>|null=null;suspendGate:Promise<void>|null=null;
   node(){const node=new Node();this.nodes.push(node);return node;}
   createGain(){const node=this.node();this.gains.push(node);return node;}
@@ -29,9 +30,12 @@ class Context{
   createStereoPanner(){return this.node();}
   createBufferSource(){const node=this.node();this.sources.push(node);return node;}
   createBuffer(){return {copyToChannel(){}};}
-  async resume(){this.resumes++;await this.resumeGate;if(this.state!=='closed')this.state='running';}
-  async suspend(){this.suspends++;await this.suspendGate;if(this.state!=='closed')this.state='suspended';}
-  async close(){this.closes++;this.state='closed';}
+  addEventListener(_type:string,listener:()=>void){this.stateListeners.add(listener);}
+  removeEventListener(_type:string,listener:()=>void){this.stateListeners.delete(listener);}
+  changeState(state:string){if(this.state===state)return;this.state=state;for(const listener of this.stateListeners)listener();}
+  async resume(){this.resumes++;await this.resumeGate;if(this.state!=='closed'&&!this.resumeStaysSuspended)this.changeState('running');}
+  async suspend(){this.suspends++;await this.suspendGate;if(this.state!=='closed')this.changeState('suspended');}
+  async close(){this.closes++;this.changeState('closed');}
 }
 const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 function fixture(){const context=new Context();let creates=0;const audio=createEnvironmentAudio(()=>{creates++;return context as unknown as AudioContext;});return {audio,context,creates:()=>creates};}
@@ -73,6 +77,25 @@ test('disable and dispose during pending gesture unlock cannot revive an old gra
   assert.equal(audio.stats().disposed,true);assert.equal(audio.stats().audible,false);assert.equal(context.closes,1);
   assert.ok(context.sources.every(source=>source.stopped===1&&source.buffer===null));
   assert.ok(context.nodes.every(node=>!node.connected));assert.equal(await audio.setEnabled(true),false);
+});
+
+test('external suspension recovers once, respects a newer pause, and removes its state listener on disposal',async()=>{
+  const {audio,context}=fixture();audio.setBlocked(false);await audio.setEnabled(true);await settle();
+  const before=context.resumes;assert.equal(context.stateListeners.size,1);
+  context.changeState('suspended');await settle();
+  assert.equal(context.resumes,before+1);assert.equal(audio.stats().audible,true);assert.equal(audio.stats().liveSources,4);
+  audio.setBlocked(true);await settle();const pausedResumes=context.resumes;
+  // The device returning to running cannot restart a scene the player paused.
+  context.changeState('running');assert.equal(context.gains[0].gain.value,0);await settle();
+  assert.equal(context.resumes,pausedResumes);assert.equal(context.state,'suspended');assert.equal(audio.stats().audible,false);
+  audio.setBlocked(false);await settle();context.resumeStaysSuspended=true;const attempted=context.resumes;
+  context.changeState('suspended');await settle();
+  for(const listener of context.stateListeners)listener();await settle();
+  assert.equal(context.resumes,attempted+1,'A failed device recovery does not recursively retry or react to duplicate events');
+  assert.equal(audio.stats().transitioning,false);assert.equal(audio.stats().audible,false);
+  audio.dispose();assert.equal(context.stateListeners.size,0);
+  context.changeState('suspended');await settle();assert.equal(context.resumes,attempted+1);
+  assert.equal(audio.stats().liveSources,0);assert.equal(audio.stats().liveNodes,0);
 });
 
 test('context creation failure remains silent and a fresh gesture can retry',async()=>{

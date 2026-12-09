@@ -277,7 +277,7 @@ async function buildScene(
     // Interior coordinates share the building's authored doorway frame.
     const forward={x:c*audioForward.x+s*audioForward.z,z:-s*audioForward.x+c*audioForward.z};
     audioPose={listener:{x,y:floor+1.6,z},forward,space,time:state.time};
-    environmentAudio.update(audioField.sample(audioPose,state.forestry.slots));
+    if(environmentAudio.isEnabled())environmentAudio.update(audioField.sample(audioPose,state.forestry.slots));
   }
   let cabinTime=0, lastCabinLightAt=0, outsideFrames=0;
   let tentTime=0, lastTentLightAt=0, tentDoorOpen=true;
@@ -793,7 +793,12 @@ async function buildScene(
         currentTarget:target.toArray(),desiredTarget};
     },
     setAmbientOcclusion:(enabled:boolean)=>(activeInterior()?.occlusion??localOcclusion).setEnabled(enabled),
-    setEnvironmentAudioEnabled:environmentAudio.setEnabled,
+    setEnvironmentAudioEnabled(value:boolean){
+      // Disabled scenes only cache the current actor/camera pose. Sample once
+      // inside the enabling gesture so the first audible frame is up to date.
+      if(value&&audioPose&&lastState)environmentAudio.update(audioField.sample(audioPose,lastState.forestry.slots));
+      return environmentAudio.setEnabled(value);
+    },
     setEnvironmentAudioVolume:environmentAudio.setVolume,
     setEnvironmentAudioBlocked:environmentAudio.setBlocked,
     environmentAudioStats:environmentAudio.stats,
