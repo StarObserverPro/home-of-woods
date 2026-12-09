@@ -299,6 +299,7 @@ async function capture(name, reviewPose = null, { renderModes = null, bookmark =
     } catch (error) { failure ??= error; await rememberFailure(error); throw error;
     } finally {
       const release = await cleanup(name + ': release capture hold', () => page.evaluate(token => window.__HOW_CAPTURE_HOLD__.end(token), hold.token), failure);
+      if (!failure) assert.ok(release, name + ': a successful capture must return its released state');
       if (release) {
         assert.equal(release.released, true); assert.equal(release.held.world, hold.before.world, name + ': capture freezes world');
         assert.equal(release.held.accumulator, hold.before.accumulator, name + ': capture preserves fixed-step remainder');
