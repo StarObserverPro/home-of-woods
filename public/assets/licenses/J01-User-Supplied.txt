@@ -1,0 +1,21 @@
+Home of Woods — user-supplied J01 forest worker
+
+Original filename: 林工.glb
+Provided and selected for online use by the project user on 2026-12-08
+(America/New_York): “在线人物用这个。”
+
+Runtime file: public/assets/characters/j01.glb
+Bytes: 3901592
+SHA-256: 03e7d38547888a2361e82e346052687c001d47fa4afd17cf839d06452aeb9e37
+
+The file is preserved byte-for-byte. It is the user's selected NP120/J01
+50-joint worker with the existing j01.fit/3 wardrobe and fitted clothing.
+This record documents the user's authorization to integrate and use this
+supplied file in Home of Woods. It does not assign copyright, declare the
+model CC0, or grant a general third-party asset redistribution license.
+The earlier NP120 intake and author/source information remain in
+docs/scopes/np120-character-intake.md.
+
+Runtime materials, split boot surfaces and skin seam repair are generated
+by the existing project character pipeline. They do not modify these bytes.
+The separately registered locomotion file has its own source/usage notice.

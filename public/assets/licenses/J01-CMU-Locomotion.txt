@@ -1,0 +1,27 @@
+Home of Woods — J01 locomotion adaptation
+
+Runtime file: public/assets/characters/j01-locomotion.glb
+Source in this repository: sources/np120/j01-locomotion.glb
+The runtime copy is byte-for-byte identical to this reviewed source.
+SHA-256: c8561604ad93f8d863e070695b200c16afd9617fdc275ab3fb9d60b0f4f65f9b
+
+The walk and run joint tracks adapt CMU Graphics Lab Motion Capture
+Database records 02_02 and 09_01 to the user's J01 skeleton. The standing
+pose, retargeting, foot-contact metadata and game integration are project
+adaptations. They are not a new license for the character mesh.
+
+Sources, reviewed 2026-12-08:
+https://mocap.cs.cmu.edu/
+https://mocap.cs.cmu.edu/faqs.php
+https://mocap.cs.cmu.edu/search.php?subjectnumber=2&trinum=2
+https://mocap.cs.cmu.edu/search.php?subjectnumber=9&trinum=1
+
+CMU permits copying, modifying and redistributing the motion capture data,
+including use within commercially sold products. The data itself must not
+be directly resold, including in converted form. This is a usage summary,
+not a replacement or expansion of the source's terms, and is not CC0.
+
+Acknowledgment: The data used in this project was obtained from
+mocap.cs.cmu.edu. Collection was supported by NSF Grant #0196217.
+
+Adaptation and earlier review: docs/scopes/j01-locomotion-review.md

@@ -343,6 +343,102 @@
       "limitations": "Local project integration; no PR merge or deployment; inspector vertical cutting is not a crafting transaction."
     },
     {
+      "assetId": "how-character-j01",
+      "batchId": "HOW-ONLINE-WORKER-1",
+      "role": "runtime",
+      "status": "integrated",
+      "file": "public/assets/characters/j01.glb",
+      "bytes": 3901592,
+      "sha256": "03e7d38547888a2361e82e346052687c001d47fa4afd17cf839d06452aeb9e37",
+      "source": {
+        "title": "User-supplied 林工.glb",
+        "providedBy": "Home of Woods project user",
+        "providedDate": "2026-12-08",
+        "originalFilename": "林工.glb",
+        "priorIntake": "docs/scopes/np120-character-intake.md"
+      },
+      "license": {
+        "id": "LicenseRef-User-Supplied-Project-Use",
+        "evidence": "public/assets/licenses/J01-User-Supplied.txt",
+        "rights": "Project user explicitly selected this supplied file for online use in Home of Woods; this is not a CC0 or general redistribution license."
+      },
+      "adaptation": "Original uploaded GLB bytes preserved. Runtime J01 surfaces, split boot uppers, clothing and skin seam repair use the existing owner; no re-export or rebind. Matched locomotion is registered separately.",
+      "integration": {
+        "loader": [
+          "src/scene/models.ts",
+          "src/scene/local-character-model.ts",
+          "src/scene/expedition-actor.ts"
+        ],
+        "render": [
+          "src/scene/j01-player.ts",
+          "src/scene/character-surfaces.ts"
+        ],
+        "disposal": "src/scene/resources.ts"
+      },
+      "metrics": {
+        "joints": 50,
+        "images": 19,
+        "allVariantTriangles": 50838,
+        "fit": "j01.fit/3",
+        "fitBind": "da55c83bba261923de7f3694ea4c578c01a2dbac0cc3f72917a116aa255ac9e6"
+      },
+      "evidence": [
+        "docs/scopes/online-worker-integration.md"
+      ],
+      "limitations": "All-variant triangle total is not visible draw submission or measured GPU performance; integration does not itself merge or deploy the PR."
+    },
+    {
+      "assetId": "how-character-j01-locomotion",
+      "batchId": "HOW-ONLINE-WORKER-1",
+      "role": "runtime",
+      "status": "integrated",
+      "file": "public/assets/characters/j01-locomotion.glb",
+      "bytes": 236988,
+      "sha256": "c8561604ad93f8d863e070695b200c16afd9617fdc275ab3fb9d60b0f4f65f9b",
+      "source": {
+        "title": "J01 fitted standing and CMU walk/run adaptation",
+        "author": "CMU Graphics Lab Motion Capture Database; Home of Woods adaptation",
+        "page": "https://mocap.cs.cmu.edu/",
+        "reviewedDate": "2026-12-08",
+        "records": [
+          "CMU 02_02",
+          "CMU 09_01"
+        ],
+        "files": [
+          {
+            "file": "sources/np120/j01-locomotion.glb",
+            "sha256": "c8561604ad93f8d863e070695b200c16afd9617fdc275ab3fb9d60b0f4f65f9b"
+          }
+        ]
+      },
+      "license": {
+        "id": "LicenseRef-CMU-Mocap-Use",
+        "evidence": "public/assets/licenses/J01-CMU-Locomotion.txt",
+        "rights": "Source motion capture may be copied, modified and redistributed, including within commercial products; do not directly resell the data or a converted data product. Character mesh rights are separate."
+      },
+      "adaptation": "Byte-identical production copy of the reviewed J01 adaptation; three skeletal clips and foot contact metadata, without meshes or images.",
+      "integration": {
+        "loader": "src/scene/local-character-model.ts",
+        "render": [
+          "src/scene/j01-player.ts",
+          "src/scene/expedition-actor.ts"
+        ],
+        "disposal": "src/scene/resources.ts"
+      },
+      "metrics": {
+        "clips": [
+          "J01_Stand_v4",
+          "J01_Walk_CMU_02_02",
+          "J01_Run_CMU_09_01"
+        ],
+        "fitBind": "da55c83bba261923de7f3694ea4c578c01a2dbac0cc3f72917a116aa255ac9e6"
+      },
+      "evidence": [
+        "docs/scopes/j01-locomotion-review.md",
+        "docs/scopes/online-worker-integration.md"
+      ]
+    },
+    {
       "assetId": "how-character-visitor",
       "batchId": "HOW-CHARACTERS-1",
       "role": "runtime",
@@ -816,5 +912,12 @@
     "authorizedDate": "2026-10-30",
     "status": "integrated-on-local-branch",
     "validation": "evidence/characters/"
+  },
+  "onlineWorkerIntegration": {
+    "batch": "HOW-ONLINE-WORKER-1",
+    "authorizedDate": "2026-12-08",
+    "model": "how-character-j01",
+    "locomotion": "how-character-j01-locomotion",
+    "validation": "docs/scopes/online-worker-integration.md"
   }
 }

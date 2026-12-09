@@ -88,11 +88,17 @@ J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；
 
 烘焙命令、输入限制、透明边缘与线性数据约定见 [工具说明](../tools/impostors/README.md)。本轮主营地步骤尚未完成，当前登记不表示主游戏画面、全气候、手机性能或发布已验收；组合验证及实际限制统一见 [Rainier 渲染实现](RAINIER_RENDERING.md#验证状态)。
 
+## 用户指定的线上林工（2026-12-08）
+
+用户本轮上传“林工.glb”并明确要求线上人物使用它。正式资源为 `public/assets/characters/j01.glb`，保留上传原件的全部字节：3,901,592 B，SHA-256 `03e7d38547888a2361e82e346052687c001d47fa4afd17cf839d06452aeb9e37`。50 骨、`j01.fit/3` 衣装与 19 张内嵌图片沿用原件；运行时表面、靴面拆分、手肩与动作接触继续由已有 J01/Models/Resources 管理。项目使用授权及来源记在 [随构建通知](../public/assets/licenses/J01-User-Supplied.txt)，不改标 CC0。下节四个村民仍保留原开发审阅范围。
+
+已审阅的站、走、跑动作按原字节复制至 `public/assets/characters/j01-locomotion.glb`，236,988 B，SHA-256 `c8561604ad93f8d863e070695b200c16afd9617fdc275ab3fb9d60b0f4f65f9b`。模型与动作绑定签名完全相同；动作数据与 CMU 来源、使用条件见 [动作通知](../public/assets/licenses/J01-CMU-Locomotion.txt)，完整映射和来源保留在 [清单](../public/assets/manifest.json)。正式构建同时包含模型和动作，主营地与林地共用入口；接线、实际验证及 PR 状态见 [线上林工 scope](scopes/online-worker-integration.md)。
+
 ## NP120 林工与村民本地外观（2026-11-22）
 
 本地林工的动作包 `sources/np120/j01-locomotion.glb` 收录适配 J01 的站立、步行与跑步，仅包含关节轨道及鞋底接触参数。走、跑分别改编自 Carnegie Mellon University Graphics Lab Motion Capture Database 的 02_02 和 09_01 记录，由 NSF EIA-0196217 支持。库方允许在商业产品中使用，禁止直接转售动捕数据或其转换件。开发入口按绑定签名装配动作与本机模型。[CMU 数据库与使用条件](https://mocap.cs.cmu.edu/) · [动作采样、改编与验收](scopes/j01-locomotion-review.md)
 
-林工来自用户提供的 NP120 J01、经审阅的 50 骨净体与版型、两档工衫及新步态。村民为原包四套整模，J01 按独立材料分区调整发色和肤色，J01_02 按 UV 遮罩为露出的皮肤补色。四个村民的 GLB 收录在 `sources/np120/villagers/`，用于开发审阅。爱给网条目 A125449800 标记「原创」，公开分发许可未核实。正式构建沿用已有资产清单。 [来源条目](https://www.aigei.com/item/han_you_gransag_22.html) [入场、导出与验证](scopes/np120-character-intake.md)
+林工来自用户提供的 NP120 J01、经审阅的 50 骨净体与版型、两档工衫及新步态。村民为原包四套整模，J01 按独立材料分区调整发色和肤色，J01_02 按 UV 遮罩为露出的皮肤补色。四个村民的 GLB 收录在 `sources/np120/villagers/`，用于开发审阅。爱给网条目 A125449800 标记「原创」，公开分发许可未核实。这段为原本地准入记录；本轮用户上传并指定线上使用的林工另按上节登记，村民仍仅用于开发审阅。 [来源条目](https://www.aigei.com/item/han_you_gransag_22.html) [入场、导出与验证](scopes/np120-character-intake.md)
 
 天气回接采用本项目独立沙盒中已审阅的原创程序雨丝、雪花、局部镜头雨滴、水坑涟漪与材质覆雪。新储木架棚顶和立柱为原木纹、共享几何与材质组成的原创模型，既有 GLB 字节与第三方许可沿用原登记。生产入口为 scene/weather-presentation.ts、weather-particle-seeds.js、environment.ts 与 camp-props.ts，资源归原 Resources owner。强度随机样本与空间坐标独立。当前范围和实机检查见 [天气回接记录](scopes/running-selection-weather.md)。
 
