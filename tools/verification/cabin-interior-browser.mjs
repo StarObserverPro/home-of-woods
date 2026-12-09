@@ -1,4 +1,4 @@
-/** Built-page verification in one real Chromium session. Artifacts are not source assets. */
+/** Built cabin audit and DEV portal verification in one real Chromium session. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -23,6 +23,10 @@ const report = {
   sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim(),
   builtEntrySha256: createHash('sha256').update(built).digest('hex'),
   target, suite, node: process.version, browser: null, status: 'running',
+  serverMode: suite === 'portal' ? 'vite-development' : 'production-preview',
+  harness: suite === 'portal'
+    ? 'Real portal UI and runtime; the existing DEV inspector advances route travel in bounded one-second steps. This is functional verification, not production frame-rate evidence.'
+    : 'Production build with real cabin UI input and RAF animation.',
   captureInputs: suite === 'audit'
     ? { layout: 'authored-cabin-v1; no random placement', camera: 'fixed inspection bookmarks', animationTiming: 'Paused at capture; idle/walk phase depends on elapsed runtime and is not deterministic.', dpr: 1 }
     : { seed: 104729, camera: 'normal game controls', hours: [14, 1], dpr: 1 },
@@ -33,18 +37,18 @@ const report = {
     'No GPU timer is inferred from wall-clock or CPU timings.',
   ],
 };
-let phase = 'start preview', previewLog = '', browser, activePage;
-const server = spawn(process.execPath, [path.join(cwd, 'node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', '4180', '--strictPort'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+let phase = 'start server', previewLog = '', browser, activePage;
+const server = spawn(process.execPath, [path.join(cwd, 'node_modules/vite/bin/vite.js'), ...(suite === 'portal' ? [] : ['preview']), '--host', '127.0.0.1', '--port', '4180', '--strictPort'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
 for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { previewLog = (previewLog + chunk).slice(-80000); });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function waitForPreview() {
   const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
-    if (server.exitCode !== null) throw new Error(`Preview exited (${server.exitCode}): ${previewLog}`);
+    if (server.exitCode !== null) throw new Error(`Vite exited (${server.exitCode}): ${previewLog}`);
     try { if ((await fetch(target, { signal: AbortSignal.timeout(1500) })).ok) return; } catch { /* bounded startup retry */ }
     await delay(250);
   }
-  throw new Error(`Preview did not become ready: ${previewLog}`);
+  throw new Error(`Vite did not become ready: ${previewLog}`);
 }
 async function snapshot(page) { return page.evaluate(() => window.__CABIN_AUDIT__.getSnapshot()); }
 async function ready(page) {

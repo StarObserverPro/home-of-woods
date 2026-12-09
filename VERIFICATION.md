@@ -20,6 +20,10 @@
 
 首轮 [Shared Shadow 48345929454](https://github.com/StarObserverPro/home-of-woods/actions/runs/48345929454) 在刷新后的林地恢复步骤超时，报告无页面错误。脚本原先把重新加载的预热／倒计时也放进 45 秒的携带物恢复等待；现在先分别等待正常入场和林地运行时就绪，并对加载、shader 和保存错误立即失败，再保留原 45 秒携带物检查、完整往返与阴影断言。失败报告补充实际入场阶段及林地快照。此修正与镜像固定均只涉及验证入口，人物、玩法和测试源码未再改变。
 
+接续头 `901a38e` 的 [Character 48347911854](https://github.com/StarObserverPro/home-of-woods/actions/runs/48347911854) 全部通过，包括六个浏览器套件；[Cabin 48347911954](https://github.com/StarObserverPro/home-of-woods/actions/runs/48347911954) 的生产 audit 和 [Cabin Detail 48347912056](https://github.com/StarObserverPro/home-of-woods/actions/runs/48347912056) 双对照通过。该头 [Shared Shadow 48347912015](https://github.com/StarObserverPro/home-of-woods/actions/runs/48347912015) 已产出完整 `passed-automated` 报告：14 帧条目（含两次不落盘的重复对照）、6 组像素对照、19 项检查，错误和警告为空，资源释放归零；随后 workflow 结论为 `cancelled`，取消时间与 12 分钟总预算吻合，不能记为整个 job 成功。最终配置将总预算设为 15 分钟，仅给安装及收尾留余量，内部等待和断言不变。
+
+同一头的木屋 portal 已越过安装阶段，但真实 RAF 走路在 90 秒墙钟内仅推进约 1.8 秒模拟，人物仍在正常路线上。该功能检查因此改用已有 DEV 诊断入口，对真实 UI 生成的路线最多推进 24 个一秒步长；禁止注入位置、路线或速度，继续检查实际到达、进出门、相机、正式 J01 和保存。报告明确该项是开发入口的固定步长功能证据；木屋 audit 保持生产 preview，正式生产人物及资产另由 Character production 检查。最终运行结果按 PR 说明中的精确 head／run 记录，不混称为生产帧率验收。
+
 ## 2026-12-09：本批集成验证
 
 本批以 #77 `3839b77` 接续 #72–#76，保留 #83 的断言维护，再组合 #78–#82 与已迁移到 #77 的 #69。各 PR 的检查仍归属于表中具体提交或运行；合并关系与实现范围见 [PR 协调](docs/scopes/forest-pr-coordination.md)。

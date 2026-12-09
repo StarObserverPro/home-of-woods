@@ -37,7 +37,8 @@ jobs:
     # Keep Playwright system dependencies on a reproducible Ubuntu image.
     # ubuntu26/20261207.23 could not resolve the required font packages.
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # Leave room for dependency setup and cleanup as well as the full review.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
