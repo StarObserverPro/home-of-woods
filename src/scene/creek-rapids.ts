@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD } from '../content/world.ts';
 import { WATER_BUDGET } from '../content/scene-props.ts';
+import { CREEK_FOAM } from '../content/creek-foam.ts';
 import { riverX } from '../world/river.ts';
 import {heightAt} from '../world/surface.ts';
 import type { Resources } from './resources.ts';
@@ -8,6 +9,7 @@ import { sampleCreekWave, CREEK_WAVE_GLSL, type CreekDebugMode } from './creek-s
 import {createRockGeometry} from './rock-geometry.ts';
 import {createStoneSurface} from './ground-surface.ts';
 import {clipCreekFoam,creekDropSweepIsWet,creekRockSupportY} from './creek-wet-region.ts';
+import {buildCreekFoamFlow,sampleFoamPacket} from './creek-foam-flow.ts';
 
 /** These are the existing nine river stones, with stable placement and identity. */
 export const RAPID_GROUPS = [{ z: 36, offset: -1.1 }, { z: 54, offset: .7 }, { z: 77, offset: -.8 }] as const;
@@ -19,7 +21,6 @@ export const RAPID_ROCKS = RAPID_GROUPS.flatMap((group, cluster) => [0, 1, 2].ma
 
 const DROP_COUNT = WATER_BUDGET.splashCount;
 const TAU = Math.PI * 2;
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 91.7) * 43758.5453; return x - Math.floor(x); };
 
 export function creekDirection(z: number, span = .01) {
@@ -30,7 +31,7 @@ export function creekDirection(z: number, span = .01) {
 
 type Waterline = { x: number; z: number }[];
 type FoamVertex = { x: number; z: number; lift: number };
-type FoamPoint = FoamVertex & {field: number[]};
+type FoamPoint = FoamVertex & {field: number[]; flow: number[]};
 
 /** Intersect the actual transformed stone triangles with the mean water plane. */
 export function stoneWaterline(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): Waterline {
@@ -68,12 +69,15 @@ function radialContact(points: Waterline, x: number, z: number, nx: number, nz: 
 const foamVertexShader = `
 uniform float time;
 attribute vec4 foamField;
+attribute vec4 foamFlow;
 attribute float streamDepth;
 attribute vec2 streamDepthGradient;
 varying vec4 vFoam;
+varying vec4 vFlow;
 ${CREEK_WAVE_GLSL}
 void main() {
   vFoam = foamField;
+  vFlow = foamFlow;
   vec4 world = modelMatrix * vec4(position, 1.0);
   world.y += creekMacro(world.xz,streamDepth,streamDepthGradient).x;
   gl_Position = projectionMatrix * viewMatrix * world;
@@ -81,30 +85,40 @@ void main() {
 const foamFragmentShader = `
 uniform float time, day, debugMode;
 varying vec4 vFoam;
+varying vec4 vFlow;
 float hash21(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise21(vec2 p) {
   vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x), mix(hash21(i+vec2(0,1)),hash21(i+1.),f.x),f.y);
 }
 void main() {
-  // Breakup is advected by the same positive downstream flow as the wakes.
-  vec2 p=vec2(vFoam.x*11., (vFoam.y-time*(.85+.18*vFoam.w))*5.)+vFoam.w*17.;
-  float patches=noise21(p*.72)*.65+noise21(p*1.71+8.3)*.35;
-  float footprint=max(length(dFdx(p)),length(dFdy(p)));
-  float detail=1.-smoothstep(.3,1.3,footprint);
-  float bubbles=noise21(p*3.2+2.7);
-  float density=clamp(vFoam.z,0.,1.);
-  // Lose coverage downstream instead of spreading a translucent grey sheet.
-  // Fine cells can open all the way to water; subpixel cells converge to coverage.
-  float edge=max(.018,fwidth(patches)*.75);
-  float threshold=mix(.78,.44,sqrt(density));
-  float islands=smoothstep(threshold-edge,threshold+edge,patches);
-  float cellEdge=max(.025,fwidth(bubbles));
-  float cells=mix(.66,smoothstep(.38-cellEdge,.58+cellEdge,bubbles),detail);
-  float alpha=.68*islands*cells*smoothstep(0.,.12,density);
+  float alpha, tint;
+  if(vFlow.y>0.) {
+    // Boundary emission at (time - travelTime) solves transport along the
+    // actual curved path. A complete raft moves; its surface does not shimmer.
+    float local=(fract((time+vFlow.w-vFlow.x)/vFlow.z)-.5)/${CREEK_FOAM.pulseHalfWidth};
+    float scallop=.055*sin(vFoam.x*5.+vFoam.w*6.283)*cos(local*2.4+vFoam.w*3.);
+    float radius=length(vec2(vFoam.x,local))+scallop;
+    float edge=max(.035,fwidth(radius)*.75);
+    float patch=1.-smoothstep(.67-edge,1.+edge,radius);
+    float progress=vFlow.x/vFlow.y;
+    float ageFade=smoothstep(0.,${CREEK_FOAM.birthSeconds},vFlow.x)*exp(-progress*${CREEK_FOAM.decay})
+      *(1.-smoothstep(${CREEK_FOAM.fadeStart},1.,progress));
+    alpha=${CREEK_FOAM.peakAlpha}*patch*ageFade;
+    tint=.94+.06*cos(local*2.+vFoam.w*6.);
+  } else {
+    // Only the thin impact collar stays attached to the rock. Broad, fixed
+    // breakup keeps it clay-like; moving foam belongs to the paths above.
+    vec2 p=vec2(vFoam.x*5.,vFoam.y*4.)+vFoam.w*17.;
+    float patches=noise21(p);
+    float edge=max(.035,fwidth(patches)*.75), density=clamp(vFoam.z,0.,1.);
+    float islands=smoothstep(.55-edge,.67+edge,patches+.18*sqrt(density));
+    alpha=.58*islands*smoothstep(0.,.16,density);
+    tint=.92+.08*patches;
+  }
   if(alpha<.008)discard;
   vec3 color=mix(vec3(.10,.19,.22),vec3(.78,.91,.86),day);
-  color*=.84+.16*bubbles;
+  color*=tint;
   if(debugMode>.5)color=vec3(1.);
   gl_FragColor=vec4(color,alpha);
   #include <tonemapping_fragment>
@@ -135,18 +149,19 @@ export function createCreekRapids(r: Resources) {
   }));
   group.add(rocks);
 
-  const fields: number[] = [], indices: number[] = [], vertices: FoamVertex[] = [];
-  function vertex(x: number, z: number, lift: number, lateral: number, downstream: number, mask: number, seed: number) {
+  const fields: number[] = [], flows: number[] = [], indices: number[] = [], vertices: FoamVertex[] = [];
+  function vertex(x: number, z: number, lift: number, lateral: number, downstream: number, mask: number, seed: number,
+    flow: readonly number[] = [0,0,0,0]) {
     // The final bed-plane clipping below owns the shore, including wider bends.
-    vertices.push({ x, z, lift }); fields.push(lateral, downstream, mask, seed);
+    vertices.push({ x, z, lift }); fields.push(lateral, downstream, mask, seed); flows.push(...flow);
   }
   function quad(a: number, b: number, c: number, d: number) { indices.push(a, c, b, b, c, d); }
-  RAPID_ROCKS.forEach((rock, ri) => {
+  RAPID_ROCKS.forEach((_rock, ri) => {
     const contact=contacts[ri];if(!contact.wet)return;
     const direction = creekDirection(contact.z), nx = direction.z, nz = -direction.x, seed = hash(ri + 1);
     // A thin, curved collar starts at the actual stone/water intersection. It is
     // strongest on the upstream shoulder; it is never a full white circular rim.
-    let start = vertices.length;
+    const start = vertices.length;
     const steps = 40, bands = 4;
     for (let a = 0; a <= steps; a++) {
       const angle = a / steps * TAU, ox = Math.cos(angle), oz = Math.sin(angle);
@@ -163,38 +178,29 @@ export function createCreekRapids(r: Resources) {
     for (let a = 0; a < steps; a++) for (let b = 0; b < bands; b++) {
       const p = start + a * (bands + 1) + b; quad(p, p + 1, p + bands + 1, p + bands + 2);
     }
-    // Two shoulder strands merge into a broken widening lee. The whole patch
-    // fades to zero at its boundary and moves with the local bent river track.
-    start = vertices.length;
-    const rows = 18, cols = 8, length = 2.8 + seed * 1.5;
-    for (let j = 0; j <= rows; j++) {
-      const progress = j / rows, distance = .3 + progress * length;
-      const z = contact.z + distance * direction.z;
-      const local = creekDirection(z, 1.2), normal = { x: local.z, z: -local.x };
-      const centerX = riverX(z) + contact.x - riverX(contact.z);
-      const radius = radialContact(profiles[ri], contact.x, contact.z, nx, nz);
-      const halfWidth = radius + .18 + progress * .30;
-      for (let k = 0; k <= cols; k++) {
-        const cross = k / cols * 2 - 1, lateral = cross * halfWidth;
-        const shoulder = Math.exp(-Math.pow((Math.abs(cross) - (.60 - progress * .38)) / (.17 + progress * .22), 2));
-        const fade = clamp01(progress * 5) * Math.pow(1 - progress, 1.5);
-        const mask = Math.pow(Math.max(0, 1 - cross * cross), 1.5) * (.04 + .96 * shoulder) * fade * .96;
-        vertex(centerX + normal.x * lateral, z + normal.z * lateral, .021,
-          lateral, distance, mask, seed);
-      }
-    }
-    for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) {
-      const p = start + j * (cols + 1) + k; quad(p, p + 1, p + cols + 1, p + cols + 2);
-    }
   });
-  const wetPositions: number[] = [], wetFields: number[] = [], wetDepths: number[] = [], wetGradients: number[] = [], wetIndices: number[] = [];
+  const transport=buildCreekFoamFlow(profiles.map((waterline,id)=>({id,waterline})));
+  for(const path of transport.paths){
+    const start=vertices.length;
+    path.points.forEach((point,j)=>{
+      const before=path.points[Math.max(0,j-1)],after=path.points[Math.min(path.points.length-1,j+1)];
+      const dx=after.x-before.x,dz=after.z-before.z,length=Math.hypot(dx,dz);
+      for(const across of [-1,0,1])vertex(point.x+dz/length*point.width*across,point.z-dx/length*point.width*across,.021,
+        across,point.distance,1,path.seed,[point.distance/path.speed,path.life,path.period,path.phase]);
+    });
+    for(let j=0;j<path.points.length-1;j++)for(let k=0;k<2;k++){
+      const p=start+j*3+k;quad(p,p+1,p+3,p+4);
+    }
+  }
+  const wetPositions: number[] = [], wetFields: number[] = [], wetFlows: number[] = [], wetDepths: number[] = [], wetGradients: number[] = [], wetIndices: number[] = [];
   const wetVertices = new Map<string,number>();
   const interpolateFoam = (a: FoamPoint, b: FoamPoint, t: number): FoamPoint => ({
     x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, lift: a.lift + (b.lift - a.lift) * t,
     field: a.field.map((value,j) => value + (b.field[j] - value) * t),
+    flow: a.flow.map((value,j) => value + (b.flow[j] - value) * t),
   });
   for(let i=0;i<indices.length;i+=3){
-    const triangle = indices.slice(i,i+3).map(index => ({...vertices[index],field:fields.slice(index*4,index*4+4)}));
+    const triangle = indices.slice(i,i+3).map(index => ({...vertices[index],field:fields.slice(index*4,index*4+4),flow:flows.slice(index*4,index*4+4)}));
     for(const piece of clipCreekFoam(triangle,interpolateFoam)) for(let j=1;j<piece.vertices.length-1;j++){
       const [a,b,c]=[piece.vertices[0],piece.vertices[j],piece.vertices[j+1]];
       if((b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z)<=1e-8)continue;
@@ -202,11 +208,11 @@ export function createCreekRapids(r: Resources) {
         const p=piece.vertices[index];
         // Share only identical submitted attributes; depth-gradient creases and
         // independent wake fields keep separate vertices at the same position.
-        const key=[p.x,WORLD.waterY+p.lift,p.z,...p.field,piece.depths[index],...piece.depthGradient].map(Math.fround).join(',');
+        const key=[p.x,WORLD.waterY+p.lift,p.z,...p.field,...p.flow,piece.depths[index],...piece.depthGradient].map(Math.fround).join(',');
         let vertex=wetVertices.get(key);
         if(vertex===undefined){
           vertex=wetDepths.length;wetVertices.set(key,vertex);
-          wetPositions.push(p.x,WORLD.waterY+p.lift,p.z);wetFields.push(...p.field);
+          wetPositions.push(p.x,WORLD.waterY+p.lift,p.z);wetFields.push(...p.field);wetFlows.push(...p.flow);
           wetDepths.push(piece.depths[index]);wetGradients.push(...piece.depthGradient);
         }
         wetIndices.push(vertex);
@@ -216,11 +222,12 @@ export function createCreekRapids(r: Resources) {
   const foamGeometry = r.own(new THREE.BufferGeometry());
   foamGeometry.setAttribute('position', new THREE.Float32BufferAttribute(wetPositions, 3));
   foamGeometry.setAttribute('foamField', new THREE.Float32BufferAttribute(wetFields, 4));
+  foamGeometry.setAttribute('foamFlow', new THREE.Float32BufferAttribute(wetFlows, 4));
   foamGeometry.setAttribute('streamDepth',new THREE.Float32BufferAttribute(wetDepths,1));
   foamGeometry.setAttribute('streamDepthGradient',new THREE.Float32BufferAttribute(wetGradients,2));
   foamGeometry.setIndex(wetIndices);
   foamGeometry.computeBoundingBox(); foamGeometry.boundingBox!.expandByScalar(.15); foamGeometry.computeBoundingSphere(); foamGeometry.boundingSphere!.radius += .15;
-  const foamMaterial = r.own(new THREE.ShaderMaterial({ name: 'advected-stone-foam', vertexShader: foamVertexShader, fragmentShader: foamFragmentShader,
+  const foamMaterial = r.own(new THREE.ShaderMaterial({ name: 'transported-stone-foam', vertexShader: foamVertexShader, fragmentShader: foamFragmentShader,
     uniforms: { time: { value: 0 }, day: { value: 1 }, debugMode: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   const foam = new THREE.Mesh(foamGeometry, foamMaterial); foam.name = 'waterline-collars-and-lee-foam'; foam.renderOrder=2; group.add(foam);
   const sprayMaterial = r.own(new THREE.MeshStandardMaterial({ name: 'small-translucent-water-drops', color: '#a5d4d4', roughness: .10,
@@ -266,6 +273,15 @@ export function createCreekRapids(r: Resources) {
     setDebugMode(value: CreekDebugMode) { mode = value; foam.visible = value === 'final' || value === 'foam'; spray.visible = value === 'final'; foamMaterial.uniforms.debugMode.value = value === 'foam' ? 1 : 0; },
     stats: () => ({ rocks: rocks.count, spray: spray.count, sprayCapacity: DROP_COUNT, foam: 1, foamTriangles: wetIndices.length / 3,
       foamVertices: wetDepths.length, emitters: emitters.length, wetRocks:contacts.filter(p=>p.wet).length, contactPoints: profiles.map(p => p.length), visualTime: time, debugMode: mode,
-      simulation: 'authored-stone-wakes', extraRenderTargets: 0 }),
+      simulation: 'bounded-stone-streamline-transport', extraRenderTargets: 0,
+      foamTransport:{paths:transport.paths.length,packetsPerPath:CREEK_FOAM.packetsPerPath,
+        packetCapacity:transport.paths.length*CREEK_FOAM.packetsPerPath,maxPacketCapacity:RAPID_ROCKS.length*CREEK_FOAM.pathsPerRock*CREEK_FOAM.packetsPerPath,
+        activePackets:transport.paths.reduce((sum,path)=>sum+Array.from({length:CREEK_FOAM.packetsPerPath},(_,slot)=>sampleFoamPacket(path,time,slot)).filter(packet=>packet.opacity>.02).length,0),
+        rejectedSources:transport.rejectedSources,shortenedPaths:transport.shortenedPaths,
+        guidePoints:transport.paths.reduce((sum,path)=>sum+path.points.length,0),
+        sourceRockIds:[...new Set(transport.paths.map(path=>path.rock))],
+        speedWorldUnitsPerSecond:transport.paths.map(path=>path.speed),lifeSeconds:transport.paths.map(path=>path.life),
+        tracked:transport.paths.filter(path=>path.rock>=3&&path.rock<=5).map(path=>sampleFoamPacket(path,time,0)),
+        drawCalls:1,extraRenderTargets:0,perFrameBufferUploads:0} }),
   };
 }

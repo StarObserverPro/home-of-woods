@@ -193,6 +193,7 @@ test('reduced motion freezes the water field while moving cameras refresh one bu
     const drops = mesh<THREE.InstancedMesh>(creek.group, 'rock-shoulder-spray');
     creek.update(.9, 1, false, true, false);
     const before = Array.from(drops.instanceMatrix.array);
+    const flowBefore = creek.stats().rapids.foamTransport.tracked;
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1.4, .1, 1000);
     scene.add(creek.group); scene.updateMatrixWorld(true);
     camera.position.set(2, 4, 57); camera.lookAt(4.6, WORLD.waterY, 54); camera.updateMatrixWorld();
@@ -245,6 +246,7 @@ test('reduced motion freezes the water field while moving cameras refresh one bu
       assert.equal(water.material.uniforms.time.value, .9);
       assert.equal(foam.material.uniforms.time.value, .9);
       assert.deepEqual(Array.from(drops.instanceMatrix.array), before, 'camera refresh does not animate spray');
+      assert.deepEqual(creek.stats().rapids.foamTransport.tracked, flowBefore, 'camera refresh does not advance transported foam');
       assert.equal(water.material.uniforms.day.value, .4);
       assert.equal(foam.material.uniforms.day.value, .4);
       assert.equal(creek.reflectionTarget.width, mobile ? WATER_BUDGET.mobileSize : WATER_BUDGET.desktopSize);
@@ -273,6 +275,7 @@ test('reduced motion freezes the water field while moving cameras refresh one bu
     assert.equal(water.material.uniforms.time.value, .9, 'leaving review restores the original reduced-motion phase');
     assert.equal(foam.material.uniforms.time.value, .9);
     assert.deepEqual(Array.from(drops.instanceMatrix.array), before, 'review exit restores the exact frozen spray pose');
+    assert.deepEqual(creek.stats().rapids.foamTransport.tracked, flowBefore, 'review exit restores the exact frozen foam transport');
     assert.equal(creek.stats().debugMode, 'final');
     assert.equal(foam.visible, true);
     assert.equal(drops.visible, true);
