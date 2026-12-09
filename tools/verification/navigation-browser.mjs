@@ -85,23 +85,48 @@ export async function captureFrame(page,out,name,{viewport}={}){
 }
 
 /** Keep sampled journeys cheap on software WebGL; the existing loop owns resizing too. */
-async function resizeHeld(page,viewport){
-  if(page.viewportSize()?.width===viewport.width&&page.viewportSize()?.height===viewport.height)return;
+async function resizeHeld(page,viewport,{cameraEvidence=false}={}){
+  const originalViewport=page.viewportSize();
+  const resized=originalViewport?.width!==viewport.width||originalViewport?.height!==viewport.height;
+  if(!resized&&!cameraEvidence)return;
   const hold=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.begin());
+  let evidence;
   try{
-    await page.setViewportSize(viewport);
-    await waitState(page,({selector,width,height})=>{
-      const canvas=document.querySelector(selector);
-      return canvas?.width===Math.round(width*devicePixelRatio)&&canvas?.height===Math.round(height*devicePixelRatio);
-    },{selector:canvasSelector,...viewport});
-    await page.evaluate(()=>window.__HOW_RENDER_REVIEW__.set({}));
+    // This zero-dt owner's return is synchronous; React diagnostics can lag a
+    // moving camera by one frame even after the capture hold has begun.
+    const before=cameraEvidence?await page.evaluate(()=>window.__HOW_RENDER_REVIEW__.set({})):null;
+    let after=before;
+    if(resized){
+      await page.setViewportSize(viewport);
+      await waitState(page,({selector,width,height})=>{
+        const canvas=document.querySelector(selector);
+        return canvas?.width===Math.round(width*devicePixelRatio)&&canvas?.height===Math.round(height*devicePixelRatio);
+      },{selector:canvasSelector,...viewport});
+      after=await page.evaluate(()=>window.__HOW_RENDER_REVIEW__.set({}));
+    }
+    if(cameraEvidence){
+      // The route may resume as soon as groundReady becomes true. Compare both
+      // cameras inside this one hold, before another real movement frame can run.
+      const delta={};
+      for(const key of ['position','target']){
+        delta[key]=Math.hypot(...before[key].map((v,i)=>v-after[key][i]));
+        assert.ok(delta[key]<.002,'Same-aspect resize preserves '+key);
+      }
+      for(const key of ['yaw','elevation','zoom','fov','aspect'])delta[key]=Math.abs(before[key]-after[key]);
+      assert.ok(delta.fov<1e-4&&delta.aspect<1e-6,'Same-aspect resize preserves projection');
+      assert.ok(delta.yaw<1e-8&&delta.elevation<1e-8&&delta.zoom<1e-8,'Same-aspect resize preserves orientation and zoom');
+      evidence={originalViewport,viewport,resized,before,after,delta};
+    }
   }finally{
     const release=await page.evaluate(token=>window.__HOW_CAPTURE_HOLD__.end(token),hold.token);
     assert.equal(release.released,true);assert.equal(release.held.world,hold.before.world,'Resize preserves world');
     assert.equal(release.held.accumulator,hold.before.accumulator,'Resize preserves fixed-step remainder');
     assert.deepEqual(release.held.input,hold.before.input,'Resize preserves inputs');
     assert.equal(release.held.loop.frames,hold.before.loop.frames,'Resize does not run a second loop');
+    if(evidence)evidence.hold={worldSha256:digest(hold.before.world),frames:release.held.loop.frames,
+      accumulator:release.held.accumulator};
   }
+  return evidence;
 }
 
 async function travelSample(page,seconds=null){
@@ -287,7 +312,17 @@ export async function runNavigationReview(){
     report.cameraViews.push({name,source:'Actual zoom-out and pitch UI controls',camera:state.sceneSpace.outdoorCamera});
   };
   const waitForRouteCamera=async(name,player)=>{
+    const viewport=page.viewportSize();
+    const compact=viewport.width<viewport.height?{width:195,height:422}:{width:384,height:256};
+    assert.ok(Math.abs(viewport.width/viewport.height-compact.width/compact.height)<1e-6,'Camera return keeps the input viewport aspect');
     const before=(await readState(page)).sceneSpace.outdoorCamera;
+    const observation={name,before,playerBefore:player,viewport,compact,timeoutMs:300000,
+      source:'Original-size pointer input; real presentation frames at the same-aspect compact viewport, then held zero-dt restoration before original-size capture. Travel stays still while groundReady is false.',
+      limitation:'Compact rendering can select different optics/LOD detail; this verifies camera and route behavior, not original-size transition performance or physical GPU performance.'};
+    report.cameraReturns.push(observation);
+    observation.compactResize=await resizeHeld(page,compact,{cameraEvidence:true});
+    await checkpoint();
+    const started=Date.now();
     await waitState(page,player=>{
       const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
       const ready=s.sceneSpace.outdoorCamera.overlook.groundReady;
@@ -295,12 +330,14 @@ export async function runNavigationReview(){
         throw Error('Route travel started before the overview camera returned');
       return ready;
     },player,300000);
-    const after=(await readState(page)).sceneSpace.outdoorCamera;
+    observation.waitedMs=Date.now()-started;
+    observation.restore=await resizeHeld(page,viewport,{cameraEvidence:true});
+    const after=observation.restore.after;
     assert.equal(after.overlook.mode,'follow','A pointer route returns to the walking camera');
     assert.ok(Math.abs(after.overlook.current.distance-14)<.02,'Route return restores the default close radius');
     assert.ok(Math.abs(after.overlook.current.elevation)<.001,'Route return restores the level view');
-    report.cameraReturns.push({name,before,after,playerBefore:player,
-      source:'Observed real presentation frames; travel stays still while groundReady is false'});
+    assert.deepEqual(page.viewportSize(),viewport,'Route capture restores the original input viewport');
+    observation.after=after;observation.status='passed';
   };
   try{
     await checkpoint();
