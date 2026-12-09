@@ -122,7 +122,10 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
       const soup=held===bowl;
       if(fittedJ01){
         const sip=THREE.MathUtils.smoothstep(pose.lift,.07,.90);
-        const y=THREE.MathUtils.lerp(.41,soup?.722:.707,sip),z=THREE.MathUtils.lerp(.37,soup?.247:.197,sip);
+        // The published head and each actual prop keep a separate contour at
+        // the mouth; the broad oat cake needs more front clearance than a loaf.
+        const mouthZ=held===flatbread?.34:soup?.35:.28;
+        const y=THREE.MathUtils.lerp(.41,soup?.722:.707,sip),z=THREE.MathUtils.lerp(.37,mouthZ,sip);
         const gripX=soup?.166:.156;
         held.position.set(0,y,z);held.rotation.set(soup?-.36*sip:-.13*sip,0,soup?0:.10);
         handsTo(gripX+.055,y-.022,z-.07,gripX,y-.006,z-.015,reach);

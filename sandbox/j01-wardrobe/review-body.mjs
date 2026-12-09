@@ -1,3 +1,4 @@
+import { assertPublishedPlayer, publishedPlayerReference, waitForPublishedPlayer } from './review-reference.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ const directory = fileURLToPath(new URL('./.cache/affix-fitting/body/', import.m
 const url = process.env.J01_WARDROBE_REVIEW_URL ?? 'http://127.0.0.1:5296/';
 await mkdir(directory, { recursive: true });
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const report = { source: {}, fitted: {}, motions: [], errors: [] };
+const report = { player: publishedPlayerReference, source: {}, fitted: {}, motions: [], errors: [] };
 const angles = ['front', 'side', 'quarter', 'back'];
 const looks = ['yard', 'town', 'trail'];
 const viewport = { width: 1320, height: 900 };
@@ -35,8 +36,8 @@ async function open(beforeFit = false) {
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
-  await page.goto(new URL(`?verify=1${beforeFit ? '&fit=before' : ''}`, url).href, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.wardrobePreview?.stats().samples > 0);
+  await page.goto(new URL(`?verify=1&candidate=1${beforeFit ? '&fit=before' : ''}`, url).href, { waitUntil: 'domcontentloaded' });
+  await waitForPublishedPlayer(page , { candidate: true });
   return page;
 }
 
@@ -44,10 +45,7 @@ try {
   for (const label of ['source', 'fitted']) {
     const page = await open(label === 'source');
     const available = await state(page);
-    assert.equal(available.clips.stand, 'J01_Stand_v2');
-    assert.equal(available.clips.walk, 'J01_Walk_v2');
-    assert.equal(available.clips.run, 'J01_Run_v2');
-    assert.equal(available.joints, 50);
+    assertPublishedPlayer(available, { candidate: true });
     await page.selectOption('#body-display', label === 'source' ? 'source' : 'fitted');
     await settle(page);
     report[label].body = await measure(page);

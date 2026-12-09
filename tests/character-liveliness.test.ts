@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {localCharacterModels} from './local-character-fixture.ts';
 import {createCharacterLiveliness,characterBlinkAt,characterMotionSeed} from '../src/scene/character-liveliness.ts';
 import {CHARACTER_MOTION} from '../src/content/character-motion.ts';
 import {createCharacters} from '../src/scene/characters.ts';
@@ -86,13 +87,16 @@ test('sampling is frame-rate independent and action, hands-busy and reduced-moti
   assert.equal(ma.stats().suppressed,'reduced-motion');ma.dispose();mb.dispose();
 });
 
-test('real KayKit player shares idle in camp and cabin, freezes paused, yields to tools/carry and keeps skin soles grounded',async()=>{
-  const {resources,models}=await characterModels(),characters=createCharacters(resources,models,[],new Map()),state=createState([]);
+test('published J01 player shares idle in camp and cabin, freezes paused, yields to tools/carry and keeps skin soles grounded',async()=>{
+  const {resources,models}=await localCharacterModels(),characters=createCharacters(resources,models,[],new Map()),state=createState([]);
   const tick=(time:number,reduced=false,holding=false)=>{characters.update(state,reduced,time);characters.present(time,reduced,holding);};
   try{
+    assert.equal(characters.stats().model,'J01 林工');
+    assert.ok(characters.player.getObjectByName('J01 林工')?.getObjectByName('Pelvis') instanceof THREE.Bone);
     tick(0);const soles=characters.footContacts().filter(foot=>foot.id.startsWith('player:')).map(foot=>foot.position.toArray());
     tick(3);const idle=pose(characters.player),info=characters.stats().liveliness.player;
-    assert.ok(info.idleWeight>.9);assert.deepEqual(info.eyeSupport,{blink:'none',gaze:'none'});assert.equal(info.blink,0);
+    assert.ok(info.idleWeight>.9);// Geometry fixtures retain the published blink morph; atlas image decoding is checked in browsers.
+    assert.deepEqual(info.eyeSupport,{blink:'morph',gaze:'none'});assert.ok(info.blink>=0&&info.blink<=1);
     for(let i=0;i<20;i++)tick(3);
     assert.deepEqual(pose(characters.player),idle);assert.deepEqual(characters.stats().liveliness.player,info);
     assert.deepEqual(characters.footContacts().filter(foot=>foot.id.startsWith('player:')).map(foot=>foot.position.toArray()),soles);
@@ -111,7 +115,7 @@ test('real KayKit player shares idle in camp and cabin, freezes paused, yields t
 });
 
 test('paused wardrobe samples the real actor deterministically without advancing either scene or game time',async()=>{
-  const {resources,models}=await characterModels(),characters=createCharacters(resources,models,[],new Map()),state=createStarterState([]);
+  const {resources,models}=await localCharacterModels(),characters=createCharacters(resources,models,[],new Map()),state=createStarterState([]);
   const ambient=3.88,draw=()=>{characters.update(state,false,ambient);characters.present(ambient,false,false);};
   try{
     draw();const world=JSON.stringify(state),position=characters.player.position.toArray();
@@ -172,9 +176,18 @@ test('native J01 bone names and existing blink atlas are wired through the share
 });
 
 test('final presentation yields to actual broom and meal hand contacts after leaving idle',async()=>{
-  const {resources,models}=await characterModels(),actors=createCharacters(resources,models,[],new Map()),state=createStarterState([]);
+  const {resources,models}=await localCharacterModels(),actors=createCharacters(resources,models,[],new Map()),state=createStarterState([]);
   const broom=createBroomPresentation(resources,actors.player),life=createLifePresentation(resources,actors.player),patch=CAMP_LEAF_PATCHES[1];
-  const body=actors.player.children[0],hands=()=>['l','r'].map(side=>body.getObjectByName('handslot'+side)!.getWorldPosition(new THREE.Vector3()).toArray());
+  // Life and broom pose the retained hidden driver before final J01 retargeting.
+  const body=actors.player.children.find(child=>!!child.getObjectByName('hips'))!,hands=()=>['l','r'].map(side=>body.getObjectByName('handslot'+side)!.getWorldPosition(new THREE.Vector3()).toArray());
+  const visible=actors.player.getObjectByName('J01 林工')!;
+  assert.ok(visible?.visible&&visible.getObjectByName('Pelvis') instanceof THREE.Bone);
+  const nativeHandsMeet=(contact:number[][])=>{
+    for(const [index,side] of ['l','r'].entries()){
+      const hand=visible.getObjectByName('J01-hand-contact-'+side)!.getWorldPosition(new THREE.Vector3());
+      assert.ok(hand.distanceTo(new THREE.Vector3().fromArray(contact[index]))<.045,'visible J01 palm follows the actual posed driver contact');
+    }
+  };
   state.player={...patch.stand,moving:false};
   state.inventory.instances!.push({instanceId:'liveliness-broom',definitionId:BROOM.definitionId,blueprintId:BROOM.blueprintId,createdAt:0,
     location:{kind:'inventory'},rarityId:'common',traits:[{id:BROOM.markTraitId,value:1,markId:'leaf',category:'utility'}]});
@@ -185,6 +198,7 @@ test('final presentation yields to actual broom and meal hand contacts after lea
     for(let frame=0;frame<25;frame++){
       const time=3+frame*.1;broom.restorePose();actors.update(state,false,time);broom.update(state,.1,false);
       const contact=hands();actors.present(time,false,!!broom.action());
+      if(frame>=3)nativeHandsMeet(contact);
       assert.deepEqual(hands(),contact,'the final overlay cannot displace the broom solver');assert.equal(actors.stats().liveliness.player.idleWeight,0);
     }
     broom.cancel();broom.restorePose();
@@ -192,6 +206,7 @@ test('final presentation yields to actual broom and meal hand contacts after lea
     for(let frame=0;frame<25;frame++){
       const time=7+frame*.1;life.restorePose();actors.update(state,false,time);life.update(state,.1,false);
       const contact=hands();actors.present(time,false,life.isMealPlaying());
+      if(frame>=3)nativeHandsMeet(contact);
       assert.deepEqual(hands(),contact,'the final overlay cannot displace the bowl solver');assert.equal(actors.stats().liveliness.player.gesture,'none');
     }
   }finally{life.dispose();broom.dispose();actors.dispose();resources.dispose();}

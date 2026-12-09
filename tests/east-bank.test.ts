@@ -7,7 +7,8 @@ import {createStreamedForest} from '../src/scene/streamed-forest.ts';
 import {createForestryPresentation} from '../src/scene/forestry-presentation.ts';
 import {buildBridgeDeck} from '../src/scene/creek-bridge.ts';
 import {createCharacters} from '../src/scene/characters.ts';
-import {characterModels} from './glb-fixtures.ts';
+import {localCharacterModels} from './local-character-fixture.ts';
+import {seatedSkinHeight} from './seated-geometry.ts';
 import {createTerrainSampler} from '../src/world/terrain-sampler.js';
 import {CREEK_BRIDGE,WORLD_STREAMING} from '../src/content/regions.ts';
 import {FORESTRY} from '../src/content/forestry.ts';
@@ -168,7 +169,7 @@ test('the preceding playable valley gains the eastern roster and bridge plan wit
 });
 
 test('opened east-bank furniture placement, seated contact and return-to-camp routes share the final ground',async()=>{
-  const {resources,models}=await characterModels();
+  const {resources,models}=await localCharacterModels();
   try{
     // The old (59,64) support footprint now spans .240u, correctly exceeding the
     // existing .2u limit. These nearby clearings exercise the unchanged rule.
@@ -190,15 +191,15 @@ test('opened east-bank furniture placement, seated contact and return-to-camp ro
       const characters=createCharacters(resources,models,[],new Map(),()=>undefined);
       try{
         characters.setReading(true,spot.seat);
-        const hips=characters.player.children[0].getObjectByName('hips')!;
+        const body=characters.player.getObjectByName('J01 林工')!,hips=body.getObjectByName('Pelvis')!;
         assert.ok(hips instanceof THREE.Bone);
         assert.equal(spot.seat.surfaceY,heightAt(point.x,point.z)+BENCH_SEATING.baseOffset+.85);
         for(const time of [0,.1,.5,1,2]){
-          characters.update(s,true,time);characters.player.updateMatrixWorld(true);
-          const offset=hips.getWorldPosition(new THREE.Vector3()).y-spot.seat.surfaceY;
-          assert.ok(Math.abs(offset)<.15,`seated contact at ${JSON.stringify(point)}: ${offset}`);
+          characters.update(s,true,time);characters.present(time,true,false);characters.player.updateMatrixWorld(true);
+          const offset=seatedSkinHeight(body)-spot.seat.surfaceY;
+          assert.ok(offset>=-.005&&offset<=.045,`visible J01 skin contact at ${JSON.stringify(point)}: ${offset}`);
         }
-        characters.setReading(false);characters.update(s,true,2);
+        characters.setReading(false);characters.update(s,true,2);characters.present(2,true,false);
         assert.deepEqual(characters.player.position.toArray(),[s.player.x,heightAt(s.player.x,s.player.z),s.player.z]);
         assert.deepEqual(s,before,'sitting and standing preserve the collision-valid world state');
       }finally{characters.dispose();}

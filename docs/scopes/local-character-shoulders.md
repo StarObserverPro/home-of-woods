@@ -1,5 +1,11 @@
 # 本地林工肩臂与躯干关系复核
 
+## 当前入口与历史范围（2026-12-09）
+
+当前玩家及其验收统一使用已提交的正式 J01 与匹配动作，见 [当前人物合同](online-worker-integration.md#current-player-contract)。下文保存本批原日期、模型、提交与证据；旧 KayKit 玩家、私有缓存、缺失跳过及当时未合并状态不再定义当前入口，也不改写为正式 J01 的新验收结果。当前执行命令和后续结果见 [工程验证](../../VERIFICATION.md)。
+
+## 原批实现与证据
+
 状态：实现、定向回归与主游戏画面复核完成，2026-12-08。接续 PR #64 的 `be4945a`；对象仍为实际本地 `j01.fit/3` 的蓝工衫、短黑发、贝雷帽林工，尚未合并或部署。
 
 ## 对象与验收
@@ -67,9 +73,9 @@
 node --experimental-strip-types --test tests/character-*.test.ts tests/local-character-*.test.ts tests/seated-skin-contact.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts
 npm run build
 npm run verify:assets
-CHARACTER_EXPECT_MODEL='J01 林工' npm run verify:character-browser
+npm run verify:character-browser
 ```
 
-公共 CI 不带私有模型时会明确跳过实际林工测试，不能用备用人物代替本地肩臂验收。主游戏从正常入口核对加载的角色；功能和画面验证不代表实体手机 GPU 性能。当前对照视频包含同一模型、同一相位的站立、正侧面步行与跑步，按现有动作时长生成 24 fps、106 帧，时长约 4.42 秒。
+当前公共 CI 使用已提交的正式林工原件，缺失即失败，不再有旧玩家替代或私有模型缺失跳过。主游戏从正常入口核对加载的角色；功能和画面验证不代表实体手机 GPU 性能。当前对照视频包含同一模型、同一相位的站立、正侧面步行与跑步，按现有动作时长生成 24 fps、106 帧，时长约 4.42 秒。
 
 回退可撤销本次上身层及接线，不涉及资产二进制、存档或物品归属迁移。PR #64 先前的反膝与靴壳修复独立保留。

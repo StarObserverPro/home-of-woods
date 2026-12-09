@@ -6,6 +6,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import { verifyCabinPortal } from './cabin-portal-browser.mjs';
+import { LOCAL_PLAYER } from '../../src/content/characters.ts';
 
 const cwd = process.cwd();
 const suite = process.argv[2] ?? 'audit';
@@ -128,6 +129,10 @@ async function capture(page, name, camera) {
     delete evidence.image;
     await page.screenshot({ path: path.join(out, `${name}-ui.png`), fullPage: true, animations: 'disabled' });
     report.frames.push({ name, image: path.basename(imagePath), ui: `${name}-ui.png`, ...evidence });
+    assert.equal(evidence.stats.character.model, 'J01 林工', name + ': the visible cabin player is the formal worker');
+    assert.equal(evidence.stats.character.asset, LOCAL_PLAYER.url);
+    assert.equal(evidence.stats.character.motion, LOCAL_PLAYER.locomotionUrl);
+    assert.ok(evidence.stats.character.localPlayer?.stride, name + ': fitted native locomotion is loaded');
     assert.equal(evidence.audit.ok, true, `${name}: ${evidence.audit.issues.join('; ')}`);
     console.log(`Captured ${name}: ${evidence.stats.drawCalls} draws / ${evidence.stats.triangles} triangles`);
   } finally { await page.evaluate(() => window.__CABIN_AUDIT__.resume()); }

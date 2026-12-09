@@ -10,9 +10,16 @@ export function posedMeshes(root:THREE.Object3D,frame?:THREE.Matrix4){
   root.traverse(object=>{
     if(!(object instanceof THREE.Mesh))return;
     for(let ancestor:THREE.Object3D|null=object;ancestor;ancestor=ancestor.parent)if(!ancestor.visible)return;
-    const position=object.geometry.getAttribute('position'),skinIndex=object.geometry.getAttribute('skinIndex'),skinWeight=object.geometry.getAttribute('skinWeight');
+    const geometry=object.geometry,position=geometry.getAttribute('position'),skinIndex=geometry.getAttribute('skinIndex'),skinWeight=geometry.getAttribute('skinWeight');
+    const first=geometry.drawRange.start,last=Math.min(geometry.index?.count??position.count,first+geometry.drawRange.count);
+    const material=object.material;
+    const ranges=Array.isArray(material)?geometry.groups.filter(group=>material[group.materialIndex??0]?.visible!==false):[{start:0,count:last}];
+    if(!Array.isArray(object.material)&&!object.material.visible)return;
+    const sourceIndices:number[]=[];
+    for(const range of ranges)for(let offset=Math.max(first,range.start);offset<Math.min(last,range.start+range.count);offset++)sourceIndices.push(geometry.index?.getX(offset)??offset);
+    const used=[...new Set(sourceIndices)],remap=new Map(used.map((source,index)=>[source,index]));
     const vertices:SkinVertex[]=[];
-    for(let index=0;index<position.count;index++){
+    for(const index of used){
       const point=object.getVertexPosition(index,new THREE.Vector3()).applyMatrix4(object.matrixWorld);if(frame)point.applyMatrix4(frame);
       let bone=object.parent?.name??object.name;
       if(object instanceof THREE.SkinnedMesh&&skinIndex&&skinWeight){
@@ -21,10 +28,16 @@ export function posedMeshes(root:THREE.Object3D,frame?:THREE.Matrix4){
       }
       vertices.push({point,bone});
     }
-    const indices=object.geometry.index?Array.from(object.geometry.index.array):Array.from({length:position.count},(_,index)=>index);
+    const indices=sourceIndices.map(index=>remap.get(index)!);
     result.push({mesh:object,vertices,indices});
   });
   return result;
+}
+/** The lowest visible hip-weighted skin, in the same frame as its physical seat. */
+export function seatedSkinHeight(root:THREE.Object3D,frame?:THREE.Matrix4){
+  const vertices=posedMeshes(root,frame).flatMap(mesh=>mesh.vertices).filter(vertex=>vertex.bone==='Pelvis');
+  if(!vertices.length)throw new Error('Published J01 has no visible hip skin to measure');
+  return Math.min(...vertices.map(vertex=>vertex.point.y));
 }
 export function penetrationReport(root:THREE.Object3D,boxes:{id:string;box:THREE.Box3}[],frame?:THREE.Matrix4){
   const meshes=posedMeshes(root,frame),report:{id:string;vertices:number;triangles:number;deepest:number;bones:Record<string,number>}[]=[];

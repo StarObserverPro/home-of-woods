@@ -12,6 +12,7 @@ on:
       - 'src/scene/local-character-model.ts'
       - 'src/scene/models.ts'
       - 'src/scene/seated-pose.ts'
+      - 'src/scene/life-presentation.ts'
       - 'src/scene/camp-log-carry.ts'
       - 'src/scene/neighbour.ts'
       - 'src/scene/villagers.ts'
@@ -21,6 +22,13 @@ on:
       - 'tests/entry-models.test.ts'
       - 'tests/model-loading-failure.test.ts'
       - 'tests/seated-skin-contact.test.ts'
+      - 'tests/seated-geometry.ts'
+      - 'tests/housing-contact.test.ts'
+      - 'tests/tent-portal.test.ts'
+      - 'tests/broom-presentation.test.ts'
+      - 'tests/meal-curtain-scene.test.ts'
+      - 'tests/evening-p2.test.ts'
+      - 'tests/east-bank.test.ts'
       - 'tests/wardrobe.test.ts'
       - 'tests/forest-expedition-work-contact.test.ts'
       - 'public/assets/characters/**'
@@ -32,6 +40,8 @@ on:
       - 'tools/verification/character-surfaces-browser.mjs'
       - 'tools/verification/character-material-browser.mjs'
       - 'tools/verification/character-material-fixture.ts'
+      - 'tools/verification/character-review-fixture.ts'
+      - 'tools/verification/wardrobe-browser.mjs'
       - 'sandbox/j01-wardrobe/**'
       - '.github/workflows/character-review.yml'
   workflow_dispatch:
@@ -41,9 +51,7 @@ concurrency:
   group: character-review-${{ github.ref }}
   cancel-in-progress: true
 env:
-  J01_MODEL_PATH: ${{ github.workspace }}/public/assets/characters/j01.glb
   J01_SURFACE_ASSET: ${{ github.workspace }}/public/assets/characters/j01.glb
-  CHARACTER_EXPECT_MODEL: J01 林工
 jobs:
   contracts:
     runs-on: ubuntu-latest
@@ -63,7 +71,7 @@ jobs:
           test -s public/assets/characters/j01-locomotion.glb
           npm run verify:assets
           npx tsc --noEmit -p sandbox/j01-wardrobe/tsconfig.json
-          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts tests/local-character-*.test.ts tests/online-character-loading.test.ts tests/entry-models.test.ts tests/model-loading-failure.test.ts tests/seated-skin-contact.test.ts
+          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/character-review-fixture.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts tests/local-character-*.test.ts tests/online-character-loading.test.ts tests/entry-models.test.ts tests/model-loading-failure.test.ts tests/seated-skin-contact.test.ts tests/housing-contact.test.ts tests/tent-portal.test.ts tests/character-action-timing.test.ts tests/broom-presentation.test.ts tests/meal-curtain-scene.test.ts tests/evening-p2.test.ts tests/east-bank.test.ts
           node --check tools/verification/local-character-rig-audit.mjs
           node --check tools/verification/character-browser.mjs
   review:
@@ -76,35 +84,42 @@ jobs:
       matrix:
         include:
           - suite: production
-            command: verify:character-browser
+            command: npm run verify:character-browser
             mode: production
             viewport: all
             limit: 10m
             evidence: /tmp/how-character-production
             artifact: character-production-evidence
           - suite: desktop
-            command: verify:character-browser
+            command: npm run verify:character-browser
             mode: inspection
             viewport: desktop
             limit: 20m
             evidence: /tmp/how-character-desktop
             artifact: character-review-desktop
           - suite: mobile
-            command: verify:character-browser
+            command: npm run verify:character-browser
             mode: inspection
             viewport: mobile
             limit: 15m
             evidence: /tmp/how-character-mobile
             artifact: character-review-mobile
           - suite: surfaces
-            command: verify:character-surfaces
+            command: npm run verify:character-surfaces
             mode: inspection
             viewport: all
             limit: 20m
             evidence: /tmp/how-character-surfaces
             artifact: character-surface-evidence
+          - suite: wardrobe
+            command: node tools/verification/wardrobe-browser.mjs
+            mode: inspection
+            viewport: all
+            limit: 5m
+            evidence: /tmp/how-j01-wardrobe
+            artifact: j01-wardrobe-evidence
           - suite: materials
-            command: verify:character-materials
+            command: npm run verify:character-materials
             mode: inspection
             viewport: all
             limit: 20m
@@ -136,7 +151,7 @@ jobs:
           fi
       - name: Capture ${{ matrix.suite }} evidence
         timeout-minutes: 22
-        run: timeout --signal=TERM --kill-after=10s ${{ matrix.limit }} npm run ${{ matrix.command }}
+        run: timeout --signal=TERM --kill-after=10s ${{ matrix.limit }} ${{ matrix.command }}
         env:
           SOURCE_REVISION: ${{ github.sha }}
           CHARACTER_REVIEW_MODE: ${{ matrix.mode }}

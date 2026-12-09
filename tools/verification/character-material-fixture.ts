@@ -7,3 +7,4 @@ export {applyCharacterSurfaces,createCharacterSurfaceDebug} from '../../src/scen
 export {createInteriorMaterials} from '../../src/scene/lighting/interior-materials.ts';
 export {createInteriorLighting} from '../../src/scene/lighting/interior-lighting.ts';
 export {createSkySample,sampleSkyLight} from '../../src/scene/lighting/sky-light.ts';
+export {loadReviewPlayer,createReviewPlayer} from './character-review-fixture.ts';

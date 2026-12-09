@@ -4,7 +4,7 @@
 
 ## 实体与素材
 
-- 人物复用已接入的 KayKit CC0 `visitor.glb` 和 `motions.glb`，保持与玩家同一比例、骨架与材质风格；独立的 `scene/characters.ts` 从世界时钟取样，在靠近时挥手、行进时播放行走动作
+- 行商 NPC 复用已接入的 KayKit CC0 `visitor.glb` 和 `motions.glb`，独立拥有原骨架并沿用场景材质风格；正式玩家为 J01，双方按各自实际骨架检查接触。`scene/characters.ts` 从世界时钟取样，在靠近时挥手、行进时播放行走动作
 - 首版车厢由 `scene/merchant-wagon.ts` 的本地程序网格形成：四轮、封闭布篷、低侧板、牵引杆及小驴。尺寸/颜色跟现有游戏保持一致，货厢没有动态堆放的模型，也没有外部运行时请求
 - 外观参考 [Codels Covered Wagon](https://codels.download/models/wagon) 的 CC0 低模构思；**没有复制该资源的二进制或源代码，当前车为项目原创程序几何**。未来可换成实际审过许可的 GLB，不改变领域逻辑。现有 KayKit 角色许可见 [资产登记](ASSET_REGISTER.md)
 - 选中命中、路边到访位置在现有场景里登记；表现不拥有铜币、商品、时间和库存的结算

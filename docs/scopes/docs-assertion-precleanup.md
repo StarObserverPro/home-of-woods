@@ -4,7 +4,11 @@
 
 日期：2026-12-09。起点为 `main@ced2bfdcf33318de1a50aa80e46c49371c3163e4`，先独立开 PR 合入 main，供后续功能 PR 同步使用。本次分支不以 #77 为父提交；#72–#77 的相机、渲染及角色实现继续在各自 PR 交付。
 
-## 目标与范围
+## 后续补清理（2026-12-09）
+
+先行清理没有覆盖换角色后仍在使用旧玩家的浏览器测量、材质、坐姿与持物 fixture；#77 合入正式 J01 后，这部分残余仍会产生错误验收。本次按用户要求将当前玩家入口和检查统一为正式资源，并按真实可见皮肤修复接触问题。对应现行规则见 [当前人物合同](online-worker-integration.md#current-player-contract)，新结果单列在 [工程验证](../../VERIFICATION.md)，不改写 #83 原有 25 项成绩。
+
+## 原批目标与范围
 
 清理当前入口文档中混用的历史状态、计划与实际实现，并修复五份现有测试中过时的前提。范围只有 Markdown 和测试；产品源码、正式资产、参数、依赖及 workflow 不变。当前阶段与参数入口由 [MILESTONES](../MILESTONES.md)、[PARAMETERS](../../PARAMETERS.md) 维护，断言分类见 [文档治理](../DOCUMENTATION_GOVERNANCE.md#assertion-maintenance)。
 

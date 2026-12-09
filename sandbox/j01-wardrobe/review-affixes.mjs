@@ -1,3 +1,4 @@
+import { assertPublishedPlayer, publishedPlayerReference, waitForPublishedPlayer } from './review-reference.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ const directory = fileURLToPath(new URL('./.cache/affix-fitting/effects/', impor
 await mkdir(directory, { recursive: true });
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const url = process.env.J01_WARDROBE_REVIEW_URL ?? 'http://127.0.0.1:5296/';
-const report = { candidates: [], swatches: [], duos: [], glyphs: [], layouts: [], triggers: [], targets: [], views: {}, errors: [] };
+const report = { player: publishedPlayerReference, candidates: [], swatches: [], duos: [], glyphs: [], layouts: [], triggers: [], targets: [], views: {}, errors: [] };
 
 async function open(options) {
   const context = await browser.newContext(options);
@@ -18,7 +19,7 @@ async function open(options) {
   page.on('response', response => { if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`); });
   await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
   await page.goto(new URL('?verify=1&affix=1', url).href, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.wardrobePreview?.stats().samples > 0);
+  await waitForPublishedPlayer(page);
   return page;
 }
 

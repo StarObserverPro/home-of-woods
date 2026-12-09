@@ -1,5 +1,11 @@
 # 蓝工衫林工的骨架与衣壳联查
 
+## 当前入口与历史范围（2026-12-09）
+
+当前玩家及其验收统一使用已提交的正式 J01 与匹配动作，见 [当前人物合同](online-worker-integration.md#current-player-contract)。下文保存本批原日期、模型、提交与证据；旧 KayKit 玩家、私有缓存、缺失跳过及当时未合并状态不再定义当前入口，也不改写为正式 J01 的新验收结果。当前执行命令和后续结果见 [工程验证](../../VERIFICATION.md)。
+
+## 原批实现与证据
+
 状态：实现与本轮聚焦验收完成；基于 main `dcc1135`，2026-12-07。目标是游戏本地实际使用的短黑发、贝雷帽、蓝工衫、工裤和尖头靴林工。以真实本地模型重新加载的同机位画面确认身份。未合并、未部署。
 
 2026-12-08 补充：用户指出的夹臂与收肩另作完整周期核验，修复当前动作的上臂内收、固定肩带及步行过度颈部后仰。该轮最终定向回归为 43 / 43，通过真实本地模型和主游戏桌面、手机视口复核；详细测量、接触交接和后内腋局部限制见[肩臂与躯干复核](local-character-shoulders.md)。下文的 39 项是此前膝与靴壳修复的验收记录。
@@ -70,14 +76,14 @@
 最终定向回归 39 项全部通过、无跳过，其中 6 项直接读取当前私有林工；还覆盖受共享求解器影响的公共角色、持物、坐姿、邻居和模型资源释放。工台稳定持物误差低于 0.02 游戏单位；拾柴走实际物件抓点和最终手掌转移，转移后 docking error 小于 10⁻⁶。生产构建和公开资产校验通过，私有 GLB 和所有已有动作文件字节未修改。
 
 ```sh
-node tools/verification/local-character-rig-audit.mjs --model .cache/j01-player/j01.glb --wearables /path/to/wearables.glb --out /tmp/local-character-rig-audit.json
+node tools/verification/local-character-rig-audit.mjs --out /tmp/local-character-rig-audit.json
 # --wearables 必须指向同版衣壳文件；仅 --reference <独立参考GLB> 是可选项。
 node --experimental-strip-types --test tests/character-*.test.ts tests/local-character-*.test.ts tests/seated-skin-contact.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts
 npm run verify:assets
 npm run build
-CHARACTER_EXPECT_MODEL='J01 林工' npm run verify:character-browser
+npm run verify:character-browser
 ```
 
-本地测试支持 `J01_MODEL_PATH`；公共 CI 没有私有模型时会明确跳过这 6 项，不能把公共备用人物的通过写成本地林工验收。浏览器入口新增 `CHARACTER_EXPECT_MODEL`，指定后实际加载的角色不匹配即失败。软件渲染环境可用 `CHARACTER_ACTION_TIMEOUT_MS` 延长输入等待；不改变游戏的动作速度或画面。
+当前模型审计默认读取正式 `public/assets/characters/j01.glb`，显式 `--model`／`--wearables`／`--reference` 才审阅候选或外部对照。当前玩家自动测试固定正式原件，缺少即失败；浏览器固定要求正式 J01 及匹配步态，不能通过环境变量接受旧玩家。软件渲染环境可用 `CHARACTER_ACTION_TIMEOUT_MS` 延长输入等待；不改变游戏的动作速度或画面。
 
 主游戏固定种子 104729，桌面 1100×760 和手机 390×844 视口均显式核对加载为本地林工。两边通过自然待机、暂停、定时手势和减少动态；桌面另通过实际键盘移动与横砍止点检查。7 张取帧及前后同机位的膝盖、靴底近景均已查看；无运行错误或失败请求，浏览器验收快照与最终源代码相同。SwiftShader 和手机视口提供功能与画面证据，不代表实体手机 GPU 的性能验收。回退可整体撤销本 PR；没有模型二进制、存档结构或库存归属迁移。

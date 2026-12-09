@@ -15,8 +15,8 @@ assert.ok(out!==path.resolve(root)&&!out.startsWith(path.resolve(root)+path.sep)
 const report={status:'running',visualReview:'pending',frames:[],errors:[],warnings:[],
   revision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
   workingDiffSha256:createHash('sha256').update(execFileSync('git',['diff','--binary','HEAD'],{cwd:root})).digest('hex'),
-  limits:['This isolated diagnostic uses the public KayKit GLB. Actual J01 evidence is captured separately with its local asset.',
-    'Left: source material. Right: shared character surfaces. Both preserve the source shape and use the same clip and lighting sample.',
+  limits:['This isolated diagnostic loads the published J01 and its fitted locomotion through the same production loader contract.',
+    'Left: source material. Right: shared character surfaces. Both use the formal player owner, starter clothing, standing pose and lighting sample.',
     'Shared interior lighting is tested without a room shell or postprocessing. This isolates the material and does not replace main-game frames.',
     'Software WebGL is not physical mobile performance evidence.']};
 let server,browser,log='';
@@ -43,20 +43,11 @@ try{
   await page.route('**/__character-material-review',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><title>Character material verification</title><style>html,body{margin:0;background:#8c9692}canvas{display:block}</style>'}));
   await page.goto(origin+'/__character-material-review');
   report.setup=await page.evaluate(async()=>{
-    const {THREE,GLTFLoader,clone,Resources,applyCharacterSurfaces,createCharacterSurfaceDebug,
+    const {THREE,GLTFLoader,Resources,createCharacterSurfaceDebug,loadReviewPlayer,createReviewPlayer,
       createInteriorMaterials,createInteriorLighting,createSkySample,sampleSkyLight}=await import('/tools/verification/character-material-fixture.ts');
     const resources=new Resources(),roomResources=new Resources();
     const loader=new GLTFLoader();
-    const [player,motion]=await Promise.all([loader.loadAsync('/assets/characters/player.glb'),loader.loadAsync('/assets/characters/motions.glb')]);
-    const owned=new Set();
-    for(const gltf of [player,motion])gltf.scene.traverse(object=>{
-      if(!object.isMesh)return;
-      owned.add(object.geometry);
-      for(const material of Array.isArray(object.material)?object.material:[object.material]){
-        owned.add(material);for(const value of Object.values(material))if(value?.isTexture)owned.add(value);
-      }
-    });
-    for(const resource of owned)resources.own(resource);
+    const player=await loadReviewPlayer(resources,loader);
     const scene=new THREE.Scene();scene.background=new THREE.Color('#8c9692');
     const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
     renderer.setSize(1100,760);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -64,16 +55,12 @@ try{
     document.body.append(renderer.domElement);
     const lighting=createInteriorLighting(scene,new THREE.Vector3(0,2,3));
     const sky=createSkySample();sampleSkyLight(sky,14,.1,0);lighting.setSky(sky,14);renderer.toneMappingExposure=lighting.exposure;
-    const original=clone(player.scene),current=clone(player.scene);
+    const sourcePlayer=createReviewPlayer(resources,player,false),surfacePlayer=createReviewPlayer(resources,player,true);
+    const original=sourcePlayer.player,current=surfacePlayer.player;
     const left=new THREE.Group(),right=new THREE.Group();left.position.x=-.85;right.position.x=.85;
     left.add(original);right.add(current);scene.add(left,right);
-    const clip=motion.animations.find(clip=>clip.name==='Idle_A');if(!clip)throw Error('Missing actual idle clip');
-    const mixers=[original,current].map(actor=>{const mixer=new THREE.AnimationMixer(actor);mixer.clipAction(clip).play();mixer.setTime(.15);return mixer;});
-    const summary=applyCharacterSurfaces(resources,current,'kaykit');
-    for(const actor of [original,current])actor.traverse(mesh=>{
-      if(mesh.isMesh)mesh.castShadow=mesh.receiveShadow=true;
-      if(mesh.isSkinnedMesh)resources.own(mesh.skeleton);
-    });
+    const players=[sourcePlayer,surfacePlayer],summary=surfacePlayer.summary;
+    players.forEach(actor=>actor.sample(.15));
     const floor=new THREE.Mesh(resources.own(new THREE.PlaneGeometry(12,12)),resources.material('#a8ada4',1));
     floor.rotation.x=-Math.PI/2;floor.position.y=-.004;floor.receiveShadow=true;scene.add(floor);
     const camera=new THREE.PerspectiveCamera(32,1100/760,.05,30);camera.position.set(0,1.65,5.9);camera.lookAt(0,1.0,0);
@@ -83,28 +70,36 @@ try{
     function capture(mode='final',hour=14,far=false,seconds=.15){
       debug.set(mode);sampleSkyLight(sky,hour,.1,0);lighting.setSky(sky,hour);renderer.toneMappingExposure=lighting.exposure;
       camera.position.set(0,far?2.4:1.65,far?10.8:5.9);camera.lookAt(0,1.0,0);
-      mixers.forEach(mixer=>mixer.setTime(seconds));scene.updateMatrixWorld(true);renderer.render(scene,camera);
+      players.forEach(actor=>actor.sample(seconds));scene.updateMatrixWorld(true);renderer.render(scene,camera);
       const gl=renderer.getContext(),info=renderer.info;
       return {image:renderer.domElement.toDataURL('image/png'),mode,hour,far,seconds,
         glError:gl.getError(),lost:gl.isContextLost(),drawCalls:info.render.calls,triangles:info.render.triangles,
-        memory:{...info.memory},programs:info.programs.length,lighting:lighting.stats(),resources:resources.stats(),room:room.stats()};
+        memory:{...info.memory},programs:info.programs.length,lighting:lighting.stats(),resources:resources.stats(),room:room.stats(),
+        characters:players.map(actor=>actor.stats())};
     }
     function dispose(){
       debug.dispose();let restored=true;for(const [mesh,material]of before)restored&&=mesh.material===material;
-      room.dispose();lighting.dispose();mixers.forEach(m=>m.stopAllAction());scene.clear();
+      room.dispose();lighting.dispose();players.forEach(actor=>actor.dispose());scene.clear();
       roomResources.dispose();resources.dispose();renderer.renderLists.dispose();
       const after={memory:{...renderer.info.memory},resources:resources.stats(),room:roomResources.stats(),debugRestored:restored};
       renderer.dispose();renderer.domElement.remove();return after;
     }
     window.__CHARACTER_MATERIAL_TEST__={capture,dispose};
-    return {model:'KayKit R3',summary,room:room.stats(),renderer:renderer.getContext().getParameter(renderer.getContext().RENDERER)};
+    return {model:surfacePlayer.stats().model,characters:players.map(actor=>actor.stats()),summary,room:room.stats(),
+      renderer:renderer.getContext().getParameter(renderer.getContext().RENDERER)};
   });
+  assert.equal(report.setup.model,'J01 林工','The isolated material pair uses the formal player');
   for(const spec of [
     ['paired-day','final',14,false,.15],['identity','identity',14,false,.15],['albedo','albedo',14,false,.15],
     ['roughness','roughness',14,false,.15],['normal','normal',14,false,.15],['paired-night','final',22,false,.15],
     ['paired-far','final',14,true,.15],['paired-idle-next','final',14,false,.65],
   ]){
     const [name,...args]=spec;const frame=await page.evaluate(args=>window.__CHARACTER_MATERIAL_TEST__.capture(...args),args);
+    for(const actor of frame.characters){
+      assert.equal(actor.model,'J01 林工');assert.ok(actor.localPlayer.stride);
+      assert.equal(actor.localPlayer.nativePose,'idle','Both material samples use the fitted standing pose');
+      assert.equal(actor.localPlayer.wearingTop,true);assert.equal(actor.localPlayer.wearingLegs,true);
+    }
     assert.equal(frame.glError,0);assert.equal(frame.lost,false);assert.ok(frame.drawCalls>0&&frame.triangles>0);
     const {image,...stats}=frame;await fs.writeFile(path.join(out,name+'.png'),Buffer.from(image.split(',')[1],'base64'));
     report.frames.push({name,...stats});console.log('MATERIAL_FRAME',name);

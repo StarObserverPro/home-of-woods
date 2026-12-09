@@ -1,3 +1,4 @@
+import { assertPublishedPlayer, publishedPlayerReference, waitForPublishedPlayer } from './review-reference.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -26,9 +27,10 @@ async function open(viewport, touch = false) {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('response', res => { if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`); });
   await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
+  if (candidate) await page.route('**/j01-assets/config.json', route => route.fulfill({ json: { wearables: true, beforeFit: false } }));
   if (candidate) await page.route('**/j01-assets/wearables.glb', route => route.fulfill({ path: candidate, contentType: 'model/gltf-binary' }));
-  await page.goto(new URL('?verify=1', url).href, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.wardrobePreview?.stats().samples > 0);
+  await page.goto(new URL('?verify=1&candidate=1', url).href, { waitUntil: 'domcontentloaded' });
+  await waitForPublishedPlayer(page , { candidate: true });
   return page;
 }
 
@@ -106,7 +108,7 @@ try {
     await compare();
   }
   assert.deepEqual(errors, []);
-  await writeFile(join(out, `${version}.json`), JSON.stringify({ evidence, errors, mobile: version === 'after' }, null, 2));
+  await writeFile(join(out, `${version}.json`), JSON.stringify({ player: publishedPlayerReference, evidence, errors, mobile: version === 'after' }, null, 2));
   console.log(`${version}: ${evidence.length} 固定机位，低头与步行通过采样`);
 } finally {
   await browser.close();

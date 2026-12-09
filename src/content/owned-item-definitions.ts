@@ -28,6 +28,7 @@ export const OWNED_ITEM_DEFINITIONS: readonly OwnedItemDefinition[] = [
     definitionId:item.definitionId,name:item.name,category:'apparel',status:'active' as const,
     blueprintIds:['blueprint.starter-outfit'],
     mountKinds:[WARDROBE_SLOTS.find(slot=>slot.slotId===item.slotId)!.kind],
+    // Retained catalog key; the current player's visible underlayer is the J01 garment.
     presentationId:item.rendering==='embedded'?'wardrobe.kaykit-underlayer':'wardrobe.starter-overlay',
   })),
   {

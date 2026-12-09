@@ -18,6 +18,7 @@ import type {ExpeditionWorkTransfer} from '../src/scene/expedition-work-view.ts'
 import {Resources} from '../src/scene/resources.ts';
 import {cachedExpeditionLayout,expeditionCanStand,expeditionHeightAt,expeditionSegmentWalkable} from '../src/world/forest-expedition.ts';
 import {parseGeometryFile} from './glb-fixtures.ts';
+import {localCharacterGLTF} from './local-character-fixture.ts';
 
 const world=(object:THREE.Object3D)=>object.getWorldPosition(new THREE.Vector3());
 const accept=(result:ExpeditionResult)=>{assert.ok(result.ok,result.message);return result.state;};
@@ -26,13 +27,13 @@ const near=(a:THREE.Vector3,b:THREE.Vector3,limit:number,label:string)=>{
   assert.ok(Number.isFinite(gap)&&gap<=limit,`${label}: ${gap} > ${limit}`);
 };
 
-test('public expedition rig reaches the real fruit and sap work contacts and clears interrupted props',async t=>{
+test('published J01 expedition player reaches the real fruit and sap work contacts and clears interrupted props',async t=>{
   const [player,motions,fieldPack,fieldScarf]=await Promise.all([
     'public/assets/characters/player.glb','public/assets/characters/motions.glb',
     'public/assets/characters/field-pack.glb','public/assets/characters/field-scarf.glb',
   ].map(parseGeometryFile));
-  const resources=new Resources();
-  for(const model of [player,motions,fieldPack,fieldScarf])model.scene.traverse(object=>{
+  const resources=new Resources(),j01=await localCharacterGLTF();
+  for(const model of [player,motions,fieldPack,fieldScarf,j01])model.scene.traverse(object=>{
     if(object instanceof THREE.SkinnedMesh)resources.own(object.skeleton);
     if(object instanceof THREE.Mesh){
       resources.own(object.geometry);
@@ -40,7 +41,7 @@ test('public expedition rig reaches the real fruit and sap work contacts and cle
     }
   });
   const decoration={...motions,scene:new THREE.Group()};
-  const actor=buildExpeditionActor(resources,{player,motions,mushrooms:decoration,branches:decoration,j01:null,fieldPack,fieldScarf},
+  const actor=buildExpeditionActor(resources,{player,motions,mushrooms:decoration,branches:decoration,j01,fieldPack,fieldScarf},
     {instances:[],reducedMotion:false});
   const vegetationViews:ReturnType<typeof createExpeditionVegetation>[]=[];
   t.after(()=>{
@@ -48,9 +49,11 @@ test('public expedition rig reaches the real fruit and sap work contacts and cle
     vegetationViews.forEach(vegetation=>vegetation.dispose());
     resources.dispose();
   });
-  assert.equal(actor.stats().model,'KayKit R3');
-  const wrist=actor.root.getObjectByName('handr'), palmBone=actor.root.getObjectByName('handslotr');
-  assert.ok(wrist instanceof THREE.Bone && palmBone instanceof THREE.Bone);
+  assert.equal(actor.stats().model,'J01 林工');
+  const body=actor.root.getObjectByName('J01 林工')!;
+  assert.ok(body?.visible,'the published worker is the visible expedition player');
+  const wrist=body.getObjectByName('hand_r'),palmBone=body.getObjectByName('J01-hand-contact-r');
+  assert.ok(wrist instanceof THREE.Bone&&palmBone instanceof THREE.Object3D);
 
   const maps={upper:cachedExpeditionLayout('upper'),mixed:cachedExpeditionLayout('mixed'),lower:cachedExpeditionLayout('lower')};
   const context:ExpeditionContext={maps,canStand:(id,p)=>expeditionCanStand(maps[id],p.x,p.z),
@@ -99,7 +102,7 @@ test('public expedition rig reaches the real fruit and sap work contacts and cle
       work.finish(actor.palm);
       const target=pose?.hands.r, palm=actor.palm('r',new THREE.Vector3());
       assert.ok(palm?.toArray().every(Number.isFinite),'finite skeletal palm');
-      near(palm,world(palmBone!),1e-7,'public rig right-hand socket');
+      near(palm,world(palmBone!),1e-7,'published J01 right-hand socket');
       assert.ok(palm.distanceTo(world(wrist!))>.01,'wrist and palm contact are distinct');
       const gap=target?palm.distanceTo(target.point):null;
       if(target)assert.ok(Number.isFinite(target.weight)&&Number.isFinite(gap),`finite ${pose?.name} target`);
@@ -282,5 +285,5 @@ test('public expedition rig reaches the real fruit and sap work contacts and cle
   const lift=scene.frame(state,{item:'forest-syrup',kind:'withdraw',progress:.442});
   assert.equal(lift.held,'forest-syrup');
   contact(lift,'lifting the actual output bottle');
-  t.diagnostic(`KayKit fully weighted pour, stir, bottle pickup gaps ${[pour.gap,stir.gap,lift.gap].map(value=>value!.toFixed(5)).join(', ')}`);
+  t.diagnostic(`J01 fully weighted pour, stir, bottle pickup gaps ${[pour.gap,stir.gap,lift.gap].map(value=>value!.toFixed(5)).join(', ')}`);
 });

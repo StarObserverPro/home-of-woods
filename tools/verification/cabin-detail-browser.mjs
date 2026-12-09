@@ -146,6 +146,7 @@ async function fresh(viewport) {
   await page.locator('details.diagnostics').evaluate(element => { element.style.display = 'none'; });
   const s = await stats();
   assert.equal(s.seed, 104729); assert.equal(s.appearance.hour, 14); assert.equal(s.shaderErrors, 0); assert.equal(s.contextLost, false);
+  assert.equal(s.characters.model, 'J01 林工'); assert.ok(s.characters.localPlayer?.stride);
   report.flow.model = s.characters?.model;
   report.flow.initialInventory = digest(JSON.stringify(s.worldState.inventory));
 }
@@ -246,6 +247,7 @@ async function capture(name, modes = {}, expectedSpace = 'outdoor') {
     await fs.writeFile(path.join(out, name + '.png'), bytes);
     report.frames.push({ name, modes, viewport: page.viewportSize(), ...details, pngSha256: digest(bytes), pngBytes: bytes.length });
     assert.equal(value.seed, 104729); assert.equal(value.shaderErrors, 0); assert.equal(value.contextLost, false);
+    assert.equal(s.characters.model, 'J01 林工', name + ': formal player'); assert.ok(s.characters.localPlayer?.stride);
     assert.equal(value.webgl.error, 0); assert.equal(value.webgl.contextLost, false); assert.equal(value.sceneSpace, expectedSpace);
     assert.ok(value.drawCalls > 0 && value.triangles > 0 && value.pixels.nonBlack > 1000 && value.pixels.colours > 16, 'The actual rendered scene must be nonempty');
     assert.equal(value.pixels.width, page.viewportSize().width); assert.equal(value.pixels.height, page.viewportSize().height);

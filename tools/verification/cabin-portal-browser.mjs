@@ -14,6 +14,8 @@ const waitForSpace = async (page, expected) => page.waitForFunction(space => {
 
 async function capture(page, out, name) {
   const state = await stats(page);
+  assert.equal(state.characters.model, 'J01 林工', name + ': the same formal player crosses the cabin portal');
+  assert.ok(state.characters.localPlayer?.stride, name + ': fitted native locomotion remains loaded');
   assert.equal(state.shaderErrors, 0);
   assert.ok(state.drawCalls > 10);
   assert.equal(state.contextLost, false);
@@ -24,7 +26,7 @@ async function capture(page, out, name) {
   } finally {
     await session.detach();
   }
-  return { name, sceneSpace: state.sceneSpace, cabinVisit: state.cabinVisit, drawCalls: state.drawCalls, graphicsBackend: state.graphicsBackend };
+  return { name, character: state.characters, sceneSpace: state.sceneSpace, cabinVisit: state.cabinVisit, drawCalls: state.drawCalls, graphicsBackend: state.graphicsBackend };
 }
 
 async function approachState(page) {

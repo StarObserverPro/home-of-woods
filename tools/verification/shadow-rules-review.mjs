@@ -13,7 +13,7 @@ await fs.mkdir(out,{recursive:true});
 const report={status:'running',commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
   sourceHashes:{},frames:[],pairs:[],checks:[],errors:[],warnings:[],
   limits:['Software Chromium WebGL is not physical mobile GPU timing.','This review exercises shared modules in a fixed fixture; it does not replace main-game or expedition navigation checks.','Crown shade is the shared ellipsoid projection approximation, not leaf-level PCSS.','drawMillisecondsCPU includes CPU submission and may include driver stalls; it is not GPU time.']};
-for(const file of ['src/content/shadows.ts','src/content/occlusion.ts','src/world/shadow-field.ts','src/world/shadow-field-worker.ts','src/world/shadow-field-worker-protocol.ts','src/scene/lighting/outdoor-shadows.ts','src/scene/lighting/ambient-occlusion.ts','src/scene/lighting/character-contact-shadows.ts','src/scene/lighting/foot-contact-anchors.ts','src/scene/lighting/camp-shadows.ts','src/scene/create-scene.ts','src/scene/characters.ts','src/scene/models.ts','tools/fixtures/shared-shadow-rules.html','public/assets/characters/player.glb','public/assets/characters/motions.glb']){
+for(const file of ['src/content/shadows.ts','src/content/occlusion.ts','src/world/shadow-field.ts','src/world/shadow-field-worker.ts','src/world/shadow-field-worker-protocol.ts','src/scene/lighting/outdoor-shadows.ts','src/scene/lighting/ambient-occlusion.ts','src/scene/lighting/character-contact-shadows.ts','src/scene/lighting/foot-contact-anchors.ts','src/scene/lighting/camp-shadows.ts','src/scene/create-scene.ts','src/scene/characters.ts','src/scene/models.ts','tools/verification/character-review-fixture.ts','tools/fixtures/shared-shadow-rules.html','public/assets/characters/j01.glb','public/assets/characters/j01-locomotion.glb']){
   report.sourceHashes[file]=createHash('sha256').update(await fs.readFile(file)).digest('hex');
 }
 let phase='startup',serverLog='',browser,page,context;
@@ -50,6 +50,8 @@ async function capture(name,controls={},save=true){
   const result=await page.evaluate(controls=>window.__SHADOW_RULES_REVIEW__.render(controls),controls);
   const {stats,image}=result;
   assert.deepEqual(stats.shaderErrors,[],`${name}: GPU shader compilation failed`);
+  assert.equal(stats.character.model,'J01 林工',`${name}: the actual formal player is drawn`);
+  assert.ok(stats.character.localPlayer.stride,`${name}: fitted native locomotion is present`);
   assertShadowStable(stats.shadow);
   assert.equal(stats.profile,'shared-shadow-rules-v1');assert.equal(stats.shadow.mapCount,1);
   assert.equal(stats.shadow.sourceCount,3);assert.equal(stats.anchor.feet,2);assert.ok(stats.anchor.inspectedVertices>0);
@@ -171,7 +173,8 @@ async function mainSmoke(){
   assert.equal(stats.shaderErrors,0);assert.ok(stats.shadows.sourceCount>0);assert.equal(stats.shadows.mapCount,1);
   assertShadowStable(stats.shadows);
   assert.ok(stats.shadows.treeDepthBindings>0);assert.ok(stats.characterContacts.activeFeet>0);
-  assert.equal(stats.characters.footAnchors.walking.feet,2);assert.equal(stats.occlusion.detailMode,'projected-footprint');
+  assert.equal(stats.characters.model,'J01 林工');assert.ok(stats.characters.localPlayer?.stride);
+  assert.equal(stats.characters.footAnchors.local.feet,2);assert.equal(stats.occlusion.detailMode,'projected-footprint');
   assert.ok(stats.drawCalls>0&&stats.triangles>0);
   const hold=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__?.begin());
   assert.ok(hold,'Main DEV inspection capture hold is missing');
@@ -206,6 +209,7 @@ async function forestSmoke(){
   const snapshot=await page.evaluate(()=>{window.__forestExpedition.camera('near');return window.__forestExpedition.snapshot();});
   const scene=snapshot.scene;
   assert.equal(scene.shaderErrors,0);assert.equal(scene.footAnchors.feet,2);
+  assert.equal(scene.character.model,'J01 林工');assert.ok(scene.character.local?.stride);
   assertShadowStable(scene.lighting.shadows);
   assert.ok(scene.lighting.shadows.sourceCount>0);assert.equal(scene.lighting.shadows.mapCount,1);
   assert.ok(scene.lighting.contact.activeFeet>0);assert.equal(scene.lighting.ambient.detailMode,'projected-footprint');

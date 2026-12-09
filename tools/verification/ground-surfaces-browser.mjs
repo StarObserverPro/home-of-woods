@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { measureActorReference, assertActorReference } from './actor-reference.mjs';
 
 const root = path.resolve(process.env.GROUND_REVIEW_ROOT ?? fileURLToPath(new URL('../../', import.meta.url)));
 const origin = process.env.GROUND_REVIEW_ORIGIN ?? 'http://127.0.0.1:5199';
@@ -123,28 +123,11 @@ async function chooseRoute(name) {
   }, name, {polling: 50, timeout: 90000});
   return dialog;
 }
-async function measureActor() {
-  // Read the admitted model and its real scale. Image pixels are irrelevant to geometry bounds.
-  globalThis.self = globalThis;
-  globalThis.ProgressEvent ??= class { constructor(type, fields) { this.type = type; Object.assign(this, fields); } };
-  globalThis.createImageBitmap = async () => ({width: 256, height: 256, close() {}});
-  const assets = [];
-  const load = async file => {const bytes = await fs.readFile(path.join(root, file)); assets.push({file, bytes: bytes.length, sha256: digest(bytes)}); return new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');};
-  const player = await load('public/assets/characters/player.glb'), motions = await load('public/assets/characters/motions.glb');
-  const { CHARACTER } = await import(new URL('src/content/characters.ts', 'file://' + root + '/'));
-  player.scene.scale.setScalar(CHARACTER.worldScale);
-  const mixer = new THREE.AnimationMixer(player.scene); mixer.clipAction(motions.animations.find(clip => clip.name === 'Idle_A')).play(); mixer.setTime(.01);
-  player.scene.updateMatrixWorld(true); player.scene.traverse(object => {if (object.isSkinnedMesh) object.skeleton.update();});
-  const bounds = new THREE.Box3().setFromObject(player.scene, true);
-  return {asset: 'public/assets/characters/player.glb', assets, pose: 'Idle_A at .01 seconds', worldScale: CHARACTER.worldScale,
-    bounds: {min: bounds.min.toArray(), max: bounds.max.toArray()}, heightWorldUnits: bounds.max.y - bounds.min.y,
-    limitation: 'The body is a world-unit reference, not an assumed 1.8-metre person. Final visibility still needs image review.'};
-}
 function actorProjection(s, width, height) {
   const view = s.sceneSpace.outdoorCamera, camera = new THREE.PerspectiveCamera(view.fov, view.aspect, .1, 2000);
   camera.position.fromArray(view.position); camera.lookAt(...view.target); camera.updateMatrixWorld(true);
   const project = y => {const p = new THREE.Vector3(s.player.x, y, s.player.z).project(camera); return {x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2, inFrustum: Math.abs(p.x) < .95 && Math.abs(p.y) < .95 && p.z > -1 && p.z < 1};};
-  const feet = project(s.player.y), head = project(s.player.y + report.actorReference.heightWorldUnits);
+  const feet = project(s.player.y + report.actorReference.bounds.min[1]), head = project(s.player.y + report.actorReference.bounds.max[1]);
   return {feet, head, pixelHeight: Math.abs(feet.y - head.y), model: s.characters?.model, worldHeight: report.actorReference.heightWorldUnits};
 }
 async function startServer() {
@@ -223,6 +206,7 @@ async function fixedStarter(viewport) {
   } finally {rejectStartup = undefined; clearInterval(startupObserver);}
   await settled();
   const s = await state();
+  assertActorReference(s.characters, report.actorReference, 'Ground startup');
   assert.equal(s.seed, fixture.seed); assert.equal(s.gameTime, 0); assert.equal(s.appearance.hour, 14);
   report.flows.push({ viewport, fixture });
 }
@@ -291,6 +275,7 @@ async function capture(name, modes) {
     }, { previousFrame: result.previousFrame, ground: modes.ground }, { timeout: 10000, polling: 50 });
     result.stats = await state();
     const s = result.stats;
+    assertActorReference(s.characters, report.actorReference, name);
     const frame = { name, file, originRun: report.originRun, modes, technicalChecksPassed: false, view: currentBookmark, width: result.width, height: result.height, renderer: result.renderer,
       image: result.image, imageSha256: digest(pngBytes), drawAndReadbackWallMs: result.drawAndReadbackWallMs, worldSha256: digest(hold.before.world),
       camera: s.sceneSpace.outdoorCamera, player: s.player, character: s.characters, seed: s.seed, gameTime: s.gameTime, appearance: s.appearance,
@@ -440,7 +425,7 @@ async function run(name, viewport) {
 await fs.mkdir(out, { recursive: true });
 try {
   report.sourceManifest = await sourceManifest();
-  report.actorReference = await measureActor();
+  report.actorReference = await measureActorReference(root);
   await startServer();
   browser = await chromium.launch({ headless: true,
     ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),

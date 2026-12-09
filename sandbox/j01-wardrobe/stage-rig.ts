@@ -4,21 +4,24 @@ import type { AffixActivity } from './affix-events.ts';
 import type { Pose } from './catalog.ts';
 
 export function createFittingRig(avatar: THREE.Group, root: THREE.Object3D, clips: readonly THREE.AnimationClip[], skin: THREE.SkinnedMesh) {
-  const original = clips[0];
-  const stand = clips.find(clip => clip.name === 'J01_Stand_v2');
-  const walk = clips.find(clip => clip.name === 'J01_Walk_v2') ?? original;
-  const run = clips.find(clip => clip.name === 'J01_Run_v2');
-  const duration = walk === original ? Number(root.userData.j01WalkDuration) || walk.duration : walk.duration;
+  const gait = root.userData.j01Gait;
+  if (!root.userData.fitBind || !gait?.clips) throw new Error('试衣间需要正式 J01 与匹配的 locomotion');
+  function required(mode: 'stand' | 'walk' | 'run') {
+    const clip = clips.find(value => value.name === gait.clips[mode]?.name);
+    if (!clip || (mode !== 'stand' && !(clip.duration > 0))) throw new Error(`J01 缺少匹配的 ${mode} 动作`);
+    return clip;
+  }
+  const stand = required('stand'), walk = required('walk'), run = required('run');
   const mixer = new THREE.AnimationMixer(root);
   const bones = new Map(skin.skeleton.bones.map(bone => [bone.name, bone]));
-  const idle = mixer.clipAction(stand ?? original).play();
-  idle.time = stand ? 0 : Number(root.userData.j01IdleTime) || original.duration - .031;
+  const idle = mixer.clipAction(stand).play();
+  idle.time = 0;
   mixer.update(0);
   const idlePose = [...bones.values()].map(bone => ({
     bone, position: bone.position.clone(), quaternion: bone.quaternion.clone(), scale: bone.scale.clone(),
   }));
   idle.stop();
-  const movement = { walk: mixer.clipAction(walk), run: run ? mixer.clipAction(run) : mixer.clipAction(walk) };
+  const movement = { walk: mixer.clipAction(walk), run: mixer.clipAction(run) };
   const axis = new THREE.Vector3(), target = new THREE.Vector3();
   const delta = new THREE.Quaternion(), world = new THREE.Quaternion(), inverse = new THREE.Quaternion();
   const plantedFoot = new THREE.Quaternion();
@@ -44,8 +47,8 @@ export function createFittingRig(avatar: THREE.Group, root: THREE.Object3D, clip
         playing = action.reset().play();
         strideTime = 0;
       }
-      const length = mode === 'run' && run ? run.duration : duration;
-      strideTime = (strideTime + dt * (mode === 'run' && !run ? 1.45 : 1)) % length;
+      const length = action.getClip().duration;
+      strideTime = (strideTime + dt) % length;
       action.time = phase == null ? reduced ? length * .24 : strideTime : length * phase;
       mixer.update(0);
     } else {
@@ -85,15 +88,16 @@ export function createFittingRig(avatar: THREE.Group, root: THREE.Object3D, clip
         foot.quaternion.copy(foot.parent!.getWorldQuaternion(inverse).invert().multiply(plantedFoot));
       }
       avatar.updateMatrixWorld(true);
-      avatar.position.y -= Math.min(...contact().map(foot => foot.position.y));
+      const parentScale = avatar.parent?.getWorldScale(new THREE.Vector3()).y ?? 1;
+      avatar.position.y -= Math.min(...contact().map(foot => foot.position.y)) / parentScale;
     }
     avatar.updateMatrixWorld(true);
     return contact();
   }
 
   return {
-    bones, sample, hasNativeRun: !!run,
-    clips: { stand: stand?.name ?? original.name, walk: walk.name, run: run?.name ?? null },
+    bones, sample, hasNativeRun: true,
+    clips: { stand: stand.name, walk: walk.name, run: run.name },
     resetPhase() { strideTime = 0; },
     dispose() { mixer.stopAllAction(); mixer.uncacheRoot(root); },
   };

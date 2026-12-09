@@ -1,5 +1,6 @@
 """Read the exported GLB in a fresh Blender scene and compare its binding contract."""
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -18,6 +19,9 @@ def main(base, output):
     target=output/'wearables.glb'
     pack=read_glb(target)
     expected=json.loads((output/'build-report.json').read_text(encoding='utf-8'))
+    metadata=lambda document: document['scenes'][document.get('scene',0)].get('extras',{})
+    assert metadata(pack).get('fitBind')==metadata(base_data).get('fitBind') and metadata(pack).get('fitBind'),'Published rig signature'
+    assert metadata(pack).get('sourceSHA256')==expected['sourceSHA256']==hashlib.sha256(base.read_bytes()).hexdigest(),'Published source bytes'
     signature=lambda document: {document['nodes'][idx]['name'] for idx in document['skins'][0]['joints']}
     assert len(pack['skins'])==1 and len(signature(pack))==50 and signature(pack)==signature(base_data),'Original joint names'
     assert not pack.get('animations'),'Preview uses the J01 action directly'
@@ -59,13 +63,13 @@ def main(base, output):
         assert cap['minSkullClearanceMm']>=1.5,(style,cap['minSkullClearanceMm'])
         assert cap['hair']['maxRadialAtBand']<=1.025 and cap['hair']['maxHeightAboveBandMm']<=9.02,style
     assert maximum_error<.0001,maximum_error
-    # Check that the source file keeps the same rest rig and a real imported walk action.
+    # The editable garment file keeps the formal fitted rig in its authoring rest pose.
     bpy.ops.wm.open_mainfile(filepath=str(output/'J01-wardrobe.blend'))
     source=next(obj for obj in bpy.context.scene.objects if obj.type=='ARMATURE')
     editable=[obj for obj in bpy.context.scene.objects if obj.get('kitSlot')]
-    assert len(source.data.bones)==50 and len(editable)==len(want) and bpy.data.actions
+    assert len(source.data.bones)==50 and len(editable)==len(want) and source.data.pose_position=='REST'
     json_report=dict(variants=24,sharedRigBones=50,layerMeshes=len(want),triangles=sum(want.values()),
-        verticesByInfluenceCount=dict(influences),weightSumMaxError=maximum_error,editableActions=len(bpy.data.actions),
+        verticesByInfluenceCount=dict(influences),weightSumMaxError=maximum_error,authoringPose='REST',
         headwear=expected['headwear'],bodyFit=expected['bodyFit'])
     (output/'readback.json').write_text(json.dumps(json_report,ensure_ascii=False,indent=2),encoding='utf-8')
     print(json.dumps(json_report,ensure_ascii=False))

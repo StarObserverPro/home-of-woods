@@ -20,6 +20,8 @@ on:
       - 'tests/forest-expedition-lighting.test.ts'
       - 'tests/local-occlusion*.test.ts'
       - 'tools/fixtures/shared-shadow-rules.html'
+      - 'tools/verification/character-review-fixture.ts'
+      - 'tests/character-review-fixture.test.ts'
       - 'tools/verification/shadow-rules-review.mjs'
       - '.github/workflows/shadow-rules-review.yml'
       - 'package.json'

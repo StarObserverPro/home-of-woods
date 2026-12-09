@@ -15,6 +15,8 @@ on:
       - 'src/scene/cabin/**'
       - 'src/scene/cabin-repair.ts'
       - 'src/scene/characters.ts'
+      - 'src/scene/j01-*.ts'
+      - 'src/scene/local-character-model.ts'
       - 'src/scene/create-scene.ts'
       - 'src/scene/lighting/sky-light.ts'
       - 'src/scene/resources.ts'
@@ -59,6 +61,9 @@ jobs:
       - run: npm run build
       - run: npm run test:cabin
       - run: npm run verify:cabin-assets
+      - name: Check the formal player against actual seat, bed and floor contacts
+        if: matrix.suite == 'audit'
+        run: node --experimental-strip-types sandbox/cabin-interior/review-character.mjs
       - name: Exercise the built cabin with real browser input
         run: node tools/verification/cabin-interior-browser.mjs ${{ matrix.suite }}
       - name: Keep screenshots, recordings and exact run report

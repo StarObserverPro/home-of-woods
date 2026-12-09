@@ -8,7 +8,7 @@ import { atTentEntrance, makeTentVisit, nearTentExit, setTentDestination, stepTe
 import { canStand, move } from '../src/domain/navigation.ts';
 import { makeColliders, makeTrees } from '../src/world/layout.ts';
 import { CLOSED_ACCESS } from '../src/world/regions.ts';
-import { characterModels } from './glb-fixtures.ts';
+import { localCharacterModels } from './local-character-fixture.ts';
 import { createCharacters } from '../src/scene/characters.ts';
 import { createState, createStarterState } from '../src/domain/state.ts';
 import { tentRoofPoint } from '../src/scene/tent/geometry.ts';
@@ -109,9 +109,10 @@ test('manual movement interrupts a pending exit rather than transporting the pla
   assert.ok(!nearTentExit(visit.player));
 });
 
-test('the actual turned ranger clears the inner canvas and front/back walls at the walking limits', async () => {
-  const { resources, models } = await characterModels();
+test('the actual turned published J01 player clears the inner canvas and front/back walls at the walking limits', async () => {
+  const { resources, models } = await localCharacterModels();
   const characters = createCharacters(resources, models, [], new Map()), state = createState();
+  assert.equal(characters.stats().model,'J01 林工');
   const vertex = new THREE.Vector3();
   const maxZ = TENT_ROOM.depth / 2 - TENT_ROOM.wallClearance;
   const poses = [

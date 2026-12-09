@@ -8,6 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {buildClosedTerrain} from '../../src/world/closed-terrain.ts';
 import {buildApron} from '../../src/world/horizon.js';
 import {createRiverWaterDomain, riverWaterEdgeKey} from '../../src/world/river-water.ts';
+import {LOCAL_PLAYER} from '../../src/content/characters.ts';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const option=name=>{const i=process.argv.indexOf(name);return i<0?null:process.argv[i+1];};
@@ -44,7 +45,15 @@ try{
   assert.ok(measured.length>100,'The near-shore sample must cover a substantial actual contour');
   const actorPath=option('--actor-report');
   const actor=actorPath?JSON.parse(await fs.readFile(actorPath,'utf8')).actorReference:null;
-  if(actor)assert.ok(actor.heightWorldUnits>0&&actor.assets?.length,'Use a measured model report, not an assumed metre scale');
+  if(actor){
+    assert.ok(Number.isFinite(actor.heightWorldUnits)&&actor.heightWorldUnits>0&&actor.assets?.length,
+      'Use a finite measured model height, not an assumed metre scale');
+    assert.equal(actor.runtimeModel,'J01 林工','Shoreline ratios use the formal player reference');
+    assert.equal(actor.asset,'public'+LOCAL_PLAYER.url,'Shoreline ratios use the published player asset');
+    for(const file of [actor.asset,'public'+LOCAL_PLAYER.locomotionUrl])
+      assert.ok(actor.assets.some(asset=>asset.file===file&&asset.bytes>0&&/^[a-f0-9]{64}$/.test(asset.sha256)),
+        file+': the measurement records the actual asset bytes');
+  }
   const lengths=measured.map(edge=>length(edge.a,edge.b));
   const result={
     sourceRevision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
@@ -52,7 +61,8 @@ try{
     window,domain:domain.stats,shoreLengthWorldUnits:quantiles(lengths),
     cornerDeflectionDegrees:{...quantiles(corners.map(p=>p.degrees)),over2:corners.filter(p=>p.degrees>2).length,
       over5:corners.filter(p=>p.degrees>5).length,over10:corners.filter(p=>p.degrees>10).length},
-    actorReference:actor?{asset:actor.asset,pose:actor.pose,worldScale:actor.worldScale,heightWorldUnits:actor.heightWorldUnits}:null,
+    actorReference:actor?{assetId:actor.assetId,asset:actor.asset,runtimeModel:actor.runtimeModel,assets:actor.assets,
+      pose:actor.pose,worldScale:actor.worldScale,heightWorldUnits:actor.heightWorldUnits}:null,
     lengthAsCharacterHeight:actor?quantiles(lengths.map(v=>v/actor.heightWorldUnits)):null,
     openWetEdges:{count:wetOpen.length,overOneMilligameUnit:wetOpen.filter(edge=>length(edge.a,edge.b)>.001).length,
       maximumLength:Math.max(0,...wetOpen.map(edge=>length(edge.a,edge.b)))},

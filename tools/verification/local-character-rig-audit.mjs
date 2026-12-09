@@ -1,6 +1,6 @@
 /**
- * Reproducible, texture-free audit of the fitted local J01 and its wardrobe.
- * Private input meshes remain local; no model or animation is rewritten.
+ * Reproducible, texture-free audit of the published J01 and matching locomotion.
+ * Explicit candidate/reference inputs remain local; no asset is rewritten.
  *
  * node tools/verification/local-character-rig-audit.mjs
  *   [--model /local/j01.glb] [--wearables /local/wearables.glb]
@@ -19,12 +19,13 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { Matrix4, Quaternion, Vector3, REVISION } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LOCAL_PLAYER } from '../../src/content/characters.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const options = {
   out: resolve(tmpdir(), 'local-character-rig-audit.json'),
-  model: process.env.J01_MODEL_PATH ?? resolve(root, '.cache/j01-player/j01.glb'),
-  wearables: process.env.J01_WEARABLES_PATH ?? resolve(root, '.cache/j01-player/wearables.glb'),
+  model: resolve(root, 'public'+LOCAL_PLAYER.url),
+  wearables: undefined,
 };
 for (let i = 2; i < process.argv.length; i++) {
   const argument = process.argv[i];
@@ -38,7 +39,8 @@ for (let i = 2; i < process.argv.length; i++) {
     process.exit(0);
   } else throw new Error(`Unknown argument: ${argument}`);
 }
-const paths = [options.model, options.wearables, resolve(root, 'sources/np120/villagers/villager-j01.glb')];
+const paths = [options.model];
+if (options.wearables) paths.push(options.wearables);
 if (options.reference) paths.push(options.reference);
 
 const identity = new Matrix4();
@@ -375,7 +377,7 @@ function compareSharedFit(target, wardrobe) {
 }
 
 async function auditMotion(target) {
-  const path = resolve(root, 'sources/np120/j01-locomotion.glb');
+  const path = resolve(root, 'public'+LOCAL_PLAYER.locomotionUrl);
   try {
     const bytes = await readFile(path), { document, binary } = decodeGlb(bytes), { accessor } = readers(document, binary);
     const scene = document.scenes[document.scene ?? 0], metadata = scene?.extras ?? {};
@@ -387,11 +389,16 @@ async function auditMotion(target) {
     });
     const unknownBones = [...animatedBones].filter(name => !names.has(name));
     const sameFitSignature = Boolean(target.report.metadata?.fitBind && target.report.metadata.fitBind === metadata.fitBind);
+    const gait = metadata.j01Gait;
+    const fittedGait = Boolean(gait?.neutral && gait.support && gait.walkSpeed > 0 && gait.runSpeed > 0 && gait.worldScale > 0);
+    const requiredClips = ['stand', 'walk', 'run'].map(mode => ({mode, name: gait?.clips?.[mode]?.name}));
+    const matchingClips = requiredClips.every(({mode, name}) => typeof name === 'string' &&
+      clips.some(clip => clip.name === name && (mode === 'stand' || clip.duration > 0)));
     return {
       file: relative(root, path), sha256: createHash('sha256').update(bytes).digest('hex'),
-      fitBind: metadata.fitBind ?? null, sameFitSignature, animatedBones: animatedBones.size, unknownBones, clips,
-      passed: sameFitSignature && !unknownBones.length && ['J01_Stand_v4', 'J01_Walk_CMU_02_02', 'J01_Run_CMU_09_01'].every(name => clips.some(clip => clip.name === name)),
-      scope: 'The same signature-and-bone compatibility used by the local loader. Does not certify the walking contacts or procedural retargeting.',
+      fitBind: metadata.fitBind ?? null, sameFitSignature, animatedBones: animatedBones.size, unknownBones, clips, fittedGait, requiredClips,
+      passed: sameFitSignature && !unknownBones.length && fittedGait && matchingClips,
+      scope: 'The same signature-and-bone compatibility used by the formal player loader. Does not certify walking contacts or procedural retargeting.',
     };
   } catch (error) { return { passed: false, error: error.message }; }
 }
@@ -401,26 +408,29 @@ for (const path of paths) {
   try { assets.push(await audit(path)); }
   catch (error) { assets.push({ report: { file: relative(root, path), passed: false, errors: [error.message], warnings: [], fatal: true } }); }
 }
-const sharedFit = assets.slice(0, 2).every(asset => asset.skins?.[0] && asset.vertices?.length) ? compareSharedFit(assets[0], assets[1]) : { passed: false, reason: 'Player or wardrobe failed to decode as a skinned asset.' };
-const originalReference = [assets[0], assets[2]].every(asset => asset.skins?.length === 1 && asset.vertices?.length) ? {
-  ...compareSource(assets[0], assets[2], 1),
-  meaning: 'NP120 villager is a source-family reference, not the fitted body or outfit. Different head/neck/shoulder positions and unmatched garment vertices are reported without requiring them to match.',
+const sharedFit = options.wearables ? assets.slice(0, 2).every(asset => asset.skins?.[0] && asset.vertices?.length)
+  ? compareSharedFit(assets[0], assets[1]) : { passed: false, reason: 'Player or explicitly supplied wardrobe failed to decode as a skinned asset.' }
+  : { available: false, reason: 'No separate candidate wardrobe was requested; the formal model includes its authored clothes.' };
+const reference = options.reference ? assets.at(-1) : null;
+const originalReference = reference && [assets[0], reference].every(asset => asset.skins?.length === 1 && asset.vertices?.length) ? {
+  ...compareSource(assets[0], reference, 1),
+  meaning: 'An explicit geometric reference, not the fitted player. Different proportions and unmatched garment vertices are reported without requiring them to match.',
 } : { available: false };
 const motion = await auditMotion(assets[0]);
 const requiredParts = ['face', 'hair', 'shirt-indigo', 'trousers', 'under-top', 'under-legs', 'boots'];
 const missingParts = requiredParts.filter(part => !assets[0].report.parts?.some(candidate => candidate.part === part));
-const identityCheck = { missingParts, jointCount: assets[0].report.skins?.[0]?.jointCount ?? 0, passed: !missingParts.length && assets[0].report.skins?.[0]?.jointCount === 50, meaning: 'Rejects the public KayKit fallback; the actual fitted local J01 is required.' };
+const identityCheck = { missingParts, jointCount: assets[0].report.skins?.[0]?.jointCount ?? 0, passed: !missingParts.length && assets[0].report.skins?.[0]?.jointCount === 50, meaning: 'The actual fitted J01 body, clothes and 50-joint rig are required.' };
 const report = {
   schema: 'home-of-woods.local-character-rig-audit.v1', threeRevision: REVISION,
-  passed: assets.every(asset => asset.report.passed) && sharedFit.passed && motion.passed && identityCheck.passed,
+  passed: assets.every(asset => asset.report.passed) && (!options.wearables || sharedFit.passed) && motion.passed && identityCheck.passed,
   identityCheck, assets: assets.map(asset => asset.report), sharedFit, originalReference, motion,
   interpretation: [
-    'Private J01 and wearable inputs are read in place. Optional external standard models are audited mathematically, not used as proportional templates.',
+    'The default input is the published J01. Candidate wardrobe and external reference inputs require explicit paths and are never substitutes for the formal player.',
     'Initial node poses may contain animation; displacement from stored bind-space POSITION is not by itself a binding fault.',
     'Ordinary mesh-node transforms are intentionally excluded from glTF skinned world positions. Three.js parity uses actual getVertexPosition followed by matrixWorld.',
     'Inverse-matrix recovery tests mathematical consistency, not whether the artist put a shoulder or knee in the right place.',
     'Opposite-side weights are inspection candidates. Inspect their part, position bounds, and affected bones; crotch bridges are not the same as the left knee following the right leg.',
-    'The public NP120 comparison distinguishes original-body proportions from the fitted J01. Do not replace fitted inverse bind matrices just because head or neck height differs.',
+    'An optional reference comparison distinguishes source proportions from the fitted J01. Do not replace fitted inverse bind matrices just because head or neck height differs.',
     'This audit does not certify visual deformation, shell closure, rigid accessories, gait contacts, or action IK. Inspect those actual motions separately.',
   ],
 };

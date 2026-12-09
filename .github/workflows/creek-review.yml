@@ -11,6 +11,9 @@ on:
       - 'src/world/river-water*.ts'
       - 'tests/creek*.test.ts'
       - 'tools/verification/creek-browser.mjs'
+      - 'tools/verification/actor-reference.mjs'
+      - 'tests/local-character-fixture.ts'
+      - 'public/assets/characters/j01*.glb'
       - 'tools/verification/river-shore-metrics.mjs'
       - '.github/workflows/creek-review.yml'
   workflow_dispatch:

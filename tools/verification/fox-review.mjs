@@ -25,7 +25,7 @@ const report = {
     'SwiftShader and touch emulation provide functional WebGL evidence, not physical mobile GPU performance.',
     'Natural blink evidence uses normal game time and published diagnostics in a compact 550x380 desktop canvas, with no fixed-step advance or extra RAF. Full-size desktop and portrait-phone frames use the paused inspector.',
     'Frames named sampled use the paused fox inspector and absolute animation samples; they are not natural gameplay.',
-    'Private NP120/J01 files are absent from public CI; exact optional local-character 204/404 responses are recorded and the shipped KayKit fallback remains visible.',
+    'The published J01 and fitted locomotion are required; absent optional village variants do not replace the player.',
     'Human inspection of the actual PNGs is required for eye appeal, gaze direction, silhouette and foot placement.',
   ],
   flows: [], frames: [], holds: [], errors: [], warnings: [], failedRequests: [], assetResponses: [], optionalLocalCharacters: [],
@@ -38,6 +38,8 @@ const poseState = state => ({ gameTime: state.gameTime, player: state.player, wi
   wildlifeViews: state.wildlifeViews, expressions: state.wildlife.expressions, camera: state.sceneSpace.outdoorCamera });
 
 function checkScene(state, label) {
+  assert.equal(state.characters.model, 'J01 林工', `${label}: formal player`);
+  assert.ok(state.characters.localPlayer?.stride, `${label}: fitted native locomotion`);
   assert.equal(state.shaderErrors, 0, `${label}: shaders compile`);
   assert.equal(state.contextLost, false, `${label}: WebGL context remains live`);
   assert.ok(state.drawCalls > 0 && state.triangles > 0, `${label}: real scene geometry is drawn`);
@@ -85,7 +87,7 @@ function observe(page, flow) {
     if (!response.url().startsWith(origin)) return;
     if (/\.glb(?:\?|$)/.test(response.url())) report.assetResponses.push({ ...stamp(), url: response.url(), status: response.status() });
     if (optionalLocalCharacter(response.url()) && [204, 404].includes(response.status())) {
-      report.optionalLocalCharacters.push({ ...stamp(), url: response.url(), status: response.status(), fallback: 'Shipped KayKit character' }); return;
+      report.optionalLocalCharacters.push({ ...stamp(), url: response.url(), status: response.status(), scope: 'Optional development character variant; formal player remains required' }); return;
     }
     if (response.status() >= 400) report.failedRequests.push({ ...stamp(), url: response.url(), status: response.status() });
   });

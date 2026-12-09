@@ -1,3 +1,4 @@
+import { assertPublishedPlayer, publishedPlayerReference, waitForPublishedPlayer } from './review-reference.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -6,16 +7,17 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const url = process.env.J01_WARDROBE_REVIEW_URL ?? 'http://127.0.0.1:5296/';
-const directory = fileURLToPath(new URL('./.cache/review/', import.meta.url));
+const directory = process.env.J01_WARDROBE_EVIDENCE_DIR ?? fileURLToPath(new URL('./.cache/review/', import.meta.url));
+const candidate = process.env.J01_WARDROBE_REVIEW_CANDIDATE === '1';
 const styles = ['yard', 'town', 'trail'];
 const names = ['林场工装', '镇上便服', '林地巡游'];
 const slots = ['top', 'legs', 'feet', 'head', 'back', 'hands', 'waist', 'neck'];
 await mkdir(directory, { recursive: true });
 const browser = await chromium.launch({
-  headless: true,
+  headless: true, executablePath: process.env.HOW_BROWSER_EXECUTABLE || undefined,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const report = { variants: 0, fittingCombinations: 0, checkedSlots: [], angles: [], poses: [], errors: [], mobile: false };
+const report = { player: publishedPlayerReference, candidate, variants: 0, fittingCombinations: 0, checkedSlots: [], angles: [], poses: [], errors: [], mobile: false };
 
 function control(page, command, value) {
   return page.locator(`[data-command="${command}"][data-value="${value}"]`);
@@ -39,8 +41,8 @@ async function createPage(viewport, touch, grid = false) {
     if (response.status() >= 400) report.errors.push(`${response.url()} HTTP ${response.status()}`);
   });
   await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
-  await page.goto(new URL('?verify=1' + (grid ? '&uiGrid=1' : ''), url).href, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => document.querySelector('main').dataset.ready === 'true' && window.wardrobePreview?.stats().samples > 0);
+  await page.goto(new URL('?verify=1' + (candidate ? '&candidate=1' : '') + (grid ? '&uiGrid=1' : ''), url).href, { waitUntil: 'domcontentloaded' });
+  await waitForPublishedPlayer(page, { candidate });
   return page;
 }
 
@@ -126,6 +128,36 @@ async function showAngles(page) {
     await frames(page);
     assert.deepEqual((await stats(page)).poseValues, s.poseValues, 'stress poses must restore native idle even at unchanged clip time');
   }
+}
+
+async function showFormalPlayer(page, label) {
+  const initial = assertPublishedPlayer(await stats(page), { candidate: false });
+  for (const angle of ['front', 'quarter', 'side', 'back']) {
+    await click(page, 'camera', angle);
+    await screenshot(page, `${label}-formal-${angle}`, true);
+    report.angles.push(`${label}/${angle}`);
+  }
+  for (const pose of ['walk', 'run', 'reach', 'squat']) {
+    await click(page, 'pose', pose);
+    await page.evaluate(() => window.wardrobePreview.phase(.24));
+    await frames(page);
+    const stamp = assertPublishedPlayer(await stats(page), { candidate: false });
+    assert.equal(stamp.pose, pose);
+    assert.notDeepEqual(stamp.poseValues, initial.poseValues, `${pose} must change the actual J01 pose`);
+    if (pose === 'squat') assert.equal(stamp.contact.activeFeet, 2, 'Both actual soles remain on the stand');
+    const first = await screenshot(page, `${label}-formal-${pose}`, true);
+    if (pose === 'walk' || pose === 'run') {
+      await page.evaluate(() => window.wardrobePreview.phase(.62));
+      const second = await screenshot(page, `${label}-formal-${pose}-b`, true);
+      const advanced = assertPublishedPlayer(await stats(page), { candidate: false });
+      assert.notDeepEqual(advanced.poseValues, stamp.poseValues, `${pose} must advance the actual rig`);
+      assert.notEqual(digest(first), digest(second), `${pose} must change the rendered silhouette`);
+    }
+    report.poses.push(`${label}/${pose}`);
+  }
+  await click(page, 'pose', 'stand');
+  await frames(page);
+  assert.deepEqual((await stats(page)).poseValues, initial.poseValues, 'Recover the actual published stand after stress poses');
 }
 
 async function checkParts(page) {
@@ -231,9 +263,11 @@ try {
   report.desktopLayout = await layout(desktop);
   assert.ok(!report.desktopLayout.outside && report.desktopLayout.themed && report.desktopLayout.alignment <= 1 &&
     report.desktopLayout.controlGridError <= 1 && report.desktopLayout.minControl >= 44);
-  await showAngles(desktop);
-  await checkParts(desktop);
-  await showUpgrade(desktop);
+  if (candidate) {
+    await showAngles(desktop);
+    await checkParts(desktop);
+    await showUpgrade(desktop);
+  } else await showFormalPlayer(desktop, 'desktop');
   const grid = await createPage({ width: 1360, height: 880 }, false, true);
   await click(grid, 'camera', 'quarter');
   await screenshot(grid, 'desktop-grid');
@@ -242,13 +276,15 @@ try {
   report.mobileLayout = await layout(mobile);
   assert.ok(!report.mobileLayout.outside && report.mobileLayout.themed && report.mobileLayout.alignment <= 1 &&
     report.mobileLayout.controlGridError <= 1 && report.mobileLayout.minControl >= 44);
-  await showMobileMix(mobile);
+  if (candidate) await showMobileMix(mobile);
+  else await showFormalPlayer(mobile, 'mobile');
   await screenshot(mobile, 'mobile');
   const mobileGrid = await createPage({ width: 390, height: 844 }, true, true);
-  await showMobileMix(mobileGrid);
+  if (candidate) await showMobileMix(mobileGrid);
+  else await click(mobileGrid, 'camera', 'quarter');
   await screenshot(mobileGrid, 'mobile-grid');
   report.mobile = true;
-  await board();
+  if (candidate) await board();
   assert.deepEqual(report.errors, []);
   await writeFile(join(directory, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
