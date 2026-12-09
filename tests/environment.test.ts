@@ -6,6 +6,7 @@ import {Resources} from '../src/scene/resources.ts';
 import {buildMountainGeometry,createEnvironment} from '../src/scene/environment.ts';
 import {createCreek} from '../src/scene/creek.ts';
 import {createTerrain} from '../src/scene/terrain.ts';
+import {WATER_BUDGET} from '../src/content/scene-props.ts';
 
 test('valley environment instantiates bounded, distinct massifs with snowfields, exposed rock and ice gullies',()=>{
   const resources=new Resources(),environment=createEnvironment(resources),stats=environment.stats();
@@ -70,9 +71,16 @@ test('reflective creek keeps the authoritative river geometry and height, bounds
   let releases=0;(material as THREE.Material).addEventListener('dispose',()=>releases++);
   assert.equal(water.geometry,geometry);assert.equal(water.position.y,height);
   assert.ok(resources.stats().geometries<=oldGeometries+3);
-  assert.equal(river.stats().renderTargets,1);assert.equal(river.stats().spray,48);
+  const spray=river.group.getObjectByName('rock-shoulder-spray') as THREE.InstancedMesh;
+  assert.equal(river.stats().renderTargets,1);
+  assert.equal(river.stats().rapids.sprayCapacity,WATER_BUDGET.splashCount);
+  assert.equal(river.stats().spray,spray.count);
+  assert.equal(spray.count,river.stats().rapids.emitters);
+  assert.ok(spray.count>0&&spray.count<=WATER_BUDGET.splashCount,'only admitted wet emitters occupy the bounded droplet pool');
+  const allocations=resources.stats();
   river.update(8,1,false,true,false);assert.equal(material.uniforms.time.value,8);assert.equal(river.stats().reflectionSize,512);
   river.update(90,1,true,true,true);assert.equal(material.uniforms.time.value,8);assert.equal(river.stats().reflectionSize,256);
+  assert.deepEqual(resources.stats(),allocations,'updating or resizing the mirror does not allocate a new resource graph');
   assert.deepEqual(Array.from(geometry.getAttribute('position').array),positions);
   river.dispose();river.dispose();assert.equal(water.material,oldMaterial);assert.equal(water.visible,true);assert.equal(releases,0);
   resources.dispose();assert.equal(releases,1);
