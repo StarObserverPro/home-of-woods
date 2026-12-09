@@ -116,11 +116,11 @@ export function seatTerrainRock(target: THREE.Object3D, geometry: THREE.BufferGe
 
 /** Shared immutable batches. Quality is chosen by physical size/region, never by a popping per-frame switch. */
 export function createTerrainRockBatches(r: Resources, placements: readonly RockPlacement[], sample: HeightSampler,
-  {name = 'terrain-aware-rocks', distant = false, debug = rockDebugMode(), seed = ROCK_SCATTER.seed, outerRiver = false}: {name?: string; distant?: boolean; debug?: RockDebugMode; seed?: number; outerRiver?: boolean} = {}) {
+  {name = 'terrain-aware-rocks', distant = false, debug = rockDebugMode(), seed = ROCK_SCATTER.seed, outerRiver = false, horizon = false}: {name?: string; distant?: boolean; debug?: RockDebugMode; seed?: number; outerRiver?: boolean; horizon?: boolean} = {}) {
   const group = new THREE.Group(); group.name = name;
   const batches = new Map<string, {kind: RockKind; variant: number; quality: RockQuality; items: RockPlacement[]}>();
   for (const p of placements) {
-    const quality = distant || p.radius < .28 ? 'far' : 'near', key = `${p.kind}:${p.variant}:${quality}`;
+    const quality = horizon ? 'horizon' : distant || p.radius < .28 ? 'far' : 'near', key = `${p.kind}:${p.variant}:${quality}`;
     if (!batches.has(key)) batches.set(key, {kind: p.kind, variant: p.variant, quality, items: []});
     batches.get(key)!.items.push(p);
   }
