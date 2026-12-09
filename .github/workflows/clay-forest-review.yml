@@ -30,6 +30,22 @@ concurrency:
   group: clay-forest-review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  contract:
+    name: forest layer contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - name: Check actual roster, support, LOD, lifecycle and foam
+        run: |
+          node --experimental-strip-types --test tests/forest-crown-lod.test.ts tests/forest-view-plan.test.ts tests/fallen-log-support.test.ts tests/understory-submission.test.ts tests/rock-layout.test.ts tests/creek-foam-shape.test.ts
   views:
     name: forest (${{ matrix.revision }}, ${{ matrix.viewport }})
     runs-on: ubuntu-latest
