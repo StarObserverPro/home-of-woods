@@ -1,0 +1,171 @@
+/** Exercise the real pause menu and audio owner after the visual captures finish. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+
+export async function reviewEnvironmentAudio({page, context, out, name, viewport}) {
+  const report = {status:'running', name, checks:[], samples:[], limits:[
+    'The menu clicks unlock the real browser AudioContext. Offline WAVs use the same synthesis graph and world queries; they do not record a physical output device.',
+    'The enclosed sample compares the cabin acoustic envelope at the same world position; it is not a claim that this script navigates the character into the cabin.',
+  ]};
+  const file = path.join(out, name + '-environment-audio.json');
+  const save = () => fs.writeFile(file, JSON.stringify(report, null, 2));
+  const read = () => page.evaluate(() => window.__HOW_AUDIO_REVIEW__.read());
+  const wait = predicate => page.waitForFunction(predicate, undefined, {timeout:90000, polling:100});
+  const button = label => page.getByRole('button', {name:label, exact:true});
+  const diagnostics = async show => page.locator('details.diagnostics').evaluate((element, show) => {
+    element.style.display = show ? '' : 'none'; if (show) element.open = true;
+  }, show);
+  const pause = async () => {
+    const paused = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.read().owners.manualPause);
+    if (!paused) await button('暂停').click();
+    await wait(() => window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped');
+    await button('声音').click();
+  };
+  const resume = async () => {
+    await button('休息').click(); await button('回到山谷').click();
+    await wait(() => {const s = window.__HOW_AUDIO_REVIEW__.read(); return s.contextState === 'running' && !s.blocked && s.audible;});
+  };
+  try {
+    await wait(() => !!window.__HOW_AUDIO_REVIEW__);
+    // The image comparison is already complete. Return through the existing
+    // inspector control so live audio follows the actual player/camera owner.
+    const inspected = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.read().owners.inspectionOpen);
+    if (inspected) {
+      await diagnostics(true); await button('结束场景检视').click();
+    }
+    await diagnostics(false);
+    await page.setViewportSize(viewport);
+    await pause();
+    const initial = await read(); report.initial = initial;
+    assert.equal(initial.enabled, false, 'Every entry starts with ambience off');
+    assert.equal(initial.contextState, 'uninitialized', 'No AudioContext before a gesture');
+    assert.equal(initial.liveSources, 0);
+    const toggle = page.locator('#environment-audio-toggle');
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+    await toggle.click();
+    await wait(() => {const s = window.__HOW_AUDIO_REVIEW__.read(); return s.enabled && s.unlocked && s.contextState === 'suspended';});
+    const unlocked = await read();
+    assert.equal(unlocked.blocked, true); assert.equal(unlocked.audible, false);
+    assert.equal(unlocked.liveSources, 4, 'Four bounded ambient sources');
+    report.checks.push({name:'gesture-unlock-while-paused', state:unlocked});
+
+    const volume = page.locator('#environment-audio-volume');
+    await volume.focus(); await page.keyboard.press('Home');
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+    await wait(() => Math.abs(window.__HOW_AUDIO_REVIEW__.read().volume - .3) < 1e-8);
+    const targets = await page.locator('#environment-audio-toggle, #environment-audio-volume').evaluateAll(elements => elements.map(element => {
+      const r = element.getBoundingClientRect(); return {id:element.id, x:r.x, y:r.y, width:r.width, height:r.height};
+    }));
+    for (const target of targets) assert.ok(target.width >= 44 && target.height >= 44, target.id + ': usable control target');
+    report.controls = targets;
+    const grid = await page.locator('.environment-audio-controls').evaluate(section => {
+      const box = element => {const r = element.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};};
+      return {content:box(section), heading:box(section.querySelector('h2')),
+        toggle:box(section.querySelector('button')), label:box(section.querySelector('label')),
+        range:box(section.querySelector('input'))};
+    });
+    for (const [key, value] of Object.entries(grid)) {
+      assert.ok(Math.abs(value.left-grid.content.left) <= 1, key + ': shared content left edge');
+      assert.ok(Math.abs(value.right-grid.content.right) <= 1, key + ': shared content right edge');
+    }
+    report.grid = grid;
+    await page.screenshot({path:path.join(out, name + '-environment-audio-menu.png')});
+    await page.locator('main[data-how-ui="timber"]').evaluate(element => {element.dataset.uiGridDebug = 'true';});
+    await wait(() => !!document.querySelector('[data-ui-grid-overlay] svg'));
+    await page.screenshot({path:path.join(out, name + '-environment-audio-grid.png')});
+    await page.locator('main[data-how-ui="timber"]').evaluate(element => {delete element.dataset.uiGridDebug;});
+    await wait(() => !document.querySelector('[data-ui-grid-overlay]'));
+    report.checks.push({name:'actual-volume-control', volume:(await read()).volume});
+
+    // Keep live rendering inexpensive after the full-size menu evidence.
+    await page.setViewportSize({width:550, height:380});
+    await resume();
+    const playing = await read(); report.checks.push({name:'resume-audible-owner', state:playing});
+    assert.equal(playing.liveSources, 4);
+    if (await button('镜头').getAttribute('aria-expanded') !== 'true') await button('镜头').click();
+    await button('镜头右转').click();
+    await page.waitForFunction(before => {
+      const forward = window.__HOW_AUDIO_REVIEW__.read().mix?.forward;
+      return forward && Math.hypot(forward.x - before.x, forward.z - before.z) > .05;
+    }, playing.mix.forward, {timeout:90000, polling:100});
+    const turned = await read();
+    report.checks.push({name:'actual-camera-updates-spatial-pan', before:playing.mix, after:turned.mix});
+    if (await button('镜头').getAttribute('aria-expanded') === 'true') await button('镜头').click();
+
+    // Some headless backends keep every tab visible. Record that limit instead
+    // of redefining document.hidden and claiming a browser lifecycle test.
+    const other = await context.newPage();
+    try {
+      await other.goto('about:blank'); await other.bringToFront();
+      const hidden = await page.evaluate(() => document.hidden);
+      if (hidden) {
+        await wait(() => {const s = window.__HOW_AUDIO_REVIEW__.read(); return s.blocked && !s.audible && s.contextState === 'suspended';});
+        report.checks.push({name:'actual-hidden-tab-suspends', state:await read()});
+      } else report.limits.push('This headless browser kept both tabs visible. Document-hidden handling is covered by the owner/runtime tests, not established by this tab switch.');
+      await page.bringToFront();
+    } finally {await other.close();}
+    await wait(() => {const s = window.__HOW_AUDIO_REVIEW__.read(); return !s.blocked && s.audible;});
+    await pause();
+    const immediate = await read();
+    assert.equal(immediate.blocked, true); assert.equal(immediate.audible, false);
+    await wait(() => window.__HOW_AUDIO_REVIEW__.read().contextState === 'suspended');
+    report.checks.push({name:'pause-stops-audio-with-loop', state:await read()});
+    await toggle.click();
+    await wait(() => !window.__HOW_AUDIO_REVIEW__.read().enabled);
+    assert.equal((await read()).audible, false);
+    await toggle.click();
+    await wait(() => window.__HOW_AUDIO_REVIEW__.read().enabled);
+    assert.equal((await read()).liveSources, 4, 'Repeated toggles reuse the bounded graph');
+    report.checks.push({name:'off-on-does-not-accumulate-sources', state:await read()});
+
+    if (name === 'desktop') {
+      const before = await read();
+      const cases = [
+        {name:'forest-current', options:{}},
+        {name:'creek-forward', options:{listener:{x:3,z:48},forward:{x:0,z:-1},space:'outdoor'}},
+        {name:'creek-reverse', options:{listener:{x:3,z:48},forward:{x:0,z:1},space:'outdoor'}},
+        {name:'creek-enclosed', options:{listener:{x:3,z:48},forward:{x:0,z:-1},space:'cabin'}},
+      ];
+      for (const item of cases) {
+        const result = await page.evaluate(options => window.__HOW_AUDIO_REVIEW__.render(options), {seconds:8,volume:.4,...item.options});
+        const bytes = Buffer.from(result.wavBase64, 'base64'), wav = name + '-' + item.name + '.wav';
+        assert.equal(bytes.subarray(0,4).toString(), 'RIFF');
+        assert.equal(result.metrics.sampleRate, 48000); assert.equal(result.metrics.channels, 2);
+        assert.ok(result.metrics.peak > 1e-5 && result.metrics.peak < 1, wav + ': nonempty unclipped output');
+        await fs.writeFile(path.join(out, wav), bytes);
+        report.samples.push({name:item.name, file:wav, requested:item.options, bytes:bytes.length,
+          sha256:createHash('sha256').update(bytes).digest('hex'), metrics:result.metrics, mix:result.mix});
+      }
+      const [forest, forward, reverse, enclosed] = report.samples;
+      assert.ok(forward.mix.creek.gain > (forest.mix.creek?.gain ?? 0), 'Actual creek location increases water gain');
+      assert.ok(forward.mix.creek.pan * reverse.mix.creek.pan < 0, 'Turning reverses creek azimuth');
+      assert.ok((forward.metrics.rms[0]-forward.metrics.rms[1]) * (reverse.metrics.rms[0]-reverse.metrics.rms[1]) < 0,
+        'The rendered stereo energy follows the opposite headings');
+      assert.ok(enclosed.metrics.rms[0] + enclosed.metrics.rms[1] < (forward.metrics.rms[0] + forward.metrics.rms[1]) * .3,
+        'Cabin envelope attenuates the same source field');
+      const after = await read();
+      for (const key of ['enabled','unlocked','blocked','disposed','volume','contextState','liveSources','liveNodes'])
+        assert.equal(after[key], before[key], 'Offline rendering preserves live ' + key);
+      report.checks.push({name:'same-graph-offline-spatial-samples', liveStateUnchanged:true});
+    }
+
+    await resume();
+    await page.evaluate(() => {window.__HOW_PREVIOUS_AUDIO_REVIEW__ = window.__HOW_AUDIO_REVIEW__;});
+    await diagnostics(true); await button('卸载并重入').click();
+    await wait(() => {const s = window.__HOW_PREVIOUS_AUDIO_REVIEW__.read(); return s.disposed && s.liveSources === 0 && s.liveNodes === 0 && s.contextState === 'closed';});
+    report.disposed = await page.evaluate(() => window.__HOW_PREVIOUS_AUDIO_REVIEW__.read());
+    await wait(() => window.__HOW_AUDIO_REVIEW__ && window.__HOW_AUDIO_REVIEW__ !== window.__HOW_PREVIOUS_AUDIO_REVIEW__);
+    const reentered = await read();
+    assert.equal(reentered.enabled, false); assert.equal(reentered.liveSources, 0);
+    assert.equal(reentered.contextState, 'uninitialized');
+    assert.equal(reentered.volume, .3, 'Volume preference survives while enabled state resets');
+    report.checks.push({name:'actual-unmount-reentry-releases-sources', state:reentered});
+    await page.evaluate(() => {delete window.__HOW_PREVIOUS_AUDIO_REVIEW__;});
+    report.status = 'passed-automated';
+    return report;
+  } catch (error) {
+    report.status = 'failed'; report.failure = String(error); throw error;
+  } finally {await save();}
+}

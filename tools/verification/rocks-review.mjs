@@ -339,6 +339,11 @@ try {
   const viewports = report.inputs.viewports.filter(v => suite === 'all' || (suite === 'desktop') === (v.width > 600));
   for (const viewport of viewports) {
     await fresh(viewport); await review(); await movementSmoke();
+    if (process.env.HOW_REVIEW_ENVIRONMENT_AUDIO === '1') {
+      await step(flow.name + ': environment audio');
+      const {reviewEnvironmentAudio} = await import('./environment-audio-browser.mjs');
+      flow.environmentAudio = await reviewEnvironmentAudio({page, context, out, name:flow.name, viewport});
+    }
     assert.deepEqual(report.errors, []); assert.deepEqual(report.failedRequests, []);
     flow.status = 'passed'; flow.closing = true; await context.close(); context = null; page = null;
   }
