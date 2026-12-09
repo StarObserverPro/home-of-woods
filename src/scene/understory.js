@@ -10,6 +10,8 @@ import {groundCoverAt,mainRouteFrameAt} from '../world/ground-cover.ts';
 import {sampleGorgeLandform} from '../world/gorge-landform.ts';
 import {createRockGeometry} from './rock-geometry.ts';
 import {seatTerrainRock} from './terrain-rocks.ts';
+import {createRockContactAtlas} from './rock-contact.ts';
+import {addRockContactTints} from './rock-contact-surface.ts';
 import {clayFernLeaves,clayFernRachis,clayShrubPostures,clayShrubPostureAt,CLAY_SHRUB_POSTURES} from './understory-clay-geometry.js';
 import {createClayLitterGeometry} from './clay-floor-geometry.ts';
 import {createFallenLogSupport} from './fallen-log-support.ts';
@@ -153,8 +155,7 @@ const setPosture=(mesh,proxy,index,posture)=>{
 };
 for(const [name,b] of Object.entries(batches)){
  const geometry=r.own(b.g.clone()),material=r.own(new T.MeshStandardMaterial({color:b.color,roughness:geometry.userData.clayPlant?.closed ? .90 : .85,vertexColors:geometry.hasAttribute('color'),side:geometry.userData.clayPlant?.closed?T.FrontSide:T.DoubleSide}));
- if(name==='stone')applyGroundSurface(material,r,{kind:'stone'});
- const mesh=r.own(new T.InstancedMesh(geometry,material,b.items.length));mesh.name=`understory-${name}`;mesh.receiveShadow=true;
+ const mesh=r.own(new T.InstancedMesh(geometry,material,b.items.length));mesh.name=`understory-${name}`;mesh.castShadow=name==='stone';mesh.receiveShadow=true;
  const morphProxy=geometry.morphAttributes.position?.length?new T.Mesh(geometry,material):null;
  const submitted=new Int32Array(b.items.length),trianglesPerInstance=(geometry.index?.count??geometry.attributes.position.count)/3;
  b.items.forEach((v,i)=>{
@@ -172,8 +173,11 @@ for(const [name,b] of Object.entries(batches)){
   morphTextureBytes+=geometry.attributes.position.count*2*2*4*4+mesh.morphTexture.image.data.byteLength;
   morphTextureCount+=2;
  }
+ const contact=name==='stone'?createRockContactAtlas(r,[{mesh,heightAt:height}]):null;
+ const contactTint=contact?addRockContactTints(mesh):null;
+ if(contact)applyGroundSurface(material,r,{kind:'stone',contactTexture:contact.texture});
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.instanceColor.setUsage(T.DynamicDrawUsage);
- mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);live.push({mesh,items:b.items,submitted,trianglesPerInstance,morphProxy});
+ mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);live.push({mesh,items:b.items,submitted,trianglesPerInstance,morphProxy,contact,contactTint});
  capacityTriangles+=trianglesPerInstance*b.items.length;capacityInstances+=b.items.length;
 }
 new Set([rod,grassGeometry,fernLeaves,fernRachis,rock,shrub,moss,fallen,broken]).forEach(g=>g.dispose());
@@ -241,7 +245,12 @@ return {group,update(state,activeChunks,activeChunksRevision,view){
    }
    count++;
   }
-  if(written){batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.instanceColor.needsUpdate=true;if(batch.morphProxy)batch.mesh.morphTexture.needsUpdate=true;}
+  if(written){
+   batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.instanceColor.needsUpdate=true;
+   if(batch.morphProxy)batch.mesh.morphTexture.needsUpdate=true;
+   batch.contact?.getBinding(batch.mesh)?.reorder(batch.submitted,count);
+   batch.contactTint?.reorder(batch.submitted.subarray(0,count));
+  }
   if(written||batch.mesh.count!==count){
    batch.mesh.count=count;batch.mesh.computeBoundingBox();batch.mesh.computeBoundingSphere();
   }

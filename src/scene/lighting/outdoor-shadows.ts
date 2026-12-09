@@ -104,11 +104,14 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
   function bindMaterial(material:THREE.Material){
     if(disposed||!(material instanceof THREE.MeshStandardMaterial)||material.userData.skipOutdoorCanopy||materials.has(material)||material.customProgramCacheKey().includes(KEY))return;
     const compile=material.onBeforeCompile,key=material.customProgramCacheKey,oldKey=key.call(material);
+    const groundReceiver=!!material.userData.groundSurface,biasScale=groundReceiver?P.groundReceiverBiasScale:1;
     const installed:THREE.Material['onBeforeCompile']=function(this:THREE.Material,shader,glRenderer){
       compile.call(this,shader,glRenderer);Object.assign(shader.uniforms,uniforms);
       const vertexAnchor='#include <project_vertex>',lightAnchor='#include <lights_fragment_begin>';
       const primary='getDirectionalLightInfo( directionalLight, directLight );';
+      const shadowAnchor='#include <shadowmap_vertex>',depthAnchor='directionalLightShadow = directionalLightShadows[ i ];';
       if(!shader.vertexShader.includes(vertexAnchor)||!shader.fragmentShader.includes(lightAnchor)||!THREE.ShaderChunk.lights_fragment_begin.includes(primary))throw new Error(`Outdoor shadow shader anchors missing: ${material.name}`);
+      if(groundReceiver&&(!shader.vertexShader.includes(shadowAnchor)||!THREE.ShaderChunk.lights_fragment_begin.includes(depthAnchor)))throw new Error(`Ground shadow receiver anchors missing: ${material.name}`);
       shader.vertexShader='varying vec3 vHowCrownPosition;\n'+shader.vertexShader;
       shader.vertexShader=shader.vertexShader.replace(vertexAnchor,`${vertexAnchor}
         vec4 howCrownWorld=vec4(transformed,1.);
@@ -119,6 +122,13 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
           howCrownWorld=instanceMatrix*howCrownWorld;
         #endif
         vHowCrownPosition=(modelMatrix*howCrownWorld).xyz;`);
+      // Bias belongs to the receiver. Keep the shared light and all caster depth
+      // materials intact; only stone/soil sampling positions use this smaller offset.
+      if(groundReceiver)shader.vertexShader=shader.vertexShader.replace(shadowAnchor,`${shadowAnchor}
+        #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+          vec4 howGroundShadowPosition=worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias*${biasScale.toFixed(6)},0.);
+          vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*howGroundShadowPosition;
+        #endif`);
       shader.fragmentShader=fragment+'\n'+shader.fragmentShader;
       const leaf=material.userData.howLeafTransmission===true;
       if(leaf){
@@ -130,6 +140,10 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
         #if UNROLLED_LOOP_INDEX == 0
           directLight.color *= howPrimaryCrownTransmission(vHowCrownPosition);
         #endif`);
+      if(groundReceiver)lighting=lighting.replace(depthAnchor,`${depthAnchor}
+        #if UNROLLED_LOOP_INDEX == 0
+          directionalLightShadow.shadowBias *= ${biasScale.toFixed(6)};
+        #endif`);
       if(leaf){
         // Insert only after the primary directional light's existing solid-map
         // and crown-field attenuation. No extra sample, light or render pass.
@@ -139,7 +153,7 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
       }
       shader.fragmentShader=shader.fragmentShader.replace(lightAnchor,lighting);
     };
-    material.onBeforeCompile=installed;material.customProgramCacheKey=()=>oldKey+KEY+(material.userData.howLeafTransmission===true?':leaf-transmission-v1':'');material.needsUpdate=true;
+    material.onBeforeCompile=installed;material.customProgramCacheKey=()=>`${oldKey}${KEY}:receiver-bias-${biasScale}`+(material.userData.howLeafTransmission===true?':leaf-transmission-v1':'');material.needsUpdate=true;
     const onDispose=()=>releaseMaterial(material);materials.set(material,{compile,key,installed,onDispose});material.addEventListener('dispose',onDispose);
   }
   function visitMaterials(root:THREE.Object3D,visit:(material:THREE.Material)=>void){

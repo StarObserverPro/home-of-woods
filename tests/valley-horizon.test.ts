@@ -78,7 +78,15 @@ test('mainline horizon and creek share water presentation and release every adde
   const previous=globalThis.document;
   Object.assign(globalThis,{document:{createElement:()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})})}});
   const r=new Resources(),allocations=new Map<{dispose():void},number>(),original=r.own.bind(r);
-  r.own=(resource)=>{const eventful=resource as THREE.BufferGeometry;eventful.addEventListener?.('dispose',()=>allocations.set(resource,(allocations.get(resource)??0)+1));allocations.set(resource,0);return original(resource);};
+  // Resources also owns composite disposers such as the contact atlas. Count
+  // actual calls for every owner entry, including objects without Three events.
+  r.own=(resource)=>{
+    if(!allocations.has(resource)){
+      const dispose=resource.dispose.bind(resource);allocations.set(resource,0);
+      resource.dispose=()=>{allocations.set(resource,allocations.get(resource)!+1);dispose();};
+    }
+    return original(resource);
+  };
   try{
     const {ground,water}=createTerrain(r),horizon=createHorizon(r,ground.geometry,makeTrees()),river=createCreek(r,water,horizon.riverExtensions);
     assert.equal(ground.material[0].userData.sceneryTrails.independentRoadMeshes,0);
@@ -108,6 +116,6 @@ test('mainline horizon and creek share water presentation and release every adde
     river.update(4,0,false,true,false);
     assert.equal((reflection.material as THREE.ShaderMaterial).uniforms.day.value,0);
     river.dispose();horizon.dispose();r.dispose();r.dispose();
-    assert.ok([...allocations.values()].every(n=>n===1));assert.deepEqual(r.stats(),{geometries:0,materials:0,extras:0,disposed:true});
+    assert.ok([...allocations.values()].every(n=>n===1),JSON.stringify([...allocations].filter(([,count])=>count!==1).map(([resource,count])=>({type:resource.constructor.name,count}))));assert.deepEqual(r.stats(),{geometries:0,materials:0,extras:0,disposed:true});
   }finally{r.dispose();Object.assign(globalThis,{document:previous});}
 });

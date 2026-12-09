@@ -1,6 +1,6 @@
 # 玩家衣柜基础：模型、穿戴与候选版型
 
-当前合同核对：2026-12-09，主线基线 `ced2bfd`。普通生产构建仍使用 KayKit 玩家；开发环境可通过已有本机资源入口载入林工 J01 的工衫、工裤与贝雷帽，见 [本地角色接入](scopes/np120-character-intake.md)。正式模型／动作随构建分发、默认线上林工及显式开发覆盖开关属于在途 [PR #77](https://github.com/StarObserverPro/home-of-woods/pull/77)，尚未合入本截面。
+当前合同核对：2026-12-09 本批集成范围。主营地与林地默认使用正式 J01 林工，模型 `j01.glb` 与匹配的 `j01-locomotion.glb` 一并随生产构建分发；普通开发读取同一正式资产。候选模型通过显式 `VITE_J01_LOCAL_OVERRIDE=1` 开发开关覆盖，正式加载失败沿用错误与重试反馈。接入和资源证据见 [线上林工](scopes/online-worker-integration.md)，早期本地来源保留在 [角色接入记录](scopes/np120-character-intake.md)。
 
 本文件维护穿戴物品、槽位和候选版型库；角色检视选项与装配范围见 [人物衣装](CHARACTER_EQUIPMENT.md)。原基础合同建立于 2026-11-04 的 `feat/starter-wardrobe-foundation`，已落地主线的后续实现按下文更新；实际美术验证仍按角色、版本与具体范围读取。
 
@@ -10,13 +10,13 @@
 
 ## 当前穿戴合同
 
-- 主线生产玩家使用 KayKit Adventurers 2.0 Rogue 修整版及现有动作驱动；本地 J01 使用自己的拟合骨架和动作适配。衣装按目标角色的实际骨权重、挂点与接触规则处理，KayKit 的 23 骨和单网格结构不作为所有角色的通用限制。两个角色继续消费既有时钟、库存与资源所有者。
+- 默认玩家 J01 使用自己的 50 骨拟合骨架与相同 fitBind 的正式动作。KayKit Adventurers 2.0 Rogue 修整版继续服务保留的角色技术路径、NPC 与回归 fixture。衣装按目标角色的实际骨权重、挂点与接触规则处理，KayKit 的 23 骨和单网格结构不作为所有角色的通用限制。两条路径继续消费既有时钟、库存与资源所有者。
 - 8 个独立槽位：`player:top` 上衣、`player:legs` 裤装、`player:feet` 鞋靴、`player:head` 帽子、`player:back` 背负、`player:hands` 手套、`player:waist` 腰带、`player:neck` 领巾。可留空；发型和胡须属于下一阶段外观自定义，不作为发放装备的掉落槽。
 - `player` 是既有 attachment 注册中的 `fixture` host；所有新手物品是 `inventory.instances` 中唯一的 owned item，通过 `location.kind='mounted'` 挂到 `hostId='player'`。不会在 `player.equipment` 再保存副本；这样沿用同一套库存 revision、保存校验、物品品级和词条扩展字段。
 - `changeWardrobe` 从背包穿上、卸下、先退下旧件再装备新件，重用现成 `mountIndependentItem / unmountIndependentItem`；无材料成本、无动画耗时、无战斗数值。一次换装只形成最终库存更新，失败不修改原库存。随身/仓库现有入口新增「穿戴」页，可在其中查看 8 槽及可用替换物。
 - 在运行时真正创建新世界时由 `createStarterState` 初始化 8 件 `common`、空词条的新手装。它们是开局赠予，`blueprint.starter-outfit` 只是来源标识，**没有对应可制作的合成配方，也没有出售或刷新的入口**。现阶段仅保证新游戏可穿戴；旧存档若不适配可直接重开，无需另设补发与跨版本迁移。
-- 新手背包采用已登记的 Quaternius CC0 模型与重新拟合的肩带，领巾采用原创闭合薄布片；两者通过共享工厂挂到各角色自己的锚点。KayKit 的帽子、手套保留轻量几何；本地 J01 使用自身帽发部件，手套消费原手部蒙皮的配色覆盖。卸装由同一库存状态控制；几何与材质归现有 `Resources`，不再把全部四件统称为占位几何。模型、挂接和验证范围见 [背包与领巾](scopes/character-equipment.md)、[人物衣料](scopes/character-cloth-surfaces.md)。
-- 八槽物品记录、角色已有网格和可用检视选项分别处理。新手上衣、裤装、鞋和腰带的卸装不等于自动提供裸身或任意新版型。KayKit 的内嵌衣服仍保留；本地 J01 已有工衫、裤装、靴面及帽发部件，但其检视 UI 只开放两档工衫和戴帽／不戴帽。现有能力不构成完整三维自由换装。
+- 新手背包采用已登记的 Quaternius CC0 模型与重新拟合的肩带，领巾采用原创闭合薄布片；两者通过共享工厂挂到各角色自己的锚点。KayKit 的帽子、手套保留轻量几何；J01 使用自身帽发部件，手套消费原手部蒙皮的配色覆盖。卸装由同一库存状态控制；几何与材质归现有 `Resources`，不再把全部四件统称为占位几何。模型、挂接和验证范围见 [背包与领巾](scopes/character-equipment.md)、[人物衣料](scopes/character-cloth-surfaces.md)。
+- 八槽物品记录、角色已有网格和可用检视选项分别处理。新手上衣、裤装、鞋和腰带的卸装不等于自动提供裸身或任意新版型。KayKit 的内嵌衣服仍保留；J01 已有工衫、裤装、靴面及帽发部件，但其检视 UI 只开放两档工衫和戴帽／不戴帽。现有能力不构成完整三维自由换装。
 
 ## 设计版型库（待适配，不等于模型资产）
 
@@ -28,23 +28,23 @@
 
 | 来源 | 适合取用/学习的地方 | 接入结论 |
 |---|---|---|
-| [KayKit Adventurers 2.0](https://kaylousberg.itch.io/kaykit-adventurers) | 已用 Rogue 的比例、骨架、纹理与动作；配件风格统一 | 项目已持有免费包与 CC0 随附许可；本截面的生产玩家、既有动作驱动与 NPC 继续使用 |
+| [KayKit Adventurers 2.0](https://kaylousberg.itch.io/kaykit-adventurers) | 已用 Rogue 的比例、骨架、纹理与动作；配件风格统一 | 项目已持有免费包与 CC0 随附许可；保留角色技术路径、既有动作驱动、NPC 与回归 fixture 继续使用 |
 | [Quaternius Modular Character Outfits Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | 官方标 CC0，12 套/62 模块；只筛 peasant / ranger / 实用轻装部分 | 原角色与 KayKit 不同骨架；须 Blender 修改拓扑、重蒙皮、遮蔽基础身体，不能直接宣称可穿 |
 | [Quaternius Ultimate Modular Characters](https://quaternius.com/packs/ultimatemodularcharacters.html) | 男性角色轻装/生活装参考 | 部件改型需骨架适配；未引入二进制素材 |
 | [Quaternius Ultimate Modular Women](https://quaternius.com/packs/ultimatemodularwomen.html) | 女性角色轻装/生活装参考，为将来多样人物预留 | 同上 |
 | [Kenney Mini Characters](https://kenney.nl/assets/mini-characters) | CC0，明亮的低多边形比例、头部配饰 | 不是 KayKit 现成换装件 |
 | [NoLimitNexus/game-models](https://github.com/NoLimitNexus/game-models) | KayKit Rig_Medium + 独立贴身 base body / 19 个 modular GLB / region hiding；展示了可行架构 | 仓库未声明自制模型的明确开源许可证，**只参考技术组织和代码设计思路，不复制其原创网格** |
 
-上述版型候选不等于已经导入的服装模型。当前已接入的 KayKit、背包与领巾分别按 [ASSET_REGISTER](ASSET_REGISTER.md) 登记来源与授权；本地 J01 的许可和正式入库范围独立处理，不因与 CC0 配件共同使用而改标 CC0。后续素材继续按 [ASSET_PIPELINE](ASSET_PIPELINE.md) 准入。
+上述版型候选不等于已经导入的服装模型。正式 J01、KayKit、背包与领巾分别按 [ASSET_REGISTER](ASSET_REGISTER.md) 登记来源与授权；J01 的原件及动作另有随构建分发的来源说明，不因与 CC0 配件共同使用而改标 CC0。后续素材继续按 [ASSET_PIPELINE](ASSET_PIPELINE.md) 准入。
 
 ## 后续版型模块化的待办范围
 
 扩展服装时，先按目标角色检查已有底身、衣壳和可隐藏区域 `head/torso/upper-arms/lower-arms/upper-legs/lower-legs/feet/hands`，复用已适配部分；需要新网格时再在建模工具中处理。**不要简单整块隐藏上臂造成短袖下手臂缺失**。KayKit 附件按其 23 骨适配，J01 按其实际拟合骨架及 fitBind 适配；两者都保持各自权重、比例、索引与现有动作接触。新衣可采用独立 SkinnedMesh 或分批导出，由目标角色的同一骨架驱动，装备 slot 仍只组合／隐藏部件。发型扩展还需处理帽子遮挡，染色不另算版型。
 
-下一批应围绕尚缺的独立版型与可视穿脱交付一个完整切片，验证 `idle/walk/gather/chop/pray`、近景旋转、玩家与 NPC 同屏、手机视口和载入／卸载，再按需要扩展候选库。已有的本地 J01 工衫、帽发与装备适配无需重新从 KayKit 底身开始。未来各等级的词条仍依附物品实例而不是模型或衣柜槽位。
+下一批应围绕尚缺的独立版型与可视穿脱交付一个完整切片，验证 `idle/walk/gather/chop/pray`、近景旋转、玩家与 NPC 同屏、手机视口和载入／卸载，再按需要扩展候选库。已有的 J01 工衫、帽发与装备适配无需重新从 KayKit 底身开始。未来各等级的词条仍依附物品实例而不是模型或衣柜槽位。
 
 ## 验收与暂缓
 
-当前开发检查覆盖八槽穿脱、不复制物品、模型显示和构建，入口包括 `tests/wardrobe.test.ts`、`tests/character-wardrobe.test.ts` 与 `tests/character-equipment.test.ts`；旧存档历史兼容与全量证据回放不阻挡此模块。本地 J01 结果须注明实际载入原件，缺少模型的跳过不构成通过。正式资源必跑加载检查由 [PR #77 的线上林工接入](https://github.com/StarObserverPro/home-of-woods/blob/3839b77376e32a436e6441cf318af5c4d2a9ae00/docs/scopes/online-worker-integration.md)承接，尚不是此主线截面的能力。
+当前开发检查覆盖八槽穿脱、不复制物品、模型显示和构建，入口包括 `tests/wardrobe.test.ts`、`tests/character-wardrobe.test.ts` 与 `tests/character-equipment.test.ts`；旧存档历史兼容与全量证据回放不阻挡此模块。正式 J01 模型与动作是必测资源，检查使用已登记原件，不因缺少私有模型跳过。生产营地／林地的桌面和手机视口加载、实际请求 hash、动作及衣装证据见 [线上林工](scopes/online-worker-integration.md) 与 [本批验证](../VERIFICATION.md#2026-12-09本批集成验证)。
 
 仍未完成的是任意版型替换及全面防穿模、批量 78 个独立资产、发型自由切换、服装制作／交易与装备属性收益，以及实体手机 GPU 验证。现有模型接入和局部画面通过不代表这些后续能力完成。

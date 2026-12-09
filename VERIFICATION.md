@@ -1,6 +1,28 @@
 # 工程验证与历史记录
 
-## 2026-12-09：主线文档与断言预清理
+## 2026-12-09：本批集成验证
+
+本批以 #77 `3839b77` 接续 #72–#76，保留 #83 的断言维护，再组合 #78–#82 与已迁移到 #77 的 #69。各 PR 的检查仍归属于表中具体提交或运行；合并关系与实现范围见 [PR 协调](docs/scopes/forest-pr-coordination.md)。
+
+| 范围 | 实际证据与结果 |
+| --- | --- |
+| #77 基础链、正式 J01、相机与通行 | `3839b77` 的 [Navigation](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538986)、[Characters](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538425)、[Camera](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538207)、[Clay](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538432)、[East Bank](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538227)、[Rocks](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538312)、[Ground](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538296)、[Fox](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538288) 和 [Cabin Close](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538284) 均成功。生产四入口的实际 J01 请求、hash、动作与衣装证据另见 [线上林工记录](docs/scopes/online-worker-integration.md)。 |
+| #73–#76 的共享接口复核 | 本地 25/25 定向检查通过，0 跳过，覆盖入场预热、树木影图范围、林下提交、树冠 LOD 与泡沫形状／流动；核对了实际视野、切档重绑、原始实例索引和共享时钟。 |
+| #82 外围岩石预算 | `6a8ba05` 的 [Rainier](https://github.com/StarObserverPro/home-of-woods/actions/runs/48236746515) 四个 job 和 [Close Terrain Rocks](https://github.com/StarObserverPro/home-of-woods/actions/runs/48236746510) 桌面／手机均成功。179 块外围石每块减少 80 三角，景观几何由 110,442 降为 96,122，38 块近岸石保留原细节；Rainier 两视口各 23 帧，页面错误、失败请求和流程失败均为 0。 |
+| #80 实际渲染通道计数 | `80a034a` 的 [Frame Budget](https://github.com/StarObserverPro/home-of-woods/actions/runs/48236121559) 四个 close-view job 成功。主 frame-budget job 在 35 分钟上限取消前，留下桌面营地／overlook／lookout 与手机营地／overlook 五个全尺寸帧，颜色、镜像、树木木质阴影等通道加总与实际总提交的残差均为 0。它验证计数闭合，不是 GPU 帧时结论。该分支的 [Shared Shadow](https://github.com/StarObserverPro/home-of-woods/actions/runs/48236121505) 成功，补充相同产品阴影路径的检查。 |
+| #81 冠叶透光与谷地空气 | `32663e6` 的 [Clay](https://github.com/StarObserverPro/home-of-woods/actions/runs/48236387251) 桌面对照 20/20 通过。手机已取得 20 帧，逐帧复核世界、人物、天况、相机一致，draw／triangle 差量均为 0，页面错误、警告和失败请求为空；默认近景、林缘和手机远景已审看。手机 job 的末端音频卸载重入点击超时，未记为整个 job 成功。 |
+| #79 动物通行与反应 | `db605f3` 的 [Fox](https://github.com/StarObserverPro/home-of-woods/actions/runs/48235525095) 成功，31 帧与真实时钟眨眼报告的错误、警告和失败请求均为空。本地动物、狐狸与导航 29/29 通过，包含按真实移动步进的地形／碰撞路径；抽样姿势图按其自身范围记录。详见 [野生动物](docs/WILDLIFE_GUIDE.md)。 |
+| #78 连续环境声音色 | `76b712c` 的 [Clay](https://github.com/StarObserverPro/home-of-woods/actions/runs/48235354114) 桌面／手机均成功，本地音色与空间声场 16/16 通过。两视口实际验证解锁、音量、视线声像、暂停、开关及卸载重入；手机旧 context 关闭后声源／节点／缓存归零。四段同图 WAV 无削波或 100 ms 静音窗，未把数值分析写成主观审听。详见 [环境声](docs/scopes/forest-p1-audio.md)。 |
+| #69 岩石净增量 | `0f45f0d` 与 [岩石检查 48327075008](https://github.com/StarObserverPro/home-of-woods/actions/runs/48327075008) 的 CI 合并提交 `8d358ce` 同树 `6e5f2d5`。本地岩石／地表／阴影／实例 48/48、正式 J01 核心 18/18、build 与 21 GLB／227 PNG 检查通过。桌面／手机均成功，各 14 帧／14 holds，正式 J01 入场，页面与 shader 错误、警告和失败请求均为 0；接触开关和 mask 同世界同相机，关键近景与溪岸图已审看。五张 atlas 共 696,576 B，主岩石 377 个实例中 375 个按原精度规则启用、2 个安全拒绝；最大接触误差 0.0181346，低于原 0.02 上限。 |
+| 全批本地组合 | 预合 #77、先行 #83/#72、#69、#82、#80、#81、#79、#78 的组合树 `e99c30533b8158353c7ebed20e78cd487ff64f22`，`src` 树 `d2b6506567dd93347bb13b8c6a53e35d63c64333`：111/111 定向检查通过，0 失败、0 跳过，耗时 17.74 秒；生产构建 490 模块与 21 GLB／227 PNG 校验通过。组合测试修正 atlas 自有 disposer 的计数方式，继续逐项要求资源恰好释放一次，产品实现不变。 |
+
+本次主合并候选另外在 Node 24.22.3 通过 79/79 核心行为检查、生产构建和 21 GLB／227 PNG 资产核验；`src`、`tests`、`public` 子树与上述 111 项预合候选一致。两组检查按各自范围记录，不累加为独立用例总数。
+
+实际剩余边界：#77 [Cabin Portal](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538410) 在原 90 秒真实行走步骤超时，audit 已通过；#78/#79 的 East Bank 手机搬运长流程各在 15 分钟上限超时，规则、构建及桌面对应操作已通过（[#78](https://github.com/StarObserverPro/home-of-woods/actions/runs/48235354148)、[#79](https://github.com/StarObserverPro/home-of-woods/actions/runs/48235525179)）。#69 同树的 [Shared Shadow](https://github.com/StarObserverPro/home-of-woods/actions/runs/48327075379) 在刷新后启动倒数尚未完成时触发 45 秒恢复等待超时，固定阴影夹具尚未运行；其报告没有页面错误，也未发生 atlas 断言失败。#80、#81 的局部限时结果如上；#78 的独立音频生命周期已经完整通过，#81 的该次超时状态仍保留。上述手机结果来自浏览器触屏视口／软件 WebGL；实体手机 GPU 性能与连续实机体验尚未验收。
+
+本次文档同步检查相对链接、当前合同、历史日期和补丁格式；没有据此另增运行时测试。各组合或分支结果不合并成一次全套浏览器通过声明。
+
+## 2026-12-09：先行 #83 文档与断言预清理记录
 
 基线为 `main@ced2bfd`。本次只更新文档与五份既有测试，校正过时 fixture、旧路径采样假设、历史树名册快照、旧草根落地方式及水花固定数量；保留真实通行、地表一致性、当前树身份、存档往返与资源预算检查。范围与后续 PR 接续见 [本轮 scope](docs/scopes/docs-assertion-precleanup.md)，维护判准见 [断言维护](docs/DOCUMENTATION_GOVERNANCE.md#assertion-maintenance)。
 
@@ -12,7 +34,7 @@ node --experimental-strip-types --test --test-reporter=spec --test-concurrency=4
 
 本地 Node 24.22.3：**25/25 通过，0 跳过，耗时 6.36 秒**。这是五份受影响测试的结果，不是全套源码、浏览器画面或发布验收。CI 继续按 `.nvmrc` 的 Node 22.23.5 执行，实际结果另按所属 PR 记录；本地版本的通过不冒充该环境结果。
 
-[#72–#77 的在途实现](https://github.com/StarObserverPro/home-of-woods/pull/77)未包含在本次主线测试目标内。正式 J01、默认平视、森林分档及其分支 CI／预算状态分别由对应 PR 负责，本页不借用其检查总数或失败项描述当前 main。
+预清理时 [#72–#77](https://github.com/StarObserverPro/home-of-woods/pull/77) 仍在各自分支，其正式 J01、默认平视和森林分档未包含在上述 25 项测试中。该限制只界定 #83 的历史结果；本批功能的检查另见本页上方集成验证。
 
 ## 2026-12-08：森林后续批次原记录
 

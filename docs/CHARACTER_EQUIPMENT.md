@@ -1,17 +1,17 @@
 # 人物衣装：当前入口、装配与「衣」类词条边界
 
-当前合同核对：2026-12-09，主线基线 `ced2bfd`。普通生产构建使用 KayKit 23 骨 Rogue 修整版，本地开发入口可载入具有独立拟合骨架的 J01。两条表现路径共享现有时钟、库存和资源所有者；本地入口见 [角色接入](scopes/np120-character-intake.md)，八槽物品与版型库见 [玩家衣柜](PLAYER_WARDROBE.md)。默认线上 J01、正式双 GLB 和加载检查属于在途 [PR #77](https://github.com/StarObserverPro/home-of-woods/pull/77)，不计作本截面已合入能力。
+当前合同核对：2026-12-09 本批集成范围。主营地与林地默认使用 50 骨拟合骨架的正式 J01，模型与同 fitBind 的动作 GLB 随生产构建分发，普通开发读取相同路径。KayKit 23 骨 Rogue 修整版保留为既有角色技术路径、NPC 与回归 fixture；两条路径共享现有时钟、库存和资源所有者。正式入口、加载及错误重试见 [线上林工](scopes/online-worker-integration.md)，八槽物品与版型库见 [玩家衣柜](PLAYER_WARDROBE.md)。
 
-本页的 KayKit 模块表始于 2026-11-04 的 PR #17，描述仍保留的公开角色技术底座，不把其中全部选项算成本地 J01 已开放的 UI。后续已落地的背包、领巾与表面更新分别见 [装备改进](scopes/character-equipment.md) 和 [衣料细节](scopes/character-cloth-surfaces.md)。
+本页的 KayKit 模块表始于 2026-11-04 的 PR #17，描述仍保留的公开角色技术底座，不把其中全部选项算作 J01 已开放的 UI。后续已落地的背包、领巾与表面更新分别见 [装备改进](scopes/character-equipment.md) 和 [衣料细节](scopes/character-cloth-surfaces.md)。
 
 ## 两个层次，不混为一谈
 
-1. **外观与装配检视**：`?inspect=1` →「运行检查」→「人物衣装检视」按实际角色提供选项。KayKit 检视保留发型、上衣、裤装、鞋靴、帽子和背包六组；成功载入本地 J01 时，只开放两档工衫（`original`／`field-shirt`）与帽子（`none`／`cap`）。检视可以恢复原造型，不产生物品、图纸、成本或存档变化。J01 已有其它模型部件不等于 UI 已提供相应独立选择。
+1. **外观与装配检视**：`?inspect=1` →「运行检查」→「人物衣装检视」按实际角色提供选项。KayKit 检视保留发型、上衣、裤装、鞋靴、帽子和背包六组；J01 只开放两档工衫（`original`／`field-shirt`）与帽子（`none`／`cap`）。检视可以恢复原造型，不产生物品、图纸、成本或存档变化。J01 已有其它模型部件不等于 UI 已提供相应独立选择。
 2. **真实物品穿戴与候选装备**：新手八槽穿戴已经通过 `changeWardrobe` 和现有装卸事务接入，物品唯一所有权仍在 `inventory.instances`；其 `player:top` 等槽使用 `fixture` host，定义与可玩边界由 [玩家衣柜](PLAYER_WARDROBE.md) 维护。另有 `character` host 下的 `player:upper-body`、`player:back-gear` 等候选槽及旅行装备外观映射；旅行帽／背包、田野衬衣、外套等定义仍为 `planned`，不能把这些候选映射混同于八槽新手装，也不能从检视外观推导制作、交易、负重或词条收益。
 
 ## KayKit 技术底座的视觉模块与边界
 
-本表只描述 `character-wardrobe.ts` 的 KayKit 分段覆盖与检视能力。本地 J01 的工衫、帽发、靴面和手部覆盖由 `j01-player.ts` 及既有蒙皮处理；其可见检视范围以上一节为准。
+本表只描述 `character-wardrobe.ts` 的 KayKit 分段覆盖与检视能力。J01 的工衫、帽发、靴面和手部覆盖由 `j01-player.ts` 及既有蒙皮处理；其可见检视范围以上一节为准。
 
 | 模块 | 现在可见的选择 | 实现方式 | 能支持的词条方向 | 暂不支持 |
 | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@
 | 帽子 | 无、草帽、布帽、毛线帽 | 跟随头骨骼的刚性部件 | 轻量饰物、天气响应（需天气事件） | 真实帽檐布料和流体，自动适配所有发型形体 |
 | 背包 | 无、帆布背包 | 胸背骨骼刚性挂件，预留 bow-left/bow-right 两个锚点（默认不摆动） | 获得对应词条后再启用蝴蝶结局部摆动、外观等级差异 | 在没获得背包情况下增加负重；自动计算包内具体货物的变形与碰撞 |
 
-表中的 KayKit 衣装采用覆盖原模型的分段几何，保留原人物和双手挥斧接触；这部分不等于重新裁剪的完整蒙皮服装或通用换皮流水线。本地 J01 使用自己的已有衣壳与蒙皮，不能用 KayKit 的结构限制推断其模型能力。背包现为已登记的 Quaternius 模型，领巾为原创薄布片；普通与旅行包由同一工厂装配并保持互斥。共享几何／材质由 Resources 释放，实例显隐由各场景人物表现控制，正常人物与动作驱动消费同一外观选择。
+表中的 KayKit 衣装采用覆盖原模型的分段几何，保留原人物和双手挥斧接触；这部分不等于重新裁剪的完整蒙皮服装或通用换皮流水线。J01 使用自己的已有衣壳与蒙皮，不能用 KayKit 的结构限制推断其模型能力。背包现为已登记的 Quaternius 模型，领巾为原创薄布片；普通与旅行包由同一工厂装配并保持互斥。共享几何／材质由 Resources 释放，实例显隐由各场景人物表现控制，正常人物与动作驱动消费同一外观选择。
 
 ## 技术边界和词条策划判准
 
@@ -34,7 +34,7 @@
 
 ## 可复用的开源成果与授权
 
-- **已进入项目**：KayKit Adventurers 2.0 FREE、Character Animations 1.1 FREE 与 Quaternius Ultimate RPG Pack 背包分别保留 CC0 来源／许可；具体文件、原创领巾及修改记录以 [ASSET_REGISTER](ASSET_REGISTER.md) 为准。本地 J01 的来源与授权另行登记，不能按其 CC0 配件推定角色许可；正式资源入库仍属上述 #77 的范围。
+- **已进入项目**：正式 J01 模型与动作保留各自来源说明；KayKit Adventurers 2.0 FREE、Character Animations 1.1 FREE 与 Quaternius Ultimate RPG Pack 背包分别保留 CC0 来源／许可。具体文件、原创领巾及修改记录以 [ASSET_REGISTER](ASSET_REGISTER.md) 为准，不能按 CC0 配件推定 J01 角色许可。
 - **角色槽位参考**：<https://github.com/sketchpunklabs/kaykit_char>（CC0）。
 - **可换装资源候选**：<https://quaternius.com/packs/modularcharacteroutfitsfantasy.html>、<https://quaternius.com/packs/universalbasecharacters.html>（CC0）；本轮没替换骨架、没导入这些模型。
 - **多层换装算法参考**：<https://github.com/M3-org/CharacterStudio>（MIT）；其大规模 VRM/服装遮挡处理比目前项目所需更重，不整包引入。
@@ -42,8 +42,8 @@
 
 ## 验收入口与未完成范围
 
-自动测试使用已提交的 KayKit GLB；本地 J01 专项在实际取得相应原件时验证其独立路径。检查覆盖骨骼锚点、可用换装选项、动作驱动同步、穿戴实例不被表现层改写、复位与释放；缺少原件的跳过必须保留范围，不能记为角色通过。日常核心与受影响专题的命令选择见 [VERIFICATION](../VERIFICATION.md#日常-ci-与本机专题)，本页不另设全量测试门槛。#77 的正式模型与动作加载必测方案随其实现合入，不提前作为本主线的执行入口。
+自动测试使用已提交的正式 J01 模型／动作及保留的 KayKit GLB，正式 J01 路径缺少资源即失败。检查覆盖骨骼锚点、可用换装选项、动作驱动同步、穿戴实例不被表现层改写、复位、加载取消、晚到资源释放与重试。日常核心与受影响专题的命令选择见 [VERIFICATION](../VERIFICATION.md#日常-ci-与本机专题)，本页不另设全量测试门槛。
 
-浏览器验证按角色、选项和提交记录前后侧、动作、接触及手机近景。已取得的背包、衣料和本地 J01 证据保留在上述 scope 与所属 PR，不再把 2026-11-04 的“尚待复核”当作整个人物模块的当前状态。正式线上 J01 的验证只属于 #77 的分支记录，不能提前计入 main。尚未开放的 J01 独立发型、裤装、鞋靴与背负选择、任意版型叠穿和实体手机性能不由已有截图推定完成；服装制作与装备收益仍需自己的玩法实现。
+浏览器验证按角色、选项和提交记录前后侧、动作、接触及手机近景。正式 J01 的生产四入口、开发动作与衣装结果见 [线上林工](scopes/online-worker-integration.md)；#77 最新人物检查和本批接续证据见 [VERIFICATION](../VERIFICATION.md#2026-12-09本批集成验证)。尚未开放的 J01 独立发型、裤装、鞋靴与背负选择、任意版型叠穿和实体手机性能仍待后续实现或验收；服装制作与装备收益仍需自己的玩法实现。
 
 程序入口：`src/content/wardrobe.ts`、`src/scene/character-wardrobe.ts`、`src/scene/characters.ts` 与 `src/ui/WardrobeLab.tsx`；数据归属见 [独立道具与宿主关系](ITEM_DESTINATIONS.md)。

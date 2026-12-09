@@ -4,19 +4,20 @@
 
 **这是可操纵角色的森林生活游戏。** 场景是主界面，采用 low-poly、圆润 Q 版和柔和的塑料玩具质感。没有耕地、普通作物和每日浇水收菜循环。
 
-## 当前主线与在途工作
+## 本批集成范围
 
-核对基线：`main@ced2bfd`，2026-12-09。下表描述已合入这版源码的入口；生产部署与具体画面验收按各自记录，不由合入状态推定。
+2026-12-09 核对：本批以 #72–#77 的实际依赖链为基础，接续第四层 #78–#82 和 #69 的剩余岩石增量，并保留先行 #83 的文档与断言治理。下表记录已实现、纳入本批的功能；合并进度以 [PR 协调记录](docs/scopes/forest-pr-coordination.md) 及各 PR 为准，实际验证见 [VERIFICATION](VERIFICATION.md)。
 
-| 当前主线范围 | 入口与合同 |
+| 本批集成的功能 | 入口与合同 |
 | --- | --- |
 | 主营地、东岸、三片可往返林地，采集加工、库存与世界存档 | [林地](docs/FOREST_EXPEDITIONS.md)、[营地生活](docs/CAMP_LIFE_INTEGRATION.md)、[世界存档](docs/WORLD_SAVE.md) |
-| 普通开发与生产共用正式 J01 林工及匹配动作；八槽新手穿戴、已改进的背包与领巾 | [玩家衣柜](docs/PLAYER_WARDROBE.md)、[人物衣装](docs/CHARACTER_EQUIPMENT.md) |
-| 木屋与帐篷、近身地表、溪流、人物衣料和镜头接续等已合批次 | [渲染所有者](docs/RENDERING.md)、[实际验证记录](VERIFICATION.md)；下方历史区保留各批范围与证据入口 |
+| 主营地与林地默认使用正式 J01 林工，模型与匹配动作随生产构建分发；八槽新手穿戴、背包与领巾沿用同一库存和资源所有者 | [线上林工](docs/scopes/online-worker-integration.md)、[玩家衣柜](docs/PLAYER_WARDROBE.md)、[人物衣装](docs/CHARACTER_EQUIPMENT.md) |
+| 默认近身平视，可抬头 10°、低头 35°；实际入场视野决定预热、可见资源与阴影提交 | [平视相机](docs/scopes/level-camera-view.md)、[近景资源分配](docs/scopes/close-view-render-budget.md)、[帧工作预算](docs/scopes/frame-work-budget.md) |
+| 树冠按屏幕投影分档，木质阴影保留近处细节；林下组裁剪、实例压紧、倒木承托与溪流泡沫沿用固定身份、共享地表和同一时钟 | [森林 P0/P1](docs/scopes/forest-p1-structure.md)、[后续森林实现](docs/scopes/forest-next-capsules.md)、[第二、三层整合](docs/scopes/forest-layer-2-3.md) |
+| 第四层已实现实际渲染通道计数、冠叶局部透光与谷地空气层、外围岩石减面、动物整段通行与反应、连续环境声音色；#69 补齐岩石接触材质、投影及独立林地接入 | [本批依赖与各项范围](docs/scopes/forest-pr-coordination.md)、[野生动物](docs/WILDLIFE_GUIDE.md)、[环境声](docs/scopes/forest-p1-audio.md) |
+| 木屋与帐篷、近身地表、溪流和人物衣料等既有模块继续接续 | [渲染所有者](docs/RENDERING.md)；下方历史区保留各批原始范围与证据入口 |
 
-后续工作仍在 [#72](https://github.com/StarObserverPro/home-of-woods/pull/72) → [#73](https://github.com/StarObserverPro/home-of-woods/pull/73) → [#74](https://github.com/StarObserverPro/home-of-woods/pull/74) → [#75](https://github.com/StarObserverPro/home-of-woods/pull/75) → [#76](https://github.com/StarObserverPro/home-of-woods/pull/76) → [#77](https://github.com/StarObserverPro/home-of-woods/pull/77) 的依赖链中：默认平视、近景资源分配、森林 P0/P1、树冠分档与正式线上林工，均不能计作此主线截面已完成。PR 的测试与预算结果按各自提交读取。
-
-本次先合入文档与断言预清理，范围、验证和后续接续见 [本轮记录](docs/scopes/docs-assertion-precleanup.md)。断言维护按 [文档治理](docs/DOCUMENTATION_GOVERNANCE.md#assertion-maintenance) 区分行为约束、资源预算和历史实现细节。
+2026-12-09 先行 #83 仅在 `main@ced2bfd` 清理文档与五份测试；其 25 项检查和当时的在途范围保留在 [预清理记录](docs/scopes/docs-assertion-precleanup.md)。本批继续按 [文档治理](docs/DOCUMENTATION_GOVERNANCE.md#assertion-maintenance) 区分行为约束、资源预算和历史实现细节。实体手机 GPU 性能与少数浏览器长流程仍按 [实际验证边界](VERIFICATION.md#2026-12-09本批集成验证) 记录。
 
 ## 运行与检查
 
@@ -73,7 +74,7 @@ WASD/方向键或点地面移动，拖动旋转、滚轮/按钮缩放，R/按钮
 
 ## 历史实现与验收记录
 
-以下保留各批原始推进说明，包括 R4、早期分支和已合批次的当时状态。其中“当前”“本分支”“未合并／未部署”“尚未实现”等描述只适用于各自日期或引用提交；今天的主线范围以上方核对截面为准。旧截图、固定数量和历史测试结果不成为新功能的默认验收条件。原始媒体与冻结材料可从 [旧版证据索引](evidence/README.md) 追溯。
+以下保留各批原始推进说明，包括 R4、早期分支和已合批次的当时状态。其中“当前”“本分支”“未合并／未部署”“尚未实现”等描述只适用于各自日期或引用提交；本批范围以上方集成说明为准。旧截图、固定数量和历史测试结果不成为新功能的默认验收条件。原始媒体与冻结材料可从 [旧版证据索引](evidence/README.md) 追溯。
 
 ### 各批模块接入记录
 

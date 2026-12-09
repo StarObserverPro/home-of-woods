@@ -1,5 +1,11 @@
 # 林工线上入口与 PR 衔接
 
+## 2026-12-09 本批接续
+
+正式 J01 的模型与匹配动作已进入本批集成，主营地和林地默认共用正式资源。#77 `3839b77` 的 [Characters](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538425)、[Navigation](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538986)、[Camera](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538207) 和 [Clay](https://github.com/StarObserverPro/home-of-woods/actions/runs/48231538432) 均成功，原窄坡到达和人物配对问题已有后续结果。#64 产品范围已吸收适配；#69 接触材质、投影和独立林地净增量也已迁移，并取得同树双端岩石画面。当前依赖与完整运行入口见 [PR 协调](forest-pr-coordination.md) 和 [本批验证](../../VERIFICATION.md#2026-12-09本批集成验证)。
+
+下方保留 2026-12-08／09 从 `97ac4c7` 开始的接入过程；“将在追加”“剩余”“待验”及分支状态按各自提交理解，后续结果以上方更新为准。
+
 ## 本轮目标与输入
 
 用户在 2026-12-08（America/New_York）上传“林工.glb”，明确指定“在线人物用这个”，并要求协调现有 PR、继续既定定时任务。本轮从 #77 的 97ac4c7 起步，在原 #77 上继续提交；角色骨架、衣装、动作与世界状态沿用已有 owner。

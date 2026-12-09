@@ -244,6 +244,8 @@ test('existing understory stones use the same terrain-contact rule after replaci
   const understory = createUnderstory(resources, trees, forest.selections);
   const stones = understory.group.getObjectByName('understory-stone') as THREE.InstancedMesh;
   assert.ok(stones && stones.count > 0);
+  assert.equal(stones.castShadow,true,'the real understory stone batch casts its directional silhouette');
+  assert.equal(stones.receiveShadow,true);
   const positions = stones.geometry.getAttribute('position'), matrix = new THREE.Matrix4(), point = new THREE.Vector3();
   stones.geometry.computeBoundingBox();
   const bounds = stones.geometry.boundingBox!, lower = bounds.min.y + (bounds.max.y - bounds.min.y) * .34;
