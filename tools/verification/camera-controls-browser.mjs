@@ -158,6 +158,8 @@ async function resizeHeld(viewport){
       return canvas?.width===Math.round(width*devicePixelRatio)&&canvas?.height===Math.round(height*devicePixelRatio);
     },{selector:canvas,...viewport});
     after=await heldCamera();
+    report.resizeChecks.push({phase,from,to:viewport,before,after,
+      worldSha256:hash(hold.before.world),frames:hold.held.loop.frames});
     for(const key of ['position','target'])assert.ok(Math.hypot(...before[key].map((value,index)=>value-after[key][index]))<.002,'Held same-aspect resize preserves '+key);
     assert.ok(Math.abs(before.fov-after.fov)<1e-4&&Math.abs(before.aspect-after.aspect)<1e-6,'Held same-aspect resize preserves projection');
   }finally{
@@ -167,8 +169,6 @@ async function resizeHeld(viewport){
     assert.deepEqual(release.held.input,hold.before.input,'Resize preserves inputs');
     assert.equal(release.held.loop.frames,hold.before.loop.frames,'Resize does not advance the loop');
   }
-  report.resizeChecks.push({phase,from,to:viewport,before,after,
-    worldSha256:hash(hold.before.world),frames:release.held.loop.frames});
 }
 async function settle(timeout=90000){
   const ready=()=>{const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;

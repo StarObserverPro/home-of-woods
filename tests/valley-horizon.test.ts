@@ -83,6 +83,17 @@ test('mainline horizon and creek share water presentation and release every adde
     const {ground,water}=createTerrain(r),horizon=createHorizon(r,ground.geometry,makeTrees()),river=createCreek(r,water,horizon.riverExtensions);
     assert.equal(ground.material[0].userData.sceneryTrails.independentRoadMeshes,0);
     const budget=horizon.stats();assert.ok(budget.triangles<100000,JSON.stringify({triangles:budget.triangles,components:budget.components}));
+    const farRocks=horizon.group.getObjectByName('distant-riverbank-rocks')!;
+    const nearRocks=horizon.group.getObjectByName('near-riverbank-rocks')!;
+    assert.ok(farRocks.children.length>0&&nearRocks.children.length>0);
+    for(const object of farRocks.children){
+      const batch=object as THREE.InstancedMesh;
+      assert.equal(batch.geometry.userData.rock.quality,'horizon');
+      assert.equal(batch.geometry.getAttribute('position').count/3,40);
+    }
+    for(const object of nearRocks.children)assert.notEqual((object as THREE.InstancedMesh).geometry.userData.rock.quality,'horizon');
+    const count=(root:THREE.Object3D)=>root.children.reduce((n,object)=>n+(object as THREE.InstancedMesh).count,0);
+    console.log('HORIZON_BUDGET',JSON.stringify({triangles:horizon.stats().triangles,nearRocks:count(nearRocks),exteriorRocks:count(farRocks)}));
     const visual=horizon.stats().forest;
     assert.ok(visual.trees>1500&&visual.trees<=OUTER_FOREST.maxTrees);
     assert.equal(visual.biome,'rainier-southwest-foothills');
