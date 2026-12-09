@@ -13,7 +13,7 @@ export function synthesizeEnvironmentLoop(kind:EnvironmentVoice,seed:number,samp
   const data=new Float32Array(length+blend),noise=random(seed);
   let slow=0,medium=0,fast=0;
   const slowRate=1-Math.exp(-2*Math.PI*(kind==='wind'?100:kind==='creek'?240:600)/sampleRate);
-  const mediumRate=1-Math.exp(-2*Math.PI*(kind==='wind'?620:kind==='creek'?1900:2400)/sampleRate);
+  const mediumRate=1-Math.exp(-2*Math.PI*(kind==='wind'?520:kind==='creek'?1550:1950)/sampleRate);
   const fastRate=1-Math.exp(-2*Math.PI*4400/sampleRate);
   // Warm the low-frequency state before filling the loop.
   for(let i=-sampleRate;i<data.length;i++){
@@ -21,19 +21,25 @@ export function synthesizeEnvironmentLoop(kind:EnvironmentVoice,seed:number,samp
     if(i<0)continue;
     const t=i/sampleRate;
     const swell=.83+.1*Math.sin(2*Math.PI*t/seconds)+.07*Math.sin(6*Math.PI*t/seconds+.6);
-    let value=kind==='wind'?slow*.77+(medium-slow)*.2:kind==='leaves'?(medium-slow)*.33+(fast-medium)*.08:slow*.52+(medium-slow)*.34;
+    let value=kind==='wind'?slow*.77+(medium-slow)*.16:kind==='leaves'?(medium-slow)*.36+(fast-medium)*.045:slow*.52+(medium-slow)*.31;
     if(kind==='creek'){
-      // Sparse overlapping liquid resonances stay inside this bounded PCM buffer.
-      const beat=t*3.25,phase=beat-Math.floor(beat),frequency=480+190*Math.sin(Math.floor(beat)*2.17);
-      const drop=Math.sin(2*Math.PI*frequency*(phase/3.25)*(1-.14*phase))*Math.exp(-phase*10)*Math.sin(Math.PI*Math.min(1,phase*7));
-      value+=drop*.022;
+      // One gently jittered onset per cell, above a continuous water bed. The
+      // independent event hash does not disturb the seeded noise stream.
+      const beat=t*3.25,event=Math.floor(beat),phase=beat-event;
+      const hash=(Math.imul((event+1)^seed,0x45d9f3b)>>>0)/4294967296;
+      const age=phase-(.04+.32*hash),frequency=340+260*(.5+.5*Math.sin(event*2.17+seed));
+      if(age>0&&age<.56){
+        const envelope=Math.sin(Math.PI*age/.56)**2*Math.exp(-age*5);
+        const drop=Math.sin(2*Math.PI*frequency*(age/3.25)*(1-.10*age))*envelope;
+        value+=drop*(.018+.008*hash);
+      }
     }
     data[i]=value*swell;
   }
-  // A short equal-gain overlap removes the low-frequency loop seam, without
+  // A short raised-cosine equal-gain overlap removes the low-frequency loop seam, without
   // fading the entire ambience down at each repetition.
   for(let i=0;i<blend;i++){
-    const t=i/blend;data[i]=data[length+i]*(1-t)+data[i]*t;
+    const t=.5-.5*Math.cos(Math.PI*i/blend);data[i]=data[length+i]*(1-t)+data[i]*t;
   }
   return data.subarray(0,length);
 }
