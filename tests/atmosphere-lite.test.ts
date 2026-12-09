@@ -85,3 +85,14 @@ test('inherited and late-wrapped hooks have independent activation and release t
   assert.equal(rebound.uniforms.howAirActive.value,0);assert.equal(rebound.uniforms.howAirLut.value,null);
   original.dispose();variant.dispose();originalMesh.geometry.dispose();
 });
+
+
+test('valley aerosol increases low-layer optical path without adding a LUT or distant high-ridge veil',()=>{
+  const delta=(y:number)=>atmosphereSegment(100,y,y,0,0).aerosolPath-atmosphereSegment(100,y,y,0,0,false).aerosolPath;
+  assert.ok(Math.abs(delta(0)-800*ATMOSPHERE.valleyAerosolStrength)<1e-9);
+  assert.ok(delta(20)<delta(0)*.4&&delta(100)<delta(0)*.01);
+  const air=createAtmosphereLite(),base=createAtmosphereLite('final',false);
+  assert.equal(air.stats().lut.bytes,base.stats().lut.bytes);assert.equal(air.stats().extraDraws,0);
+  assert.equal(air.stats().nearClearTextureSamples,0);assert.equal(base.stats().valleyAerosolStrength,0);
+  air.dispose();base.dispose();
+});

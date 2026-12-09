@@ -197,3 +197,20 @@ test('worker-less solar fallback caches coherently for eight seconds instead of 
   shadows.update({focus:[0,0,0],sunDirection:[.1,1,0],dt:1.1});assert.equal(shadows.stats().bakes,2);
   shadows.dispose();owner.dispose();
 });
+
+
+test('only the tagged packed forest material receives bounded directional backlight after shadow attenuation',()=>{
+  const {owner,renderer,shadows}=fixture(),leaf=new THREE.MeshStandardMaterial(),wood=new THREE.MeshStandardMaterial();
+  leaf.userData.howLeafTransmission=true;
+  const compile=(m:THREE.MeshStandardMaterial)=>{shadows.bindMaterial(m);const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader} as Parameters<THREE.Material['onBeforeCompile']>[0];m.onBeforeCompile(shader,renderer);return shader;};
+  const a=compile(leaf),b=compile(wood);
+  assert.match(a.vertexShader,/vHowLeaf=1.-shadowSolidWeight/);
+  assert.match(a.fragmentShader,/step\(\.5,vHowLeaf\)/);
+  assert.equal(a.fragmentShader.match(/reflectedLight\.directDiffuse \+= material\.diffuseColor/g)?.length,1);
+  const start=a.fragmentShader.indexOf('getDirectionalLightInfo( directionalLight, directLight );');
+  assert.ok(a.fragmentShader.indexOf('getShadow( directionalShadowMap',start)<a.fragmentShader.indexOf('float howLeafBack',start));
+  assert.doesNotMatch(b.fragmentShader,/howLeafBack/);
+  assert.notEqual(leaf.customProgramCacheKey(),wood.customProgramCacheKey());
+  assert.equal(shadows.stats().extraDrawCalls,0);assert.equal(shadows.stats().fieldLookupsPerPrimaryLight,1);
+  shadows.dispose();leaf.dispose();wood.dispose();owner.dispose();
+});

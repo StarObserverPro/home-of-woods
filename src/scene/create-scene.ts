@@ -192,7 +192,7 @@ async function buildScene(
   const scene = new THREE.Scene();
   const renderParams=new URLSearchParams(window.location.search);
   const airMode=renderParams.get('atmosphere')??'final';
-  const atmosphere=createAtmosphereLite((['off','transmittance','inscatter'].includes(airMode)?airMode:'final') as AtmosphereDebug);
+  const atmosphere=createAtmosphereLite((['off','transmittance','inscatter'].includes(airMode)?airMode:'final') as AtmosphereDebug,!(import.meta.env.DEV&&renderParams.has('inspect')&&renderParams.get('airLayer')==='off'));
   onFailure(atmosphere.dispose);
   const opticsMode=renderParams.get('optics')??'final';
   const optics=createOverlookOptics(renderer,(['off','depth','coc'].includes(opticsMode)?opticsMode:'final') as OverlookOpticsMode);
@@ -634,7 +634,7 @@ async function buildScene(
   onFailure(() => observer.disconnect());
   observer.observe(host);
   resize();
-  const outdoorShadows=createCampShadows({resources:r,renderer,sun,scene,models,forest,ground:ground.geometry});
+  const outdoorShadows=createCampShadows({resources:r,renderer,sun,scene,models,forest,ground:ground.geometry,leafTransmission:!(import.meta.env.DEV&&auditParams.has('inspect')&&auditParams.get('leafTransmission')==='off')});
   onFailure(outdoorShadows.dispose);
   outdoorShadows.bind(scene);
   const characterContacts=createCharacterContactShadows(r,{surfaceAt:(x,z)=>lastState?travelHeightAt(x,z,travelAccess(lastState)):heightAt(x,z)});

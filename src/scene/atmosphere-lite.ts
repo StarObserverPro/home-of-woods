@@ -7,7 +7,7 @@ import type {createSkySample} from './lighting/sky-light.ts';
 export type AtmosphereDebug='final'|'off'|'transmittance'|'inscatter';
 
 /** One material-space owner, before tone mapping. No scene re-render, depth prepass or RAF. */
-export function createAtmosphereLite(initial:AtmosphereDebug='final') {
+export function createAtmosphereLite(initial:AtmosphereDebug='final',valleyLayer=true) {
   const data=new Uint16Array(C.lutWidth*2*4);
   const lut=new THREE.DataTexture(data,C.lutWidth,2,THREE.RGBAFormat,THREE.HalfFloatType);
   lut.name='rainier-optical-path-transmittance';
@@ -39,11 +39,17 @@ export function createAtmosphereLite(initial:AtmosphereDebug='final') {
     if(howAirActive>.5&&howAirMode>.5){
       vec3 airDelta=vHowAirWorld-cameraPosition;
       float airDistance=length(airDelta);
+      // At the exact zero-blend range, skip both LUT lookups and all phase math.
+      if(airDistance<=${C.nearClearStart.toFixed(1)}){
+        if(howAirMode>=1.5)gl_FragColor.rgb=howAirMode<2.5?vec3(1.):vec3(0.);
+      }else{
       float airA=(cameraPosition.y-${C.baseY.toFixed(1)})*${C.metersPerWorldUnit.toFixed(1)};
       float airB=(vHowAirWorld.y-${C.baseY.toFixed(1)})*${C.metersPerWorldUnit.toFixed(1)};
       float airMeters=airDistance*${C.metersPerWorldUnit.toFixed(1)};
       vec3 rayT=howAirTransmission(airMeters*howAirDensity(airA,airB,${C.rayleighScaleHeightM.toFixed(1)}),.25);
-      vec3 mieT=howAirTransmission(airMeters*howAirDensity(airA,airB,${C.aerosolScaleHeightM.toFixed(1)}),.75);
+      float mieDensity=howAirDensity(airA,airB,${C.aerosolScaleHeightM.toFixed(1)});
+      ${valleyLayer?`mieDensity+=${C.valleyAerosolStrength.toFixed(2)}*howAirDensity(airA,airB,${C.valleyAerosolScaleHeightM.toFixed(1)});`:''}
+      vec3 mieT=howAirTransmission(airMeters*mieDensity,.75);
       float mu=dot(airDelta/max(.0001,airDistance),howAirSunDirection);
       float rayPhase=.75*(1.+mu*mu);
       float g=${ENVIRONMENT_STYLE.mieDirectionalG.toFixed(4)};
@@ -56,6 +62,7 @@ export function createAtmosphereLite(initial:AtmosphereDebug='final') {
       if(howAirMode<1.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*airT+airL,airBlend);
       else if(howAirMode<2.5)gl_FragColor.rgb=mix(vec3(1.),airT,airBlend);
       else gl_FragColor.rgb=airL*airBlend;
+      }
     }
   `;
   function release(material:THREE.Material){
@@ -96,7 +103,7 @@ export function createAtmosphereLite(initial:AtmosphereDebug='final') {
       shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>',composite+'\n#include <tonemapping_fragment>')
         .replace('#include <fog_fragment>','');
     };
-    material.onBeforeCompile=installed;material.customProgramCacheKey=()=>oldKey.includes(':how-air-v2')?oldKey:`${oldKey}:how-air-v2`;
+    material.onBeforeCompile=installed;material.customProgramCacheKey=()=>oldKey.includes(':how-air-v2')?oldKey:`${oldKey}:how-air-v2:${valleyLayer?'valley':'base'}`;
     const onDispose=()=>release(material);bindings.set(material,{compile,key,installed,inheritedAir,active,texture,onDispose});
     material.addEventListener('dispose',onDispose);material.needsUpdate=true;
   }
@@ -122,7 +129,7 @@ export function createAtmosphereLite(initial:AtmosphereDebug='final') {
       uniforms.howAirSun.value.copy(light.sunColor);uniforms.howAirSunStrength.value=light.sunIntensity;
     },
     setDebug,
-    stats:()=>({model:'height-integrated-extinction-with-sky-scatter',mode:debug,weatherKey,lutUpdates,lut:{width:C.lutWidth,height:2,format:'RGBA16F',bytes:data.byteLength},materials:bindings.size,bindVisits,textureSamplesPerFragment:2,extraDraws:0,metersPerWorldUnit:C.metersPerWorldUnit,disposed}),
+    stats:()=>({model:'height-integrated-extinction-with-sky-scatter',mode:debug,weatherKey,lutUpdates,lut:{width:C.lutWidth,height:2,format:'RGBA16F',bytes:data.byteLength},materials:bindings.size,bindVisits,textureSamplesPerFragment:2,nearClearTextureSamples:0,valleyLayer,valleyAerosolStrength:valleyLayer?C.valleyAerosolStrength:0,extraDraws:0,metersPerWorldUnit:C.metersPerWorldUnit,disposed}),
     dispose(){if(disposed)return;disposed=true;for(const material of [...bindings.keys()])release(material);lut.dispose();},
   };
 }
