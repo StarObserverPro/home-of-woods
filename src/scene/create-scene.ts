@@ -20,6 +20,7 @@ import {createCampShadows} from './lighting/camp-shadows.ts';
 import {createCharacterContactShadows} from './lighting/character-contact-shadows.ts';
 import {createStreamedForest} from './streamed-forest.ts';
 import {createForestViewPlanner} from './forest-view-plan.ts';
+import {createForestCrownLod} from './forest-crown-lod.ts';
 import {createFrameWorkQueue} from './frame-work-queue.ts';
 import {FRAME_WORK_BUDGET} from '../content/frame-budget.ts';
 import {createCreekBridge} from './creek-bridge.ts';
@@ -314,6 +315,9 @@ async function buildScene(
     maxSteps: FRAME_WORK_BUDGET.maxSteps,
   });
   const forestViewPlanner=createForestViewPlanner(forest.sceneryBatches);
+  const forestCrownLod=createForestCrownLod(forest.sceneryBatches,
+    !(import.meta.env.DEV&&auditParams.has('inspect')&&renderParams.get('forestCrownLod')==='near'));
+  onFailure(() => forestCrownLod.dispose());
   let forestViewStats:ReturnType<typeof forestViewPlanner.plan>['stats']|null=null;
   let forestViewReady=true,frameViewRepairs=0;
   const reflectionPlaneFor = (forecast: readonly THREE.Camera[]) => appearance.reflections &&
@@ -1115,7 +1119,8 @@ async function buildScene(
         sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
         const forecast = view.getCameraPlan().forecastCameras;
         const upcoming=forestViewPlanner.plan({camera,state,forecastCameras:forecast,
-          shadowCamera:sun.shadow.camera,mirrorY:reflectionPlaneFor(forecast),guard:5});
+          shadowCamera:sun.shadow.camera,mirrorY:reflectionPlaneFor(forecast),guard:5,
+          viewport:{width:host.clientWidth,height:host.clientHeight}});
         streaming.requestView(upcoming.wantedIDs);
         // The solid horizon already exists: keep aerial turns at the requested rate.
         overlook.setAdvanceScale(1);
@@ -1255,9 +1260,11 @@ async function buildScene(
       sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
       const forecast = view.getCameraPlan().forecastCameras, mirrorY = reflectionPlaneFor(forecast);
       const forestView=forestViewPlanner.plan({camera,state,forecastCameras:forecast,
-        shadowCamera:sun.shadow.camera,mirrorY,guard:5});
+        shadowCamera:sun.shadow.camera,mirrorY,guard:5,
+        viewport:{width:host.clientWidth,height:host.clientHeight}});
       streaming.requestView(forestView.wantedIDs);
       frameViewRepairs=streaming.ensureCurrentView(forestView.currentIDs);
+      const crownLodChanged=forestCrownLod.update(forestView);
       forestViewReady=streaming.isViewReady(forestView.wantedIDs);
       // Keep readiness in diagnostics; do not stall the camera for fine scenic trees.
       overlook.setAdvanceScale(1);
@@ -1268,7 +1275,7 @@ async function buildScene(
       localOcclusion.updateCamera(camera,host.clientHeight);
       characterContacts.update([...characters.footContacts(),...villagers.footContacts()]);
       localOcclusion.setCharacterContacts(characterContacts.contacts());
-      if(airScannedRevision!==streaming.residencyRevision){
+      if(airScannedRevision!==streaming.residencyRevision||crownLodChanged){
         outdoorShadows.bindTree(forest.group);localOcclusion.bind(forest.group);atmosphere.bind(forest.group);
         airScannedRevision=streaming.residencyRevision;
       }
@@ -1313,7 +1320,7 @@ async function buildScene(
         hauling:hauling.stats(),
         streaming:streaming.stats(),
         frameWork:frameWork.stats(),
-        forestView:{...forestViewStats,ready:forestViewReady,frameRepairs:frameViewRepairs},
+        forestView:{...forestViewStats,crownLod:forestCrownLod.stats(),ready:forestViewReady,frameRepairs:frameViewRepairs},
         regeneration:{totalTreeSites:trees.length,small:smallTrees.length,applications:applicationTrees.length,
           standing:applicationTrees.filter(tree=>lastState?.forestry.slots[tree.id]?.status==='standing').length,strips:regenerationStrips},
         gatheringHits: gathering.hits.size,
@@ -1365,7 +1372,7 @@ async function buildScene(
       broom.dispose();
       life.dispose();
       forestry.dispose();
-      streaming.dispose();bridge.dispose();
+      forestCrownLod.dispose();streaming.dispose();bridge.dispose();
       characters.dispose();
       neighbour.dispose();
       villagers.dispose();

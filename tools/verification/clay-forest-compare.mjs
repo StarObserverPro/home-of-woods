@@ -46,6 +46,8 @@ const pairs = candidate.frames.map(after => {
     drawCalls: {baseline: before.drawCalls, candidate: after.drawCalls},
     triangles: {baseline: before.triangles, candidate: after.triangles},
     understory: {baseline: before.understory, candidate: after.understory},
+    forestView: {baseline: before.forestView, candidate: after.forestView},
+    streaming: {baseline: before.streaming, candidate: after.streaming},
     gpu: {baseline: before.gpu, candidate: after.gpu},
     pngSha256: {baseline: before.pngSha256, candidate: after.pngSha256}};
 });

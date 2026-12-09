@@ -1,5 +1,7 @@
 # 工程验证与历史记录
 
+2026-12-08 森林后续批次：倒木承托、泡沫团簇与景观树冠档位的独立实现已进入 draft PR #76。`forest-next-review.mjs` 复用真实主游戏与同状态配对，覆盖三组实际倒木、原林窗/全景、最大合法远景及实际转镜/缩放返回；河水继续使用 `creek-browser.mjs` 的连续时间片。组合检查、被测提交和 CI 原图的最终状态统一见[本批胶囊](docs/scopes/forest-next-capsules.md)，本节不把原 P1 的通过记录当成本次验收。
+
 ## 日常 CI 与本机专题
 
 `Prototype Check` 在 PR 和 main 推送上检查干净检出的锁定安装、公共资产、生产构建及核心玩法。纯文档改动只检查改动范围与补丁格式。自动检查用 `npm run test:prototype` 覆盖物品取放、时钟与保存、换装、行商食物、住房、移动和跨桥采运。全套源码测试用 `npm test`，木作包可单独执行 `npm --prefix sandbox/woodworking test` 和 `npm --prefix sandbox/woodworking run build`。

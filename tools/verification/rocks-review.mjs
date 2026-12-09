@@ -20,6 +20,7 @@ const directApp = process.env.ROCK_REVIEW_DIRECT_APP === '1';
 const noPostView = process.env.ROCK_REVIEW_NO_POST_VIEW ?? 'rocksDetail';
 const turnView = process.env.ROCK_REVIEW_TURN_VIEW ?? 'rocksCamp';
 const groundView = process.env.ROCK_REVIEW_GROUND_VIEW;
+const scaleView = process.env.ROCK_REVIEW_SCALE_VIEW;
 // Optional subject-specific bookmarks share the real scene inspector. The same
 // external manifest is applied to baseline and candidate; world state is untouched.
 const cameraBookmarks = process.env.ROCK_REVIEW_BOOKMARKS
@@ -39,7 +40,7 @@ const report = {
     trackedDiffSha256: digest(execFileSync('git', ['diff', 'HEAD', '--', 'src', 'tools/verification/rocks-review.mjs'], { cwd: root })),
   },
   inputs: { seed: 104729, gameTime: 0, hour: 14, weather: 'sunny', dpr: 1, presets,
-    phonePresetOverrides, cameraBookmarks, groundView,
+    phonePresetOverrides, cameraBookmarks, groundView, scaleView,
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }] },
   limits: [
     'A deterministic starter world is written through the normal world-save serializer/store; the actual game loads it paused. No replacement scene or renderer is used.',
@@ -300,6 +301,27 @@ async function review() {
       assert.notEqual(after.sceneSpace.outdoorCamera.yaw, before.sceneSpace.outdoorCamera.yaw);
       flow.checks.push({ name: 'paused-adjacent-camera-turns', before: before.sceneSpace.outdoorCamera, after: after.sceneSpace.outdoorCamera });
     }
+  }
+  if (debugMode === 'final' && scaleView && presets.includes(scaleView)) {
+    await inspect(scaleView);
+    const before = await state();
+    if (await button('镜头').getAttribute('aria-expanded') !== 'true') await button('镜头').click();
+    const samples = [];
+    for (const [direction, label] of [['in', '放大'], ['out', '缩小']]) {
+      for (let i = 1; i <= 3; i++) {
+        await button(label).click();
+        const sample = await capture(`${flow.name}-${scaleView}-scale-${direction}-${i}`);
+        samples.push({direction, step:i, camera:sample.sceneSpace.outdoorCamera,
+          crownLod:sample.forestView?.crownLod ?? null, drawCalls:sample.drawCalls, triangles:sample.triangles});
+      }
+    }
+    const after = await state();
+    assert.equal(after.gameTime, before.gameTime); assert.deepEqual(after.player, before.player);
+    assert.ok(samples.some(sample => sample.camera.zoom !== before.sceneSpace.outdoorCamera.zoom),
+      'Actual zoom controls change the camera scale during the LOD review');
+    flow.checks.push({name:'paused-camera-scale-round-trip', before:before.sceneSpace.outdoorCamera,
+      after:after.sceneSpace.outdoorCamera, samples,
+      limit:'Discrete settled views check tier changes and retained geometry; they do not measure continuous shimmer or GPU frame time.'});
   }
 }
 
