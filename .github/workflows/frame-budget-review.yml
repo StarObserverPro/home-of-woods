@@ -122,12 +122,27 @@ jobs:
           path: baseline
           ref: ${{ github.event.pull_request.base.sha || 'main' }}
           persist-credentials: false
-      - name: Supply the admitted worker through the baseline's existing local entry
-        if: matrix.revision == 'baseline'
+      - name: Match the admitted worker and select its existing entry
+        id: character_fixture
+        env:
+          REVIEW_REVISION: ${{ matrix.revision }}
         run: |
-          install -m 644 -D source/public/assets/characters/j01.glb baseline/.cache/j01-player/j01.glb
-          cmp source/public/assets/characters/j01.glb baseline/.cache/j01-player/j01.glb
-          cmp source/public/assets/characters/j01-locomotion.glb baseline/sources/np120/j01-locomotion.glb
+          fixture_mode=published
+          if test "$REVIEW_REVISION" = baseline; then
+            if test -f baseline/public/assets/characters/j01.glb && test -f baseline/public/assets/characters/j01-locomotion.glb; then
+              cmp source/public/assets/characters/j01.glb baseline/public/assets/characters/j01.glb
+              cmp source/public/assets/characters/j01-locomotion.glb baseline/public/assets/characters/j01-locomotion.glb
+            elif test ! -e baseline/public/assets/characters/j01.glb && test ! -e baseline/public/assets/characters/j01-locomotion.glb; then
+              cmp source/public/assets/characters/j01-locomotion.glb baseline/sources/np120/j01-locomotion.glb
+              install -m 644 -D source/public/assets/characters/j01.glb baseline/.cache/j01-player/j01.glb
+              cmp source/public/assets/characters/j01.glb baseline/.cache/j01-player/j01.glb
+              fixture_mode=local
+            else
+              echo '::error::Baseline must contain both published J01 files or neither.'
+              exit 1
+            fi
+          fi
+          printf 'mode=%s\n' "$fixture_mode" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
           node-version-file: source/.nvmrc
@@ -153,7 +168,7 @@ jobs:
           ROCK_REVIEW_TURN_VIEW: understory
           ROCK_REVIEW_MOVEMENT: '0'
           ROCK_EVIDENCE_DIR: ${{ runner.temp }}/close-view-budget
-          ROCK_REVIEW_J01_FIXTURE: ${{ matrix.revision == 'baseline' && 'local' || 'published' }}
+          ROCK_REVIEW_J01_FIXTURE: ${{ steps.character_fixture.outputs.mode }}
       - name: Preserve paired images and exact resource counts
         if: always()
         uses: actions/upload-artifact@v4
