@@ -15,6 +15,7 @@ assert.ok(out !== root && !out.startsWith(root + path.sep), 'Screenshots must st
 fs.mkdirSync(out, {recursive:true});
 const origin = 'http://127.0.0.1:5191';
 const requiresCamera = fs.existsSync(path.join(root, 'src/scene/anchored-overlook.ts'));
+const panoramaZoomClicks=16,maximumPitch=Math.PI*35/180;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const report = {
   sourceRevision:process.env.SOURCE_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], {cwd:root, encoding:'utf8'}).trim(),
@@ -51,11 +52,12 @@ async function waitFor(predicate, timeout=120000) {
 
 async function settledPause() {
   // SwiftShader can render very few frames per second. The camera's maxDelta
-  // remains .1s per frame, so allow a bounded 240s for its normal convergence.
+  // remains .1s per frame. The new level follow starts at 14 rather than 110,
+  // so allow a bounded 600s for travel to/from the explicit 220-unit panorama.
   await waitFor(() => {
     const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
     return s?.frameWork?.pending === 0 && s.loop.mode === 'stopped';
-  }, 240000);
+  }, 600000);
   const s = await readStats();
   assert.equal(s.streaming.pendingChunks, 0);
   assert.equal((await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.read())).owners.manualPause, true);
@@ -146,6 +148,7 @@ async function fresh(viewport) {
   await waitFor(() => !!window.__HOW_CAPTURE_HOLD__ && !!document.querySelector('#runtime-stats'));
   const initial = await settledPause();
   assert.equal(initial.seed, flow.fixture.seed);
+  if(requiresCamera){assert.equal(camera(initial).current.elevation,0);assert.equal(camera(initial).current.distance,14);}
   const samples = await page.evaluate(() => window.__HOW_FRAME_REVIEW__.samples);
   const preparing = samples.filter(s => s.paused && s.loop.mode === 'presentation' && s.frameWork.pending > 0);
   assert.ok(preparing.length > 0, 'Restoring the actual world must show queued work progressing while paused');
@@ -161,28 +164,34 @@ async function aerialIfPresent() {
   const s = await readStats();
   if (!camera(s)) { flow.camera = {status:'not-in-this-revision'}; return; }
   await page.getByRole('button', {name:'镜头', exact:true}).click();
-  await page.getByRole('button', {name:'抬高镜头', exact:true}).click();
+  await page.getByRole('button', {name:'缩小', exact:true}).click();
   // Queue visible UI intents then pause in the same task, before the next RAF.
   // The pause dialog is never bypassed to operate hidden camera controls.
-  const paused = await page.evaluate(() => {
+  const paused = await page.evaluate(zoomClicks => {
     const click = label => {
       const button = document.querySelector(`button[aria-label="${label}"]`);
       if (!button || button.disabled || !button.getClientRects().length) throw new Error(`Unavailable visible control: ${label}`);
       button.click();
     };
-    for (let i=0; i<3; i++) click('抬高镜头');
-    click('缩小'); click('镜头右转'); click('暂停');
+    // Pitch alone no longer enters an anchored overview. Explicitly traverse
+    // the near dolly range before exercising paused panorama preparation.
+    for(let i=1;i<zoomClicks;i++)click('缩小');
+    for(let i=0;i<4;i++)click('抬高镜头');
+    click('镜头右转'); click('暂停');
     const hold = window.__HOW_CAPTURE_HOLD__.begin();
     window.__HOW_CAPTURE_HOLD__.end(hold.token);
     return {world:hold.before.world, loop:hold.before.loop};
-  });
+  },panoramaZoomClicks);
   assert.equal(paused.loop.mode, 'presentation', 'Pending camera motion wakes the same paused presentation owner');
   const settled = await settledPause();
   assert.equal(await readWorld(), paused.world, 'Completing a paused camera transition never mutates GameState');
   const overview = camera(settled);
   assert.equal(overview.mode, 'overlook'); assert.equal(overview.pending, false);
-  assert.ok(overview.current.elevation > .24 && overview.current.elevation <= 1.15);
-  assert.ok(overview.current.zoom >= .48 && overview.current.zoom < .76);
+  assert.ok(overview.current.elevation>0&&overview.current.elevation<=maximumPitch);
+  assert.equal(overview.current.zoom,.48);assert.equal(overview.current.distance,220);
+  const actual=settled.sceneSpace.outdoorCamera;
+  assert.ok(Math.hypot(...actual.position.map((value,index)=>value-actual.target[index]))>=overview.current.distance*.75,
+    'The prepared far view reaches a physical panorama, not only a requested pose');
   assert.equal(overview.groundReady, false);
   flow.camera = {status:'passed', pausedWorldSha256:digest(paused.world), overview};
   await resume(); await capture(flow.name + '-overlook');
@@ -206,7 +215,9 @@ async function walkAcrossChunks() {
       const returning = await readStats();
       assert.ok(Math.hypot(returning.player.x-position.x, returning.player.z-position.z) < .001, 'High camera returns before walking');
       assert.deepEqual(returning.worldState.route, route, 'Returning preserves the navigation intent');
-      await waitFor(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.overlook.groundReady);
+      await waitFor(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera.overlook.groundReady,600000);
+      const recovered=camera(await readStats());
+      assert.equal(recovered.current.distance,14);assert.equal(recovered.current.elevation,0);
       flow.camera.returnedForMovement = true;
     }
     // Advance normal navigation, then use the visible pause control to expose

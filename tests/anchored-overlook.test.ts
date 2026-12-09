@@ -14,18 +14,21 @@ const settle=(rig:ReturnType<typeof createAnchoredOverlook>,target=home)=>{
   assert.equal(rig.pending(),false);
 };
 
-test('default composition stays untouched; rising captures one fixed observation center',()=>{
+test('default view is level and close; only deliberate panorama zoom captures a fixed observation center',()=>{
   const rig=createAnchoredOverlook();
   rig.update(1/60,home);
-  assert.deepEqual(rig.plan().current,{yaw:CAMERA.yaw,elevation:CAMERA.elevation,zoom:CAMERA.zoom,distance:OVERLOOK.distance});
+  assert.deepEqual(rig.plan().current,{yaw:CAMERA.yaw,elevation:0,zoom:CAMERA.zoom,distance:14});
   assert.equal(rig.plan().anchor,null);
   rig.elevate(.7,home);
-  assert.equal(rig.groundReady(),false,'movement is blocked before the first render');
+  assert.equal(rig.groundReady(),true,'ordinary pitch changes leave walking available');
   const movedPlayerTarget={x:home.x+90,y:home.y+10,z:home.z-40};
   settle(rig,movedPlayerTarget);
-  assert.deepEqual(rig.plan().anchor,home);
-  rig.rotate(1);rig.zoomBy(.01,movedPlayerTarget);settle(rig,movedPlayerTarget);
-  assert.deepEqual(rig.plan().anchor,home,'orbit/zoom never acquires a new aerial center');
+  assert.equal(rig.plan().anchor,null);
+  close(rig.plan().current.distance,14);
+  rig.zoomBy(.01,movedPlayerTarget);
+  assert.equal(rig.groundReady(),false,'an explicit panorama still waits for a controlled return');
+  settle(rig,movedPlayerTarget);rig.rotate(1);settle(rig,home);
+  assert.deepEqual(rig.plan().anchor,movedPlayerTarget,'orbit never acquires another aerial center');
   close(rig.plan().current.zoom,CAMERA.minZoom);
   assert.equal(rig.plan().mode,'overlook');
 });
@@ -49,7 +52,7 @@ test('input floods and long frames cannot outrun the authored angular and logari
 
 test('readiness gates expansion while contraction and reset remain available',()=>{
   const rig=createAnchoredOverlook();
-  rig.elevate(.8,home);rig.zoomBy(.65,home);
+  rig.elevate(.8,home);rig.zoomBy(.01,home);
   rig.setAdvanceScale(0);rig.update(.1,home);
   close(rig.plan().current.elevation,CAMERA.elevation);
   close(rig.plan().current.zoom,CAMERA.zoom);
@@ -64,7 +67,7 @@ test('readiness gates expansion while contraction and reset remain available',()
 
 test('aerial turns wait for prepared views while ground turns and return remain available',()=>{
   const rig=createAnchoredOverlook();
-  rig.elevate(.8,home);rig.rotate(.5);rig.setAdvanceScale(0);
+  rig.zoomBy(.01,home);rig.elevate(.8,home);rig.rotate(.5);rig.setAdvanceScale(0);
   const before=rig.plan().current;
   rig.update(.1,home);
   assert.deepEqual(rig.plan().current,before,'first high-view frame cannot outrun preparation');
@@ -80,14 +83,16 @@ test('aerial turns wait for prepared views while ground turns and return remain 
 
 test('walking waits for both orbit recovery and a bounded return to its follow target',()=>{
   const rig=createAnchoredOverlook();
-  rig.elevate(.8,home);settle(rig);
+  rig.zoomBy(.01,home);rig.elevate(.8,home);settle(rig);
   const destination={x:home.x+45,y:home.y,z:home.z+15};
   assert.equal(rig.requestFollow(),false);
   const highAnchor=rig.plan().anchor;
   rig.setAdvanceScale(0);rig.update(.1,destination);
   assert.deepEqual(rig.plan().anchor,highAnchor,'no aerial panning during descent');
   let movedAnchor=false;
-  for(let frame=0;frame<300&&!rig.groundReady();frame++){
+  // The panorama can be 220 units away; returning to 14 at 30 units/s is
+  // longer than the former 110-unit return, before the anchor also follows.
+  for(let frame=0;frame<720&&!rig.groundReady();frame++){
     const before=rig.plan();rig.requestFollow();rig.update(1/60,destination);
     const after=rig.plan();
     if(before.anchor&&after.anchor){
@@ -103,7 +108,7 @@ test('walking waits for both orbit recovery and a bounded return to its follow t
 
 test('authored scene, character and cabin owners preserve the suspended outdoor rig',()=>{
   for(const owner of ['scene','character','cabin'] as const){
-    const rig=createAnchoredOverlook();rig.elevate(.6,home);rig.update(.1,home);
+    const rig=createAnchoredOverlook();rig.zoomBy(.01,home);rig.elevate(.6,home);rig.update(.1,home);
     const before=rig.plan();rig.setBorrower(owner);
     rig.rotate(1);rig.elevate(1,{x:90,y:90,z:90});rig.zoomBy(.5,home);rig.update(.1,home);
     assert.equal(rig.pending(),false,'a borrowed view cannot keep paused navigation frames alive');
@@ -116,17 +121,16 @@ test('authored scene, character and cabin owners preserve the suspended outdoor 
   }
 });
 
-test('a furniture close view releases along a bounded radius before walking is allowed',()=>{
+test('pitching a furniture close view never starts an automatic pullback or stops walking',()=>{
   const rig=createAnchoredOverlook();
-  rig.releaseFocus({yaw:CAMERA.yaw,elevation:CAMERA.elevation,zoom:1,distance:21},home);
+  rig.takeControl({yaw:CAMERA.yaw,elevation:CAMERA.elevation,zoom:1,distance:21},home);
   rig.elevate(.16,home);rig.update(.1,home);
-  close(rig.plan().current.distance,24);
-  assert.equal(rig.groundReady(),false);
-  rig.setAdvanceScale(0);rig.update(.1,home);close(rig.plan().current.distance,24);
-  rig.requestFollow();rig.update(.1,home);close(rig.plan().current.distance,27);
-  settle(rig);
+  close(rig.plan().current.distance,21);
   assert.equal(rig.groundReady(),true);
-  close(rig.plan().current.distance,110);
+  assert.equal(rig.requestFollow(),true);
+  settle(rig);
+  close(rig.plan().current.distance,21);
+  close(rig.plan().current.elevation,.16);
 });
 
 test('taking manual control preserves a close shot and allows walking without pulling back first',()=>{
@@ -167,10 +171,9 @@ test('manual close zoom crosses the navigation radius continuously and reverses 
   close(rig.plan().current.zoom,CAMERA.minZoom);
   assert.ok(rig.plan().current.distance>=OVERLOOK.distance);
   assert.equal(rig.plan().mode,'overlook','deliberately reaching the panorama still anchors its center');
-  assert.equal(rig.plan().manualFollow,false);
 });
 
-test('a terrain-raised close shot stays walkable; only a deliberate lift enters the anchored overlook',()=>{
+test('pitch limits remain walkable and never turn an inherited close shot into a panorama',()=>{
   const rig=createAnchoredOverlook();
   rig.takeControl({yaw:.2,elevation:.6,zoom:1,distance:12},home);
   rig.rotate(.1);rig.elevate(0,home);rig.zoomBy(1.1,home);settle(rig);
@@ -178,12 +181,15 @@ test('a terrain-raised close shot stays walkable; only a deliberate lift enters 
   rig.elevate(-.03,home);settle(rig);
   assert.equal(rig.groundReady(),true,'lowering an inherited pitch cannot demand aerial recovery');
   rig.elevate(.2,home);
-  assert.equal(rig.groundReady(),false);
-  assert.equal(rig.plan().manualFollow,false);
+  assert.equal(rig.groundReady(),true);
   settle(rig);
-  assert.equal(rig.plan().current.distance,110);
-  rig.elevate(-.5,home);settle(rig);
-  assert.equal(rig.groundReady(),true,'lowering out of a deliberate close-shot overlook cannot deadlock');
+  close(rig.plan().current.elevation,Math.PI*35/180);
+  rig.elevate(-5,home);settle(rig);
+  close(rig.plan().current.elevation,-Math.PI/18);
+  assert.equal(rig.groundReady(),true);
+  close(rig.plan().current.distance,12/1.1);
+  rig.zoomBy(.001,home);
+  assert.equal(rig.groundReady(),false,'zooming all the way out is still an explicit panorama request');
 });
 
 test('a small diagonal drag after craft or sweeping preserves the inherited near view',()=>{
@@ -197,8 +203,9 @@ test('a small diagonal drag after craft or sweeping preserves the inherited near
     close(rig.plan().current.distance,11.5);
     close(rig.plan().current.elevation,elevation+.003);
     rig.elevate(OVERLOOK.elevationStep,home);
-    assert.equal(rig.plan().mode,'overlook','an intentional lift still enters the anchored view');
-    assert.equal(rig.groundReady(),false);
+    assert.equal(rig.plan().mode,'follow','looking down is an ordinary close-view adjustment');
+    assert.equal(rig.groundReady(),true);
+    settle(rig);close(rig.plan().current.distance,11.5);
   }
 });
 
@@ -206,16 +213,15 @@ test('reset restores the ordinary radius from manual close follow without lockin
   const rig=createAnchoredOverlook();
   rig.takeControl({yaw:1.5,elevation:.28,zoom:1,distance:10},home);
   rig.reset();
-  assert.equal(rig.plan().manualFollow,false);
   assert.equal(rig.requestFollow(),true);
   rig.update(1/60,home);
   close(rig.plan().current.distance,10+OVERLOOK.distanceRate/60);
   settle(rig);
-  assert.deepEqual(rig.plan().current,{yaw:CAMERA.yaw,elevation:CAMERA.elevation,zoom:CAMERA.zoom,distance:OVERLOOK.distance});
+  assert.deepEqual(rig.plan().current,{yaw:CAMERA.yaw,elevation:0,zoom:CAMERA.zoom,distance:14});
 });
 
 test('short forecast follows the same constrained orbit without consuming readiness or moving the rig',()=>{
-  const rig=createAnchoredOverlook();rig.elevate(.8,home);rig.rotate(1);rig.zoomBy(.65,home);
+  const rig=createAnchoredOverlook();rig.elevate(.8,home);rig.rotate(1);rig.zoomBy(.01,home);
   rig.setAdvanceScale(0);
   const before=rig.plan(),sample=rig.forecast(.5,home,()=>home);
   assert.deepEqual(rig.plan(),before);

@@ -21,13 +21,22 @@ test('foreground wood and crowns reveal the whole body while background and side
   assert.equal(cameraTreeRevealCoverage(eye.clone().lerp(center,.5),camera,center,false),1,'inspection can disable the reveal completely');
 });
 
-test('the near-eye reveal clears every direction and restores coverage smoothly by three units',()=>{
+test('the near-eye reveal clears every direction and restores coverage smoothly by six units',()=>{
   const center=new THREE.Vector3(0,1.2,0),eye=new THREE.Vector3(0,4,20),camera=cameraAt(eye,center);
   const coverage=(radius:number)=>cameraTreeRevealCoverage(eye.clone().add(new THREE.Vector3(radius*.8,0,-radius*.6)),camera,center);
-  assert.equal(coverage(.5),0);assert.ok(coverage(1)<1e-10);assert.equal(coverage(3),1);
-  const values=[1,1.25,1.5,2,2.5,2.75,3].map(coverage);
+  assert.equal(coverage(.5),0);assert.ok(coverage(3)<1e-10);assert.equal(coverage(6),1);
+  const values=[3,3.5,4,4.5,5,5.5,6].map(coverage);
   for(let i=1;i<values.length;i++)assert.ok(values[i]>=values[i-1]);
   assert.ok(values[3]>.4&&values[3]<.6,'the rim provides partial coverage rather than an abrupt visibility switch');
+});
+
+test('near foreground bark clears the level view beyond the small body window',()=>{
+  const eye=new THREE.Vector3(0,1.65,14),center=new THREE.Vector3(0,1.2,0),camera=cameraAt(eye,new THREE.Vector3(0,1.65,0));
+  // The workbench walk regression put a broad trunk roughly 2–3 units from
+  // the eye. Its edge lies well outside the projected actor silhouette.
+  assert.equal(cameraTreeRevealCoverage(new THREE.Vector3(1.2,1.65,11.5),camera,center),0);
+  assert.ok(cameraTreeRevealCoverage(new THREE.Vector3(1.5,1.65,10.9),camera,center)<.08);
+  assert.equal(cameraTreeRevealCoverage(new THREE.Vector3(4,1.65,8),camera,center),1,'side trees beyond the foreground clearance remain solid');
 });
 
 test('the reveal follows the displayed camera, including translated and rotated views',()=>{
@@ -78,4 +87,22 @@ test('new shared-material meshes inherit the reveal and released materials resto
   reveal.dispose();assert.equal(material.onBeforeCompile,original);assert.equal(material.customProgramCacheKey,originalKey);
   assert.equal(compiled.uniforms.howTreeRevealEnabled.value,0);assert.equal(reveal.stats().boundMaterials,0);
   newTree.geometry.dispose();material.dispose();
+});
+
+test('eye-level building reveal preserves physical cloth and wood materials instead of replacing the entire building',()=>{
+  const cloth=new THREE.MeshPhysicalMaterial({roughness:.94,sheen:.4,side:THREE.DoubleSide}),wood=new THREE.MeshStandardMaterial();
+  const map=new THREE.Texture();cloth.map=map;
+  const geometry=new THREE.BoxGeometry(8,5,.2),wall=new THREE.Mesh(geometry,cloth),post=new THREE.Mesh(geometry,wood);
+  const building=new THREE.Group();building.add(wall,post);wall.castShadow=true;
+  const reveal=createCameraTreeReveal();reveal.bind(building);reveal.update({x:0,y:1.2,z:0});
+  const compiled={vertexShader:THREE.ShaderLib.physical.vertexShader,fragmentShader:THREE.ShaderLib.physical.fragmentShader,uniforms:{}} as Parameters<THREE.Material['onBeforeCompile']>[0];
+  cloth.onBeforeCompile(compiled,renderer);
+  assert.equal(wall.material,cloth);assert.equal(cloth.map,map);assert.equal(cloth.sheen,.4);assert.equal(cloth.side,THREE.DoubleSide);
+  assert.equal(cloth.transparent,false);assert.equal(cloth.depthWrite,true);assert.equal(wall.castShadow,true);
+  assert.match(compiled.fragmentShader,/howTreeRevealCoverage\(\)<howTreeRevealDither/);
+  const eye=new THREE.Vector3(0,1.65,14),center=new THREE.Vector3(0,1.2,0),camera=cameraAt(eye,new THREE.Vector3(0,1.65,0));
+  assert.ok(cameraTreeRevealCoverage(new THREE.Vector3(0,1.4,7),camera,center)<.12,'the wall between eye and torso reveals the actor');
+  assert.equal(cameraTreeRevealCoverage(new THREE.Vector3(4,1.4,7),camera,center),1,'unrelated wall surface remains opaque');
+  assert.equal(cameraTreeRevealCoverage(new THREE.Vector3(0,1.4,-7),camera,center),1,'a building behind the player is not faded');
+  reveal.dispose();geometry.dispose();cloth.dispose();wood.dispose();map.dispose();
 });

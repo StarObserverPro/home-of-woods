@@ -2,14 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {MOUNTAINS} from '../src/content/environment.ts';
-import {CAMERA,CABIN,TENT,GIANT} from '../src/content/world.ts';
+import {CAMERA,CABIN,TENT,GIANT,START} from '../src/content/world.ts';
 import {OVERLOOK} from '../src/content/camera.ts';
 import {heightAt} from '../src/world/surface.ts';
 import {createAnchoredOverlook} from '../src/scene/anchored-overlook.ts';
 import {updateNavigationForecast} from '../src/scene/camera-forecast.ts';
 import {buildMountainGeometry} from '../src/scene/mountain-geometry.js';
 
-const campAnchor={x:-9.5,y:27.5,z:20.75};
+// The ordinary camera now follows the starter actor at shoulder height. The
+// panorama is explicitly reached by zooming out, without inventing a separate
+// camp-wide focus or changing the player's level pitch.
+const campAnchor={x:START.x,y:heightAt(START.x,START.z)+CAMERA.focusHeight,z:START.z};
 const views=[
   {name:'1280×800',aspect:1280/800},
   {name:'16:9',aspect:16/9},
@@ -50,13 +53,17 @@ function assertInFrame(camera:THREE.PerspectiveCamera,point:THREE.Vector3,label:
     `${label} is outside the frame: ${projected.toArray().join(', ')}`);
 }
 
-function lowerGroundWidth(camera:THREE.PerspectiveCamera){
-  // A finite lower-screen slice avoids calling the horizon's unbounded ground
-  // footprint an area. This is a local camp-height plane, not an occlusion test.
-  const ground=new THREE.Plane(new THREE.Vector3(0,1,0),-heightAt(campAnchor.x,campAnchor.z));
+function campGroundWidth(camera:THREE.PerspectiveCamera){
+  // Measure the ground slice through the actual camp, not a fixed screen row.
+  // At level pitch a fixed lower row lands near the eye and its width is
+  // independent of dolly distance; the camp's depth moves as the eye pulls out.
+  const groundY=heightAt(campAnchor.x,campAnchor.z);
+  const row=new THREE.Vector3(campAnchor.x,groundY,campAnchor.z).project(camera).y;
+  assert.ok(row>-1&&row<0,'the camp ground lies inside the finite lower image');
+  const ground=new THREE.Plane(new THREE.Vector3(0,1,0),-groundY);
   const ray=new THREE.Raycaster();
   const hits=[-1,1].map(x=>{
-    ray.setFromCamera(new THREE.Vector2(x,-.5),camera);
+    ray.setFromCamera(new THREE.Vector2(x,row),camera);
     const hit=ray.ray.intersectPlane(ground,new THREE.Vector3());
     assert.ok(hit,'the lower-screen ray must reach the ground in front of the camera');
     return hit;
@@ -64,14 +71,24 @@ function lowerGroundWidth(camera:THREE.PerspectiveCamera){
   return hits[0].distanceTo(hits[1]);
 }
 
-for(const view of views)test(`three ordinary zoom-out clicks frame camp and the actual main summit at ${view.name}`,()=>{
+for(const view of views)test(`explicit level panorama frames camp and the actual main summit at ${view.name}`,()=>{
   const rig=createAnchoredOverlook();
   const groundCamera=cameraFor(rig,view.aspect);
-  // This is the actual toolbar zoom factor, without raising or rotating first.
-  for(let click=0;click<3;click++){
+  assert.equal(rig.plan().current.distance,CAMERA.distance);
+  assert.equal(rig.plan().current.elevation,0);
+  // Real toolbar inputs first dolly from the 14-unit walking shot, then widen
+  // the panorama lens. Bound the number of inputs so a broken zoom cannot pass.
+  let clicks=0;
+  while(rig.plan().current.zoom>CAMERA.minZoom&&clicks<32){
     rig.zoomBy(1/1.18,campAnchor);
     settle(rig);
+    clicks++;
+    if(clicks===3){
+      assert.equal(rig.plan().groundReady,true,'ordinary near zoom-out remains walkable');
+      assert.equal(rig.plan().current.zoom,CAMERA.zoom,'near zoom changes radius before the panorama lens');
+    }
   }
+  assert.ok(clicks>3&&clicks<32,'the explicit panorama remains reachable through bounded toolbar input');
   const plan=rig.plan();
   assert.equal(plan.current.yaw,CAMERA.yaw);
   assert.equal(plan.current.elevation,CAMERA.elevation);
@@ -85,8 +102,11 @@ for(const view of views)test(`three ordinary zoom-out clicks frame camp and the 
   assertInFrame(panorama,new THREE.Vector3(campAnchor.x,campAnchor.y,campAnchor.z),'camp anchor');
   for(const [name,point] of [['cabin',CABIN],['tent',TENT],['giant tree base',GIANT]] as const)
     assertInFrame(panorama,new THREE.Vector3(point.x,heightAt(point.x,point.z),point.z),name);
-  assert.ok(lowerGroundWidth(panorama)>lowerGroundWidth(groundCamera),
+  assert.ok(campGroundWidth(panorama)>campGroundWidth(groundCamera),
     'zooming out must expand the ground coverage as well as include the summit');
   assert.ok(Math.abs(plan.current.distance-2*OVERLOOK.distance)<1e-8,
     'the panorama uses the bounded 220-unit radius');
+  assert.ok(panorama.position.distanceTo(new THREE.Vector3(campAnchor.x,campAnchor.y,campAnchor.z))>=plan.current.distance*.75,
+    'terrain clearance must not trap a requested panorama in the near view');
+  assert.ok(Math.abs(panorama.position.y-groundCamera.position.y)<1e-8,'level zoom preserves the shoulder-height eye');
 });

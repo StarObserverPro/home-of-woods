@@ -11,18 +11,21 @@ import {exteriorHeight} from '../src/world/horizon.js';
 
 const close=(a:number,b:number,e=1e-8)=>assert.ok(Math.abs(a-b)<e,`${a} != ${b}`);
 
-test('ordinary navigation retains its lens, while aerial framing uses a rotated full-frame gate',()=>{
-  const ordinary={elevation:CAMERA.elevation,zoom:CAMERA.zoom};
+test('ordinary level and pitched close views retain their lens, while panoramas use a rotated full-frame gate',()=>{
+  const ordinary={elevation:CAMERA.elevation,zoom:CAMERA.zoom,distance:CAMERA.distance};
   for(const aspect of [16/9,390/844]){
     for(const mobile of [false,true]){
       const lens=navigationOpticsProjection(ordinary,aspect,mobile);
       assert.equal(lens.fov,40);assert.equal(lens.zoom,CAMERA.zoom*(mobile?1.45:1));
       assert.equal(lens.amount,0);assert.equal(lens.dollyScale,1);
-      const raised=navigationOpticsProjection({...ordinary,elevation:1.1},aspect,mobile);
-      assert.ok(raised.verticalFov>=lens.verticalFov-1e-8,'raising alone never narrows the ground lens');
+      for(const elevation of [-Math.PI/18,.3,Math.PI*35/180]){
+        const raised=navigationOpticsProjection({...ordinary,elevation},aspect,mobile);
+        close(raised.verticalFov,lens.verticalFov);
+        assert.equal(raised.amount,0,'ordinary pitching cannot turn on a panorama lens or depth blur');
+      }
     }
   }
-  const aerial={elevation:1.1,zoom:CAMERA.minZoom};
+  const aerial={elevation:OVERLOOK.maxElevation,zoom:CAMERA.minZoom,distance:220};
   const landscape=navigationOpticsProjection(aerial,1.6,false),portrait=navigationOpticsProjection(aerial,390/844,true);
   close(landscape.horizontalFov,2*Math.atan(36/32)*180/Math.PI);
   close(portrait.verticalFov,landscape.horizontalFov);
@@ -40,10 +43,10 @@ test('actual and forecast navigation have matching matrices across resize and re
   // The focus is a point above the real surface, as it is for a standing actor.
   const target={x:-12,y:exteriorHeight(-12,7)+1.5,z:7};
   const actual=new THREE.PerspectiveCamera(40,1,.1,3200),forecast=actual.clone();
-  for(const aspect of [1.6,390/844,844/390])for(const elevation of [.24,.380001,.55,.86,1.15]){
+  for(const aspect of [1.6,390/844,844/390])for(const elevation of [0,.24,.380001,.55,OVERLOOK.maxElevation]){
     actual.aspect=aspect;
     const mobile=aspect<.8;
-    for(const distance of [110,146,220]){
+    for(const distance of [14,110,146,220]){
       const pose={yaw:.5,elevation,zoom:.61,distance};
       positionNavigationCamera(actual,pose,target);
       applyNavigationOptics(actual,pose,mobile);actual.updateProjectionMatrix();actual.updateMatrixWorld(true);
@@ -88,7 +91,7 @@ test('zoom-out dolly uses the existing radius rate and returns without a second 
     const rig=createAnchoredOverlook(),target={x:-9.5,y:27.5,z:20.75},mobile=aspect<.8;
     const span=()=>{const p=rig.plan().current,l=navigationOpticsProjection(p,aspect,mobile);return p.distance*Math.tan(l.verticalFov*Math.PI/360);};
     const original=span();let previous=original;
-    for(let i=0;i<3;i++)rig.zoomBy(1/1.18,target);
+    for(let i=0;i<22;i++)rig.zoomBy(1/1.18,target);
     close(rig.plan().desired.distance,220);
     for(let i=0;rig.pending()&&i<600;i++){
       const before=rig.plan().current;
@@ -106,7 +109,7 @@ test('zoom-out dolly uses the existing radius rate and returns without a second 
       const before=rig.plan().current;rig.update(1/60,target);
       assert.ok(Math.abs(rig.plan().current.distance-before.distance)<=OVERLOOK.distanceRate/60+1e-8);
     }
-    assert.equal(rig.groundReady(),true);close(rig.plan().current.distance,110);close(span(),original);
+    assert.equal(rig.groundReady(),true);close(rig.plan().current.distance,CAMERA.distance);close(span(),original);
   }
   close(navigationDollyScale(.70),1);close(navigationDollyScale(.50),2);
   assert.ok(navigationDollyScale(.699999)-1<1e-8,'dolly enters continuously');

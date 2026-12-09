@@ -6,13 +6,16 @@ on:
       - 'src/scene/*camera*'
       - 'src/scene/create-scene.ts'
       - 'src/scene/anchored-overlook.ts'
+      - 'src/scene/forest-expedition-scene.ts'
       - 'src/content/camera.ts'
+      - 'src/content/world.ts'
       - 'src/app/runtime.ts'
       - 'src/app/forest-expedition-runtime.ts'
       - 'tests/*camera*'
       - 'tests/anchored-overlook.test.ts'
       - 'tests/overlook-optics.test.ts'
       - 'tools/verification/camera-controls-browser.mjs'
+      - 'tools/verification/forest-camera-review.mjs'
       - '.github/workflows/camera-controls.yml'
   workflow_dispatch:
 
@@ -24,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         viewport: [desktop, mobile]
-        scenario: [housing, gather]
+        scenario: [framing, housing, gather]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,8 +36,23 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --experimental-strip-types --test tests/camera-control.test.ts tests/camera-handoff-clearance.test.ts tests/camera-tree-reveal.test.ts tests/anchored-overlook.test.ts tests/overlook-optics.test.ts tests/movement.test.ts tests/presentation-loop.test.ts
+      - run: node --experimental-strip-types --test tests/camera-control.test.ts tests/camera-handoff-clearance.test.ts tests/camera-anchor-framing.test.ts tests/camera-follow-framing.test.ts tests/camera-tree-reveal.test.ts tests/camera-forest-reveal.test.ts tests/anchored-overlook.test.ts tests/overlook-optics.test.ts tests/movement.test.ts tests/presentation-loop.test.ts
       - run: npx playwright install --with-deps chromium
+      - name: Capture the previous default and near framing
+        if: github.event_name == 'pull_request' && matrix.scenario == 'framing'
+        env:
+          CAMERA_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CAMERA_FLOWS: ${{ matrix.viewport }}
+          CAMERA_CASES: framing
+          CAMERA_BASELINE: '1'
+          CAMERA_EVIDENCE_DIR: ${{ runner.temp }}/camera-before-evidence
+        run: |
+          git fetch --no-tags --depth=1 origin "$CAMERA_BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/camera-before" "$CAMERA_BASE_SHA"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/camera-before/node_modules"
+          cp tools/verification/camera-controls-browser.mjs "$RUNNER_TEMP/camera-before/tools/verification/camera-controls-browser.mjs"
+          cp tools/verification/forest-camera-review.mjs "$RUNNER_TEMP/camera-before/tools/verification/forest-camera-review.mjs"
+          node "$RUNNER_TEMP/camera-before/tools/verification/camera-controls-browser.mjs"
       - run: node tools/verification/camera-controls-browser.mjs
         env:
           CAMERA_FLOWS: ${{ matrix.viewport }}
@@ -45,5 +63,12 @@ jobs:
         with:
           name: camera-controls-${{ matrix.viewport }}-${{ matrix.scenario }}
           path: ${{ runner.temp }}/camera-controls
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request' && matrix.scenario == 'framing'
+        with:
+          name: camera-before-${{ matrix.viewport }}
+          path: ${{ runner.temp }}/camera-before-evidence
           if-no-files-found: warn
           retention-days: 14

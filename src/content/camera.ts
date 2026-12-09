@@ -2,7 +2,7 @@
 export const OVERLOOK = {
   distance: 110,
   minManualDistance: 5,
-  maxElevation: 1.15,
+  maxElevation: Math.PI * 35 / 180,
   enterElevation: .38,
   enterZoom: .70,
   yawRate: .65,
@@ -17,6 +17,9 @@ export const OVERLOOK = {
   elevationStep: .16,
 } as const;
 
+/** Eye-sized terrain clearance, independent of how far the player zooms out. */
+export const CAMERA_CLEARANCE = .35;
+
 /** Visible forest reveal around the actor; dimensions are world units at the
  * actor's depth. It changes coverage, never the camera pose or tree shadows. */
 export const CAMERA_TREE_REVEAL = {
@@ -25,8 +28,10 @@ export const CAMERA_TREE_REVEAL = {
   core: .9,
   rim: 1.35,
   coverage: .08,
-  nearClear: 1,
-  nearFull: 3,
+  // A level eye sees a nearby trunk as a wall. Clear that foreground beyond
+  // the body window, then restore its material gradually before six units.
+  nearClear: 3,
+  nearFull: 6,
   depthBefore: .35,
   depthBehind: .15,
 } as const;

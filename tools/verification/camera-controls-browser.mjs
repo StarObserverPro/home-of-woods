@@ -7,13 +7,15 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
+import {reviewForestCamera} from './forest-camera-review.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const origin=process.env.HOW_REVIEW_ORIGIN??`http://127.0.0.1:${process.env.CAMERA_PORT??5208}`;
 const out=path.resolve(process.env.CAMERA_EVIDENCE_DIR??'/tmp/how-camera-controls');
 const canvas='canvas[aria-label="森林之家可玩山谷"]';
 const selectedFlows=(process.env.CAMERA_FLOWS??'desktop,mobile').split(',');
-const selectedCases=(process.env.CAMERA_CASES??'housing,gather').split(',');
+const selectedCases=(process.env.CAMERA_CASES??'framing,housing,gather').split(',');
+const baseline=process.env.CAMERA_BASELINE==='1';
 assert.ok(out!==path.resolve(root)&&!out.startsWith(path.resolve(root)+path.sep),'Keep images outside the repository');
 async function listSources(relative='src'){
   const entries=await fs.readdir(path.join(root,relative),{withFileTypes:true});
@@ -27,9 +29,10 @@ const sourceDigest=manifest=>createHash('sha256').update(manifest.map(file=>file
 const sourceManifest=await readSourceManifest();
 const report={status:'running',sourceRevision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
   sourceTreeSha256:sourceDigest(sourceManifest),sourceFiles:sourceManifest.length,
-  startedAt:new Date().toISOString(),origin,seed:104729,frames:[],flows:[],errors:[],warnings:[],failedRequests:[],
+  startedAt:new Date().toISOString(),origin,seed:104729,baseline,frames:[],flows:[],resizeChecks:[],errors:[],warnings:[],failedRequests:[],
   limits:['Fixtures are valid ordinary saved worlds built with domain modules; subsequent controls use the actual game UI.',
     'Natural keyboard/touch input uses the one existing RAF. Action/route acceleration uses the existing DEV fixed-step owner.',
+    'Idle camera settling uses the same-aspect 384x256 desktop / 195x422 phone viewport; all UI input and evidence frames use 960x640 / 390x844. Held resizes use the existing zero-dt renderer and verify camera pose, projection, world, input and loop preservation.',
     'Published diagnostic samples are recorded, not an added RAF. Discrete samples do not establish high-frame-rate smoothness.',
     'Chromium SwiftShader and a phone viewport verify behavior and rendering, not physical mobile GPU performance.']};
 let server,serverLog='',browser,context,page,phase='startup',closing=false,heartbeatBusy=false;
@@ -47,6 +50,7 @@ const stats=()=>page.evaluate(()=>JSON.parse(document.querySelector('#runtime-st
 const camera=s=>s.sceneSpace.outdoorCamera;
 const actualYaw=c=>Math.atan2(c.position[0]-c.target[0],c.position[2]-c.target[2]);
 const actualRadius=c=>Math.hypot(...c.position.map((value,index)=>value-c.target[index]));
+const actualPitch=c=>Math.atan2(c.position[1]-c.target[1],Math.hypot(c.position[0]-c.target[0],c.position[2]-c.target[2]));
 const button=name=>page.getByRole('button',{name,exact:true});
 const click=locator=>page.viewportSize().width<600?locator.tap():locator.click();
 const wait=(fn,arg,timeout=90000)=>page.waitForFunction(fn,arg,{timeout,polling:100});
@@ -89,6 +93,8 @@ async function fresh(kind,viewport){
     const {createSaveContext}=await import('/src/domain/save-context.ts');
     const {serializeWorldSave}=await import('/src/domain/world-save.ts');
     const {createBrowserWorldSaveStore}=await import('/src/app/world-save-store.ts');
+    const {CAMERA}=await import('/src/content/world.ts');
+    const {OVERLOOK}=await import('/src/content/camera.ts');
     const state=createStarterState();
     if(kind==='housing'){
       const {WORKBENCH}=await import('/src/content/workshop.ts');state.player={...WORKBENCH.stand,facing:Math.PI,moving:false};state.selected=WORKBENCH.id;
@@ -106,7 +112,7 @@ async function fresh(kind,viewport){
     }
     const raw=await serializeWorldSave(state,createSaveContext(),{sequence:1,savedAt:0});const store=createBrowserWorldSaveStore();
     await store.compareAndSwap(await store.read(),{primary:raw,backup:raw});
-    return {kind,seed:state.seed,player:state.player,selected:state.selected};
+    return {kind,seed:state.seed,player:state.player,selected:state.selected,camera:CAMERA,overlook:OVERLOOK};
   },kind);
   console.log('CAMERA_SETUP','fixture-saved',fixture);
   await page.goto(origin+'/?inspect=1&hour=14',{waitUntil:'domcontentloaded'});
@@ -126,12 +132,55 @@ async function fresh(kind,viewport){
   report.flows.push({name:phase,fixture,viewport,model:s.characters.model,checks:[]});
   return report.flows.at(-1);
 }
+async function readHeldCamera(hold,viewport){
+  const outsideFrames=(await stats()).sceneSpace.outsideFrames;
+  await page.evaluate(()=>window.__HOW_RENDER_REVIEW__.set({}));
+  // The renderer publishes through React. Wait for this held draw to reach the
+  // diagnostic DOM before comparing poses, even when a handoff is in progress.
+  await wait(({outsideFrames,frames,width,height})=>{
+    const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+    return s.sceneSpace.outsideFrames>outsideFrames&&s.loop.mode==='stopped'&&s.loop.frames===frames&&
+      s.canvas.width===Math.round(width*devicePixelRatio)&&s.canvas.height===Math.round(height*devicePixelRatio);
+  },{outsideFrames,frames:hold.held.loop.frames,...viewport});
+  return camera(await stats());
+}
+async function resizeHeld(viewport){
+  const from=page.viewportSize();
+  if(from.width===viewport.width&&from.height===viewport.height)return;
+  assert.ok(Math.abs(from.width/from.height-viewport.width/viewport.height)<1e-9,'Settling keeps the same camera aspect');
+  const hold=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.begin());
+  let before,after,release;
+  try{
+    before=await readHeldCamera(hold,from);
+    await page.setViewportSize(viewport);
+    await wait(({selector,width,height})=>{const canvas=document.querySelector(selector);
+      return canvas?.width===Math.round(width*devicePixelRatio)&&canvas?.height===Math.round(height*devicePixelRatio);
+    },{selector:canvas,...viewport});
+    after=await readHeldCamera(hold,viewport);
+    report.resizeChecks.push({phase,from,to:viewport,before,after,
+      worldSha256:hash(hold.before.world),frames:hold.held.loop.frames});
+    for(const key of ['position','target'])assert.ok(Math.hypot(...before[key].map((value,index)=>value-after[key][index]))<.002,'Held same-aspect resize preserves '+key);
+    assert.ok(Math.abs(before.fov-after.fov)<1e-4&&Math.abs(before.aspect-after.aspect)<1e-6,'Held same-aspect resize preserves projection');
+  }finally{
+    release=await page.evaluate(token=>window.__HOW_CAPTURE_HOLD__.end(token),hold.token);
+    assert.equal(release.released,true);assert.equal(release.held.world,hold.before.world,'Resize preserves world');
+    assert.equal(release.held.accumulator,hold.before.accumulator,'Resize preserves fixed-step remainder');
+    assert.deepEqual(release.held.input,hold.before.input,'Resize preserves inputs');
+    assert.equal(release.held.loop.frames,hold.before.loop.frames,'Resize does not advance the loop');
+  }
+}
 async function settle(timeout=90000){
-  await wait(()=>{const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+  const ready=()=>{const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
     const p=s.sceneSpace.outdoorCamera.overlook;
     return !s.cameraControl?.handoff?.active&&!s.cameraControl?.clearance?.recovering&&
       Math.abs(p.current.yaw-p.desired.yaw)<.001&&Math.abs(p.current.elevation-p.desired.elevation)<.001&&
-      Math.abs(p.current.zoom-p.desired.zoom)<.001&&Math.abs(p.current.distance-p.desired.distance)<.02;},null,timeout);
+      Math.abs(p.current.zoom-p.desired.zoom)<.001&&Math.abs(p.current.distance-p.desired.distance)<.02;};
+  if(await page.evaluate(ready))return;
+  const viewport=page.viewportSize(),compact=viewport.width<viewport.height?{width:195,height:422}:{width:384,height:256};
+  try{
+    await resizeHeld(compact);
+    await wait(ready,null,timeout);
+  }finally{await resizeHeld(viewport);}
 }
 async function capture(name,noPost=false){
   const hold=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.begin());
@@ -177,7 +226,7 @@ async function pinchNear(name){
   await capture(name+'-pinched-close');
   return {before,after};
 }
-async function movement(key,minimum=.2){
+async function movement(key,minimum=.2,timeout=120000){
   await button('镜头').waitFor({state:'visible'});
   const before=(await stats()).player;
   let touch;
@@ -188,9 +237,63 @@ async function movement(key,minimum=.2){
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
     await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+(key==='KeyS'?32:-32),id:1}]});
   }else{await page.locator(canvas).focus();await page.keyboard.down(key);}
-  try{await wait(({before,minimum})=>{const p=JSON.parse(document.querySelector('#runtime-stats').textContent).current.player;return Math.hypot(p.x-before.x,p.z-before.z)>minimum;},{before,minimum},120000);}
+  try{await wait(({before,minimum})=>{const p=JSON.parse(document.querySelector('#runtime-stats').textContent).current.player;return Math.hypot(p.x-before.x,p.z-before.z)>minimum;},{before,minimum},timeout);}
   finally{if(touch){await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await touch.detach();}else await page.keyboard.up(key);}
   return {before,after:(await stats()).player};
+}
+async function framingFlow(name,viewport){
+  await step(name+': default framing');const flow=await fresh('framing',viewport);
+  await settle();await closeCamera();
+  const initial=camera(await stats());
+  await capture(name+'-default');
+  if(!baseline){
+    assert.ok(Math.abs(actualPitch(initial))<.01,'The displayed default optical axis is horizontal');
+    assert.ok(Math.abs(initial.overlook.current.distance-14)<.01,'The default requested camera is at the close 14-unit radius');
+    assert.ok(actualRadius(initial)>5,'The default camera is usable rather than collapsed into the actor');
+    assert.equal(initial.overlook.groundReady,true);
+  }
+  await clearTrace();await step(name+': near framing');
+  for(let i=0;i<3;i++)await cameraTool('放大');
+  await settle();await closeCamera();
+  const close=camera(await stats());await capture(name+'-near');
+  assert.ok(Math.abs(angular(actualYaw(close),actualYaw(initial)))<.02,'Zooming in cannot choose another bearing');
+  assert.ok(Math.abs(actualPitch(close)-actualPitch(initial))<.01,'Zooming in cannot turn the camera towards the ground');
+  if(!baseline){
+    assert.ok(close.overlook.current.distance<initial.overlook.current.distance-1,'Close zoom moves the eye towards the subject');
+    assert.equal(close.overlook.groundReady,true);
+  }
+  if(baseline){flow.checks.push('baseline default and near frames captured using the same ordinary UI');return;}
+  await step(name+': bounded pitch');
+  for(let i=0;i<6;i++)await cameraTool('降低镜头');
+  await settle();await closeCamera();
+  const up=camera(await stats());
+  assert.ok(Math.abs(actualPitch(up)+Math.PI/18)<.01,'Upward view stops at ten degrees');
+  assert.equal(up.overlook.groundReady,true,'Looking up leaves walking available');
+  assert.ok(actualRadius(up)>5,'Looking up does not drive the eye underground and collapse its radius');
+  await capture(name+'-pitch-up');
+  for(let i=0;i<8;i++)await cameraTool('抬高镜头');
+  await settle();await closeCamera();
+  const down=camera(await stats());
+  assert.ok(Math.abs(actualPitch(down)-Math.PI*35/180)<.01,'Downward view stops at thirty-five degrees');
+  assert.equal(down.overlook.groundReady,true,'Ordinary pitch controls never demand a high-view return');
+  await capture(name+'-pitch-down');
+  if(viewport.width<600)await pinchNear(name);
+  await cameraTool('复位镜头');await settle();await closeCamera();
+  const reset=camera(await stats());
+  assert.ok(Math.abs(actualPitch(reset))<.01,'Reset restores the level optical axis');
+  assert.ok(Math.abs(angular(actualYaw(reset),actualYaw(initial)))<.01,'Reset restores the starting bearing');
+  assert.ok(Math.abs(reset.overlook.current.distance-14)<.01);
+  await capture(name+'-reset');
+  await step(name+': level walking');
+  const walked=await movement('KeyS');await settle();
+  const moving=camera(await stats());
+  assert.ok(Math.abs(actualPitch(moving))<.01,'Following a walking actor preserves the level view');
+  assert.ok(Math.abs(angular(actualYaw(moving),actualYaw(reset)))<.02,'Terrain and movement cannot choose another camera side');
+  const travelYaw=Math.atan2(walked.after.x-walked.before.x,walked.after.z-walked.before.z);
+  assert.ok(Math.abs(angular(travelYaw,actualYaw(reset)))<.12,'Walking continues along the visible camera basis');
+  await capture(name+'-walking');
+  flow.checks.push('default and zoom preserve a horizontal optical axis; pitch is bounded to ten degrees up / thirty-five down; reset and walking preserve the frame');
+  await trace(name+'-framing-transition');
 }
 async function housingFlow(name,viewport){
   await step(name+': housing');const flow=await fresh('housing',viewport);
@@ -224,14 +327,21 @@ async function housingFlow(name,viewport){
   await trace(name+'-housing-transition');
   if(await button('关闭目标详情').isVisible())await click(button('关闭目标详情'));
   await step(name+': overlook return');
-  await clearTrace();await cameraTool('抬高镜头');await cameraTool('抬高镜头');await settle(300000);
+  await clearTrace();
+  // A panorama is an explicit zoom-out request. Pitch alone remains a normal,
+  // walkable close view and cannot silently send the eye back to the old orbit.
+  for(let i=0;i<22;i++)await cameraTool('缩小');
+  for(let i=0;i<4;i++)await cameraTool('抬高镜头');
+  await settle(300000);
   const high=camera(await stats());assert.equal(high.overlook.mode,'overlook');assert.equal(high.overlook.groundReady,false);
   assert.ok(actualRadius(high)>=high.overlook.desired.distance*.75,'The workbench overlook reaches valley scale without being trapped by foreground trees');
   await capture(name+'-overlook');await closeCamera();
-  const highWalk=await movement('KeyS');await settle();const low=camera(await stats());
+  const highWalk=await movement('KeyS',.2,300000);await settle();const low=camera(await stats());
   assert.equal(low.overlook.groundReady,true);assert.ok(distance(highWalk.before,highWalk.after)>.2);
   assert.ok(Math.abs(angular(actualYaw(high),actualYaw(low)))<.03,'Overlook return preserves bearing');
-  assert.ok(actualRadius(low)>=low.overlook.desired.distance*.75,'Returning from the workbench overlook retains the requested navigation scale');
+  assert.ok(Math.abs(low.overlook.desired.distance-14)<.01,'Returning from a panorama requests the default close radius');
+  assert.ok(actualRadius(low)>5,'Returning from the workbench panorama retains a usable close view');
+  assert.ok(Math.abs(actualPitch(low))<.01,'Returning from the panorama restores the level view');
   await capture(name+'-overlook-return',true);flow.checks.push('high view returns to walking before travel, preserving bearing');
   const samples=await trace(name+'-overlook-transition');
   for(const sample of samples.filter(sample=>!sample.camera.overlook.groundReady))
@@ -244,11 +354,13 @@ async function gatheringFlow(name,viewport){
   await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.worldState.gathering.action?.phase==='performing');
   await capture(name+'-gathering');
   const during=camera(await stats());assert.ok(Math.abs(angular(actualYaw(during),actualYaw(before)))<.03,'Ordinary gathering respects the chosen camera bearing');
+  assert.ok(Math.abs(actualPitch(during)-actualPitch(before))<.01,'Gathering keeps the chosen pitch instead of forcing a downward view');
   for(let i=0;i<12&&(await stats()).worldState.gathering.action?.phase!=='completed';i++)
     await page.evaluate(()=>window.__HOW_ADVANCE_SIMULATION__(.5));
   assert.equal((await stats()).worldState.gathering.action?.phase,'completed');
   await settle();const after=camera(await stats());
   assert.ok(Math.abs(angular(actualYaw(after),actualYaw(before)))<.03,'Gathering completion preserves the chosen bearing');
+  assert.ok(Math.abs(actualPitch(after)-actualPitch(before))<.01,'Gathering completion does not leave the camera in a forced downward view');
   await capture(name+'-after-gather');await click(button('关闭目标详情'));
   await cameraTool('镜头左转');await settle();await closeCamera();
   const manual=camera(await stats());assert.ok(angular(actualYaw(manual),actualYaw(after))<-.04,'Manual camera remains available after gathering');
@@ -262,6 +374,16 @@ try{
       '--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   report.browser=browser.version();
   for(const name of selectedFlows){const viewport=name==='mobile'?{width:390,height:844}:{width:960,height:640};
+    if(selectedCases.includes('framing')){
+      await framingFlow(name,viewport);
+      if(!baseline){
+        await step(name+': forest framing');
+        // The camp flow is complete. Release its WebGL context before opening
+        // the forest module so two real scenes do not compete for SwiftShader.
+        closing=true;await context.close();context=null;page=null;closing=false;
+        report.flows.push(await reviewForestCamera(browser,{origin,out,name,viewport}));
+      }
+    }
     if(selectedCases.includes('housing'))await housingFlow(name,viewport);
     if(selectedCases.includes('gather'))await gatheringFlow(name,viewport);}
   report.finalSourceTreeSha256=sourceDigest(await readSourceManifest());

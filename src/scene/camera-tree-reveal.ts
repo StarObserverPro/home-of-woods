@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {CAMERA_TREE_REVEAL as PROFILE} from '../content/camera.ts';
 
 type Point={x:number;y:number;z:number};
-const KEY=':how-camera-tree-reveal-v1';
+const KEY=':how-camera-tree-reveal-v2';
 const smooth=(a:number,b:number,value:number)=>{
   const t=THREE.MathUtils.clamp((value-a)/(b-a),0,1);return t*t*(3-2*t);
 };
