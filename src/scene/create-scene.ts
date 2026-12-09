@@ -1,3 +1,4 @@
+import {createFrameChannelAudit} from './frame-channel-audit.ts';
 import {createAtmosphereLite} from './atmosphere-lite.ts';
 import type {AtmosphereDebug} from './atmosphere-lite.ts';
 import {RAINIER_CAMP} from '../content/rainier-ecology.ts';
@@ -192,7 +193,7 @@ async function buildScene(
   const scene = new THREE.Scene();
   const renderParams=new URLSearchParams(window.location.search);
   const airMode=renderParams.get('atmosphere')??'final';
-  const atmosphere=createAtmosphereLite((['off','transmittance','inscatter'].includes(airMode)?airMode:'final') as AtmosphereDebug);
+  const atmosphere=createAtmosphereLite((['off','transmittance','inscatter'].includes(airMode)?airMode:'final') as AtmosphereDebug,!(import.meta.env.DEV&&renderParams.has('inspect')&&renderParams.get('airLayer')==='off'));
   onFailure(atmosphere.dispose);
   const opticsMode=renderParams.get('optics')??'final';
   const optics=createOverlookOptics(renderer,(['off','depth','coc'].includes(opticsMode)?opticsMode:'final') as OverlookOpticsMode);
@@ -259,6 +260,9 @@ async function buildScene(
   const bridge=createCreekBridge(r);
   scene.add(river.group,camp.group,bridge.group);
   const auditParams=new URLSearchParams(window.location.search),auditHour=auditParams.has('inspect')&&auditParams.has('hour')?Number(auditParams.get('hour')):NaN;
+  const frameAudit=import.meta.env.DEV&&auditParams.has('inspect')&&auditParams.get('frameChannels')==='1'
+    ?createFrameChannelAudit(renderer,camera,sun.shadow.camera,river.reflectionTarget):null;
+  if(frameAudit)onFailure(frameAudit.dispose);
   const cabinSurfaceParam=auditParams.has('inspect')?auditParams.get('cabinSurface'):null;
   let cabinSurfaceMode:CabinSurfaceDebug=(['beauty','albedo','roughness','normal','identity','clay'].includes(cabinSurfaceParam??'')?cabinSurfaceParam:'beauty') as CabinSurfaceDebug;
   let appearance=sceneAppearanceAt(0),scenePreset:SceneViewPreset|null=null,sceneOverrides:Partial<SceneAppearance>={};
@@ -634,7 +638,7 @@ async function buildScene(
   onFailure(() => observer.disconnect());
   observer.observe(host);
   resize();
-  const outdoorShadows=createCampShadows({resources:r,renderer,sun,scene,models,forest,ground:ground.geometry});
+  const outdoorShadows=createCampShadows({resources:r,renderer,sun,scene,models,forest,ground:ground.geometry,leafTransmission:!(import.meta.env.DEV&&auditParams.has('inspect')&&auditParams.get('leafTransmission')==='off')});
   onFailure(outdoorShadows.dispose);
   outdoorShadows.bind(scene);
   const characterContacts=createCharacterContactShadows(r,{surfaceAt:(x,z)=>lastState?travelHeightAt(x,z,travelAccess(lastState)):heightAt(x,z)});
@@ -647,9 +651,11 @@ async function buildScene(
     characters.campLog.group,broom.group,wildlife.group,villagers.group];
   function drawOutdoorFrame(pose: OrbitPose = overlook.plan().current) {
     renderer.info.reset();renderer.info.autoReset=false;
+    frameAudit?.beginDraw();
     optics.render(scene,camera,{amount:cameraOwner==='navigation'?overlookAmount(pose):0,
       focusDistance:camera.position.distanceTo(target),compact:host.clientWidth<600||host.clientHeight<500});
     weather.renderLens(renderer);
+    frameAudit?.endDraw();
     outsideFrames++;
     schedulePresentation();
   }
@@ -1046,6 +1052,7 @@ async function buildScene(
         schedulePresentation();
         return;
       }
+      frameAudit?.beginUpdate();
       renderer.toneMappingExposure=light.recommendedExposure;
       elapsed = state.time;
       ambientTime += Math.max(0,Math.min(dt,.1));
@@ -1068,9 +1075,11 @@ async function buildScene(
       const { x, z, facing, moving } = state.player,
         y = travelHeightAt(x,z,travelAccess(state));
       followPlayer.set(x,y,z);
+      frameAudit?.mark('environment');
       streaming.update(state);
       // Once entry is complete, only the main frame owner grants this slice.
       if(prepareWork)runFrameWork();
+      frameAudit?.mark('streamingAndPreparation');
       bridge.update(state);
       forestry.update(state,reducedMotion);
       if(mealFraming&&(state.player.moving||state.route.length||state.workshop.job||state.forestry.active||state.gathering.action?.phase==='performing'))view.cancelMeal();
@@ -1111,6 +1120,7 @@ async function buildScene(
       const wantsFraming=!!cameraAction && cameraOverride!==cameraAction && (!reducedMotion||guidedCraft||sweeping) && !scenePreset && !inspecting;
       if(wantsFraming)overlook.requestFollow();
       overlook.setBorrower(scenePreset?'scene':inspecting?'character':null);
+      frameAudit?.mark('actorsAndCamp');
       const previousNavigationPose=overlook.plan().current;
       navigationTarget(previousNavigationPose,followTarget);
       if(overlook.plan().mode==='overlook'&&overlook.pending()&&!scenePreset&&!inspecting){
@@ -1226,7 +1236,9 @@ async function buildScene(
       camera.updateProjectionMatrix();
       updateEnvironmentAudio(state,camera);
       environment.update(ambientTime,dt,camera.position,reducedMotion);
+      frameAudit?.mark('cameraAndEnvironment');
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+      frameAudit?.mark('matrixWorld');
       river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera);
       const selected = state.selected
         ? ((state.selected===RIDGE_NEIGHBOUR.id?neighbour.point():null) ?? (state.selected===CREEK_BRIDGE.id?CREEK_BRIDGE.stand:null) ?? broom.point(state.selected) ?? housing.point(state.selected) ?? hauling.point(state.selected) ?? woodcraft.point(state.selected) ?? workshop.point(state.selected) ?? (state.selected===CAMP_VISITOR.id?CAMP_VISITOR:null) ?? gatheringRegistry.sources.get(state.selected) ?? treeById.get(state.selected) ??
@@ -1254,7 +1266,9 @@ async function buildScene(
       if(scenePreset==='fox')wildlifeSeen.push(foxInspectionView());
       wildlife.update(wildlifeSeen,state.time,appearance.hour,camera,reducedMotion,headWorld,scenePreset==='fox'?foxReview:undefined);
       weather.update(ambientTime,dt,state.player,camera,host.clientWidth<600||host.clientHeight<500,reducedMotion);
+      frameAudit?.mark('waterWildlifeWeather');
       outdoorShadows.update(state,dt,light.sunDirection,sky.night,player.position);
+      frameAudit?.mark('shadowField');
       // Shadow cameras are normally refreshed by Three during the draw. The
       // visibility plan must consume this frame's sun and target instead.
       sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
@@ -1271,6 +1285,7 @@ async function buildScene(
       forestViewStats=forestView.stats;
       understory.update(state,streaming.activeChunks,streaming.residencyRevision,
         {camera,forecastCameras:forecast,shadowCamera:sun.shadow.camera,mirrorY});
+      frameAudit?.mark('forestViewAndUnderstory');
       localOcclusion.update(state,dt,camera,sky.night);
       localOcclusion.updateCamera(camera,host.clientHeight);
       characterContacts.update([...characters.footContacts(),...villagers.footContacts()]);
@@ -1283,6 +1298,8 @@ async function buildScene(
       for(const root of dynamicSurfaceRoots){
         outdoorShadows.bind(root);localOcclusion.bind(root);atmosphere.bind(root);
       }
+      frameAudit?.mark('occlusionAndBinding');
+      frameAudit?.endUpdate(draw);
       if(draw)drawOutdoorFrame(cameraPlan.current);
     },
     stats() {
@@ -1306,6 +1323,7 @@ async function buildScene(
           outdoorCamera:{yaw,elevation,zoom,target:target.toArray(),position:camera.position.toArray(),fov:camera.getEffectiveFOV(),aspect:camera.aspect,owner:cameraOwner,overlook:overlook.plan()}},
         shadows:outdoorShadows.stats(),characterContacts:characterContacts.stats(),
         wildlife:wildlife.stats(),
+        frameChannelAudit:frameAudit?.stats()??null,
         drawCalls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
         gpu: { ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0 },
@@ -1341,6 +1359,7 @@ async function buildScene(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      frameAudit?.dispose();
       environmentAudio.dispose();
       if(previewTimer!==null)window.clearTimeout(previewTimer);
       previewTimer=null;pendingPreview=null;

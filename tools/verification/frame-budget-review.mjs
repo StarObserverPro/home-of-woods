@@ -30,6 +30,10 @@ const camera = s => s.sceneSpace?.outdoorCamera?.overlook;
 const readWorld = async () => JSON.stringify((await readStats()).worldState);
 
 function checkScene(s, label) {
+  assert.ok(s.frameChannelAudit, `${label}: channel accounting is active`);
+  assert.deepEqual(s.frameChannelAudit.residual,{calls:0,triangles:0},`${label}: channel totals reconcile`);
+  assert.equal(s.frameChannelAudit.totals.calls,s.drawCalls);
+  assert.equal(s.frameChannelAudit.totals.triangles,s.triangles);
   assert.equal(s.shaderErrors, 0, `${label}: shaders compile`);
   assert.equal(s.contextLost, false, `${label}: WebGL context remains live`);
   assert.ok(Number.isFinite(s.drawCalls) && s.drawCalls > 0, `${label}: draws were submitted`);
@@ -87,10 +91,10 @@ async function capture(name) {
       report.frames.push({name, viewport:flow.viewport, dpr:1, seed:s.seed, gameTime:s.gameTime,
         player:s.player, camera:s.sceneSpace.outdoorCamera, drawCalls:s.drawCalls, triangles:s.triangles,
         shaderErrors:s.shaderErrors, graphicsBackend:s.graphicsBackend, gpu:s.gpu,
-        optics:s.optics, river:s.river,
+        optics:s.optics, river:s.river, frameChannelAudit:s.frameChannelAudit,
         frameWork:s.frameWork, streaming:s.streaming, understory:s.understory, forestView:s.forestView,
         pngBytes:bytes.length, pngSha256:digest(bytes)});
-      console.log('FRAME', name, JSON.stringify({drawCalls:s.drawCalls, triangles:s.triangles, pending:s.frameWork.pending}));
+      console.log('FRAME', name, JSON.stringify({drawCalls:s.drawCalls, triangles:s.triangles, pending:s.frameWork.pending,frameChannelAudit:s.frameChannelAudit}));
     } finally { await cdp.detach(); }
   } finally {
     await page.locator('.diagnostics').evaluate(element => { element.style.visibility = ''; });
@@ -128,7 +132,7 @@ async function fresh(viewport) {
       review.samples.push({at:performance.now(), paused, pauseSegment:review.pauseSegment,
         worldUnchanged:!paused || world === review.frozen, gameTime:s.gameTime, player:s.player,
         loop:s.loop, frameWork:s.frameWork, streaming:s.streaming,
-        gpu:s.gpu,
+        gpu:s.gpu,frameChannelAudit:s.frameChannelAudit,
         optics:s.optics ? {active:s.optics.active,targets:s.optics.targets,estimatedBytes:s.optics.estimatedBytes,
           amount:s.optics.amount,frames:s.optics.frames} : null,
         river:s.river ? {reflectionInView:s.river.reflectionInView,reflectionPasses:s.river.reflectionPasses,
@@ -149,7 +153,7 @@ async function fresh(viewport) {
     if (!await store.compareAndSwap(await store.read(), {primary:raw, backup:raw})) throw new Error('Starter save was not committed');
     return {seed:state.seed, player:state.player};
   });
-  await page.goto(origin + '/?inspect=1', {waitUntil:'domcontentloaded'});
+  await page.goto(origin + '/?inspect=1&frameChannels=1', {waitUntil:'domcontentloaded'});
   await page.locator('.loading').waitFor({state:'hidden', timeout:120000});
   await waitFor(() => !!window.__HOW_CAPTURE_HOLD__ && !!document.querySelector('#runtime-stats'));
   const initial = await settledPause();

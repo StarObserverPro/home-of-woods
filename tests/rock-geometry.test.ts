@@ -84,3 +84,17 @@ test('far rocks retain near reference vertices and bounded ray silhouette error'
   }
   material.dispose();
 });
+
+
+test('exterior-only riverbank hull is a 40-triangle closed subset of the existing near envelope',()=>{
+  for(let variant=0;variant<3;variant++){
+    const near=createRockGeometry('river',variant,'near'),far=createRockGeometry('river',variant,'far'),outer=createRockGeometry('river',variant,'horizon');
+    assert.equal(near.getAttribute('position').count/3,320);assert.equal(far.getAttribute('position').count/3,120);
+    assert.equal(outer.getAttribute('position').count/3,40);audit(outer);
+    const positions=near.getAttribute('position'),p=outer.getAttribute('position');
+    const key=(x:number,y:number,z:number)=>[x,y,z].map(v=>v.toFixed(5)).join(',');
+    const reference=new Set(Array.from({length:positions.count},(_,i)=>key(positions.getX(i),positions.getY(i),positions.getZ(i))));
+    for(let i=0;i<p.count;i++)assert.ok(reference.has(key(p.getX(i),p.getY(i),p.getZ(i))));
+    near.dispose();far.dispose();outer.dispose();
+  }
+});

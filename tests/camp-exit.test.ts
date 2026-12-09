@@ -9,7 +9,7 @@ import {makeColliders,makeTrees} from '../src/world/layout.ts';
 import type {Collider} from '../src/world/layout.ts';
 import {createState} from '../src/domain/state.ts';
 import {campExitPoint,sleepUntilSunrise} from '../src/domain/day-cycle.ts';
-import {canStand,findPath,move} from '../src/domain/navigation.ts';
+import {canStand,canWalkSegment,findPath,move} from '../src/domain/navigation.ts';
 import {furnitureColliders,workstationColliders} from '../src/domain/furniture-placement.ts';
 
 function campsite(){
@@ -26,11 +26,17 @@ function walkTo(from:Point,to:Point,blockers:Collider[]){
   const route=findPath(from,to,blockers);assert.ok(route.length,'a normal click-to-walk path exists');
   let at={...from};
   for(const target of route){
-    for(let step=0;step<100&&Math.hypot(target.x-at.x,target.z-at.z)>.01;step++){
+    assert.equal(canWalkSegment(at,target,blockers),true,'the complete simplified segment has clearance');
+    // Straight, simplified routes can span more than the old ten-unit grid helper.
+    const steps=Math.ceil(Math.hypot(target.x-at.x,target.z-at.z)/.1);
+    for(let step=0;step<steps&&Math.hypot(target.x-at.x,target.z-at.z)>.01;step++){
       const dx=target.x-at.x,dz=target.z-at.z,scale=Math.min(1,.1/Math.hypot(dx,dz));
-      at=move(at,dx*scale,dz*scale,blockers);
+      const next=move(at,dx*scale,dz*scale,blockers);
+      assert.equal(canStand(next,blockers),true);
+      assert.ok(Math.hypot(next.x-at.x-dx*scale,next.z-at.z-dz*scale)<1e-8,'walking follows the route without collision sliding');
+      at=next;
     }
-    assert.ok(Math.hypot(target.x-at.x,target.z-at.z)<.011,'each grid segment is actually traversable');
+    assert.ok(Math.hypot(target.x-at.x,target.z-at.z)<.011,'each route segment is actually traversable');
   }
   assert.ok(Math.hypot(at.x-to.x,at.z-to.z)<.011);
 }

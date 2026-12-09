@@ -37,7 +37,22 @@ Web Audio 生命周期及离线合成依据：[AudioContext](https://www.w3.org/
 
 ## 验证状态
 
-本模块本地完成：
+### 第四层连续音色（2026-12-09）
+
+PR #78 在原有四声源、增益、空间查询和生命周期上调整 PCM：叶声及水声降低上频段分量，溪水共振在各事件单元内错开起点，使用平滑包络，循环交叠改为升余弦。连续噪声床始终保留，12 秒缓冲和资源数量不变。
+
+产品提交 `76b712c44f8bf149222840105011220ee854cda8` 的 [Clay Forest Review](https://github.com/StarObserverPro/home-of-woods/actions/runs/48235354114) 已完整通过。实际取证 merge `8cdc2d7b006783171f1ccbd3c87d84cdebf13699` 与产品 head 的 tree 同为 `61ed4b827c32ce4790016b2cfb1f78f6d91237f6`。
+
+- 桌面和手机均完成真实声音菜单、手势解锁、30% 音量、暂停/恢复、相机转向、重复开关和卸载重入；旧 owner 释放到零声源、零节点，新场景默认关闭。桌面菜单画面已复核。
+- 桌面 artifact 包含林间、溪岸正向、溪岸反向和同位置室内包络四个同图离线 WAV，均为 48 kHz 双声道、8 秒。左右转向交换声道能量，室内包络降低声音；这些文件来自同一个合成图，不是物理扬声器录音。
+- 复核 WAV 的 1–7 秒活跃区，每个 100 ms 窗的 RMS 至少为该声道活跃区 RMS 的 0.768；没有静音窗或削波，四样本峰值介于 0.00934–0.09443。起止淡入淡出不计入持续背景窗。该结果证明已测波形持续有声，不替代主观音色评价。
+- 本地重跑 `node --experimental-strip-types --test tests/environment-audio.test.ts tests/environment-audio-field.test.ts`，16/16 通过、0 跳过。五个完整生产 seed 的 PCM 连续性回归也已执行。
+
+本轮浏览器无页面或失败资源请求；森林画面记录一条既有类型的 SwiftShader render-pass 性能 warning。双标签均保持 visible，真实 `document.hidden` 转换仍由 owner/runtime 测试覆盖。本轮 [East Bank Review](https://github.com/StarObserverPro/home-of-woods/actions/runs/48235354148) 的 travel、domain 和 build 通过，haul-mobile 在全套 15 分钟限额到期时尚未完成；该项保留为未完成，不记为音频功能通过或音频回归。下列 P1 记录保留早期排障经过，其待办状态由本节实际结果更新。
+
+### P1 实现与历史排障
+
+P1 原始实现本地完成：
 
 - `node --experimental-strip-types --test tests/environment-audio*.test.ts tests/presentation-loop.test.ts`：17 项通过。覆盖真实水岸与营地距离差、湿区、镜头反向、海拔距离、室内衰减、树木采伐状态、未授权不建 context、暂停中解锁、同步静音、快速恢复、零音量、关闭/销毁竞态、外部挂起恢复、监听释放、资源释放、PCM 有界与 WAV、音量偏好和原单帧链。
 - `npm run build`：通过。保留既有大型 bundle 提示。

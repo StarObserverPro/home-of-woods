@@ -10,6 +10,8 @@ export type OutdoorShadowOptions={renderer:THREE.WebGLRenderer;sun:THREE.Directi
 export type OutdoorShadowUpdate={focus:ShadowPoint;sunDirection:ShadowPoint;dt:number;night?:number};
 export type TreeShadowKind='solid-weight'|'tree-solid'|'crown'|'solid';
 const P=SHADOW_PROFILES.outdoor,C=P.canopy,KEY=':how-outdoor-shadow-v1';
+const LEAF_TRANSMISSION=.12;
+const DIRECT='RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
 
 /**
  * One bounded solid map plus a fixed world volume for broad crown transmittance.
@@ -128,17 +130,30 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
           vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*howGroundShadowPosition;
         #endif`);
       shader.fragmentShader=fragment+'\n'+shader.fragmentShader;
-      let lights=THREE.ShaderChunk.lights_fragment_begin.replace(primary,`${primary}
+      const leaf=material.userData.howLeafTransmission===true;
+      if(leaf){
+        shader.vertexShader='attribute float shadowSolidWeight; varying float vHowLeaf;\n'+shader.vertexShader;
+        shader.vertexShader=shader.vertexShader.replace(vertexAnchor,'vHowLeaf=1.-shadowSolidWeight;\n'+vertexAnchor);
+        shader.fragmentShader='varying float vHowLeaf;\n'+shader.fragmentShader;
+      }
+      let lighting=THREE.ShaderChunk.lights_fragment_begin.replace(primary,`${primary}
         #if UNROLLED_LOOP_INDEX == 0
           directLight.color *= howPrimaryCrownTransmission(vHowCrownPosition);
         #endif`);
-      if(groundReceiver)lights=lights.replace(depthAnchor,`${depthAnchor}
+      if(groundReceiver)lighting=lighting.replace(depthAnchor,`${depthAnchor}
         #if UNROLLED_LOOP_INDEX == 0
           directionalLightShadow.shadowBias *= ${biasScale.toFixed(6)};
         #endif`);
-      shader.fragmentShader=shader.fragmentShader.replace(lightAnchor,lights);
+      if(leaf){
+        // Insert only after the primary directional light's existing solid-map
+        // and crown-field attenuation. No extra sample, light or render pass.
+        const start=lighting.indexOf(primary),end=lighting.indexOf(DIRECT,start);
+        if(end<0)throw new Error('Leaf transmission directional-light anchor missing');
+        lighting=lighting.slice(0,end)+`\n        #if UNROLLED_LOOP_INDEX == 0\n          float howLeafBack=max(0.,-dot(geometryNormal,directLight.direction));\n          float howLeafView=.35+.65*max(0.,dot(geometryViewDir,-directLight.direction));\n          float howLeafNear=1.-smoothstep(24.,90.,distance(vHowCrownPosition,cameraPosition));\n          reflectedLight.directDiffuse += material.diffuseColor*directLight.color*vec3(1.,.92,.70)\n            *(.318309886*${LEAF_TRANSMISSION.toFixed(2)}*howLeafBack*howLeafView*howLeafNear*step(.5,vHowLeaf));\n        #endif\n        `+lighting.slice(end);
+      }
+      shader.fragmentShader=shader.fragmentShader.replace(lightAnchor,lighting);
     };
-    material.onBeforeCompile=installed;material.customProgramCacheKey=()=>`${oldKey}${KEY}:receiver-bias-${biasScale}`;material.needsUpdate=true;
+    material.onBeforeCompile=installed;material.customProgramCacheKey=()=>`${oldKey}${KEY}:receiver-bias-${biasScale}`+(material.userData.howLeafTransmission===true?':leaf-transmission-v1':'');material.needsUpdate=true;
     const onDispose=()=>releaseMaterial(material);materials.set(material,{compile,key,installed,onDispose});material.addEventListener('dispose',onDispose);
   }
   function visitMaterials(root:THREE.Object3D,visit:(material:THREE.Material)=>void){

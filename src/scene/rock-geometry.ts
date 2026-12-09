@@ -4,7 +4,7 @@ import { cleanMesh, toGeometry } from './cabin/geometry-quality-kit/procedural-m
 import type { MeshData } from './cabin/geometry-quality-kit/procedural-mesh.js';
 
 export type RockKind = 'field' | 'talus' | 'river';
-export type RockQuality = 'near' | 'far';
+export type RockQuality = 'near' | 'far' | 'horizon';
 
 type Vec3 = [number, number, number];
 type Cut = { normal: Vec3; distance: number; rounding: number };
@@ -97,7 +97,7 @@ function topology(detail: number): MeshData {
 }
 
 // These are only immutable CPU direction/topology templates, not GPU objects.
-const templates = { near: topology(3), far: topology(1) };
+const templates = { near: topology(3), far: topology(1), horizon: topology(0) };
 
 /**
  * Keep the 20 coarse edges that lose the most shoulder/rounding curvature.
@@ -105,8 +105,8 @@ const templates = { near: topology(3), far: topology(1) };
  * added direction comes from the near template, keeping the two silhouettes
  * tied to the same authored landmarks.
  */
-function farTopology(shape: RockShape, variant: number): MeshData {
-  const coarse = templates.far;
+function farTopology(shape: RockShape, variant: number, horizon = false): MeshData {
+  const coarse = horizon ? templates.horizon : templates.far;
   const edgeKey = (a: number, b: number) => a < b ? `${a}:${b}` : `${b}:${a}`;
   const edges = new Map<string, { direction: number[]; error: number }>();
   for (const face of coarse.faces) for (let i = 0; i < 3; i++) {
@@ -127,7 +127,7 @@ function farTopology(shape: RockShape, variant: number): MeshData {
     edges.set(key, { direction: closest, error });
   }
   const verts = coarse.verts.map(p => [...p]), splits = new Map<string, number>();
-  for (const [key, edge] of [...edges].sort((a, b) => b[1].error - a[1].error).slice(0, 20)) {
+  for (const [key, edge] of [...edges].sort((a, b) => b[1].error - a[1].error).slice(0, horizon ? 10 : 20)) {
     splits.set(key, verts.length); verts.push([...edge.direction]);
   }
   const faces: number[][] = [];
@@ -157,11 +157,12 @@ function farTopology(shape: RockShape, variant: number): MeshData {
  * Original, closed Y-up rock geometry. Horizontal radius is <= 1; the near
  * mesh reaches 1. Vertical bounds share the same -.65 / .75 reference at both
  * qualities. The caller owns scale, terrain seating, material and lifetime.
- * Near: 320 triangles. Far: 120 triangles of the same rock, not another seed.
+ * Near: 320, far: 120, exterior horizon: 40 triangles of the same rock.
+ * Only non-traversable exterior scenery uses horizon quality.
  */
 export function createRockGeometry(kind: RockKind, variant = 0, quality: RockQuality = 'near'): BufferGeometry {
   if (!['field', 'talus', 'river'].includes(kind)) throw new RangeError('Unknown rock kind');
-  if (quality !== 'near' && quality !== 'far') throw new RangeError('Unknown rock quality');
+  if (quality !== 'near' && quality !== 'far' && quality !== 'horizon') throw new RangeError('Unknown rock quality');
   if (!Number.isFinite(variant)) throw new RangeError('Rock variant must be finite');
   variant = ((Math.trunc(variant) % 3) + 3) % 3;
   const shape = shapeFor(kind, variant);
@@ -172,7 +173,7 @@ export function createRockGeometry(kind: RockKind, variant = 0, quality: RockQua
   for (const [x, y, z] of reference) {
     radius = Math.max(radius, Math.hypot(x, z)); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
   }
-  const source = quality === 'near' ? templates.near : farTopology(shape, variant);
+  const source = quality === 'near' ? templates.near : farTopology(shape, variant, quality === 'horizon');
   const mesh: RockMesh = {
     verts: source.verts.map(v => {
       const p = rockPoint(v as Vec3, shape, variant);

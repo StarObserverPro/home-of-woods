@@ -37,11 +37,11 @@ export function bakeTransmittanceLut(cloud:number,rain:number) {
   return data;
 }
 
-export function atmosphereSegment(distanceWorld:number,startY:number,endY:number,cloud:number,rain:number) {
+export function atmosphereSegment(distanceWorld:number,startY:number,endY:number,cloud:number,rain:number,valleyLayer=true) {
   if(![distanceWorld,startY,endY].every(Number.isFinite)||distanceWorld<0)throw new Error('Invalid atmosphere segment');
   const {rayleigh,aerosol}=atmosphereExtinction(cloud,rain),meters=distanceWorld*C.metersPerWorldUnit;
   const a=(startY-C.baseY)*C.metersPerWorldUnit,b=(endY-C.baseY)*C.metersPerWorldUnit;
   const rayPath=meters*meanAtmosphereDensity(a,b,C.rayleighScaleHeightM);
-  const aerosolPath=meters*meanAtmosphereDensity(a,b,C.aerosolScaleHeightM);
+  const aerosolPath=meters*(meanAtmosphereDensity(a,b,C.aerosolScaleHeightM)+(valleyLayer?C.valleyAerosolStrength*meanAtmosphereDensity(a,b,C.valleyAerosolScaleHeightM):0));
   return {rayPath,aerosolPath,transmittance:rayleigh.map(beta=>Math.exp(-beta*rayPath-aerosol*aerosolPath))};
 }
