@@ -74,6 +74,10 @@ import { Models } from "./models.ts";
 import {createSign} from "./wayfinding-sign.ts";
 import { createScenery, createTerrain } from "./terrain.ts";
 import {createEnvironment} from './environment.ts';
+import {createEnvironmentAudio} from './environment-audio.ts';
+import {createEnvironmentAudioField} from './environment-audio-field.ts';
+import type {EnvironmentAudioPose,EnvironmentAudioReviewOptions} from './environment-audio-field.ts';
+import {renderEnvironmentAudioSample} from './environment-audio-synth.ts';
 import {createWeatherPresentation} from './weather-presentation.ts';
 import {weatherSnapshot} from '../domain/weather.ts';
 import {createHorizon} from './horizon.ts';
@@ -198,6 +202,9 @@ async function buildScene(
   renderer.toneMappingExposure=light.recommendedExposure;
   scene.fog = null; // Shared height-integrated air owns surface scattering, including mountains.
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 3200);
+  const environmentAudio=createEnvironmentAudio(),audioField=createEnvironmentAudioField(trees),audioForward=new THREE.Vector3();
+  onFailure(environmentAudio.dispose);
+  let audioPose:EnvironmentAudioPose|null=null;
   const overlook=createAnchoredOverlook(),forecastCamera=camera.clone();
   const cameraHandoff=createCameraHandoff();
   const cameraForward=new THREE.Vector3();
@@ -258,6 +265,20 @@ async function buildScene(
   let tentPlayer:TentPlayer|null=null;
   const activeInterior=()=>tentPlayer?tentRoom:cabinPlayer?cabinRoom:null;
   const inside=()=>!!tentPlayer||!!cabinPlayer;
+  function updateEnvironmentAudio(state:GameState,activeCamera:THREE.Camera){
+    const space=tentPlayer?'tent':cabinPlayer?'cabin':'outdoor';
+    const pose=tentPlayer??cabinPlayer??state.player;
+    const yaw=space==='cabin'?CABIN_EXTERIOR.yaw:0,c=Math.cos(yaw),s=Math.sin(yaw);
+    const origin=space==='tent'?TENT:space==='cabin'?CABIN:{x:0,z:0};
+    const x=origin.x+c*pose.x+s*pose.z,z=origin.z-s*pose.x+c*pose.z;
+    const floor=space==='outdoor'?travelHeightAt(x,z,travelAccess(state)):heightAt(origin.x,origin.z)+
+      (space==='tent'?TENT_ROOM.floorY:CABIN_EXTERIOR.threshold.y*CABIN_EXTERIOR.scale);
+    activeCamera.getWorldDirection(audioForward);
+    // Interior coordinates share the building's authored doorway frame.
+    const forward={x:c*audioForward.x+s*audioForward.z,z:-s*audioForward.x+c*audioForward.z};
+    audioPose={listener:{x,y:floor+1.6,z},forward,space,time:state.time};
+    environmentAudio.update(audioField.sample(audioPose,state.forestry.slots));
+  }
   let cabinTime=0, lastCabinLightAt=0, outsideFrames=0;
   let tentTime=0, lastTentLightAt=0, tentDoorOpen=true;
   let fadeAmount=0, returnDoorView=false, returnTentView=false, snapOutdoorTarget=true;
@@ -772,6 +793,19 @@ async function buildScene(
         currentTarget:target.toArray(),desiredTarget};
     },
     setAmbientOcclusion:(enabled:boolean)=>(activeInterior()?.occlusion??localOcclusion).setEnabled(enabled),
+    setEnvironmentAudioEnabled:environmentAudio.setEnabled,
+    setEnvironmentAudioVolume:environmentAudio.setVolume,
+    setEnvironmentAudioBlocked:environmentAudio.setBlocked,
+    environmentAudioStats:environmentAudio.stats,
+    async renderEnvironmentAudioReview(options:EnvironmentAudioReviewOptions={}){
+      if(destroyed||!audioPose||!lastState)throw Error('Audio review requires a prepared scene');
+      const point=options.listener,forward=options.forward??audioPose.forward,space=options.space??audioPose.space;
+      if(point&&(!Number.isFinite(point.x)||!Number.isFinite(point.z)||point.x<WORLD.minX||point.x>WORLD.maxX||point.z<WORLD.minZ||point.z>WORLD.maxZ)||
+        !Number.isFinite(forward.x)||!Number.isFinite(forward.z)||Math.hypot(forward.x,forward.z)<.001||!['outdoor','tent','cabin'].includes(space))throw Error('Invalid audio review pose');
+      const listener=point?{...point,y:heightAt(point.x,point.z)+1.6}:audioPose.listener;
+      const reviewField=createEnvironmentAudioField(trees),mix=reviewField.sample({...audioPose,listener,forward,space},lastState.forestry.slots);
+      return renderEnvironmentAudioSample(mix,options.seconds,options.volume);
+    },
     setCanopyShadows:(enabled:boolean)=>outdoorShadows.setEnabled(enabled),
     setCharacterContacts:(enabled:boolean)=>characterContacts.setEnabled(enabled),
     setAtmosphereMode:(mode:AtmosphereDebug)=>{atmosphere.setDebug(mode);river.invalidate();requestPresentation();},
@@ -975,6 +1009,7 @@ async function buildScene(
         tentRoom.bindActor(player);
         tentRoom.update(tentTime,dt,reducedMotion);
         tentRoom.occlusion.updateCamera(tentRoom.camera,host.clientHeight);
+        updateEnvironmentAudio(state,tentRoom.camera);
         renderer.toneMappingExposure=tentRoom.exposure;
         renderer.info.reset();renderer.info.autoReset=false;
         renderer.render(tentRoom.scene,tentRoom.camera);
@@ -992,6 +1027,7 @@ async function buildScene(
         characters.updateInCabin(state,cabinPlayer,CABIN_ROOM.floorY,reducedMotion,cabinTime);
         cabinRoom.bindActor(player);
         cabinRoom.update(state.workshop.upgrades.cabin?.level??0);
+        updateEnvironmentAudio(state,cabinRoom.camera);
         renderer.toneMappingExposure=cabinRoom.exposure;
         renderer.info.reset();renderer.info.autoReset=false;
         renderer.render(cabinRoom.scene,cabinRoom.camera);
@@ -1175,6 +1211,7 @@ async function buildScene(
       if(!scenePreset&&!inspecting)cameraClearance.update(camera,target,presentationDt,cut);
       cameraTreeReveal.update(revealCenter.set(x,y+1.2,z),!scenePreset&&!inspecting);
       camera.updateProjectionMatrix();
+      updateEnvironmentAudio(state,camera);
       environment.update(ambientTime,dt,camera.position,reducedMotion);
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
       river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera);
@@ -1281,6 +1318,7 @@ async function buildScene(
         weatherPresentation:weather.stats(),
         horizon:{...horizon.stats(),impostorLoadError},
         river:river.stats(),
+        environmentAudio:environmentAudio.stats(),
         destroyed,
         contextLost: renderer.getContext().isContextLost(),
       };
@@ -1288,6 +1326,7 @@ async function buildScene(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      environmentAudio.dispose();
       if(previewTimer!==null)window.clearTimeout(previewTimer);
       previewTimer=null;pendingPreview=null;
       frameWork.dispose();

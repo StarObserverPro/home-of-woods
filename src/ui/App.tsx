@@ -16,6 +16,8 @@ import {CarryingControls,CarryingSummary,carryingDetails,GroundCarryControls} fr
 import {RarityVfxControls} from './RarityVfxControls.tsx';
 import {readRarityVfxPreference,writeRarityVfxPreference,readWhimsyPreference,writeWhimsyPreference} from '../app/display-preferences.ts';
 import {WhimsyControls} from './WhimsyControls.tsx';
+import {EnvironmentAudioControls} from './EnvironmentAudioControls.tsx';
+import {readEnvironmentAudioVolume,writeEnvironmentAudioVolume} from '../app/audio-preferences.ts';
 import type {WhimsyMode} from '../content/whimsy-display.ts';
 import type {RarityVfxMode} from '../content/item-vfx.ts';
 import {rarityStyle} from './rarity.ts';
@@ -162,6 +164,10 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   const [whimsyMode,setWhimsyMode]=useState(readWhimsyPreference);
   const whimsyModeRef=useRef(whimsyMode);
   const [whimsyNotice,setWhimsyNotice]=useState('');
+  const [environmentAudioEnabled,setEnvironmentAudioEnabled]=useState(false);
+  const [environmentAudioVolume,setEnvironmentAudioVolume]=useState(readEnvironmentAudioVolume);
+  const environmentVolumeRef=useRef(environmentAudioVolume),audioEnableRequest=useRef(0);
+  const [environmentAudioNotice,setEnvironmentAudioNotice]=useState('');
   const priorNights=useRef<number|null>(null);
   const [displayNotice,setDisplayNotice]=useState('');
   const itemDrag=useItemDrag(
@@ -182,6 +188,17 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   function changeWhimsyMode(mode:WhimsyMode){
     whimsyModeRef.current=mode;setWhimsyMode(mode);runtime.current?.setWhimsyMode(mode);
     setWhimsyNotice(writeWhimsyPreference(mode)?'':'设置已生效；当前浏览器未能记住这项选择。');
+  }
+  async function changeEnvironmentAudioEnabled(value:boolean){
+    const owner=runtime.current;if(!owner)return;
+    const request=++audioEnableRequest.current;setEnvironmentAudioEnabled(value);setEnvironmentAudioNotice('');
+    const accepted=await owner.setEnvironmentAudioEnabled(value);
+    if(request!==audioEnableRequest.current)return;
+    if(value&&!accepted){setEnvironmentAudioEnabled(false);setEnvironmentAudioNotice('暂时未能开启环境声，可以再点一次。');}
+  }
+  function changeEnvironmentAudioVolume(value:number){
+    environmentVolumeRef.current=value;setEnvironmentAudioVolume(value);runtime.current?.setEnvironmentAudioVolume(value);
+    setEnvironmentAudioNotice(writeEnvironmentAudioVolume(value)?'':'音量已生效；当前浏览器未能记住这项选择。');
   }
   const diagnostic = new URLSearchParams(window.location.search).has("inspect");
   const [snapshotVersion, setSnapshotVersion] = useState(-1);
@@ -234,6 +251,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     activeEntry.current = attempt;
     nextEntry.current = undefined;
     setReady(false);
+    audioEnableRequest.current++;setEnvironmentAudioEnabled(false);setEnvironmentAudioNotice('');
     setError("");
     async function prepare() {
       try {
@@ -245,6 +263,9 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         owner = await createRuntime(host.current!, value => {
           if (cancelled) return;
           setSnapshot(value);
+          const audioState=value.stats.environmentAudio as {enabled:boolean;lastError:string|null}|undefined;
+          if(audioState&&!audioState.enabled)setEnvironmentAudioEnabled(false);
+          if(audioState?.lastError)setEnvironmentAudioNotice('暂时未能开启环境声，可以再点一次。');
           setSnapshotVersion(mountVersion);
           if (value.selected) {
             setMapOpen(false);
@@ -258,6 +279,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         await attempt?.countdown();
         if (cancelled) return;
         runtime.current = owner;
+        owner.setEnvironmentAudioVolume(environmentVolumeRef.current);
         sessionState.current = owner.getState();
         if (sessionState.current.expedition?.active) showForest(owner);
         setReady(true);
@@ -843,7 +865,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           runtime.current?.pause(false);
         }}
       >
-        <IconTabs label="暂停选项" value={pausePage} onChange={setPausePage} tabs={[{id:"main",name:"休息",icon:"rest"},{id:"display",name:"显示",icon:"camera"},{id:"save",name:"存档",icon:"blueprint"}]}/>
+        <IconTabs label="暂停选项" value={pausePage} onChange={setPausePage} tabs={[{id:"main",name:"休息",icon:"rest"},{id:"display",name:"显示",icon:"camera"},{id:"audio",name:"声音",icon:"forest-leaf"},{id:"save",name:"存档",icon:"blueprint"}]}/>
         {pausePage==='main'&&<>
         <h2>{indoors?'歇一会儿':'山谷会等你'}</h2>
 
@@ -868,6 +890,8 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         <RarityVfxControls mode={rarityVfxMode} onChange={changeRarityVfxMode} disabled={!ready} notice={displayNotice}/>
         <WhimsyControls mode={whimsyMode} onChange={changeWhimsyMode} disabled={!ready} notice={whimsyNotice}/>
         </>}
+        {pausePage==='audio'&&<EnvironmentAudioControls enabled={environmentAudioEnabled} volume={environmentAudioVolume}
+          onEnabled={value=>{void changeEnvironmentAudioEnabled(value);}} onVolume={changeEnvironmentAudioVolume} disabled={!ready} notice={environmentAudioNotice}/>}
         {pausePage==='save'&&<SaveControls status={snapshot.save}
           onSave={() => runtime.current?.saveWorld() ?? Promise.resolve(false)}
           onReload={async()=>{const owner=runtime.current;if(!owner)return false;const ok=await owner.reloadWorld();if(ok&&owner.getState().expedition?.active)showForest(owner);return ok;}}
