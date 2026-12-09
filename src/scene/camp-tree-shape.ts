@@ -3,6 +3,7 @@ import { CAMP_TREE_SPECIES, CAMP_WOODLAND_DIMENSIONS } from '../content/camp-woo
 import type { CampTreeForm } from '../content/camp-woodland.ts';
 import { campTreeDimensions } from '../world/tree-dimensions.ts';
 import { V, VegetationBuilder, vegetationNoise } from './expedition-vegetation-geometry.ts';
+import { clayTrunk, clayRoot, clayLowBranch } from './clay-tree-detail.ts';
 
 type Segment = { a: number[]; b: number[]; radius: number };
 const TAU = 2 * Math.PI;
@@ -36,6 +37,9 @@ function spray(leaves: VegetationBuilder, from: THREE.Vector3, tip: THREE.Vector
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
+  // The closed needle pads keep their thickness, with a rounded clay highlight
+  // in the near tier. The distant triangle/normal buffers are unchanged.
+  if (leaves.quality === 'near') geometry.computeVertexNormals();
   leaves.add(geometry, colour);
 }
 
@@ -53,7 +57,8 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
   const lean = (rng(9) - .5) * crown * .32;
   const stemAt = (t: number) => V(lean * t * t, t * height, Math.sin(t * Math.PI) * lean * .31);
   const addLimb = (points: THREE.Vector3[], radii: number[]) => {
-    branches.branch(points, radii, profile.bark, 1, distant ? 4 : 6);
+    if (!distant && points[0].y < 6) branches.add(clayLowBranch(points, radii), profile.bark, 1);
+    else branches.branch(points, radii, profile.bark, 1, distant ? 4 : 6);
     for (let i = 1; i < points.length; i++)
       segments.push({ a: points[i - 1].toArray(), b: points[i].toArray(), radius: radii[i - 1] });
   };
@@ -62,19 +67,22 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
   const point = (a: number, r: number, y: number) => V(Math.cos(a) * r, y, Math.sin(a) * r);
   const stemTop = conifer ? .976 : .79;
   const referenceHeight = Math.min(CAMP_WOODLAND_DIMENSIONS.breastHeight * scale, height * .26);
-  trunk.branch(
-    [V(0, -Math.max(.55, radius), 0), V(0, .07, 0), V(0, referenceHeight, 0),
-      stemAt(.28), stemAt(.47), stemAt(.69), stemAt(stemTop)],
-    [radius * 1.35, radius * 1.22, radius, radius * .83, radius * .63, radius * .39, radius * .045],
-    profile.bark, 1, distant ? 7 : 10,
-  );
+  const stemPoints = [V(0, -Math.max(.55, radius), 0), V(0, .07, 0), V(0, referenceHeight, 0),
+    stemAt(.28), stemAt(.47), stemAt(.69), stemAt(stemTop)];
+  const stemRadii = [radius * 1.35, radius * 1.22, radius, radius * .83, radius * .63, radius * .39, radius * .045];
+  // Poles feed the existing cut-section/landing adapter. Keep its exact source
+  // cross-section, including the radial sample count used for attachment scale.
+  if (distant || form.layer === 'pole') trunk.branch(stemPoints, stemRadii, profile.bark, 1, distant ? 7 : 10);
+  else trunk.add(clayTrunk(stemPoints, stemRadii, seed), profile.bark, 1);
   if (form.layer !== 'pole') {
     for (let i = 0; i < (distant ? 4 : 6); i++) {
       const a = (i + rng(208 + i) * .42) * TAU / (distant ? 4 : 6);
       const reach = radius * (1.9 + rng(i + 180) * 1.0);
-      roots.branch([point(a, radius * .57, radius * 1.7), point(a, radius * 1.22, radius * .34),
-        point(a, reach * .77, -reach * .42), point(a, reach, -reach * .85)],
-      [radius * .47, radius * .31, radius * .135, radius * .025], profile.bark, 1, distant ? 4 : 6);
+      const rootPoints = [point(a, radius * .57, radius * 1.7), point(a, radius * 1.22, radius * .34),
+        point(a, reach * .77, -reach * .42), point(a, reach, -reach * .85)];
+      const rootRadii = [radius * .47, radius * .31, radius * .135, radius * .025];
+      if (distant) roots.branch(rootPoints, rootRadii, profile.bark, 1, 4);
+      else roots.add(clayRoot(rootPoints, rootRadii), profile.bark, 1);
     }
   }
   if (conifer) {
@@ -160,7 +168,7 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
   root.userData.woodSegments = segments;
   if (form.layer === 'pole') root.userData.cutRadius = dimensions.radius;
   const bark = new THREE.MeshStandardMaterial({ color: profile.bark, roughness: .94 });
-  const green = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .89, flatShading: true });
+  const green = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .89, flatShading: distant });
   for (const [name, builder, material] of [
     ['trunk', trunk, bark], ['wood-branch', branches, bark], ['roots', roots, bark], ['crown', leaves, green],
   ] as const) {

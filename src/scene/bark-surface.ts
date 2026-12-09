@@ -1,19 +1,21 @@
 import * as THREE from 'three';
 import type {Resources} from './resources.ts';
 
-/** bark.v1, fixed periodic coefficients; neutral pigment preserves species colours. Scene lifetime cache. */
+/** A low-contrast pressed-clay skin. The broad periodic folds support the real
+ * trunk relief without photographic fissures or a second detail texture. */
 export function createBarkSurface(r:Resources){
   const size=128,heights=new Float32Array(size*size),albedo=new Uint8Array(size*size*4),normals=new Uint8Array(size*size*4);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const u=x/size*Math.PI*2,v=y/size*Math.PI*2;
-    const groove=Math.pow(.5+.5*Math.sin(u*9+.65*Math.sin(v*2)+.24*Math.sin(v*5+u)),8);
-    heights[y*size+x]=1-groove*.65-.15*(.5+.5*Math.sin(u*19+.3*Math.sin(v*3)));
+    const fold=.5+.5*Math.cos(u*4+.28*Math.sin(v)+.13*Math.sin(v*2+u));
+    const press=.5+.5*Math.sin(u*3+.26*Math.sin(v*2));
+    heights[y*size+x]=.84-fold*fold*.28-press*.08;
   }
   const h=(x:number,y:number)=>heights[((y+size)%size)*size+(x+size)%size];
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const i=(y*size+x)*4,shade=Math.round(220+35*h(x,y));
+    const i=(y*size+x)*4,shade=Math.round(232+23*h(x,y));
     albedo.set([shade,shade,shade,255],i);
-    const n=new THREE.Vector3((h(x-1,y)-h(x+1,y))*.45,(h(x,y-1)-h(x,y+1))*.45,1).normalize();
+    const n=new THREE.Vector3((h(x-1,y)-h(x+1,y))*.32,(h(x,y-1)-h(x,y+1))*.32,1).normalize();
     normals.set([Math.round(n.x*127+128),Math.round(n.y*127+128),Math.round(n.z*127+128),255],i);
   }
   const texture=(data:Uint8Array,srgb=false)=>{

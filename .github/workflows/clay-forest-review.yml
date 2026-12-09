@@ -1,0 +1,97 @@
+name: Clay Forest Review
+on:
+  pull_request:
+    paths:
+      - 'src/scene/understory*'
+      - 'src/scene/clay-*'
+      - 'src/scene/camp-tree-shape.ts'
+      - 'src/scene/bark-surface.ts'
+      - 'src/scene/actions/tree.js'
+      - 'src/scene/ground-surface.ts'
+      - 'src/scene/ground-detail-texture.ts'
+      - 'src/content/ground-surfaces.ts'
+      - 'tools/verification/clay-forest-*'
+      - 'tools/verification/rocks-review.mjs'
+      - '.github/workflows/clay-forest-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: clay-forest-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  views:
+    name: forest (${{ matrix.revision }}, ${{ matrix.viewport }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [baseline, candidate]
+        viewport: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: matrix.revision == 'baseline'
+        with:
+          path: baseline
+          ref: ${{ github.event.pull_request.base.sha || 'main' }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: source/.nvmrc
+          package-manager-cache: false
+      - run: npm ci
+        working-directory: source
+      - run: npm ci
+        if: matrix.revision == 'baseline'
+        working-directory: baseline
+      - name: Install WebGL browser and Chinese fonts
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+        working-directory: source
+      - name: Capture the actual camp with matching forest bookmarks
+        run: node tools/verification/clay-forest-review.mjs
+        working-directory: source
+        env:
+          ROCK_REVIEW_ROOT: ${{ github.workspace }}/${{ matrix.revision == 'baseline' && 'baseline' || 'source' }}
+          ROCK_REVIEW_SUITE: ${{ matrix.viewport }}
+          ROCK_EVIDENCE_DIR: ${{ runner.temp }}/clay-forest-review
+      - name: Preserve images, actual camera poses and submission counts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clay-forest-${{ matrix.revision }}-${{ matrix.viewport }}
+          path: ${{ runner.temp }}/clay-forest-review/
+          if-no-files-found: warn
+          retention-days: 7
+  pair:
+    name: Pair actual camera and world state
+    needs: views
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: clay-forest-*
+          path: /tmp/clay-forest-captures
+      - name: Verify matching desktop and phone comparisons
+        run: |
+          node tools/verification/clay-forest-compare.mjs /tmp/clay-forest-captures/clay-forest-baseline-desktop /tmp/clay-forest-captures/clay-forest-candidate-desktop /tmp/clay-forest-pairs/desktop.json
+          node tools/verification/clay-forest-compare.mjs /tmp/clay-forest-captures/clay-forest-baseline-phone /tmp/clay-forest-captures/clay-forest-candidate-phone /tmp/clay-forest-pairs/phone.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clay-forest-paired-diagnostics
+          path: /tmp/clay-forest-pairs/
+          retention-days: 7

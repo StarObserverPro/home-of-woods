@@ -19,6 +19,11 @@ const debugMode = process.env.ROCK_REVIEW_DEBUG ?? 'final';
 const directApp = process.env.ROCK_REVIEW_DIRECT_APP === '1';
 const noPostView = process.env.ROCK_REVIEW_NO_POST_VIEW ?? 'rocksDetail';
 const turnView = process.env.ROCK_REVIEW_TURN_VIEW ?? 'rocksCamp';
+const groundView = process.env.ROCK_REVIEW_GROUND_VIEW;
+// Optional subject-specific bookmarks share the real scene inspector. The same
+// external manifest is applied to baseline and candidate; world state is untouched.
+const cameraBookmarks = process.env.ROCK_REVIEW_BOOKMARKS
+  ? JSON.parse(await fs.readFile(process.env.ROCK_REVIEW_BOOKMARKS, 'utf8')) : {};
 const phonePresetOverrides = { rocksDetail: 'rocksDetailPhone', rocksBank: 'rocksBankPhone' };
 assert.ok(['all', 'desktop', 'phone'].includes(suite), 'Unknown review suite');
 assert.ok(out !== root && !out.startsWith(root + path.sep), 'Keep evidence outside the repository');
@@ -34,7 +39,7 @@ const report = {
     trackedDiffSha256: digest(execFileSync('git', ['diff', 'HEAD', '--', 'src', 'tools/verification/rocks-review.mjs'], { cwd: root })),
   },
   inputs: { seed: 104729, gameTime: 0, hour: 14, weather: 'sunny', dpr: 1, presets,
-    phonePresetOverrides,
+    phonePresetOverrides, cameraBookmarks, groundView,
     viewports: [{ width: 1100, height: 760 }, { width: 390, height: 844 }] },
   limits: [
     'A deterministic starter world is written through the normal world-save serializer/store; the actual game loads it paused. No replacement scene or renderer is used.',
@@ -126,7 +131,7 @@ async function fresh(viewport) {
   await waitState(() => {
     if (document.querySelector('.entry-error:not([hidden])')?.textContent) return true;
     const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
-    return window.__HOW_CAPTURE_HOLD__ && window.__HOW_RENDER_REVIEW__ && s?.frameWork.pending === 0 && s.drawCalls > 0 &&
+    return window.__HOW_CAPTURE_HOLD__ && window.__HOW_RENDER_REVIEW__ && s?.frameWork?.pending === 0 && s.drawCalls > 0 &&
       window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped';
   });
   const startupFailure = await page.evaluate(() => document.querySelector('.entry-error:not([hidden])')?.textContent ?? null);
@@ -146,6 +151,28 @@ async function fresh(viewport) {
   assert.equal(follow.scenePreset, null, 'Default framing precedes every scene-bookmark selection');
   assert.equal(follow.sceneSpace.outdoorCamera.owner, 'navigation');
   await capture(`${flow.name}-default-follow-${debugMode}`);
+  flow.resolvedBookmarks = await page.evaluate(async bookmarks => {
+    const {VIEWS} = await import('/src/content/scene-props.ts');
+    const {heightAt} = await import('/src/world/surface.ts');
+    const resolved = {};
+    for (const [name, spec] of Object.entries(bookmarks)) {
+      if (!VIEWS[name]) throw Error('Unknown scene bookmark: ' + name);
+      if (!Array.isArray(spec.target) || spec.target.length !== 3 || !spec.target.every(Number.isFinite))
+        throw Error('Invalid target for ' + name);
+      for (const field of ['yaw', 'elevation', 'distance', 'zoom'])
+        if (!Number.isFinite(spec[field])) throw Error('Invalid camera ' + field + ' for ' + name);
+      if (spec.distance <= 0 || spec.zoom <= 0) throw Error('Invalid camera scale for ' + name);
+      const target = [...spec.target];
+      if (spec.heightAnchor) {
+        if (!Array.isArray(spec.heightAnchor) || spec.heightAnchor.length !== 2 || !spec.heightAnchor.every(Number.isFinite))
+          throw Error('Invalid height anchor for ' + name);
+        target[1] += heightAt(...spec.heightAnchor);
+      }
+      const camera = {target, yaw: spec.yaw, elevation: spec.elevation, distance: spec.distance, zoom: spec.zoom};
+      Object.assign(VIEWS[name], camera); resolved[name] = camera;
+    }
+    return resolved;
+  }, cameraBookmarks);
   await page.setViewportSize({width: 550, height: 380});
   await waitState(() => window.__HOW_CAPTURE_HOLD__.read().loop.mode === 'stopped');
   const transfer = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
@@ -178,6 +205,7 @@ async function inspect(preset) {
 }
 
 async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
+  if (groundView) modes = {ground: 'final', ...modes};
   // A visible camera turn can queue new forest work even when its borrowed
   // scene pose updates immediately. Capture the completed paused view.
   await waitState(() => {
@@ -188,13 +216,22 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
   const hold = await page.evaluate(() => window.__HOW_CAPTURE_HOLD__.begin());
   try {
     const image = await page.evaluate(({ selector, modes }) => {
+      const previousFrame = JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outsideFrames;
       window.__HOW_RENDER_REVIEW__.set(modes);
       const canvas = document.querySelector(selector), gl = canvas.getContext('webgl2');
       const webgl = gl ? { available: true, error: gl.getError(), contextLost: gl.isContextLost() } : { available: false };
-      return { png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, webgl };
+      return { png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, webgl, previousFrame };
     }, { selector: canvasSelector, modes });
-    const s = await state(), bytes = Buffer.from(image.png.split(',')[1], 'base64');
+    const bytes = Buffer.from(image.png.split(',')[1], 'base64');
     await fs.writeFile(path.join(out, name + '.png'), bytes);
+    // The render and PNG readback are synchronous; the React diagnostics are
+    // not. Keep the same capture hold while waiting for that rendered snapshot.
+    await waitState(({previousFrame, ground}) => {
+      const s = JSON.parse(document.querySelector('#runtime-stats')?.textContent ?? '{}').current;
+      return s?.sceneSpace?.outsideFrames > previousFrame && (!ground || s.groundSurfaces?.mode === ground);
+    }, {previousFrame: image.previousFrame, ground: modes.ground}, 10000);
+    const s = await state();
+    if (modes.ground) assert.equal(s.groundSurfaces?.mode, modes.ground, 'The requested ground diagnostic is active');
     assert.equal(s.seed, report.inputs.seed); assert.equal(s.shaderErrors, 0); assert.equal(s.contextLost, false);
     assert.equal(s.gameTime, report.inputs.gameTime, 'Every visual comparison uses the same time-zero starter state');
     assert.equal(digest(JSON.stringify(s.worldState)), flow.initialWorldSha256, 'Camera and post-process inspection do not change the world');
@@ -215,6 +252,7 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
       worldSha256: digest(JSON.stringify(s.worldState)), camera: s.sceneSpace.outdoorCamera, model: s.characters.model,
       appearance: s.appearance, rocks: s.rocks ?? s.scenery?.rocks ?? null, drawCalls: s.drawCalls, triangles: s.triangles,
       entryWarmup: s.entryWarmup ?? null, streaming: s.streaming, understory: s.understory, forestView: s.forestView,
+      groundSurfaces: s.groundSurfaces,
       river: s.river, optics: s.optics, frameWork: s.frameWork,
       gpu: s.gpu, resources: s.resources, frameMsP50: s.frameMsP50, frameMsP95: s.frameMsP95,
       graphicsBackend: s.graphicsBackend, shaderErrors: s.shaderErrors, webgl: image.webgl,
@@ -237,6 +275,13 @@ async function review() {
       const before = await state(); const after = await capture(`${flow.name}-${selected}-no-post`, { atmosphere: 'off', optics: 'off' });
       assert.deepEqual(after.sceneSpace.outdoorCamera, before.sceneSpace.outdoorCamera, 'No-post uses the same camera');
       assert.deepEqual(after.player, before.player, 'No-post preserves player pose');
+    }
+    if (preset === groundView && debugMode === 'final') {
+      const before = await state();
+      for (const ground of ['normal', 'identity']) {
+        const after = await capture(`${flow.name}-${selected}-ground-${ground}`, {atmosphere: 'off', optics: 'off', ground});
+        assert.deepEqual(after.sceneSpace.outdoorCamera, before.sceneSpace.outdoorCamera, 'Ground diagnostic uses the same camera');
+      }
     }
   }
   if (debugMode === 'final' && presets.includes(turnView)) {

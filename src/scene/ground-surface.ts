@@ -45,7 +45,7 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
   const waterHeight=options.outerRiver
     ?`${number(WORLD.waterY)}+max(-180.-vSurfaceWorld.z,0.)*.035-max(vSurfaceWorld.z-180.,0.)*.012`
     :`${number(options.waterLevel??WORLD.waterY)}+vSurfaceWorld.z*${number(options.waterSlope??0)}`;
-  material.userData.groundSurface={version:4,kind:options.kind??'soil',seed:S.seed,textureFetches:stoneOnly?6:10};
+  material.userData.groundSurface={version:5,kind:options.kind??'soil',seed:S.seed,textureFetches:stoneOnly?6:10};
   liveMaterials.set(material,texture);
   material.addEventListener('dispose',()=>{if(liveMaterials.delete(material))releaseGroundDetailTexture(owner,texture);});
   material.onBeforeCompile=function(shader,renderer){
@@ -114,8 +114,8 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       float grassBlade=smoothstep(mix(.19,.025,carpetVigor),mix(.50,.30,carpetVigor),coverField.b);
       float leafBlade=smoothstep(.025,.36,coverField.a);
       float pore=clamp(.5+(soilField.r-.5)*1.6,0.,1.);
-      // Soil grains remain unoriented. Only sparse, interrupted impressions follow
-      // the route; the independent earth sample keeps them from becoming wood grain.
+      // Broad pressed soil remains unoriented. Only sparse, interrupted impressions
+      // follow the route; the earth sample keeps them from becoming wood grain.
       float imprintPresence=smoothstep(.36,.63,soilField.r);
       float roadGroove=min(roadField.r-.52,0.)*imprintPresence;
       float shoulder=1.-smoothstep(.62,.92,compacted);
@@ -143,14 +143,14 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       float pathRoughness=mix(${range(S.compactedRoughness)}.x,${range(S.compactedRoughness)}.y,clamp(.25+pore*.35+(1.-compacted)*.25+imprintPresence*.06,0.,1.));
       float weathering=clamp(.35+abs(rockSmall-.48)*1.8+rockLarge*.22,0.,1.);
       float stoneRoughness=mix(${range(S.dryStoneRoughness)}.x,${range(S.dryStoneRoughness)}.y,weathering);
-      float dryRoughness=earth*mix(soilRoughness,pathRoughness,roadCoverage)+grass*(.94-.045*grassBlade)
-        +litter*(.94-.16*leafBlade)+scree*.91+rock*stoneRoughness;
-      float wetRoughness=earth*.58+grass*.78+litter*.62+scree*.46+rock*mix(${range(S.wetStoneRoughness)}.x,${range(S.wetStoneRoughness)}.y,weathering);
+      float dryRoughness=earth*mix(soilRoughness,pathRoughness,roadCoverage)+grass*(.91-.03*grassBlade)
+        +litter*(.90-.08*leafBlade)+scree*.91+rock*stoneRoughness;
+      float wetRoughness=earth*.68+grass*.82+litter*.73+scree*.46+rock*mix(${range(S.wetStoneRoughness)}.x,${range(S.wetStoneRoughness)}.y,weathering);
       float surfaceRoughness=mix(dryRoughness,wetRoughness,moisture);
       vec3 earthColor=mix(${rgb(S.soilColor)},diffuseColor.rgb,roadCoverage*.88)
-        *(1.+(soilField.r-.5)*mix(.30,.15,roadCoverage)*aggregateVisibility
+        *(1.+(soilField.r-.5)*mix(.22,.11,roadCoverage)*aggregateVisibility
           +roadGroove*.06*roadCoverage*aggregateVisibility+shoulderGrit*.09*roadCoverage*aggregateVisibility);
-      vec3 grassColor=mix(${rgb(S.grassColor)},diffuseColor.rgb,.25)*(.91+.18*grassBlade*coverVisibility);
+      vec3 grassColor=mix(${rgb(S.grassColor)},diffuseColor.rgb,.25)*(.94+.12*grassBlade*coverVisibility);
       vec3 litterColor=mix(${rgb(S.litterColors[0])},${rgb(S.litterColors[1])},.23+.64*leafBlade*coverVisibility);
       vec3 stoneColor=diffuseColor.rgb*(1.+(rockLarge-.5)*.40+(rockSmall-.5)*.24*aggregateVisibility);
       vec3 gravelColor=mix(${rgb(S.soilColor)},vec3(.31,.33,.28),.70)*(.86+.28*pore*aggregateVisibility);
@@ -181,7 +181,7 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(uGroundDebug>0&&uGroundDebug<6)gl_FragColor=vec4(surfaceDiagnostic,1.);');
   };
-  material.customProgramCacheKey=()=>`${previousKey}:ground-surfaces-v4:${JSON.stringify(options)}:${JSON.stringify(S)}`;
+  material.customProgramCacheKey=()=>`${previousKey}:ground-surfaces-v5:${JSON.stringify(options)}:${JSON.stringify(S)}`;
   material.needsUpdate=true;return material;
 }
 
