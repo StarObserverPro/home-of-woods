@@ -122,6 +122,12 @@ jobs:
           path: baseline
           ref: ${{ github.event.pull_request.base.sha || 'main' }}
           persist-credentials: false
+      - name: Supply the admitted worker through the baseline's existing local entry
+        if: matrix.revision == 'baseline'
+        run: |
+          install -m 644 -D source/public/assets/characters/j01.glb baseline/.cache/j01-player/j01.glb
+          cmp source/public/assets/characters/j01.glb baseline/.cache/j01-player/j01.glb
+          cmp source/public/assets/characters/j01-locomotion.glb baseline/sources/np120/j01-locomotion.glb
       - uses: actions/setup-node@v7
         with:
           node-version-file: source/.nvmrc
@@ -147,6 +153,7 @@ jobs:
           ROCK_REVIEW_TURN_VIEW: understory
           ROCK_REVIEW_MOVEMENT: '0'
           ROCK_EVIDENCE_DIR: ${{ runner.temp }}/close-view-budget
+          ROCK_REVIEW_J01_FIXTURE: ${{ matrix.revision == 'baseline' && 'local' || 'published' }}
       - name: Preserve paired images and exact resource counts
         if: always()
         uses: actions/upload-artifact@v4
