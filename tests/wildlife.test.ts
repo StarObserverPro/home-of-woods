@@ -5,7 +5,7 @@ import { RUNTIME_MODELS } from '../src/content/assets.ts';
 import { START, WORLD_SEED, WORLD_RULESET_VERSION } from '../src/content/world.ts';
 import { WILDLIFE_ANCHORS } from '../src/world/wildlife-layout.ts';
 import { makeTrees, makeColliders } from '../src/world/layout.ts';
-import { canStand } from '../src/domain/navigation.ts';
+import { canStand, canWalkSegment } from '../src/domain/navigation.ts';
 import { createWildlife, advanceWildlife, wildlifeViews, wildlifeHasCapacity, wildlifeCapabilities, validateWildlifeRegistry, landmarkRouteLegal } from '../src/domain/wildlife.ts';
 import { heightAt } from '../src/world/surface.ts';
 import { createState } from '../src/domain/state.ts';
@@ -92,4 +92,34 @@ test('common wildlife roundtrip keeps the saved scheduling window without adding
   payload.world.wildlife = { unsupportedPersistentPet: true };
   const { checksum, ...core } = payload; void checksum;
   assert.equal((await prepareWorldSave(JSON.stringify({ ...core, checksum: await saveDigest(core) }), createSaveContext())).decision, 'protected');
+});
+
+test('common wildlife notices a passing player before its dwell timer, and cancels an unnecessary retreat',()=>{
+  const state=initial(),e=state.encounters.find(e=>e.definitionId==='wildlife.fox')!;
+  const start={x:e.x,z:e.z};
+  advanceWildlife(state,.1,WORLD_SEED,{x:e.x+2.5,z:e.z},colliders,available);
+  assert.equal(e.behavior,'watch');assert.equal(e.target,null);assert.deepEqual({x:e.x,z:e.z},start);
+  advanceWildlife(state,.2,WORLD_SEED,{x:e.x+1,z:e.z},colliders,available);
+  assert.equal(e.behavior,'alert');
+  for(let i=3;i<=10;i++)advanceWildlife(state,i/10,WORLD_SEED,{x:e.x+2.7,z:e.z},colliders,available);
+  assert.equal(e.behavior,'watch');assert.equal(e.target,null);assert.deepEqual({x:e.x,z:e.z},start);
+});
+test('common wildlife destinations use the full shared segment and stay inside their authored roam envelope',()=>{
+  const state=initial(),player={x:0,z:0};
+  let admitted=0;
+  for(let i=1;i<=1800;i++){
+    const previous=new Map(state.encounters.map(e=>[e.id,e.target]));
+    advanceWildlife(state,i/30,WORLD_SEED,player,colliders,available);
+    for(const e of state.encounters){
+      const anchor=WILDLIFE_ANCHORS.find(a=>a.id===e.anchorId)!;
+      if(anchor.patrol)continue;
+      assert.ok(Math.hypot(e.x-anchor.x,e.z-anchor.z)<=WILDLIFE.roamRadius+1e-6);
+      if(e.target&&e.target!==previous.get(e.id)){
+        assert.ok(canWalkSegment(e,e.target,colliders));admitted++;
+      }
+      const v=wildlifeViews(state,i/30).find(v=>v.id===e.id)!;
+      assert.equal(v.y,heightAt(e.x,e.z));
+    }
+  }
+  assert.ok(admitted>0,'exercise actual admitted wildlife routes');
 });
