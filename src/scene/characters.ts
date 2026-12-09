@@ -30,6 +30,7 @@ import { DEFAULT_WARDROBE, resolveWardrobe, wardrobeForMountedItems } from '../c
 import type { WardrobeLook } from '../content/wardrobe-preview.ts';
 import { createWardrobeVisual } from './wardrobe-visual.ts';
 import { createJ01Player } from './j01-player.ts';
+import type {FreeHands} from './j01-hands.ts';
 import {createRangerFooting} from './ranger-footing.ts';
 import type {StrideSample} from './j01-stride.ts';
 import type {ActionFooting,ActionStep} from './j01-action-feet.ts';
@@ -100,10 +101,17 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     standardClothes.update(state.time,moving,reducedMotion);
     actionClothes.update(state.time,moving,reducedMotion);
   }
+  // Seating clearance is a presentation rule: the equipped pack is stowed
+  // while sitting/rising, without changing inventory or the selected wardrobe.
+  function setPackStowed(value:boolean){
+    standardClothes.setBackpackStowed(value);actionClothes.setBackpackStowed(value);
+    clothing.setBackpackStowed(value);actionClothing.setBackpackStowed(value);
+  }
   const seatBones=new Map<string,THREE.Bone>();body.traverse(o=>{if(o instanceof THREE.Bone)seatBones.set(o.name.replaceAll('.',''),o);});
   const readingPoseBase=new Map<THREE.Bone,{p:THREE.Vector3;q:THREE.Quaternion}>();
   const bodyY=body.position.y;
   let reading=false,playerHandsBusy=false,playerTalking=false;
+  let handInventory:GameState['inventory']|null=null,logHandsBlocked=false;
   let lastMoveSample:{x:number;z:number;time:number}|null=null;
   let movementTime=0,locomotionSpeed=0;
   let localWalkTime:number|null=null;
@@ -217,6 +225,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     updateWardrobe(state,reducedMotion,pose.moving);
     playerHandsBusy=state.inventory.stacks.some(stack=>stack.quantity>0&&isCarried(stack));
     playerTalking=state.npcs?.['ridge-neighbour']?.visit.active?.phase==='talking';
+    handInventory=state.inventory;
+    logHandsBlocked=!!state.forestry.active||state.gathering.action?.phase==='performing'||state.workshop.job?.phase==='working'||state.ritual?.phase==='performing';
     impact=null;body.visible=true;cutHeight=null;chest.position.y=chestY;procedural.root.visible=false;
   }
   function update(state:GameState,reducedMotion=false,ambientTime=state.time,logGround:CampLogGroundPose|null=null){
@@ -396,6 +406,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
         body.visible=false;procedural.root.visible=true;
       }
     }
+    setPackStowed(!inspection&&!procedural.root.visible&&!tool.visible&&(reading||seatPhase>0));
     const near=visit.parked&&Math.hypot(state.player.x-CAMP_VISITOR.x,state.player.z-CAMP_VISITOR.z)<CAMP_VISITOR.waveRange;
     const localTime=ambientTime%CAMP_VISITOR.waveInterval;
     const waving=near&&!reducedMotion&&localTime<partial.duration;
@@ -427,8 +438,18 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       groundAt:strideSample.groundAt,lift:climbLift??0,seat:seated?seatStep:undefined,step:workStep,
       groundReach:campWork?.sample.groundReach??logGroundReach,inspection:inspection!==null,
     }:undefined;
+    let freeHands:FreeHands|undefined;
+    if(campWork){
+      const {pose,held}=campWork.sample;
+      const left=pose.hands.l?.weight??pose.groundReach??0;
+      const right=held?1:pose.hands.r?.weight??0;
+      freeHands={l:1-THREE.MathUtils.clamp(left,0,1),r:1-THREE.MathUtils.clamp(right,0,1)};
+    }else if(handInventory&&!holding&&!reading&&!logHandsBlocked&&inspection===null){
+      const weight=campLog.handWeight(handInventory);
+      if(weight>0||campLog.action())freeHands={l:1-weight,r:1-weight};
+    }
     localPlayer.present(action?procedural.body:body,special?null:localWalkTime,idle,
-      ambientTime,reducedMotion,seated,special,!playerHandsBusy&&!playerTalking,stride,footing,seatWeight);
+      ambientTime,reducedMotion,seated,special,!playerHandsBusy&&!playerTalking,stride,footing,seatWeight,freeHands);
     if(campWork)campGather.present(campWork.id,campWork.work,campWork.t,campWork.sample);
     body.visible=false;procedural.root.visible=false;
   }
@@ -450,7 +471,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     },
     resetLocomotion(){
       lastMoveSample=null;movementTime=locomotionSpeed=0;
-      seatPhase=seatWeight=retreatPhase=0;seatStep=undefined;
+      seatPhase=seatWeight=retreatPhase=0;seatStep=undefined;setPackStowed(false);
       if(rangerStoppedAt!==null){mixer.stopAllAction();actions[mode].reset().play();rangerStoppedAt=null;}
       localPlayer?.resetMotion();
     },
@@ -458,6 +479,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       const running=sampleLocomotion(pose,ambientTime);
       strideSample.groundAt=()=>height;
       updatePlayerBase(state,pose,height,reducedMotion);
+      logHandsBlocked=true; // Outdoor log presenter is not active inside rooms.
+      setPackStowed(false);
       inspectionProps.visible=false;tool.visible=false;
       setMode(pose.moving&&!reducedMotion?(running?'run':'walk'):'idle',reducedMotion||strideSample.reset?undefined:ambientTime);
       const time=mode==='idle'?ambientTime:movementTime;

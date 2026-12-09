@@ -11,7 +11,7 @@
 | 当前主线范围 | 入口与合同 |
 | --- | --- |
 | 主营地、东岸、三片可往返林地，采集加工、库存与世界存档 | [林地](docs/FOREST_EXPEDITIONS.md)、[营地生活](docs/CAMP_LIFE_INTEGRATION.md)、[世界存档](docs/WORLD_SAVE.md) |
-| 普通生产玩家为 KayKit，本地开发可载入 J01；八槽新手穿戴、已改进的背包与领巾 | [玩家衣柜](docs/PLAYER_WARDROBE.md)、[人物衣装](docs/CHARACTER_EQUIPMENT.md) |
+| 普通开发与生产共用正式 J01 林工及匹配动作；八槽新手穿戴、已改进的背包与领巾 | [玩家衣柜](docs/PLAYER_WARDROBE.md)、[人物衣装](docs/CHARACTER_EQUIPMENT.md) |
 | 木屋与帐篷、近身地表、溪流、人物衣料和镜头接续等已合批次 | [渲染所有者](docs/RENDERING.md)、[实际验证记录](VERIFICATION.md)；下方历史区保留各批范围与证据入口 |
 
 后续工作仍在 [#72](https://github.com/StarObserverPro/home-of-woods/pull/72) → [#73](https://github.com/StarObserverPro/home-of-woods/pull/73) → [#74](https://github.com/StarObserverPro/home-of-woods/pull/74) → [#75](https://github.com/StarObserverPro/home-of-woods/pull/75) → [#76](https://github.com/StarObserverPro/home-of-woods/pull/76) → [#77](https://github.com/StarObserverPro/home-of-woods/pull/77) 的依赖链中：默认平视、近景资源分配、森林 P0/P1、树冠分档与正式线上林工，均不能计作此主线截面已完成。PR 的测试与预算结果按各自提交读取。
@@ -76,6 +76,10 @@ WASD/方向键或点地面移动，拖动旋转、滚轮/按钮缩放，R/按钮
 以下保留各批原始推进说明，包括 R4、早期分支和已合批次的当时状态。其中“当前”“本分支”“未合并／未部署”“尚未实现”等描述只适用于各自日期或引用提交；今天的主线范围以上方核对截面为准。旧截图、固定数量和历史测试结果不成为新功能的默认验收条件。原始媒体与冻结材料可从 [旧版证据索引](evidence/README.md) 追溯。
 
 ### 各批模块接入记录
+
+本分支的默认玩家采用用户指定的林工原件，主营地和可玩林地共用已匹配的站、走、跑动作、衣装与装备。正式构建包含模型和动作；接入与实际验证见 [线上林工](docs/scopes/online-worker-integration.md)。需要临时审阅本机候选时，显式设置 `VITE_J01_LOCAL_OVERRIDE=1`；普通开发与生产使用同一正式资源。
+
+第二、三层已由 draft PR #77 接续；#64 的人物修正、#69 的散石面内承托和远冠缓存收敛不再重复派发。现有 PR 依赖、#69 剩余范围与第四层定时任务见 [PR 协调与交接](docs/scopes/forest-pr-coordination.md)。
 
 近景森林下一批沿用 P0/P1 的软陶形体与空间规则，补充倒木完整足迹承托、随水移动的宽缓泡沫团簇，以及按投影尺寸选择景观树冠细节。三个独立模块汇总于 draft PR #76；范围、前置和实际验证状态见[分层任务胶囊](docs/scopes/forest-next-capsules.md)。
 

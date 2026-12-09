@@ -10,6 +10,10 @@ import {createJ01Stride} from './j01-stride.ts';
 import type {StrideSample} from './j01-stride.ts';
 import {createJ01ActionFeet} from './j01-action-feet.ts';
 import type {ActionFooting} from './j01-action-feet.ts';
+import {repairJ01Skin} from './j01-skin-repair.ts';
+import {createJ01UpperBody} from './j01-upper-body.ts';
+import {createJ01Hands} from './j01-hands.ts';
+import type {FreeHands} from './j01-hands.ts';
 
 const BONE_MAP = [
   ['Pelvis','hips'], ['spine_01','spine'], ['spine_02','chest'], ['head','head'],
@@ -129,6 +133,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     console.warn('Local J01 player has an incomplete export');
     return null;
   }
+  const skinRepair=repairJ01Skin(resources,actor);
   const hipBone=pelvis;
   const walkDuration=Number(actor.userData.j01WalkDuration)||walk.duration;
   const idleTime=Number(actor.userData.j01IdleTime);
@@ -185,10 +190,13 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   const mixer=new THREE.AnimationMixer(actor);
   const walking=mixer.clipAction(walk);
   const stride=createJ01Stride(actor,root,player,mixer,clips,bones);
+  const upperBody=createJ01UpperBody(actor,bones);
+  const handPose=createJ01Hands(actor,bones);
   const actionFeet=createJ01ActionFeet(player,actor,pelvis,bones,actor.userData.j01Gait?.support);
   const p=new THREE.Vector3(),q=new THREE.Quaternion(),inverse=new THREE.Quaternion();
   let nativePose:'idle'|'walk'|'run'|null=null,shirt='shirt-indigo',wearingTop=false,wearingLegs=false,wearingHat=false;
   let gripGap:number|null=null;
+  let availableHands:FreeHands={l:0,r:0};
   const show=(part:string,visible:boolean)=>parts.get(part)?.forEach(object=>{object.visible=visible;});
 
   function clothes(inventory:Pick<InventoryState,'instances'>,look:WardrobeLook,inspection:boolean){
@@ -208,8 +216,8 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     show('beret',hat);show('hair-tucked',hat);show('hair',!hat);
   }
 
-  function hold(source:Map<string,THREE.Bone>,seated:boolean,footing?:ActionFooting){
-    const targets=(['l','r'] as const).map(side=>{
+  function hold(source:Map<string,THREE.Bone>,seated:boolean,footing:ActionFooting|undefined,free:FreeHands){
+    const targets=(['l','r'] as const).filter(side=>free[side]<1).map(side=>{
       const shoulder=contactBones.get('upperarm'+side)!.getWorldPosition(new THREE.Vector3());
       const elbow=contactBones.get('lowerarm'+side)!.getWorldPosition(new THREE.Vector3());
       const hand=contactBones.get('hand'+side)!.getWorldPosition(new THREE.Vector3());
@@ -265,9 +273,11 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   }
 
   function present(driver:THREE.Object3D,walkTime:number|null,idle:boolean,time:number,reducedMotion:boolean,
-      seated:boolean,pinHands:boolean,handsFree=true,sample?:StrideSample,footing?:ActionFooting,seatAmount=1){
+      seated:boolean,pinHands:boolean,handsFree=true,sample?:StrideSample,footing?:ActionFooting,seatAmount=1,freeHands?:FreeHands){
     liveliness.beforeAnimation();
     const native=!!(stride&&sample)||walkTime!==null||idle&&Number.isFinite(idleTime);
+    const free=native&&!pinHands?1:0;
+    availableHands=freeHands?{l:THREE.MathUtils.clamp(freeHands.l,0,1),r:THREE.MathUtils.clamp(freeHands.r,0,1)}:{l:free,r:free};
     const kind=native?'locomotion':footing?.seat?.rising?'rising':footing?.kind??'action';
     const previousBlend=transition;
     if(kind!==previousKind){
@@ -286,6 +296,8 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
       }
       previousBlend.applied=false;
     }
+    handPose?.beforeAnimation();
+    upperBody?.beforeAnimation();
     gripGap=null;
     if(stride&&sample){
       stride.present(sample,reducedMotion);
@@ -323,9 +335,19 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
         spine.getWorldQuaternion(q).premultiply(lean);
         spine.quaternion.copy(spine.parent!.getWorldQuaternion(inverse).invert().multiply(q));
       }
-      if(pinHands)hold(source,seated,footing);
+      if(pinHands)hold(source,seated,footing,availableHands);
       else if(footing)actionFeet?.place(footing,source);
     }
+    // handsFree also suppresses idle gestures during conversation. It must
+    // not switch the body's fitted locomotion posture on and off.
+    const locomotion=stride&&sample?stride.stats():null;
+    if(locomotion&&!pinHands){
+      const {weight,runWeight}=locomotion;
+      upperBody?.apply(weight,runWeight);
+    }
+    // runWeight remembers the last walk/run ratio even after settling. Match
+    // the mixer's actual running contribution so stopped hands relax too.
+    handPose?.apply(availableHands,locomotion?locomotion.weight*locomotion.runWeight:0);
     if(transition){
       const weight=THREE.MathUtils.smoothstep(time-transition.start,0,transition.seconds);
       if(reducedMotion||weight===1||time<transition.start)transition=null;
@@ -339,7 +361,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
         // During acquisition the palms are still travelling to their contacts.
         if(gripGap!==null){
           const source=calibrations.get(driver)!.source;
-          gripGap=Math.max(...(['l','r'] as const).map(side=>contactBones.get('handslot'+side)!.getWorldPosition(p)
+          gripGap=Math.max(...(['l','r'] as const).filter(side=>availableHands[side]<1).map(side=>contactBones.get('handslot'+side)!.getWorldPosition(p)
             .distanceTo(source.get('handslot'+side)!.getWorldPosition(new THREE.Vector3()))));
         }
       }
@@ -351,13 +373,18 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   }
   function resetMotion(){
     liveliness.beforeAnimation();
+    handPose?.reset();
+    upperBody?.reset();
     actionFeet?.restoreFloor();
     stride?.reset();walking.stop();
-    previousKind='';transition=null;nativePose=null;
+    previousKind='';transition=null;nativePose=null;availableHands={l:0,r:0};
     root.rotation.set(0,-Math.PI/2,0);
   }
-  return {root,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,shirt,wearingTop,wearingLegs,wearingHat,gripGap,liveliness:liveliness.stats()}),dispose(){
+  return {root,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,upperBody:upperBody?.stats()??null,hands:handPose?.stats()??null,freeHands:{...availableHands},shirt,wearingTop,wearingLegs,wearingHat,gripGap,liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
     liveliness.dispose();
+    handPose?.reset();
+    upperBody?.reset();
+    skinRepair.dispose();
     mixer.stopAllAction();mixer.uncacheRoot(actor);root.removeFromParent();
   }};
 }

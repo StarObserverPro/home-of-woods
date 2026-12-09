@@ -112,14 +112,16 @@ export class Models {
         },
       };
     });
-    const local = import.meta.env?.DEV ? LOCAL_CHARACTER_MODELS.map(name => ({name,load:async () => {
+    const characterModels = import.meta.env?.DEV ? LOCAL_CHARACTER_MODELS : [LOCAL_PLAYER.model];
+    const local = characterModels.map(name => ({name,load:async () => {
       try {
         const model=await loadLocalCharacter(loader,name,this.loadAbort.signal);
         if(model)register(name,model);
       } catch (error) {
+        if(name===LOCAL_PLAYER.model)throw error;
         if (!this.loadAbort.signal.aborted) console.warn(`Local character unavailable: ${name}`, error);
       }
-    }})) : [];
+    }}));
     const firstCharacters = entryCharacterModels(initialTime);
     this.deferredCharacters = entry ? local.filter(job => !firstCharacters.has(job.name)).map(job => job.load) : [];
     this.deferredTotal = this.deferredPending = this.deferredCharacters.length;
@@ -221,8 +223,10 @@ export class Models {
     return root;
   }
   treeGeometry(kind: "pine" | "broadleaf", medium=true, tree?:Tree,distant=false) {
-    return this.r.geometry(`merged-${kind}-${medium}-${tree?treeVisual(tree).key:"legacy"}-${distant}`, () => {
-      const source=tree?this.sourceForTree(tree,distant):this.templates.get(kind)!;
+    return this.r.geometry(`merged-${kind}-${medium}-${tree?treeVisual(tree).key:"legacy"}-${distant}`, () =>
+      this.packTreeGeometry(kind,medium,tree,distant,tree?this.sourceForTree(tree,distant):this.templates.get(kind)!));
+  }
+  private packTreeGeometry(kind:"pine"|"broadleaf",medium:boolean,tree:Tree|undefined,distant:boolean,source:THREE.Group){
       const composed=medium&&(!tree||usesActionTree(tree))?createTree(source,kind,{staticOnly:true}):null;composed?.update(0,'climb',true,false);
       const treeRoot=composed?.root??source;treeRoot.updateMatrixWorld(true);
       const parts: THREE.BufferGeometry[] = [];
@@ -247,10 +251,36 @@ export class Models {
           parts.push(g);
         }
       });
-      const merged = mergeTreeGeometry(parts);
-      parts.forEach((g) => g.dispose());composed?.dispose();
-      return merged;
+      try {
+        return mergeTreeGeometry(parts);
+      } finally {
+        parts.forEach(g=>g.dispose());composed?.dispose();
+      }
+  }
+
+  /** Local scenic coarse crowns consume a distant camp template only once.
+   * Do not register a second persistent full tree (wood plus crown) merely
+   * to copy its crown into the actual drawable geometry. Existing shared
+   * templates, if any, are borrowed rather than released. */
+  private sceneryCoarseCrown(near:THREE.BufferGeometry,tree:Tree){
+    const visual=treeVisual(tree);
+    const borrowed=this.shapeTemplates.get(`${visual.key}-true`);
+    if(!tree.woodland)throw new Error('Local scenic crown requires a camp tree form');
+    const source=borrowed??makeCampTreeShape(tree.woodland,visual.seed,true);
+    const owned=new Set<THREE.BufferGeometry|THREE.Material>();
+    if(!borrowed)source.traverse(o=>{
+      if(!(o instanceof THREE.Mesh))return;
+      owned.add(o.geometry);
+      for(const material of Array.isArray(o.material)?o.material:[o.material])owned.add(material);
     });
+    let packed:THREE.BufferGeometry|undefined;
+    try{
+      packed=this.packTreeGeometry(tree.kind,true,tree,true,source);
+      return createSceneryCrownLodGeometry(near,packed);
+    }finally{
+      packed?.dispose();
+      for(const resource of owned)resource.dispose();
+    }
   }
   createForest(trees: Tree[],streaming=false) {
     // The visible roster also feeds canopy occlusion; bridge-cleared scenery cannot leave a shadow.
@@ -284,7 +314,7 @@ export class Models {
         let crownLod:ForestCrownLodTemplates|undefined;
         if(localScenery&&streaming){
           const coarse=this.r.geometry(`scenery-crown-lod-${key}`,()=>
-            createSceneryCrownLodGeometry(geometry,this.treeGeometry(kind,true,members[0],true)));
+            this.sceneryCoarseCrown(geometry,members[0]));
           geometry.computeBoundingSphere();
           crownLod={near:geometry,coarse,bounds:geometry.boundingSphere!.clone().union(coarse.boundingSphere!)};
         }

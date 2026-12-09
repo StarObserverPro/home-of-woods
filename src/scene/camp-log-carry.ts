@@ -61,6 +61,11 @@ export function createCampLogCarry(r:Resources,player:THREE.Group,standardRig:TH
   let mesh:ReturnType<typeof createCampLog>|null=null,modelKey='';
   let transfer:LogTransfer|null=null,progress=1;
   let recorded:ReturnType<typeof info>|null=null;
+  function contactWeight(active:LogTransfer|null){
+    if(active?.kind==='raise')return ramp(progress,.13,.40);
+    if(active)return 1-ramp(progress,active.kind==='rack'?.81:.66,active.kind==='rack'?.96:.92);
+    return 1;
+  }
   function info(stack:InventoryStack,stage:string,grips:ReturnType<typeof hands.stats>){
     const {length,radius}=woodShape(stack);
     return {stage,progress:stage==='shoulder'?1:progress,length,radius,grips,
@@ -110,6 +115,9 @@ export function createCampLogCarry(r:Resources,player:THREE.Group,standardRig:TH
     maskGround:()=>transfer?.kind==='lower'?transfer.target:null,
     maskRack:()=>transfer?.kind==='rack'?transfer.target:null,
     action:()=>transfer?{id:`camp-log-${transfer.kind}-${transfer.started}`,seconds:progress*time[transfer.kind],duration:time[transfer.kind]}:null,
+    handWeight(inventory:InventoryState){
+      return transfer||inventory.stacks.some(stack=>campLog(stack)&&isCarried(stack))?contactWeight(transfer):0;
+    },
     groundPose(slots:Slots):CampLogGroundPose|null{
       if(!transfer)return null;
       if(transfer.kind==='rack'){
@@ -137,16 +145,15 @@ export function createCampLogCarry(r:Resources,player:THREE.Group,standardRig:TH
       const stack=active?.stack??carried;
       if(!stack)return;
       const shoulderPose=shoulderAt(stack);
-      let stage='shoulder',weight=1;
+      let stage='shoulder';
+      const weight=contactWeight(active);
       if(active?.kind==='raise'&&active.from){
         blend(active.from,shoulderPose,ramp(progress,.43,.86));stage='raise';
-        weight=ramp(progress,.13,.40);
       }else if(active?.target){
         const end=active.kind==='lower'?slots.ground(active.target):slots.rack(active.target);
         if(!end)return;
         const rack=active.kind==='rack';
         blend(shoulderPose,end,rack?ramp(progress,.39,.79):ramp(progress,.12,.76));stage=active.kind;
-        weight=1-ramp(progress,rack?.81:.66,rack?.96:.92);
       }else result.copy(shoulderPose);
       const model=build(stack);
       model.matrix.copy(result);group.visible=true;

@@ -9,6 +9,7 @@ const manifest = JSON.parse(
 assert.equal(manifest.assets.filter(a=>a.batchId==='HOW-M0-R3').length, 5);
 assert.equal(manifest.assets.filter(a=>a.batchId==='HOW-GATHERING-1').length, 2);
 assert.equal(manifest.assets.filter(a=>a.batchId==='HOW-CHARACTERS-1').length, 4);
+assert.equal(manifest.assets.filter(a=>a.batchId==='HOW-ONLINE-WORKER-1').length, 2);
 assert.deepEqual(manifest.assets.filter(a=>a.batchId==='HOW-WILDLIFE-PHASE1').map(a=>a.assetId), ['how-wildlife-squirrel']);
 assert.deepEqual(manifest.assets.filter(a=>a.batchId==='HOW-WILDLIFE-FOX').map(a=>a.assetId), ['how-wildlife-fox']);
 assert.equal(manifest.assets.some(a=>a.assetId==='how-wildlife-hare'), false, 'retired hare is not shipped');
@@ -23,8 +24,9 @@ const rows=(worldData.max-worldData.min)/worldData.step+1;
 assert.equal(worldData.heights.length,rows*rows,'complete surface grid');
 assert.ok(worldData.heights.every(Number.isFinite),'finite terrain heights');
 const listed = new Set();
+const workerBindings = new Map();
 for (const asset of manifest.assets) {
-  assert.match(asset.file, /^public\/assets\/(m0|gathering|characters|wildlife|merchant|camp)\/[a-z-]+\.glb$/);
+  assert.match(asset.file, /^public\/assets\/(m0|gathering|characters|wildlife|merchant|camp)\/[a-z0-9-]+\.glb$/);
   assert.ok(!listed.has(asset.file));
   listed.add(asset.file);
   const bytes = await readFile(new URL(asset.file, root));
@@ -41,12 +43,43 @@ for (const asset of manifest.assets) {
   );
   for (const entry of [...(gltf.buffers || []), ...(gltf.images || [])])
     assert.ok(!entry.uri, "GLB must be self-contained");
-  for (const material of gltf.materials || [])
+  // Keep the user-selected GLB byte-for-byte. Its imported texture factors are
+  // mapped to the J01 surface profiles at runtime; the real-model surface test
+  // checks every converted material. Existing normalized assets retain this gate.
+  for (const material of asset.assetId==='how-character-j01'?[]:gltf.materials || [])
     assert.equal(
       material.pbrMetallicRoughness?.metallicFactor ?? 1,
       0,
       "nonmetallic palette",
     );
+  if(asset.batchId==='HOW-ONLINE-WORKER-1'){
+    const notice=await readFile(new URL(asset.license.evidence,root),'utf8');
+    assert.ok(notice.includes(asset.sha256),'worker notice identifies the exact shipped file');
+    assert.notEqual(asset.license.id,'CC0-1.0','supplied model and CMU motion retain their own rights');
+    for(const source of asset.source.files??[])assert.equal(
+      createHash('sha256').update(await readFile(new URL(source.file,root))).digest('hex'),source.sha256,
+      'production locomotion matches the reviewed source bytes',
+    );
+    const metadata=gltf.scenes[gltf.scene??0].extras;
+    assert.equal(metadata.fitBind,asset.metrics.fitBind,'recorded worker binding');
+    workerBindings.set(asset.assetId,metadata.fitBind);
+    if(asset.assetId==='how-character-j01'){
+      assert.equal(metadata.wardrobeFit,'j01.fit/3');
+      assert.equal(gltf.skins.length,1);assert.equal(gltf.skins[0].joints.length,50);
+      assert.equal(gltf.images.length,19);
+      assert.ok(gltf.images.every(image=>image.bufferView!==undefined&&image.mimeType==='image/png'));
+      const parts=new Set(gltf.nodes.map(node=>node.extras?.j01Part).filter(Boolean));
+      for(const part of ['shirt-indigo','shirt-canvas','trousers','under-top','under-legs','face','blink-atlas','boots','wrist','beret','hair','hair-tucked'])
+        assert.ok(parts.has(part),'required worker surface: '+part);
+      assert.ok(gltf.nodes.filter(node=>node.mesh!==undefined).every(node=>parts.has(node.extras?.j01Part)),
+        'each worker mesh has a declared surface/wardrobe owner');
+    }else{
+      assert.equal(asset.assetId,'how-character-j01-locomotion');
+      assert.equal(gltf.meshes?.length??0,0);assert.equal(gltf.images?.length??0,0);
+      assert.deepEqual(gltf.animations.map(animation=>animation.name).sort(),asset.metrics.clips.slice().sort());
+      for(const gait of ['stand','walk','run'])assert.ok(gltf.animations.some(animation=>animation.name===metadata.j01Gait.clips[gait].name));
+    }
+  }
   if (asset.license.id === "CC0-1.0") {
     assert.match(
       await readFile(new URL(asset.license.evidence, root), "utf8"),
@@ -137,12 +170,14 @@ for (const asset of manifest.assets) {
     }
   }
 }
+assert.equal(workerBindings.get('how-character-j01'),workerBindings.get('how-character-j01-locomotion'),
+  'the published worker and locomotion share the same fitted skeleton');
 for(const folder of ['m0','gathering','characters','wildlife','merchant','camp']) assert.deepEqual(
   (await readdir(new URL(`public/assets/${folder}/`, root))).sort(),
   [...listed].filter(p=>p.startsWith(`public/assets/${folder}/`)).map((path) => path.split("/").at(-1)).sort(),
 );
 console.log(
-  `Verified ${listed.size} registered GLBs and terrain data: hashes, source licenses, embedded resources, nonmetallic palette, legacy pivots, skinned characters and complete finite surface grid.`,
+  `Verified ${listed.size} registered GLBs and terrain data: hashes, source licenses, embedded resources, normalized palettes and fitted worker bindings, legacy pivots, skinned characters and complete finite surface grid.`,
 );
 const uiFiles=new Set();
 for(const [revision,icons] of [[1,ART_ICONS],[3,NEW_ART_ICONS]]){

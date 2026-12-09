@@ -132,16 +132,15 @@ async function fresh(kind,viewport){
   report.flows.push({name:phase,fixture,viewport,model:s.characters.model,checks:[]});
   return report.flows.at(-1);
 }
-async function readHeldCamera(hold,viewport){
-  const outsideFrames=(await stats()).sceneSpace.outsideFrames;
-  await page.evaluate(()=>window.__HOW_RENDER_REVIEW__.set({}));
-  // The renderer publishes through React. Wait for this held draw to reach the
-  // diagnostic DOM before comparing poses, even when a handoff is in progress.
-  await wait(({outsideFrames,frames,width,height})=>{
-    const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
-    return s.sceneSpace.outsideFrames>outsideFrames&&s.loop.mode==='stopped'&&s.loop.frames===frames&&
-      s.canvas.width===Math.round(width*devicePixelRatio)&&s.canvas.height===Math.round(height*devicePixelRatio);
-  },{outsideFrames,frames:hold.held.loop.frames,...viewport});
+async function heldCamera(){
+  const result=await page.evaluate(()=>{
+    const previous=JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outsideFrames;
+    return {previous,pose:window.__HOW_RENDER_REVIEW__.set({})};
+  });
+  if(result.pose)return result.pose;
+  // Candidate verification scripts also run against older baseline worktrees.
+  // Their inspect hook returns void; wait for the zero-dt render publication.
+  await wait(previous=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outsideFrames>previous,result.previous,10000);
   return camera(await stats());
 }
 async function resizeHeld(viewport){
@@ -151,12 +150,14 @@ async function resizeHeld(viewport){
   const hold=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.begin());
   let before,after,release;
   try{
-    before=await readHeldCamera(hold,from);
+    // Runtime diagnostic publication is throttled during normal play. Refresh
+    // it while held so these two poses describe the actual resize, not two RAFs.
+    before=await heldCamera();
     await page.setViewportSize(viewport);
     await wait(({selector,width,height})=>{const canvas=document.querySelector(selector);
       return canvas?.width===Math.round(width*devicePixelRatio)&&canvas?.height===Math.round(height*devicePixelRatio);
     },{selector:canvas,...viewport});
-    after=await readHeldCamera(hold,viewport);
+    after=await heldCamera();
     report.resizeChecks.push({phase,from,to:viewport,before,after,
       worldSha256:hash(hold.before.world),frames:hold.held.loop.frames});
     for(const key of ['position','target'])assert.ok(Math.hypot(...before[key].map((value,index)=>value-after[key][index]))<.002,'Held same-aspect resize preserves '+key);

@@ -923,7 +923,7 @@ export async function createRuntime(
     }>};
     __HOW_ADVANCE_SIMULATION__?:(seconds:number)=>void;
     __HOW_CAPTURE_HOLD__?:ReturnType<typeof createCaptureHoldInspection>;
-    __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;cabinSurface?:CabinSurfaceDebug;ground?:GroundDebugMode})=>void};
+    __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;cabinSurface?:CabinSurfaceDebug;ground?:GroundDebugMode})=>ReturnType<typeof view.stats>['sceneSpace']['outdoorCamera']};
     __HOW_FOX_REVIEW__?:{sample:(pose:FoxReviewPose)=>void};
     __HOW_CHARACTER_REVIEW__?:{sample:(pose:{seconds:number})=>void};
     __HOW_WATER_REVIEW__?:{sample:(pose:{seconds:number;mode:CreekDebugMode})=>void};
@@ -991,6 +991,8 @@ export async function createRuntime(
         setGroundDebugMode(modes.ground);
       }
       view.render(state,0,0,false);publishSnapshot();
+      // The inspect caller needs this rendered camera, not a React snapshot queued for publication.
+      return view.stats().sceneSpace.outdoorCamera;
     }};
     inspectionWindow.__HOW_RENDER_REVIEW__=renderInspection;
   }

@@ -42,6 +42,18 @@ export class Resources {
     this.released.add(resource);
     resource.dispose();
   }
+  /** CPU backing-store capacity, deduplicated by buffer identity. This is
+   * deliberately a pull diagnostic, not a per-frame scan or GPU memory claim. */
+  geometryBufferBytes() {
+    const buffers=new Set<ArrayBufferLike>(),geometries=new Set<THREE.BufferGeometry>(this.geometries.values());
+    for(const resource of this.extra)if(resource instanceof THREE.BufferGeometry)geometries.add(resource);
+    for(const geometry of geometries){
+      const attributes=[...Object.values(geometry.attributes),...Object.values(geometry.morphAttributes).flat()];
+      if(geometry.index)attributes.push(geometry.index);
+      for(const attribute of attributes)buffers.add(attribute.array.buffer);
+    }
+    return Array.from(buffers).reduce((sum,buffer)=>sum+buffer.byteLength,0);
+  }
   stats() {
     return {
       geometries: this.geometries.size,

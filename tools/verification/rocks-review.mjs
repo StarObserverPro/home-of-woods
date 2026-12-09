@@ -22,6 +22,8 @@ const turnView = process.env.ROCK_REVIEW_TURN_VIEW ?? 'rocksCamp';
 const groundView = process.env.ROCK_REVIEW_GROUND_VIEW;
 const scaleView = process.env.ROCK_REVIEW_SCALE_VIEW;
 const scaleSteps = Number(process.env.ROCK_REVIEW_SCALE_STEPS ?? 3);
+const characterFixtureMode = process.env.ROCK_REVIEW_J01_FIXTURE ?? null;
+assert.ok([null, 'local', 'published'].includes(characterFixtureMode), 'Unknown J01 fixture entry');
 assert.ok(Number.isInteger(scaleSteps) && scaleSteps >= 1 && scaleSteps <= 8,
   'Scale review steps must be an integer between 1 and 8');
 // Optional subject-specific bookmarks share the real scene inspector. The same
@@ -51,18 +53,74 @@ const report = {
     'Scene bookmarks, close/open inspectors and camera turns are selected through the real UI. Capture hold checks world, fixed-step remainder and inputs.',
     'The adjacent-view sequence samples paused camera turns; it cannot establish continuous temporal shimmer or physical mobile GPU performance.',
     'SwiftShader and a phone viewport provide functional WebGL evidence. CPU frame time is not GPU time.',
-    'The public checkout can use the shipped KayKit fallback when optional private characters are absent; the actual model is recorded.',
+    characterFixtureMode
+      ? 'Both revisions must load the same admitted J01 model and motion bytes through their existing entries. This is an integration comparison: #64 rig/skin changes remain, so whole-frame submission differences do not isolate forest performance.'
+      : 'The public checkout can use the shipped KayKit fallback when optional private characters are absent; the actual model is recorded.',
     'Every PNG must still be inspected for composition, visible count, scale and ground contact.',
   ],
   flows: [], frames: [], holds: [], errors: [], warnings: [], failedRequests: [], optionalAssets: [],
 };
 let server, browser, context, page, flow, phase = 'startup', serverLog = '', serverError;
+let characterAssets = [];
+const characterChecks = new WeakMap();
 const state = () => page.evaluate(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current);
 const button = name => page.getByRole('button', { name, exact: true });
 const actualPreset = preset => flow.name === 'phone' ? phonePresetOverrides[preset] ?? preset : preset;
 const waitState = (fn, arg, timeout = 120000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
 async function checkpoint() { report.phase = phase; await fs.writeFile(path.join(out, 'report.json'), JSON.stringify(report, null, 2)); }
 async function step(name) { phase = name; console.log('ROCK_PHASE', name); await checkpoint(); }
+
+async function prepareCharacterFixture() {
+  if (!characterFixtureMode) return;
+  // The candidate's admitted assets are shared inputs, not replacement baseline code.
+  const manifest = JSON.parse(await fs.readFile(path.join(toolRoot, 'public/assets/manifest.json'), 'utf8'));
+  const specs = [
+    {assetId: 'how-character-j01', file: 'public/assets/characters/j01.glb',
+      url: characterFixtureMode === 'local' ? '/__local-character/j01.glb' : '/assets/characters/j01.glb'},
+    {assetId: 'how-character-j01-locomotion', file: 'public/assets/characters/j01-locomotion.glb',
+      url: characterFixtureMode === 'local' ? '/sources/np120/j01-locomotion.glb' : '/assets/characters/j01-locomotion.glb'},
+  ];
+  characterAssets = await Promise.all(specs.map(async spec => {
+    const asset = manifest.assets.find(asset => asset.assetId === spec.assetId);
+    assert.ok(asset, spec.assetId + ': admitted manifest entry');
+    assert.equal(asset.file, spec.file); assert.equal(asset.role, 'runtime'); assert.equal(asset.status, 'integrated');
+    const bytes = await fs.readFile(path.join(toolRoot, spec.file));
+    assert.equal(bytes.length, asset.bytes, spec.assetId + ': admitted byte length');
+    assert.equal(digest(bytes), asset.sha256, spec.assetId + ': admitted SHA-256');
+    return {...spec, bytes: asset.bytes, sha256: asset.sha256};
+  }));
+  // Routes differ between the old development entry and the published entry;
+  // their canonical byte contract is identical and is checked by the pairer.
+  report.inputs.characterAssets = characterAssets.map(({assetId, bytes, sha256}) => ({assetId, bytes, sha256}));
+  report.characterFixture = {mode: characterFixtureMode, expectedModel: 'J01 林工',
+    comparisonScope: 'Integration with identical admitted character assets; actor rig/skin implementations may differ. Whole-frame deltas are not isolated forest gains.',
+    assets: characterAssets};
+}
+
+function assertCharacterFixture(s) {
+  if (!characterFixtureMode) return;
+  assert.equal(s.characters.model, 'J01 林工', 'The admitted worker must be visible in both revisions');
+  assert.ok(s.characters.localPlayer?.stride, 'The fitted native locomotion must be active in both revisions');
+}
+
+async function checkCharacterResponse(response, asset, observed) {
+  assert.equal(response.status(), 200, asset.assetId + ': actual loader response');
+  const bytes = await response.body(), sha256 = digest(bytes);
+  assert.equal(bytes.length, asset.bytes, asset.assetId + ': actual response byte length');
+  assert.equal(sha256, asset.sha256, asset.assetId + ': actual response SHA-256');
+  observed.characterFixture.responses.push({assetId: asset.assetId, url: response.url(), bytes: bytes.length, sha256});
+}
+
+async function verifyCharacterFixture(s) {
+  if (!characterFixtureMode) return;
+  await Promise.all(characterChecks.get(flow));
+  assert.deepEqual(flow.characterFixture.errors, [], 'Character response validation must finish successfully');
+  for (const asset of characterAssets) assert.ok(flow.characterFixture.responses.some(response => response.assetId === asset.assetId),
+    asset.assetId + ': the real game must request the admitted asset');
+  assertCharacterFixture(s);
+  flow.characterFixture.model = s.characters.model;
+  flow.characterFixture.nativeStride = s.characters.localPlayer.stride;
+}
 
 async function startServer() {
   if (!process.env.ROCK_REVIEW_ORIGIN) {
@@ -97,6 +155,13 @@ function observe() {
   });
   page.on('response', response => {
     if (!response.url().startsWith(origin)) return;
+    const asset = characterAssets.find(asset => new URL(response.url()).pathname === asset.url);
+    if (asset) {
+      const responsePhase = phase;
+      characterChecks.get(observed).push(checkCharacterResponse(response, asset, observed).catch(error => {
+        observed.characterFixture.errors.push({phase: responsePhase, message: String(error)});
+      }));
+    }
     if (optionalLocalCharacter(response.url()) && [204, 404].includes(response.status())) { report.optionalAssets.push({ url: response.url(), status: response.status() }); return; }
     if (response.status() >= 400) report.failedRequests.push({ phase, url: response.url(), status: response.status() });
   });
@@ -104,6 +169,8 @@ function observe() {
 
 async function fresh(viewport) {
   flow = { name: viewport.width < 600 ? 'phone' : 'desktop', viewport, checks: [] }; report.flows.push(flow);
+  if (characterFixtureMode) flow.characterFixture = {responses: [], errors: []};
+  characterChecks.set(flow, []);
   await step(flow.name + ': starter save');
   context = await browser.newContext({ viewport: { width: 160, height: 120 }, deviceScaleFactor: 1,
     hasTouch: flow.name === 'phone', isMobile: flow.name === 'phone' });
@@ -143,6 +210,7 @@ async function fresh(viewport) {
   console.log('ROCK_READY', flow.name);
   const initial = await state();
   assert.equal(initial.seed, report.inputs.seed); assert.equal(initial.gameTime, 0); assert.equal(initial.appearance.hour, 14);
+  await verifyCharacterFixture(initial);
   flow.model = initial.characters.model; flow.initialWorldSha256 = digest(JSON.stringify(initial.worldState));
   // The loader remains paused; selecting a real scene bookmark borrows that same renderer.
   await page.locator('.game-entry').waitFor({state: 'hidden', timeout: 90000});
@@ -238,6 +306,7 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
     const s = await state();
     if (modes.ground) assert.equal(s.groundSurfaces?.mode, modes.ground, 'The requested ground diagnostic is active');
     assert.equal(s.seed, report.inputs.seed); assert.equal(s.shaderErrors, 0); assert.equal(s.contextLost, false);
+    assertCharacterFixture(s);
     assert.equal(s.gameTime, report.inputs.gameTime, 'Every visual comparison uses the same time-zero starter state');
     assert.equal(digest(JSON.stringify(s.worldState)), flow.initialWorldSha256, 'Camera and post-process inspection do not change the world');
     assert.equal(s.sceneSpace.active, 'outdoor'); assert.ok(s.drawCalls > 0 && s.triangles > 0);
@@ -367,6 +436,7 @@ async function movementSmoke() {
 
 await fs.mkdir(out, { recursive: true });
 try {
+  await prepareCharacterFixture();
   await startServer();
   browser = await chromium.launch({ headless: true,
     ...(process.env.HOW_BROWSER_EXECUTABLE ? { executablePath: process.env.HOW_BROWSER_EXECUTABLE } : {}),
@@ -380,6 +450,7 @@ try {
       const {reviewEnvironmentAudio} = await import('./environment-audio-browser.mjs');
       flow.environmentAudio = await reviewEnvironmentAudio({page, context, out, name:flow.name, viewport});
     }
+    if (characterFixtureMode) await verifyCharacterFixture(await state());
     assert.deepEqual(report.errors, []); assert.deepEqual(report.failedRequests, []);
     flow.status = 'passed'; flow.closing = true; await context.close(); context = null; page = null;
   }

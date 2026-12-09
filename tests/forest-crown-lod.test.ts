@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {Models} from '../src/scene/models.ts';
 import {Resources} from '../src/scene/resources.ts';
 import {makeTrees} from '../src/world/layout.ts';
+import {treeVisual} from '../src/world/tree-appearance.ts';
 import type {Tree} from '../src/world/layout.ts';
 import {createState} from '../src/domain/state.ts';
 import {createForestViewPlanner,projectedTreeDiameter} from '../src/scene/forest-view-plan.ts';
@@ -149,4 +150,26 @@ test('normal maximum overview selects real coarse crowns with conserved tree ide
     for(let i=0;i<10;i++)controller.update(planner.plan({camera,state,shadowCamera:shadow,viewport,guard:5}));
     assert.equal(controller.stats().switches,switches);assert.deepEqual(f.resources.stats(),allocation);
   }
+});
+
+// Reconstruct the old eager caches using the same real roster. The drawable
+// coarse templates already exist and their geometry is not altered by this comparison.
+test('coarse scenic construction does not retain full distant source and merged buffers',t=>{
+  const f=production();t.after(()=>f.dispose());
+  const batches=f.forest.sceneryBatches.filter(batch=>batch.crownLod);
+  assert.equal(batches.length,9);
+  const before=f.resources.geometryBufferBytes(),counts=f.resources.stats();
+  const coarse=batches.map(batch=>batch.crownLod!.coarse);
+  for(const batch of batches){
+    const tree=batch.members[0],key=treeVisual(tree).key+'-true';
+    assert.ok(!f.models.shapeTemplates.has(key),'unconsumed distant camp source must not remain cached');
+    const far=f.models.treeGeometry(tree.kind,true,tree,true);
+    assert.ok(f.models.shapeTemplates.has(key));
+    assert.ok(far.getAttribute('position').count>0);
+  }
+  const eager=f.resources.geometryBufferBytes(),eagerCounts=f.resources.stats();
+  assert.equal(eagerCounts.geometries-counts.geometries,batches.length);
+  assert.ok(eager-before>2*1024*1024,'removing the nine duplicate sources/merged trees saves material CPU geometry storage');
+  assert.deepEqual(batches.map(batch=>batch.crownLod!.coarse),coarse,'reference construction does not replace the drawable coarse template');
+  console.log('SCENIC_CROWN_CACHE',JSON.stringify({retainedBytes:before,eagerBytes:eager,savedBytes:eager-before,retainedGeometryCache:counts.geometries,eagerGeometryCache:eagerCounts.geometries}));
 });

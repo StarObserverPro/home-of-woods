@@ -3,21 +3,32 @@ on:
   pull_request:
     paths:
       - 'src/content/character-*.ts'
+      - 'src/content/characters.ts'
       - 'src/content/assets.ts'
       - 'src/scene/character*.ts'
       - 'src/scene/wardrobe-visual.ts'
       - 'src/scene/expedition-actor.ts'
-      - 'src/scene/j01-player.ts'
-      - 'src/scene/j01-boot-surface.ts'
+      - 'src/scene/j01-*.ts'
+      - 'src/scene/local-character-model.ts'
+      - 'src/scene/models.ts'
+      - 'src/scene/seated-pose.ts'
+      - 'src/scene/camp-log-carry.ts'
       - 'src/scene/neighbour.ts'
       - 'src/scene/villagers.ts'
       - 'tests/character-*.test.ts'
+      - 'tests/local-character-*.ts'
+      - 'tests/online-character-loading.test.ts'
+      - 'tests/entry-models.test.ts'
+      - 'tests/model-loading-failure.test.ts'
+      - 'tests/seated-skin-contact.test.ts'
       - 'tests/wardrobe.test.ts'
       - 'tests/forest-expedition-work-contact.test.ts'
       - 'public/assets/characters/**'
+      - 'sources/np120/j01-locomotion.glb'
       - 'public/assets/manifest.json'
       - 'public/assets/licenses/**'
       - 'tools/verification/character-browser.mjs'
+      - 'tools/verification/local-character-rig-audit.mjs'
       - 'tools/verification/character-surfaces-browser.mjs'
       - 'tools/verification/character-material-browser.mjs'
       - 'tools/verification/character-material-fixture.ts'
@@ -29,10 +40,14 @@ permissions:
 concurrency:
   group: character-review-${{ github.ref }}
   cancel-in-progress: true
+env:
+  J01_MODEL_PATH: ${{ github.workspace }}/public/assets/characters/j01.glb
+  J01_SURFACE_ASSET: ${{ github.workspace }}/public/assets/characters/j01.glb
+  CHARACTER_EXPECT_MODEL: J01 林工
 jobs:
-  characters:
+  contracts:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,10 +59,68 @@ jobs:
       - run: npm ci
       - name: Check existing characters and motion ownership
         run: |
+          test -s public/assets/characters/j01.glb
+          test -s public/assets/characters/j01-locomotion.glb
           npm run verify:assets
           npx tsc --noEmit -p sandbox/j01-wardrobe/tsconfig.json
-          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts
-      - run: npm run build
+          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts tests/local-character-*.test.ts tests/online-character-loading.test.ts tests/entry-models.test.ts tests/model-loading-failure.test.ts tests/seated-skin-contact.test.ts
+          node --check tools/verification/local-character-rig-audit.mjs
+          node --check tools/verification/character-browser.mjs
+  review:
+    name: character-${{ matrix.suite }}
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: production
+            command: verify:character-browser
+            mode: production
+            viewport: all
+            limit: 10m
+            evidence: /tmp/how-character-production
+            artifact: character-production-evidence
+          - suite: desktop
+            command: verify:character-browser
+            mode: inspection
+            viewport: desktop
+            limit: 20m
+            evidence: /tmp/how-character-desktop
+            artifact: character-review-desktop
+          - suite: mobile
+            command: verify:character-browser
+            mode: inspection
+            viewport: mobile
+            limit: 15m
+            evidence: /tmp/how-character-mobile
+            artifact: character-review-mobile
+          - suite: surfaces
+            command: verify:character-surfaces
+            mode: inspection
+            viewport: all
+            limit: 20m
+            evidence: /tmp/how-character-surfaces
+            artifact: character-surface-evidence
+          - suite: materials
+            command: verify:character-materials
+            mode: inspection
+            viewport: all
+            limit: 20m
+            evidence: /tmp/how-character-materials
+            artifact: character-material-evidence
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - name: Build production assets
+        run: npm run build
       - name: Use the runner browser and install Chinese fonts
         timeout-minutes: 5
         run: |
@@ -61,34 +134,36 @@ jobs:
           if [[ -z "$(fc-list :lang=zh -f '%{family}')" ]]; then
             sudo apt-get install -y -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 fonts-noto-cjk
           fi
-      - name: Review desktop and mobile characters and equipment in the main game
-        run: npm run verify:character-browser
+      - name: Capture ${{ matrix.suite }} evidence
+        timeout-minutes: 22
+        run: timeout --signal=TERM --kill-after=10s ${{ matrix.limit }} npm run ${{ matrix.command }}
         env:
           SOURCE_REVISION: ${{ github.sha }}
-          CHARACTER_EVIDENCE_DIR: /tmp/how-character-evidence
-      - name: Keep actual frames and runtime findings
+          CHARACTER_REVIEW_MODE: ${{ matrix.mode }}
+          CHARACTER_REVIEW_VIEWPORT: ${{ matrix.viewport }}
+          CHARACTER_EVIDENCE_DIR: ${{ matrix.evidence }}
+          CHARACTER_SURFACES_EVIDENCE_DIR: ${{ matrix.evidence }}
+          CHARACTER_MATERIAL_EVIDENCE_DIR: ${{ matrix.evidence }}
+      - name: Keep this suite's frames and runtime findings immediately
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: character-review-evidence
-          path: /tmp/how-character-evidence/
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.evidence }}/
           if-no-files-found: warn
           retention-days: 14
-      - name: Check clothing combinations and material diagnostics
+  # Keep the original aggregate check: a passing contract job alone is not a
+  # passing character review, and one failed suite must not cancel the others.
+  characters:
+    needs: [contracts, review]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require all original character checks
         run: |
-          npm run verify:character-surfaces
-          npm run verify:character-materials
+          test "$CONTRACTS_RESULT" = success
+          test "$REVIEW_RESULT" = success
         env:
-          SOURCE_REVISION: ${{ github.sha }}
-          CHARACTER_SURFACES_EVIDENCE_DIR: /tmp/how-character-surfaces
-          CHARACTER_MATERIAL_EVIDENCE_DIR: /tmp/how-character-materials
-      - name: Keep clothing frames and channel diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: character-surface-evidence
-          path: |
-            /tmp/how-character-surfaces/
-            /tmp/how-character-materials/
-          if-no-files-found: warn
-          retention-days: 14
+          CONTRACTS_RESULT: ${{ needs.contracts.result }}
+          REVIEW_RESULT: ${{ needs.review.result }}

@@ -9,6 +9,7 @@ import type {InventoryState} from '../domain/inventory.ts';
 import type {Resources} from './resources.ts';
 import {createFootContactAnchors} from './lighting/foot-contact-anchors.ts';
 import {createJ01Player} from './j01-player.ts';
+import type {FreeHands} from './j01-hands.ts';
 import {createRangerFooting} from './ranger-footing.ts';
 import {createWardrobeVisual} from './wardrobe-visual.ts';
 import {createCharacterWardrobe} from './character-wardrobe.ts';
@@ -40,12 +41,11 @@ function ownModel(owner:Resources,asset:GLTF){
   return asset;
 }
 
-/** Use the same admitted local player and authored motion as the camp, with KayKit as fallback. */
+/** Use the same published player and authored motion as the camp; KayKit remains the action driver. */
 export async function createExpeditionActor(owner:Resources,appearance?:ExpeditionAppearance){
   const loader = new GLTFLoader();
   const get=(url:string)=>loader.loadAsync(url).then(asset=>ownModel(owner,asset));
-  const local=loadLocalCharacter(loader,LOCAL_PLAYER.model).then(asset=>asset&&ownModel(owner,asset))
-    .catch(error=>{console.warn('Local expedition character unavailable',error);return null;});
+  const local=loadLocalCharacter(loader,LOCAL_PLAYER.model).then(asset=>asset&&ownModel(owner,asset));
   const [player,motions,mushrooms,branches,j01,fieldPack,fieldScarf]=await Promise.all([
     get('/assets/characters/player.glb'),get('/assets/characters/motions.glb'),
     get('/assets/gathering/mushrooms.glb'),get('/assets/gathering/branches.glb'),local,
@@ -69,6 +69,7 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
   },root,[body]):null;
   const local=configured?.walkSpeed&&configured?.runSpeed?configured:null;
   if(configured&&!local)configured.dispose();
+  if(asset&&!local)throw new Error('J01 character cannot initialize its fitted locomotion');
   const walkSpeed=local?.walkSpeed??3.8,runSpeed=local?.runSpeed??6.08;
   const reducedMotion=appearance?.reducedMotion??globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
   const footing=local?null:createRangerFooting(root,body);
@@ -157,8 +158,12 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
       seconds+=dt;
       if(local){
         const sample=gathering?undefined:{mode:moving?(running?'run':'walk'):'idle',distance,seconds:dt,reset:first,groundAt:view.groundAt} as const;
+        const freeHands:FreeHands|undefined=work?{
+          l:1-THREE.MathUtils.clamp(work.hands.l?.weight??work.groundReach??0,0,1),
+          r:1-THREE.MathUtils.clamp(work.hands.r?.weight??0,0,1),
+        }:view.carryingWood?{l:0,r:0}:undefined;
         local.present(body,null,!gathering&&!moving,seconds,reducedMotion,false,gathering&&!work,!view.carryingWood&&!work,sample,
-          gathering?{kind:'crouch',groundAt:view.groundAt,lift:0,groundReach:work?.groundReach}:undefined);
+          gathering?{kind:'crouch',groundAt:view.groundAt,lift:0,groundReach:work?.groundReach}:undefined,1,freeHands);
       }else{
         motion=moving||gathering?1:Math.max(0,motion-dt/.16);
         footing?.place(view.groundAt,motion);

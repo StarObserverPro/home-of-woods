@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {MOVEMENT,PATH,START,WORLD} from '../src/content/world.ts';
+import {CARRY_RULES} from '../src/content/carrying.ts';
+import {LOCAL_PLAYER} from '../src/content/characters.ts';
+import {WOODCRAFT} from '../src/content/woodcraft.ts';
 import {CREEK_BRIDGE} from '../src/content/regions.ts';
-import {canStand,canWalkSegment,findPath,navigationGridPoint,planNavigation} from '../src/domain/navigation.ts';
+import {canStand,canWalkSegment,findPath,move,navigationGridPoint,planNavigation} from '../src/domain/navigation.ts';
+import {movementOffset,routeSteering} from '../src/domain/movement.ts';
+import {createRouteProgressTracker} from '../src/domain/route-progress.ts';
+import {forestryColliders} from '../src/domain/forestry.ts';
+import {workstationColliders,furnitureColliders} from '../src/domain/furniture-placement.ts';
+import {seatingColliders} from '../src/domain/housing.ts';
 import {makeTrees,makeColliders} from '../src/world/layout.ts';
 import type {Collider} from '../src/world/layout.ts';
 import type {Point} from '../src/content/world.ts';
@@ -10,9 +19,10 @@ import {heightAt,riverX,slopeAt} from '../src/world/surface.ts';
 import {createLowerTrailGrader} from '../src/world/trail-grading.ts';
 import {buildClosedTerrain} from '../src/world/closed-terrain.ts';
 import {createTerrainSampler} from '../src/world/terrain-sampler.js';
-import {onBridge} from '../src/world/traversal.ts';
+import {onBridge,canTraverse,canTraverseSegment} from '../src/world/traversal.ts';
+import {travelAccess} from '../src/world/regions.ts';
 import type {TravelAccess} from '../src/world/regions.ts';
-import {createState} from '../src/domain/state.ts';
+import {createState,createStarterState} from '../src/domain/state.ts';
 import {createSaveContext} from '../src/domain/save-context.ts';
 import {prepareWorldSave,serializeWorldSave,validateWorldState} from '../src/domain/world-save.ts';
 
@@ -49,6 +59,73 @@ test('the real lower red trail has a continuous standing surface and a 2.5-unit 
   assert.equal(checked,588);assert.ok(maxSlope<.61);
   const plan=planNavigation(START,{x:-14,z:55},blockers);
   assert.equal(plan.status,'reachable');verifyEdges(START,plan.route,blockers);
+});
+
+test('triangle and slope-probe crossings reject the narrow bank that coarse route samples skip in both directions',()=>{
+  // These are the real terrain triangles, where each of slopeAt's four probe
+  // heights is affine between triangle crossings. The gradient norm is convex
+  // on each such interval; its endpoints, not fixed-distance samples, bound it.
+  const from={x:-31.5,z:43.5},to={x:-28.5,z:49.5};
+  const steps=Math.ceil(Math.hypot(to.x-from.x,to.z-from.z)/.12);
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    assert.equal(canTraverse(from.x+(to.x-from.x)*t,from.z+(to.z-from.z)*t),true,'the previous coarse samples miss this real band');
+  }
+  assert.ok(slopeAt(-29.394256505614237,47.711486988771526)>MOVEMENT.maxSlope);
+  for(const [a,b] of [[from,to],[to,from]]){
+    assert.equal(canStand(a,blockers),true);assert.equal(canStand(b,blockers),true);
+    assert.equal(canWalkSegment(a,b,blockers),false,'a reachable endpoint does not permit crossing the narrow steep terrain');
+  }
+  assert.equal(MOVEMENT.maxSlope,.9);
+});
+
+test('terrain endpoint checks remain finite and exact on grid edges, corners and coincident triangle diagonals',()=>{
+  const segments:[Point,Point][]=[
+    [{x:-36,z:2},{x:-32,z:2}], [{x:-34,z:0},{x:-34,z:4}],
+    [{x:-36,z:0},{x:-32,z:4}], [{x:-36,z:4},{x:-32,z:0}],
+    // One translated slopeAt probe lies exactly on a cell edge.
+    [{x:-34.3,z:0},{x:-34.3,z:4}], [{x:-34,z:2},{x:-34,z:2}],
+  ];
+  for(const [from,to] of segments)for(const [a,b] of [[from,to],[to,from]])assert.equal(canTraverseSegment(a,b),true);
+  const water={x:riverX(38),z:38};
+  assert.equal(canTraverseSegment(START,water),false);assert.equal(canTraverseSegment(water,START),false);
+  assert.equal(canTraverseSegment(START,{x:NaN,z:2}),false);
+  assert.equal(canTraverseSegment(START,{x:Number.MAX_VALUE,z:2}),false);
+  assert.equal(canTraverseSegment({x:-Number.MAX_VALUE,z:0},{x:Number.MAX_VALUE,z:0}),false);
+});
+
+test('published J01 and fallback walk/run speeds, including maximum load, reach the real clicked destination and recover from the former stall',async()=>{
+  const bytes=await readFile(new URL('../public'+LOCAL_PLAYER.locomotionUrl,import.meta.url));
+  const gltf=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString());
+  const gait=gltf.scenes[gltf.scene??0].extras.j01Gait;
+  const profiles=[{name:'published J01',walk:gait.walkSpeed,run:gait.runSpeed},
+    {name:'public fallback',walk:MOVEMENT.speed,run:MOVEMENT.speed*MOVEMENT.runMultiplier}];
+  const state=createStarterState(trees),byId=new Map(trees.map(tree=>[tree.id,tree])),access=travelAccess(state);
+  const active=[{id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2},
+    ...forestryColliders(blockers,byId,state.forestry,state.time),...workstationColliders(),...furnitureColliders(state),...seatingColliders()];
+  const clicked={x:-14.000003519487905,z:54.999993292513466},stalled={x:-29.408019534989307,z:47.683960930021385};
+  const before=JSON.stringify(state);
+  for(const [from,to] of [[START,clicked],[clicked,START],[stalled,clicked]]){
+    const plan=planNavigation(from,to,active,access);assert.equal(plan.status,'reachable');
+    for(const profile of profiles)for(const running of [false,true])for(const load of [1,CARRY_RULES.minSpeed]){
+      const label=JSON.stringify({profile:profile.name,running,load,from,to});
+      let player:Point={x:from.x,z:from.z};const route=plan.route.map(point=>({...point})),progress=createRouteProgressTracker();
+      const speed=(running?profile.run:profile.walk)*load;
+      const limit=Math.ceil(plan.distance/speed/MOVEMENT.fixedStep)+plan.route.length+5;
+      for(let frame=0;frame<limit&&route.length;frame++){
+        const steering=routeSteering(player,route);
+        const offset=movementOffset(steering.direction,load,running,MOVEMENT.fixedStep,steering.remainingDistance,profile.walk,profile.run);
+        const next=move(player,offset.x,offset.z,active,access);
+        assert.equal(canStand(next,active,undefined,access),true,label+': each real movement step remains legal');
+        const outcome=progress.observe(player,next,route,MOVEMENT.fixedStep);
+        assert.ok(outcome==='moving'||outcome==='arrived',label+': the validated static route does not stall or consume its retry');
+        player=next;
+      }
+      assert.equal(route.length,0,label+': complete within the route length and actual speed');
+      assert.ok(Math.hypot(player.x-to.x,player.z-to.z)<1e-8,label+': reach the exact click without injecting an endpoint');
+    }
+  }
+  assert.equal(JSON.stringify(state),before,'route checks do not alter inventory, clock, player state or terrain');
 });
 
 test('trail grading stays local to the lower path and preserves creek-centre vertices and water access',()=>{

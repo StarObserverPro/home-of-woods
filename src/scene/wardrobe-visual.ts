@@ -46,7 +46,7 @@ export function createWardrobeVisual(resources:Resources,body:THREE.Object3D,mod
   neck.add(scarf);appearance.set('player:neck',scarf);
 
   // Starter visuals are keyed by the equipped item definition, not by the occupied slot alone.
-  let previous:string|null=null,disposed=false;
+  let previous:string|null=null,disposed=false,backWorn=false,backStowed=false;
   function update(inventory:Pick<InventoryState,'instances'>,replaceStarterPack=false,top:WardrobeLook['top']='original'){
     if(disposed)return;
     const worn=new Map<string,string>();
@@ -63,10 +63,14 @@ export function createWardrobeVisual(resources:Resources,body:THREE.Object3D,mod
       if(item.slotId==='player:hands'){
         mounts?.setGloves(visible);
         for(const glove of gloves)glove.visible=visible;
-      }else { const model=appearance.get(item.slotId);if(model)model.visible=visible; }
+      }else {
+        const model=appearance.get(item.slotId);
+        if(item.slotId==='player:back')backWorn=visible;
+        if(model)model.visible=item.slotId==='player:back'?visible&&!backStowed:visible;
+      }
     }
   }
-  return {update,dispose(){
+  return {update,setBackpackStowed(value:boolean){if(disposed)return;backStowed=value;backpack.visible=backWorn&&!backStowed;},dispose(){
     if(disposed)return;disposed=true;
     for(const root of roots){root.removeFromParent();root.clear();}
     roots.length=0;
