@@ -132,6 +132,17 @@ async function fresh(kind,viewport){
   report.flows.push({name:phase,fixture,viewport,model:s.characters.model,checks:[]});
   return report.flows.at(-1);
 }
+async function heldCamera(){
+  const result=await page.evaluate(()=>{
+    const previous=JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outsideFrames;
+    return {previous,pose:window.__HOW_RENDER_REVIEW__.set({})};
+  });
+  if(result.pose)return result.pose;
+  // Candidate verification scripts also run against older baseline worktrees.
+  // Their inspect hook returns void; wait for the zero-dt render publication.
+  await wait(previous=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outsideFrames>previous,result.previous,10000);
+  return camera(await stats());
+}
 async function resizeHeld(viewport){
   const from=page.viewportSize();
   if(from.width===viewport.width&&from.height===viewport.height)return;
@@ -141,14 +152,12 @@ async function resizeHeld(viewport){
   try{
     // Runtime diagnostic publication is throttled during normal play. Refresh
     // it while held so these two poses describe the actual resize, not two RAFs.
-    before=await page.evaluate(()=>{window.__HOW_RENDER_REVIEW__.set({});
-      return JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera;});
+    before=await heldCamera();
     await page.setViewportSize(viewport);
     await wait(({selector,width,height})=>{const canvas=document.querySelector(selector);
       return canvas?.width===Math.round(width*devicePixelRatio)&&canvas?.height===Math.round(height*devicePixelRatio);
     },{selector:canvas,...viewport});
-    after=await page.evaluate(()=>{window.__HOW_RENDER_REVIEW__.set({});
-      return JSON.parse(document.querySelector('#runtime-stats').textContent).current.sceneSpace.outdoorCamera;});
+    after=await heldCamera();
     for(const key of ['position','target'])assert.ok(Math.hypot(...before[key].map((value,index)=>value-after[key][index]))<.002,'Held same-aspect resize preserves '+key);
     assert.ok(Math.abs(before.fov-after.fov)<1e-4&&Math.abs(before.aspect-after.aspect)<1e-6,'Held same-aspect resize preserves projection');
   }finally{
