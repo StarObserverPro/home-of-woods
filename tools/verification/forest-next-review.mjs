@@ -6,6 +6,7 @@ process.env.ROCK_REVIEW_VIEWS ??= 'understory,regenerationTerrace,branches,regen
 process.env.ROCK_REVIEW_NO_POST_VIEW ??= 'regenerationTerrace';
 process.env.ROCK_REVIEW_TURN_VIEW ??= 'edge';
 process.env.ROCK_REVIEW_SCALE_VIEW ??= 'edge';
+process.env.ROCK_REVIEW_SCALE_STEPS ??= '5';
 process.env.ROCK_EVIDENCE_DIR ??= '/tmp/how-forest-next-review';
 
 await import('./rocks-review.mjs');
