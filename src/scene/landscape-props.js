@@ -25,7 +25,7 @@ export function createRocks(r,sample){
    ...(!distant&&!rockFootprintImpassable(p.x,p.z,radius*1.12)?{maxExposure:.22}:{})};
   (distant?far:near).push(placement);
  });
- const local=createTerrainRockBatches(r,near,sample,{name:'near-riverbank-rocks',seed:3821,outerRiver:true}),outer=createTerrainRockBatches(r,far,sample,{name:'distant-riverbank-rocks',distant:true,seed:3821,outerRiver:true});
+ const local=createTerrainRockBatches(r,near,sample,{name:'near-riverbank-rocks',seed:3821,outerRiver:true}),outer=createTerrainRockBatches(r,far,sample,{name:'distant-riverbank-rocks',distant:true,horizon:true,seed:3821,outerRiver:true});
  group.name='riverbank-and-portal-rocks';group.add(local.group,outer.group);group.userData.rocks={near:local.stats(),far:outer.stats()};return group;
 }
 export function portalProps(r,sample){
