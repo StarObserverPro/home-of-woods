@@ -82,6 +82,7 @@ export function createEnvironmentAudio(createContext:()=>AudioContext=()=>new Au
       ...(graph?.stats()??{liveSources:0,liveNodes:0,bufferBytes:0}),mix};},
     dispose(){
       if(disposed)return;disposed=true;enabled=false;unlocked=false;blocked=true;
+      transitioning=false;activation=null;
       detachStateListener?.();detachStateListener=null;
       graph?.dispose();graph=null;
       const audio=context;

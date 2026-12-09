@@ -153,6 +153,9 @@ async function buildScene(
   const models = new Models(r);
   onFailure(() => models.clear());
   await models.load(entry, initialTime);
+  // Post-disposal diagnostics retain only numeric/string metadata, never a
+  // model/template reference. The real unload button reads stats after clear().
+  const cabinExteriorDetail=structuredClone(models.templates.get('cabin')?.userData.cabinDetail??null);
   if (entry) await entry.stage('terrain');
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -1290,7 +1293,7 @@ async function buildScene(
         navigationFeedback:navigationFeedback.stats(),
         occlusion:(activeInterior()?.occlusion??localOcclusion).stats(),
         tentExterior:{...tent.stats(),doorHitPoint:doorHitPoint.toArray(),doorScreenPoint},
-        cabinExterior:{...models.templates.get('cabin')!.userData.cabinDetail,surfaceMode:cabinSurfaceMode},
+        cabinExterior:{...cabinExteriorDetail,surfaceMode:cabinSurfaceMode},
         sceneSpace:{active:tentPlayer?'tent':cabinPlayer?'cabin':'outdoor',outsideFrames,fade:fadeAmount,cabin:cabinRoom?.stats()??null,
           tent:tentRoom?{...tentRoom.stats(),floorTapScreenPoint:floorNdc?{x:(floorNdc.x+1)*canvas.clientWidth/2,y:(1-floorNdc.y)*canvas.clientHeight/2}:null}:null,
           outdoorCamera:{yaw,elevation,zoom,target:target.toArray(),position:camera.position.toArray(),fov:camera.getEffectiveFOV(),aspect:camera.aspect,owner:cameraOwner,overlook:overlook.plan()}},

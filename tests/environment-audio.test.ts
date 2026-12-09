@@ -73,8 +73,10 @@ test('pause or hide mutes synchronously even while suspend waits and no update i
 test('disable and dispose during pending gesture unlock cannot revive an old graph',async()=>{
   const {audio,context}=fixture();let finish!:()=>void;
   context.resumeGate=new Promise(resolve=>{finish=resolve;});audio.setBlocked(false);
-  const pending=audio.setEnabled(true);await audio.setEnabled(false);audio.dispose();audio.dispose();finish();await pending;await settle();
+  const pending=audio.setEnabled(true);await audio.setEnabled(false);assert.equal(audio.stats().transitioning,true);
+  audio.dispose();assert.equal(audio.stats().transitioning,false);audio.dispose();finish();await pending;await settle();
   assert.equal(audio.stats().disposed,true);assert.equal(audio.stats().audible,false);assert.equal(context.closes,1);
+  assert.equal(audio.stats().transitioning,false);
   assert.ok(context.sources.every(source=>source.stopped===1&&source.buffer===null));
   assert.ok(context.nodes.every(node=>!node.connected));assert.equal(await audio.setEnabled(true),false);
 });
