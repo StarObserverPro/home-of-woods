@@ -91,6 +91,20 @@ export function inventoryLedger(inventory) {
   }
   return Object.fromEntries([...result].filter(([, count]) => count).sort(([a], [b]) => a.localeCompare(b)));
 }
+/** Compare the delivered world, including the tree generation that exists now. */
+export function haulSaveCheckpoint(world, treeId, bridgeId) {
+  return {inventory: inventoryLedger(world.inventory), instances: structuredClone(world.inventory.instances ?? []),
+    bridge: structuredClone(world.workshop.upgrades[bridgeId] ?? null),
+    tree: structuredClone(world.forestry.slots[treeId] ?? null)};
+}
+export function compareHaulSaveCheckpoint(actual, expected) {
+  const missing = ['bridge', 'tree'].flatMap(field =>
+    ['actual', 'expected'].filter(side => (side === 'actual' ? actual : expected)[field] == null).map(side => `${side}.${field}`));
+  const differences = ['inventory', 'instances', 'bridge', 'tree']
+    .filter(field => stableJson(actual[field]) !== stableJson(expected[field]))
+    .map(field => ({field, expected: expected[field], actual: actual[field]}));
+  return {matches: missing.length === 0 && differences.length === 0, missing, differences};
+}
 export function assertInventoryDeltas(before, after, deltas, label) {
   const expected = inventoryLedger(before);
   for (const {identity, delta} of deltas) {

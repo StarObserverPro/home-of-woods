@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {CASE_FRAMES, casesForFlow, assertCoverage} from './east-bank-contract.mjs';
 import {ENTRY_BUDGET, createEntryMonitor, driveRuntime, routeGuard, stableJson,
-  inventoryLedger, itemIdentity, assertInventoryDeltas} from './east-bank-support.mjs';
+  itemIdentity, assertInventoryDeltas, haulSaveCheckpoint, compareHaulSaveCheckpoint} from './east-bank-support.mjs';
 import {assertActorReference, measureActorReference} from './actor-reference.mjs';
 import {CREEK_BRIDGE} from '../../src/content/regions.ts';
 import {CARRY_ITEMS, CARRY_PROFILES} from '../../src/content/carrying.ts';
@@ -239,27 +239,38 @@ async function gather() {
 
 async function waitForSaved(expected, treeId) {
   await stage('save-settle'); const started = Date.now();
+  current.saveExpected = expected; checkpoint();
+  assert.ok(expected.bridge && expected.tree, 'The delivered checkpoint must contain its bridge and tree');
   // Read the actual store; never write a replacement save after gameplay.
   const reader = await page.evaluateHandle(async () => {
     const {createBrowserWorldSaveStore} = await import('/src/app/world-save-store.ts');
     const store = createBrowserWorldSaveStore(); return () => store.read();
   });
   try {
+    let lastKey;
     while (Date.now() - started < 90000) {
-      const state = await stats(); stageRecord.lastObservation = {elapsedMs: Date.now() - started, save: state.save}; checkpoint();
+      const state = await stats(), observation = {elapsedMs: Date.now() - started, save: state.save};
+      stageRecord.lastObservation = observation; checkpoint();
       assert.ok(!['protected', 'conflict', 'failed'].includes(state.save.state), `The real save owner failed: ${stableJson(state.save)}`);
       if (state.save.state === 'saved') {
         const records = await reader.evaluate(read => read()), saved = records.primary && JSON.parse(records.primary);
-        if (saved && stableJson(inventoryLedger(saved.world.inventory)) === stableJson(inventoryLedger(expected.inventory)) &&
-          saved.world.workshop.upgrades[CREEK_BRIDGE.id]?.level === expected.workshop.upgrades[CREEK_BRIDGE.id].level &&
-          saved.world.forestry.slots[treeId]?.status === 'stump') {
-          current.saved = {checksum: saved.checksum, sequence: saved.sequence, savedAt: saved.savedAt, inventory: inventoryLedger(saved.world.inventory)};
+        observation.stored = saved ? {checksum: saved.checksum, sequence: saved.sequence, savedAt: saved.savedAt,
+          worldTime: saved.world.time, checkpoint: haulSaveCheckpoint(saved.world, treeId, CREEK_BRIDGE.id)} : null;
+        if (saved) observation.comparison = compareHaulSaveCheckpoint(observation.stored.checkpoint, expected);
+      }
+      const key = stableJson({save: observation.save, stored: observation.stored, comparison: observation.comparison});
+      if (key !== lastKey) { stageRecord.observations.push(observation); lastKey = key; }
+      checkpoint();
+      if (observation.comparison) {
+        assert.deepEqual(observation.comparison.missing, [], 'The persisted checkpoint is missing its bridge or tree');
+        if (observation.comparison.matches) {
+          current.saved = observation.stored;
           milestone('save-committed'); return;
         }
       }
       await delay(250);
     }
-    throw Error('The real save did not commit the delivered inventory, bridge and stump within 90000ms');
+    throw Error('The real save did not match the delivered inventory, bridge and tree lifecycle within 90000ms; see save-settle checkpoint differences');
   } finally { await reader.dispose(); }
 }
 
@@ -306,15 +317,17 @@ async function haul() {
     [{identity: carriedIdentity, delta: -1}, {identity: storedIdentity, delta: 1}], 'Delivery stores exactly one log and clears only its harvest obligation');
   assert.equal(after.inventory.stacks.filter(stack => stack.harvest?.treeId === treeId).reduce((sum, stack) => sum + stack.quantity, 0), yieldCount - 1);
   assert.equal((await stats()).carrying.items.length, 0);
+  const expectedCheckpoint = haulSaveCheckpoint(after, treeId, CREEK_BRIDGE.id);
   await shot('desktop-home-partial-delivery'); milestone('partial-delivery');
-  await act(button(page, '关闭仓库')); await waitForSaved(after, treeId);
+  await act(button(page, '关闭仓库')); await waitForSaved(expectedCheckpoint, treeId);
   await stage('reload-navigation'); current.navigationGeneration++;
   await page.reload({waitUntil: 'domcontentloaded'});
   const restored = await awaitEntry('reload-entry'); await stage('restore-assert');
-  assert.deepEqual(inventoryLedger(restored.worldState.inventory), inventoryLedger(after.inventory), 'Refresh restores stored and undelivered item identities');
-  assert.deepEqual(restored.worldState.inventory.instances ?? [], after.inventory.instances ?? []);
-  assert.equal(restored.worldState.workshop.upgrades[CREEK_BRIDGE.id].level, current.fixture.bridgeLevel);
-  assert.equal(restored.worldState.forestry.slots[treeId].status, 'stump'); milestone('reload-restored');
+  const actualCheckpoint = haulSaveCheckpoint(restored.worldState, treeId, CREEK_BRIDGE.id);
+  current.restored = {checkpoint: actualCheckpoint, comparison: compareHaulSaveCheckpoint(actualCheckpoint, expectedCheckpoint)}; checkpoint();
+  assert.deepEqual(current.restored.comparison.missing, [], 'The restored checkpoint contains its bridge and tree');
+  assert.deepEqual(actualCheckpoint, expectedCheckpoint, 'Refresh restores the delivered inventory, complete bridge and current tree generation');
+  milestone('reload-restored');
 }
 
 async function mobileBridge() {

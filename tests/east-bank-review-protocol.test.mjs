@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createEntryMonitor, driveRuntime, routeGuard, assertInventoryDeltas} from '../tools/verification/east-bank-support.mjs';
+import {createEntryMonitor, driveRuntime, routeGuard, assertInventoryDeltas,
+  haulSaveCheckpoint, compareHaulSaveCheckpoint} from '../tools/verification/east-bank-support.mjs';
 import {FLOW_CASES, CASE_FRAMES, CASE_CHECKPOINTS, coverage, assertCoverage} from '../tools/verification/east-bank-contract.mjs';
 
 const entry = (phase, progress, extra = {}) => ({entry: {present: true, phase, progress, ...extra}, playable: false});
@@ -104,5 +105,62 @@ test('the browser fixtures are valid current saves and preserve the production b
       if (kind === 'gather') assert.ok(fixture.reward.itemId && fixture.reward.quantity > 0 && state.gathering.sources[fixture.sourceId]);
       else assert.equal(startChop(structuredClone(state), trees.find(tree => tree.id === fixture.treeId), colliders).ok, true);
     }
+  }
+});
+
+test('partial delivery saves the regenerated tree and remaining harvest together, rejecting stale generations and altered provenance', async () => {
+  const {createEastBankFixture} = await import('../tools/verification/east-bank-fixture.mjs');
+  const {createSaveContext} = await import('../src/domain/save-context.ts');
+  const {serializeWorldSave, prepareWorldSave} = await import('../src/domain/world-save.ts');
+  const {makeTrees, makeColliders} = await import('../src/world/layout.ts');
+  const {startChop, advanceForestry} = await import('../src/domain/forestry.ts');
+  const {changeCarrying, carriedStacks} = await import('../src/domain/carrying.ts');
+  const {stackKey} = await import('../src/domain/inventory.ts');
+  const {pendingHarvest} = await import('../src/domain/harvest.ts');
+  const {FORESTRY} = await import('../src/content/forestry.ts');
+  const {CREEK_BRIDGE} = await import('../src/content/regions.ts');
+  const {CAMP_PROPS} = await import('../src/content/scene-props.ts');
+  const {state, fixture} = createEastBankFixture('felling'), treeId = fixture.treeId;
+  const trees = makeTrees(), byId = new Map(trees.map(tree => [tree.id, tree])), blockers = makeColliders(trees);
+  assert.equal(startChop(state, byId.get(treeId), blockers).ok, true);
+  state.time += FORESTRY.chopSeconds + FORESTRY.fallSeconds + .01; advanceForestry(state, byId);
+  const stump = structuredClone(state.forestry.slots[treeId]); assert.equal(stump.status, 'stump');
+  const harvested = state.inventory.stacks.find(stack => stack.harvest?.treeId === treeId), quantity = harvested.quantity;
+  assert.ok(quantity > 1);
+  changeCarrying(state, {kind: 'take', key: stackKey(harvested), quantity: 1}, blockers);
+  assert.equal(carriedStacks(state.inventory).reduce((sum, stack) => sum + stack.quantity, 0), 1);
+  // The carrying player is still inside the tree's simulation radius when its due time passes.
+  state.time = stump.regrowAt + .1; advanceForestry(state, byId);
+  const sapling = state.forestry.slots[treeId];
+  assert.equal(sapling.status, 'sapling'); assert.equal(sapling.generation, stump.generation + 1);
+  assert.equal(sapling.bornAt, stump.regrowAt); assert.equal(sapling.maturesAt, sapling.bornAt + FORESTRY.saplingSeconds);
+  assert.equal(pendingHarvest(state.inventory, 'east-woodland'), quantity, 'Regrowth leaves the original harvest obligation intact');
+  state.player = {x: CAMP_PROPS.logs.x - 3.3, z: CAMP_PROPS.logs.z + 1, facing: 0, moving: false};
+  changeCarrying(state, {kind: 'store'}, blockers);
+  assert.equal(carriedStacks(state.inventory).length, 0);
+  assert.equal(pendingHarvest(state.inventory, 'east-woodland'), quantity - 1);
+  const remaining = state.inventory.stacks.find(stack => stack.harvest?.treeId === treeId);
+  assert.equal(remaining.harvest.batchId, stump.actionId); assert.equal(remaining.transport.kind, 'ground');
+  const expected = haulSaveCheckpoint(state, treeId, CREEK_BRIDGE.id), context = createSaveContext();
+  const raw = await serializeWorldSave(state, context, {sequence: 7, savedAt: 1}), saved = JSON.parse(raw);
+  assert.equal(saved.sequence, 7);
+  assert.notEqual(saved.world.forestry.slots[treeId].status, 'stump', 'The former fixed-stump predicate rejects this valid save');
+  assert.equal(compareHaulSaveCheckpoint(haulSaveCheckpoint(saved.world, treeId, CREEK_BRIDGE.id), expected).matches, true);
+  const restored = await prepareWorldSave(raw, context); assert.equal(restored.decision, 'restored');
+  assert.equal(compareHaulSaveCheckpoint(haulSaveCheckpoint(restored.value, treeId, CREEK_BRIDGE.id), expected).matches, true);
+  const wrongGeneration = structuredClone(restored.value);
+  wrongGeneration.forestry.slots[treeId].generation = stump.generation;
+  wrongGeneration.forestry.slots[treeId].individualId = stump.individualId;
+  const generationDifference = compareHaulSaveCheckpoint(haulSaveCheckpoint(wrongGeneration, treeId, CREEK_BRIDGE.id), expected);
+  assert.equal(generationDifference.matches, false); assert.deepEqual(generationDifference.differences.map(value => value.field), ['tree']);
+  const wrongSource = structuredClone(restored.value);
+  wrongSource.inventory.stacks.find(stack => stack.harvest?.treeId === treeId).harvest.regionId = 'home-woodland';
+  const sourceDifference = compareHaulSaveCheckpoint(haulSaveCheckpoint(wrongSource, treeId, CREEK_BRIDGE.id), expected);
+  assert.equal(sourceDifference.matches, false); assert.deepEqual(sourceDifference.differences.map(value => value.field), ['inventory']);
+  for (const field of ['bridge', 'tree']) {
+    const missing = structuredClone(expected); missing[field] = null;
+    assert.equal(compareHaulSaveCheckpoint(missing, expected).matches, false);
+    const bothMissing = compareHaulSaveCheckpoint(missing, missing);
+    assert.equal(bothMissing.matches, false); assert.deepEqual(bothMissing.missing, [`actual.${field}`, `expected.${field}`]);
   }
 });
