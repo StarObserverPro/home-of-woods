@@ -7,6 +7,9 @@ import {heightAt} from '../world/surface.ts';
 import {createRockGeometry} from './rock-geometry.ts';
 import {rockContactSamples} from './ground-rocks.ts';
 import {applyGroundSurface} from './ground-surface.ts';
+import {createRockContactAtlas} from './rock-contact.ts';
+import {addRockContactTints} from './rock-contact-surface.ts';
+import type {RockContactCoverSampler} from './rock-contact-surface.ts';
 import type {RockKind, RockQuality} from './rock-geometry.ts';
 import type {Resources} from './resources.ts';
 
@@ -116,7 +119,11 @@ export function seatTerrainRock(target: THREE.Object3D, geometry: THREE.BufferGe
 
 /** Shared immutable batches. Quality is chosen by physical size/region, never by a popping per-frame switch. */
 export function createTerrainRockBatches(r: Resources, placements: readonly RockPlacement[], sample: HeightSampler,
-  {name = 'terrain-aware-rocks', distant = false, debug = rockDebugMode(), seed = ROCK_SCATTER.seed, outerRiver = false}: {name?: string; distant?: boolean; debug?: RockDebugMode; seed?: number; outerRiver?: boolean} = {}) {
+  {name = 'terrain-aware-rocks', distant = false, debug = rockDebugMode(), seed = ROCK_SCATTER.seed, outerRiver = false,
+    palette = ROCK_SCATTER.palette, contactCover, waterLevel, waterSlope}: {
+    name?: string; distant?: boolean; debug?: RockDebugMode; seed?: number; outerRiver?: boolean;
+    palette?:Record<RockKind,string>;contactCover?:RockContactCoverSampler;waterLevel?:number;waterSlope?:number;
+  } = {}) {
   const group = new THREE.Group(); group.name = name;
   const batches = new Map<string, {kind: RockKind; variant: number; quality: RockQuality; items: RockPlacement[]}>();
   for (const p of placements) {
@@ -125,6 +132,7 @@ export function createTerrainRockBatches(r: Resources, placements: readonly Rock
     batches.get(key)!.items.push(p);
   }
   const materials = new Map<RockKind, THREE.Material>(), dummy = new THREE.Object3D(), color = new THREE.Color();
+  const meshes:THREE.InstancedMesh[]=[];
   const grounding: ReturnType<typeof seatTerrainRock>[] = [];
   const roles: Record<string, number> = {}, byKind: Record<string, number> = {};
   let triangles = 0;
@@ -132,11 +140,9 @@ export function createTerrainRockBatches(r: Resources, placements: readonly Rock
     const geometry = r.geometry(`terrain-rock:${key}`, () => createRockGeometry(batch.kind, batch.variant, batch.quality));
     if (!materials.has(batch.kind)) {
       const material = debug === 'normals' ? new THREE.MeshNormalMaterial() : new THREE.MeshStandardMaterial({
-        color: debug === 'habitat' ? {field: '#a8b66a', talus: '#b38c68', river: '#749fa8'}[batch.kind] : ROCK_SCATTER.palette[batch.kind],
+        color: debug === 'habitat' ? {field: '#a8b66a', talus: '#b38c68', river: '#749fa8'}[batch.kind] : palette[batch.kind],
         roughness: batch.kind === 'river' ? .84 : .94, metalness: 0, vertexColors: debug !== 'habitat', wireframe: debug === 'wireframe',
       });
-      if(material instanceof THREE.MeshStandardMaterial && (debug === 'final' || debug === 'wireframe'))
-        applyGroundSurface(material,r,{kind:'stone',outerRiver});
       material.name = `terrain-rock-${batch.kind}-${debug}`; materials.set(batch.kind, r.own(material));
     }
     const mesh = r.own(new THREE.InstancedMesh(geometry, materials.get(batch.kind)!, batch.items.length));
@@ -149,9 +155,15 @@ export function createTerrainRockBatches(r: Resources, placements: readonly Rock
     mesh.userData.rockIds = batch.items.map(p => p.id);
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingBox(); mesh.computeBoundingSphere();
     triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3 * mesh.count;
-    group.add(mesh);
+    group.add(mesh);meshes.push(mesh);
   }
+  const surfaced=debug==='final'||debug==='wireframe';
+  const contact=surfaced&&!distant&&meshes.length?createRockContactAtlas(r,meshes.map(mesh=>({mesh,heightAt:sample}))):null;
+  if(contact)for(const mesh of meshes)addRockContactTints(mesh,contactCover);
+  if(surfaced)for(const material of materials.values())if(material instanceof THREE.MeshStandardMaterial)
+    applyGroundSurface(material,r,{kind:'stone',outerRiver,waterLevel,waterSlope,contactTexture:contact?.texture});
   const stats = {seed, instances: placements.length, batches: batches.size, triangles, byKind, roles, debugMode: debug,
+    contact:contact?.stats()??null,
     maxInsetExposure: Math.max(0, ...grounding.filter(p => p.capped).map(p => p.maxExposure)),
     maximumLowerHullClearance: grounding.length ? Math.max(...grounding.map(p => p.lowerHullClearance)) : 0,
     maximumFootprintOverrun: Math.max(0, ...grounding.filter(p => p.colliderRadius !== null).map(p => p.footprint - p.colliderRadius!)),

@@ -7,7 +7,9 @@ import {MOVEMENT,WORLD} from '../content/world.ts';
 import {sampleGorgeLandform} from '../world/gorge-landform.ts';
 import {heightAt,pathDistance,riverX,slopeAt} from '../world/surface.ts';
 import {random} from '../world/layout.ts';
-import {createStoneSurface} from './ground-surface.ts';
+import {applyGroundSurface} from './ground-surface.ts';
+import {createRockContactAtlas} from './rock-contact.ts';
+import {addRockContactTints} from './rock-contact-surface.ts';
 import {placeFieldRock,rockContactSamples,embedRockContact} from './ground-rocks.ts';
 import type {Resources} from './resources.ts';
 
@@ -60,7 +62,7 @@ export function createGorgeDebris(owner:Resources){
     if(records.some(p=>Math.hypot(x-p.x,z-p.z)<(size+p.size)*.48))continue;
     records.push({x,z,size,yaw,variant:records.length%3,walkingEdge});
   }
-  const material=createStoneSurface(owner,'#9c9e8d');
+  const material=owner.own(new THREE.MeshStandardMaterial({color:'#9c9e8d',roughness:.9})),meshes:THREE.InstancedMesh[]=[];
   const color=new THREE.Color();
   for(let variant=0;variant<3;variant++){
     const stones=records.filter(p=>p.variant===variant);
@@ -72,9 +74,12 @@ export function createGorgeDebris(owner:Resources){
       mesh.setMatrixAt(i,dummy.matrix);
       const tone=.5+.5*Math.sin(p.x*1.71+p.z*.83);
       mesh.setColorAt(i,color.setRGB(.80+.20*tone,.81+.17*tone,.79+.18*tone));});
-    mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);
+    mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);meshes.push(mesh);
   }
+  const atlas=createRockContactAtlas(owner,meshes.map(mesh=>({mesh,heightAt})));
+  for(const mesh of meshes)addRockContactTints(mesh);
+  applyGroundSurface(material,owner,{kind:'stone',contactTexture:atlas.texture});
   group.userData={stones:records.length,placement:'shared-gorge-deposition',barStones:records.filter(p=>sampleGorgeLandform(p.x,p.z).bar>.3).length,largestRadius:Math.max(0,...records.map(p=>p.size)),
-    maximumWalkableProtrusion:D.maximumWalkableProtrusion};
+    maximumWalkableProtrusion:D.maximumWalkableProtrusion,contact:atlas.stats()};
   return group;
 }

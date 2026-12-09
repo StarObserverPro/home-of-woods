@@ -6,7 +6,9 @@ import {roadWashout} from '../world/road-relief.ts';
 import {terrainReliefEnvelope} from '../world/terrain-relief.ts';
 import {random} from '../world/layout.ts';
 import {fieldRockGeometry,rockContactSamples,embedRockContact} from './ground-rocks.ts';
-import {createStoneSurface} from './ground-surface.ts';
+import {applyGroundSurface} from './ground-surface.ts';
+import {createRockContactAtlas} from './rock-contact.ts';
+import {addRockContactTints} from './rock-contact-surface.ts';
 import type {Resources} from './resources.ts';
 
 /** Small embedded mineral pieces expose the loose shoulders around actual washouts. */
@@ -14,7 +16,8 @@ export function createRoadDebris(owner:Resources){
   let total=0;
   const segments=PATH.slice(1).map((b,i)=>{const a=PATH[i],length=Math.hypot(b.x-a.x,b.z-a.z),start=total;total+=length;return {a,b,length,start};});
   const rng=random(0x732cb91),dummy=new THREE.Object3D(),up=new THREE.Vector3(0,1,0),normal=new THREE.Vector3(),spin=new THREE.Quaternion();
-  const mesh=owner.own(new THREE.InstancedMesh(owner.geometry('road-embedded-stone',fieldRockGeometry),createStoneSurface(owner,'#aa9b7e'),R.embeddedStones));
+  const material=owner.own(new THREE.MeshStandardMaterial({color:'#aa9b7e',vertexColors:true,roughness:.9}));
+  const mesh=owner.own(new THREE.InstancedMesh(owner.geometry('road-embedded-stone',fieldRockGeometry),material,R.embeddedStones));
   const contact=rockContactSamples(mesh.geometry);
   let count=0;
   for(let i=0;i<2400&&count<R.embeddedStones;i++){
@@ -32,5 +35,7 @@ export function createRoadDebris(owner:Resources){
     mesh.setMatrixAt(count++,dummy.matrix);
   }
   mesh.count=count;mesh.name='embedded-road-shoulder-gravel';mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();
-  mesh.userData={stones:count,placement:'washout-shoulders',targetHeightAboveSupport:.075};return mesh;
+  const atlas=createRockContactAtlas(owner,[{mesh,heightAt}]);addRockContactTints(mesh);
+  applyGroundSurface(material,owner,{kind:'stone',contactTexture:atlas.texture});
+  mesh.userData={stones:count,placement:'washout-shoulders',targetHeightAboveSupport:.075,contact:atlas.stats()};return mesh;
 }

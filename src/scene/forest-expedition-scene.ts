@@ -17,8 +17,9 @@ import {populateExpeditionProduce} from './expedition-produce.ts';
 import {createForestExpeditionLighting} from './lighting/forest-expedition-lighting.ts';
 import {createExpeditionWorkPresentation} from './expedition-work-presentation.ts';
 import {createExpeditionWorkObject,placeExpeditionGroundObject} from './expedition-work-item.ts';
-import {applyGroundSurface,createStoneSurface,groundSurfaceStats} from './ground-surface.ts';
-import {fieldRockGeometry,placeFieldRock} from './ground-rocks.ts';
+import {applyGroundSurface,groundSurfaceStats} from './ground-surface.ts';
+import {createTerrainRockBatches} from './terrain-rocks.ts';
+import type {RockPlacement} from '../world/rock-layout.ts';
 import {groundCoverAt,routeFrameAt} from '../world/ground-cover.ts';
 import type {ExpeditionWorkView} from './expedition-work-view.ts';
 import {createCameraClearance} from './camera-clearance.ts';
@@ -36,6 +37,23 @@ export type ExpeditionSceneView = {
 const TAU = Math.PI * 2;
 function seeded(seed: number) {let value = seed >>> 0; return () => {value = Math.imul(1664525, value) + 1013904223; return (value >>> 0) / 4294967296;};}
 function setPick(root: THREE.Object3D, pick: ExpeditionPick) {root.traverse(object => {object.userData.expeditionPick = pick;});}
+
+/** Terrain vertices and natural-stone contact colors share the same cover semantics. */
+export function expeditionSurfaceCover(current:ExpeditionLayout,x:number,y:number,z:number,roadCoverage=0,normalY?:number){
+  const habitat=expeditionHabitatAt(current,x,z),water=expeditionWaterAt(current.id,z);
+  const bankDistance=Math.abs(x-water.x);
+  const shore=1-THREE.MathUtils.smoothstep(bankDistance,current.definition.stream.halfWidth,current.definition.stream.bankWidth);
+  let up=normalY===undefined?1:Math.abs(normalY);
+  if(normalY===undefined){
+    const span=.3,sample=(x:number,z:number)=>expeditionHeightAt(current.id,x,z);
+    const dx=(sample(x+span,z)-sample(x-span,z))/(span*2),dz=(sample(x,z+span)-sample(x,z-span))/(span*2);
+    up=1/Math.hypot(1,dx,dz);
+  }
+  const rock=1-THREE.MathUtils.smoothstep(up,.5,.86);
+  const scree=shore*(1-rock)*THREE.MathUtils.smoothstep(y-water.y,-.1,.8)*(1-THREE.MathUtils.smoothstep(y-water.y,1.5,3.2));
+  const cover=groundCoverAt(x,z,{forest:1-habitat.openness*.82,roadCoverage,exposedRock:rock,scree,soilPocket:1-rock*.7});
+  return {habitat,water,shore,rock,scree,cover};
+}
 
 /** A mountable renderer. No RAF, input listeners, inventory mutation or save writer. */
 export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appearance?:ExpeditionAppearance) {
@@ -70,7 +88,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     targetDistance:number = CAMERA.distance, snapCamera = true, disposed = false;
   let diagnostics: 'final' | 'terrain' | 'wood' = 'final';
   let width = 1, height = 1;
-  const stats = {mapBuilds: 0, vegetation: {} as unknown, visibleTrees: 0};
+  const stats = {mapBuilds: 0, vegetation: {} as unknown, rocks:{} as unknown, visibleTrees: 0};
 
   function primitive(geo: THREE.BufferGeometry, material: THREE.Material, root: THREE.Object3D, x: number, y: number, z: number) {
     const mesh = new THREE.Mesh(geo, material); mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; root.add(mesh); return mesh;
@@ -91,19 +109,14 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     const bare=new THREE.Color('#8c795b'),litter=new THREE.Color('#77674b'),stone=new THREE.Color(palette.rock),color=new THREE.Color();
     const normals=geometry.getAttribute('normal');
     for(let i=0;i<colors.length;i+=3){
-      const x=current.grid.positions[i],y=current.grid.positions[i+1],z=current.grid.positions[i+2],habitat=expeditionHabitatAt(current,x,z);
+      const x=current.grid.positions[i],y=current.grid.positions[i+1],z=current.grid.positions[i+2];
       let frame=routeFrameAt(current.routes[0].points,x,z,current.routes[0].halfWidth);
       for(const route of current.routes.slice(1)){const candidate=routeFrameAt(route.points,x,z,route.halfWidth);if(candidate.distance-candidate.width<frame.distance-frame.width)frame=candidate;}
       const stationDistance=Math.min(Math.hypot(x-current.spawn.x,z-current.spawn.z)*.53,Math.hypot(x-current.supply.x,z-current.supply.z)*.5);
       const station=1-THREE.MathUtils.smoothstep(stationDistance,1.2,3.2);
       const road=groundCoverAt(x,z,{roadDistance:frame.distance,roadHalfWidth:frame.width});
       const roadCoverage=Math.max(road.roadCoverage,station);
-      const water=expeditionWaterAt(current.id,z),bankDistance=Math.abs(x-water.x);
-      const shore=1-THREE.MathUtils.smoothstep(bankDistance,current.definition.stream.halfWidth,current.definition.stream.bankWidth);
-      const up=Math.abs(normals.getY(i/3)),rock=1-THREE.MathUtils.smoothstep(up,.5,.86);
-      // Flat stream deposits stay mineral; forest identity creates its own organic litter cover.
-      const scree=shore*(1-rock)*THREE.MathUtils.smoothstep(y-water.y,-.1,.8)*(1-THREE.MathUtils.smoothstep(y-water.y,1.5,3.2));
-      const cover=groundCoverAt(x,z,{forest:1-habitat.openness*.82,roadCoverage,exposedRock:rock,scree,soilPocket:1-rock*.7});
+      const {habitat,water,shore,rock,scree,cover}=expeditionSurfaceCover(current,x,y,z,roadCoverage,normals.getY(i/3));
       habitats[i]=Math.max(road.compaction,station*.78);
       habitats[i+1]=Math.max(habitat.moisture*.42,shore*(1-THREE.MathUtils.smoothstep(y-water.y,.18,2)));
       habitats[i+2]=rock;
@@ -143,19 +156,27 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     }
   }
   function decorations(current: ExpeditionLayout, resources: Resources) {
-    const random = seeded(current.definition.seed + 91), rockGeometry = resources.geometry('expedition-rock-close', fieldRockGeometry);
-    const rocks = resources.own(new THREE.InstancedMesh(rockGeometry, createStoneSurface(resources,current.definition.palette.rock,false,{waterLevel:current.definition.stream.y,waterSlope:current.definition.stream.slope}), 145));
-    const matrix = new THREE.Object3D(); let count = 0;
+    const random = seeded(current.definition.seed + 91),placements:RockPlacement[]=[];
     for (let i = 0; i < 200; i++) {
       const x = (random() - .5) * 169, z = (random() - .5) * 169;
       if (expeditionPathDistance(current, x, z) < 4 || current.resourceSites.some(s => Math.hypot(s.x - x, s.z - z) < 3)) continue;
-      if (count >= 145) break;
+      if (placements.length >= 145) break;
       const size = .35 + random() * .8;
       random(); const yaw=random()*TAU; random(); // Keep the established deterministic decoration roster.
-      placeFieldRock(matrix,x,z,size,yaw,(x,z)=>expeditionHeightAt(current.id,x,z));
-      rocks.setMatrixAt(count++, matrix.matrix);
+      placements.push({id:`woodland-stone-${i}`,x,z,radius:size,height:size*.84,aspect:.82,yaw,
+        kind:'field',variant:i%3,tint:1,role:'boulder'});
     }
-    rocks.count = count; rocks.castShadow = true; rocks.receiveShadow = true; rocks.computeBoundingSphere(); mapRoot.add(rocks);
+    const rockColor=current.definition.palette.rock;
+    const rocks=createTerrainRockBatches(resources,placements,(x,z)=>expeditionHeightAt(current.id,x,z),{
+      name:'woodland-natural-stones',palette:{field:rockColor,talus:rockColor,river:rockColor},
+      waterLevel:current.definition.stream.y,waterSlope:current.definition.stream.slope,
+      contactCover:(x,z)=>{
+        const {cover,rock}=expeditionSurfaceCover(current,x,expeditionHeightAt(current.id,x,z),z);
+        // The contact palette's mineral channel includes bare rock as well as loose gravel.
+        return {...cover,scree:cover.scree+rock*(1-cover.roadCoverage)};
+      },
+    });
+    mapRoot.add(rocks.group);stats.rocks=rocks.stats();
     const features: THREE.Group[] = [];
     for (let i = 0; i < 120; i++) {
       const tree = current.trees[Math.floor(random() * current.trees.length)], angle = random() * TAU, radius = tree.trunkRadius + 1 + random() * 3;

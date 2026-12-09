@@ -6,6 +6,7 @@ import {bakeProjectedCanopyField,projectedCanopySlice,sampleProjectedCanopyField
 import type {ProjectedCanopy,ShadowBounds} from '../src/world/shadow-field.ts';
 import {createOutdoorShadows} from '../src/scene/lighting/outdoor-shadows.ts';
 import {createAmbientOcclusion} from '../src/scene/lighting/ambient-occlusion.ts';
+import {applyGroundSurface} from '../src/scene/ground-surface.ts';
 import {Resources} from '../src/scene/resources.ts';
 import type {ShadowBakeRequest,ShadowBakeResponse,ShadowBakeWorker} from '../src/world/shadow-field-worker-protocol.ts';
 
@@ -85,6 +86,50 @@ test('direct canopy hook composes with AO and leaves local lights and indirect l
   ao.dispose();shadows.dispose();assert.equal(material.onBeforeCompile,before);
   player.geometry.dispose();
   material.onBeforeCompile=original;material.dispose();owner.dispose();
+});
+
+test('ground and stone receivers tighten both primary-light biases without changing tree or caster settings',()=>{
+  const {owner,renderer,sun,shadows}=fixture();
+  const ground=applyGroundSurface(new THREE.MeshStandardMaterial(),owner,{kind:'soil'});
+  const rock=applyGroundSurface(new THREE.MeshStandardMaterial(),owner,{kind:'stone'});
+  const tree=new THREE.MeshStandardMaterial();
+  const ordinaryBias={normal:sun.shadow.normalBias,depth:sun.shadow.bias,radius:sun.shadow.radius};
+  const before=new Map([ground,rock,tree].map(material=>[material,{compile:material.onBeforeCompile,key:material.customProgramCacheKey}]));
+  for(const material of [ground,rock,tree]){
+    shadows.bindMaterial(material);const installed=material.onBeforeCompile,key=material.customProgramCacheKey();
+    shadows.bindMaterial(material);assert.equal(material.onBeforeCompile,installed);assert.equal(material.customProgramCacheKey(),key);
+    const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader} as Parameters<THREE.Material['onBeforeCompile']>[0];
+    material.onBeforeCompile(shader,renderer);
+    if(material===tree){
+      assert.doesNotMatch(shader.vertexShader,/howGroundShadowPosition/);
+      assert.doesNotMatch(shader.fragmentShader,/directionalLightShadow\.shadowBias \*=/);
+      assert.ok(key.endsWith(':receiver-bias-1'));
+    }else{
+      const normal=shader.vertexShader.match(/directionalLightShadows\[0\]\.shadowNormalBias\*([\d.]+)/);
+      const depth=shader.fragmentShader.match(/directionalLightShadow\.shadowBias \*= ([\d.]+);/);
+      assert.ok(normal&&depth,'normal and comparison-depth offsets use the same receiver profile');
+      near(Number(normal[1]),SHADOW_PROFILES.outdoor.groundReceiverBiasScale);
+      near(Number(depth[1]),Number(normal[1]));
+      assert.ok(ordinaryBias.normal*Number(normal[1])<.015,'the normal offset stays small relative to a 0.1-unit exposed stone');
+      assert.match(shader.vertexShader,/vDirectionalShadowCoord\[0\]=directionalShadowMatrix\[0\]\*howGroundShadowPosition/);
+      assert.ok(shader.vertexShader.indexOf('howGroundShadowPosition')>shader.vertexShader.indexOf('#include <shadowmap_vertex>'));
+      assert.match(shader.fragmentShader,/#if UNROLLED_LOOP_INDEX == 0\s+directionalLightShadow\.shadowBias \*=/);
+      assert.equal(shader.fragmentShader.match(/directionalLightShadow\.shadowBias \*=/g)?.length,1);
+      assert.match(shader.fragmentShader,/getPointShadow\( pointShadowMap\[ i \], pointLightShadow\.shadowMapSize, pointLightShadow\.shadowIntensity, pointLightShadow\.shadowBias/);
+      assert.match(shader.fragmentShader,/getShadow\( spotShadowMap\[ i \], spotLightShadow\.shadowMapSize, spotLightShadow\.shadowIntensity, spotLightShadow\.shadowBias/);
+    }
+  }
+  assert.notEqual(ground.customProgramCacheKey(),tree.customProgramCacheKey());
+  assert.deepEqual({normal:sun.shadow.normalBias,depth:sun.shadow.bias,radius:sun.shadow.radius},ordinaryBias);
+  assert.equal(sun.shadow.mapSize.x,SHADOW_PROFILES.outdoor.mapSize);
+  assert.equal(shadows.stats().depthMaterials,0,'receiver tuning never creates or replaces a caster material');
+  shadows.dispose();
+  for(const material of [ground,rock,tree]){
+    assert.equal(material.onBeforeCompile,before.get(material)!.compile);
+    assert.equal(material.customProgramCacheKey,before.get(material)!.key);
+    material.dispose();
+  }
+  owner.dispose();
 });
 
 test('solid depth uses dedicated geometry identity, shares material, and releases streamed meshes',()=>{

@@ -63,6 +63,26 @@ test('pure stone compilation excludes road and organic inputs',()=>{
   assert.equal(stone.userData.groundSurface.textureFetches,6);owner.dispose();
 });
 
+test('contact stone uses terrain-relative height and the shared cover field without changing opacity or ambient light',()=>{
+  const owner=new Resources(),before=groundSurfaceStats().contactTextures;
+  const heights=owner.own(new THREE.DataTexture(new Uint16Array(4),2,2,THREE.RedFormat,THREE.HalfFloatType));
+  const stone=applyGroundSurface(owner.own(new THREE.MeshStandardMaterial()),owner,{kind:'stone',contactTexture:heights});
+  const shader={vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};
+  stone.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms,{} as THREE.WebGLRenderer);
+  assert.equal((shader.uniforms as Record<string,{value:unknown}>).uRockContactHeight.value,heights);
+  assert.match(shader.vertexShader,/vSurfaceWorld\.xz-rockContactBounds\.xy/);
+  assert.match(shader.vertexShader,/modelMatrix\*instanceMatrix\[3\]/);
+  assert.match(shader.fragmentShader,/vSurfaceWorld\.y-contactGround/);
+  assert.match(shader.fragmentShader,/surfaceColor=mix\(surfaceColor,contactColor/);
+  assert.ok(!shader.fragmentShader.includes('reflectedLight.indirectDiffuse*='),'Material transition is not a second ambient shadow');
+  assert.ok(!shader.fragmentShader.includes('diffuseColor.a*=')&&!stone.transparent,'A rock remains an opaque solid');
+  assert.equal(stone.userData.groundSurface.textureFetches,8);
+  assert.equal(groundSurfaceStats().contactTextures,before+1);
+  setGroundDebugMode('contact');assert.equal(groundSurfaceStats().mode,'contact');
+  setGroundDebugMode('contact-off');assert.equal(groundSurfaceStats().mode,'contact-off');
+  setGroundDebugMode('final');owner.dispose();assert.equal(groundSurfaceStats().contactTextures,before);
+});
+
 test('painted scenery trails feed the shared surface response and keep separate shader cache keys',()=>{
   const owner=new Resources(),ground=paintSceneryTrails(createGroundMaterial(owner)),stone=createStoneSurface(owner);
   const shader={vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};

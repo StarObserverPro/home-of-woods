@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {GROUND_DEBUG_MODES, GROUND_SURFACE as S} from '../content/ground-surfaces.ts';
 import type {GroundDebugMode} from '../content/ground-surfaces.ts';
 import {WORLD} from '../content/world.ts';
+import {ROCK_CONTACT_SURFACE as CONTACT} from '../content/rocks.ts';
 import {groundCoverPatchGLSL} from '../world/ground-cover.ts';
 import {retainGroundDetailTexture,releaseGroundDetailTexture} from './ground-detail-texture.ts';
 import type {Resources} from './resources.ts';
@@ -11,13 +12,16 @@ const range=(v:readonly number[])=>`vec2(${v.map(number).join(',')})`;
 const rgb=(value:string)=>{const c=new THREE.Color(value);return `vec3(${[c.r,c.g,c.b].map(number)})`;};
 const debug={value:0};
 const liveMaterials=new Map<THREE.Material,THREE.Texture>();
+const contactTextures=new Map<THREE.Material,THREE.Texture>();
 export function setGroundDebugMode(mode:GroundDebugMode){
   const index=GROUND_DEBUG_MODES.indexOf(mode);if(index<0)throw new Error('Unknown ground surface mode');debug.value=index;
 }
 export function groundSurfaceStats(){
   const textures=new Set(liveMaterials.values());
+  const contacts=new Set(contactTextures.values());
   return {mode:GROUND_DEBUG_MODES[debug.value],materials:liveMaterials.size,textures:textures.size,
-    textureBytesWithMips:Math.ceil(textures.size*S.textureSize**2*4*4/3),parameters:S};
+    textureBytesWithMips:Math.ceil(textures.size*S.textureSize**2*4*4/3),contactTextures:contacts.size,
+    contactTextureBytes:[...contacts].reduce((sum,texture)=>sum+((texture as THREE.DataTexture).image?.data?.byteLength??0),0),parameters:S};
 }
 
 type SurfaceOptions={
@@ -31,12 +35,14 @@ type SurfaceOptions={
   roadCoverage?:string;
   habitatAttribute?:boolean;
   waterLevel?:number;waterSlope?:number;outerRiver?:boolean;
+  /** Immutable local height tiles sampled from the same surface that seats each stone. */
+  contactTexture?:THREE.Texture;
 };
 
 /** Surface response only. The shared terrain continues to own all contact heights. */
 export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Resources,options:SurfaceOptions={}){
   if(liveMaterials.has(material))return material;
-  const stoneOnly=options.kind==='stone',attributes=!!options.habitatAttribute&&!stoneOnly;
+  const stoneOnly=options.kind==='stone',attributes=!!options.habitatAttribute&&!stoneOnly,contact=stoneOnly&&!!options.contactTexture;
   const texture=retainGroundDetailTexture(owner),previous=material.onBeforeCompile,previousKey=material.customProgramCacheKey();
   const habitat=attributes?'vSurfaceHabitat':options.weights??'vec3(0.)';
   const cover=attributes?'vSurfaceCover':options.cover??'vec3(0.)';
@@ -45,15 +51,18 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
   const waterHeight=options.outerRiver
     ?`${number(WORLD.waterY)}+max(-180.-vSurfaceWorld.z,0.)*.035-max(vSurfaceWorld.z-180.,0.)*.012`
     :`${number(options.waterLevel??WORLD.waterY)}+vSurfaceWorld.z*${number(options.waterSlope??0)}`;
-  material.userData.groundSurface={version:5,kind:options.kind??'soil',seed:S.seed,textureFetches:stoneOnly?6:10};
+  material.userData.groundSurface={version:5,kind:options.kind??'soil',seed:S.seed,textureFetches:stoneOnly?(contact?8:6):10,contact};
   liveMaterials.set(material,texture);
-  material.addEventListener('dispose',()=>{if(liveMaterials.delete(material))releaseGroundDetailTexture(owner,texture);});
+  if(contact)contactTextures.set(material,options.contactTexture!);
+  material.addEventListener('dispose',()=>{contactTextures.delete(material);if(liveMaterials.delete(material))releaseGroundDetailTexture(owner,texture);});
   material.onBeforeCompile=function(shader,renderer){
     previous.call(this,shader,renderer);
     shader.uniforms.uGroundDetail={value:texture};shader.uniforms.uGroundDebug=debug;
+    if(contact)shader.uniforms.uRockContactHeight={value:options.contactTexture};
     const varyings='varying vec3 vSurfaceWorld;varying vec3 vSurfaceWorldNormal;';
+    const contactVaryings=contact?'varying vec2 vRockContactUv;varying vec2 vRockContactBase;varying vec4 vRockContactTint;':'';
     const habitatVaryings=attributes?'varying vec3 vSurfaceHabitat;varying vec3 vSurfaceCover;varying vec4 vSurfaceRoute;varying float vSurfaceRoad;':'';
-    shader.vertexShader=varyings+habitatVaryings+(attributes?'attribute vec3 surfaceHabitat;attribute vec3 surfaceCover;attribute vec4 surfaceRoute;attribute float surfaceRoad;':'')+'\n'+shader.vertexShader;
+    shader.vertexShader=varyings+habitatVaryings+contactVaryings+(contact?'attribute vec4 rockContactBounds;attribute vec4 rockContactTile;attribute vec4 rockContactTint;':'')+(attributes?'attribute vec3 surfaceHabitat;attribute vec3 surfaceCover;attribute vec4 surfaceRoute;attribute float surfaceRoad;':'')+'\n'+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
       vec4 surfacePosition=vec4(transformed,1.);
       #ifdef USE_INSTANCING
@@ -61,10 +70,14 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       #endif
       vSurfaceWorld=(modelMatrix*surfacePosition).xyz;
       vSurfaceWorldNormal=inverseTransformDirection(transformedNormal,viewMatrix);
+      ${contact?`vRockContactUv=(vSurfaceWorld.xz-rockContactBounds.xy)/rockContactBounds.zw*rockContactTile.zw+rockContactTile.xy;
+      vRockContactBase=vec2((modelMatrix*instanceMatrix[3]).y,step(0.,rockContactTile.z));
+      vRockContactTint=rockContactTint;`:''}
       ${attributes?'vSurfaceHabitat=surfaceHabitat;vSurfaceCover=surfaceCover;vSurfaceRoute=surfaceRoute;vSurfaceRoad=surfaceRoad;':''}
       #include <project_vertex>`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
-      ${varyings}${habitatVaryings}
+      ${varyings}${habitatVaryings}${contactVaryings}
+      ${contact?'uniform sampler2D uRockContactHeight;':''}
       ${stoneOnly?'':groundCoverPatchGLSL}
       uniform sampler2D uGroundDetail;
       uniform int uGroundDebug;
@@ -92,6 +105,23 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       float weathering=clamp(.35+abs(rockSmall-.48)*1.8+rockLarge*.22,0.,1.);
       float surfaceRoughness=mix(mix(${range(S.dryStoneRoughness)}.x,${range(S.dryStoneRoughness)}.y,weathering),mix(${range(S.wetStoneRoughness)}.x,${range(S.wetStoneRoughness)}.y,weathering),moisture);
       vec3 surfaceColor=diffuseColor.rgb*(1.+(rockLarge-.5)*.40+(rockSmall-.5)*.24*aggregateVisibility)*(1.-moisture*${number(S.wetDarkening)});
+      ${contact?`
+      // One support-height lookup, plus the existing shared earth/cover field.
+      // No alpha fade, added geometry, circular decal or ambient-light multiplier.
+      float contactGround=vRockContactBase.x+texture2D(uRockContactHeight,vRockContactUv).r;
+      float contactHeight=max(0.,vSurfaceWorld.y-contactGround);
+      vec4 contactField=texture2D(uGroundDetail,vSurfaceWorld.xz/${number(S.coverSpan)}+vec2(.37,.19));
+      float contactBand=vRockContactTint.w*mix(.42,1.45,smoothstep(.24,.76,contactField.r));
+      float contactVisibility=1.-smoothstep(${CONTACT.detailFade.map(number).join(',')},footprint);
+      float contactWeight=(1.-smoothstep(.004,contactBand,contactHeight))*mix(.66,1.,contactField.b)
+        *vRockContactBase.y*contactVisibility;
+      if(uGroundDebug==8)contactWeight=0.;
+      vec3 contactColor=vRockContactTint.rgb*(.92+.16*contactField.r)*(1.-moisture*${number(S.wetDarkening)});
+      surfaceColor=mix(surfaceColor,contactColor,contactWeight*${number(CONTACT.colorStrength)});
+      surfaceRoughness=mix(surfaceRoughness,.94,contactWeight*.75);
+      heightGradient*=1.-contactWeight*.45;
+      if(uGroundDebug==7)surfaceDiagnostic=vec3(contactWeight);
+      `:''}
       vec3 identity=vec3(.52,.57,.62);
     `:`
       vec3 surfaceWeights=clamp(${habitat},0.,1.);
@@ -179,9 +209,10 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       if(uGroundDebug==4)surfaceDiagnostic=vec3(moisture);
       if(uGroundDebug==5)surfaceDiagnostic=identity;
     `);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(uGroundDebug>0&&uGroundDebug<6)gl_FragColor=vec4(surfaceDiagnostic,1.);');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\nif((uGroundDebug>0&&uGroundDebug<6)||uGroundDebug==7)gl_FragColor=vec4(surfaceDiagnostic,1.);');
   };
-  material.customProgramCacheKey=()=>`${previousKey}:ground-surfaces-v5:${JSON.stringify(options)}:${JSON.stringify(S)}`;
+  const {contactTexture:_contactTexture,...signature}=options;
+  material.customProgramCacheKey=()=>`${previousKey}:ground-surfaces-v5:${JSON.stringify(signature)}:contact=${contact}:${JSON.stringify(S)}`;
   material.needsUpdate=true;return material;
 }
 

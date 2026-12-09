@@ -27,6 +27,8 @@ test('shared river rocks keep their layout, bury their complete foot, and retain
   assert.equal(rocks.geometry.userData.rock.kind,'river');
   assert.equal(rocks.geometry.userData.rock.triangles,320);
   assert.ok(rocks.geometry.hasAttribute('color'));
+  assert.equal(rocks.castShadow,true,'river stones cast onto the real bed and surrounding solid receivers');
+  assert.equal(rocks.receiveShadow,true);
   assert.equal((rocks.material as THREE.Material).userData.groundSurface.kind,'stone');
   const matrix=new THREE.Matrix4(),reference=new THREE.Object3D(),point=new THREE.Vector3();let lowered=0;
   for(let i=0;i<rocks.count;i++){

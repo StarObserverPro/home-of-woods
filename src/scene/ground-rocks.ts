@@ -1,14 +1,9 @@
 import * as THREE from 'three';
+import {createRockGeometry} from './rock-geometry.ts';
 
 /** A bounded, asymmetric broken boulder, retaining broad faces and a recessed underside. */
 export function fieldRockGeometry() {
-  const geometry = new THREE.IcosahedronGeometry(1, 1), position = geometry.getAttribute('position');
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
-    const shoulder = 1 + .09 * Math.sin(x * 5.7 + z * 3.1) + .06 * Math.sin(y * 7.3 - z * 4.2);
-    position.setXYZ(i, x * shoulder + y * .08, Math.max(-.62, y * shoulder), z * shoulder - x * .09);
-  }
-  geometry.computeVertexNormals(); geometry.computeBoundingSphere(); return geometry;
+  return createRockGeometry('field',0,'far');
 }
 
 const up = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3(), spin = new THREE.Quaternion();

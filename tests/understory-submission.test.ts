@@ -22,12 +22,15 @@ function fixture() {
     const matrices=Float32Array.from(mesh.instanceMatrix.array),colors=Float32Array.from(mesh.instanceColor!.array);
     const chunks=Array.from({length:mesh.count},(_,i)=>chunkKey({x:matrices[i*16+12],z:matrices[i*16+14]}));
     const morph=mesh.morphTexture?Float32Array.from(mesh.morphTexture.image.data as Float32Array):null;
-    return {mesh,matrices,colors,chunks,count:mesh.count,morph};
+    const contacts=Object.fromEntries(['rockContactBounds','rockContactTile','rockContactTint']
+      .filter(name=>mesh.geometry.hasAttribute(name))
+      .map(name=>[name,Float32Array.from(mesh.geometry.getAttribute(name).array)]));
+    return {mesh,matrices,colors,chunks,count:mesh.count,morph,contacts};
   });
   return {resources,trees,understory,state,batches};
 }
 
-test('understory submits only active placements and preserves their matrix/color pairs through compaction and restoration',t=>{
+test('understory preserves matrix, color, posture and stone contact identity through compaction and restoration',t=>{
   const {resources,understory,state,batches}=fixture();t.after(()=>resources.dispose());
   const allChunks=[...new Set(batches.flatMap(batch=>batch.chunks))];assert.ok(allChunks.length>2);
   const active=new Set([allChunks[allChunks.length-1]]);
@@ -45,6 +48,9 @@ test('understory submits only active placements and preserves their matrix/color
       assert.deepEqual(Array.from(mesh.instanceColor!.array.slice(index*3,index*3+3)),Array.from(batch.colors.slice(source*3,source*3+3)));
       if(batch.morph)assert.deepEqual(Array.from((mesh.morphTexture!.image.data as Float32Array).slice(index*3,index*3+3)),
         Array.from(batch.morph.slice(source*3,source*3+3)),'posture stays paired with its exact source placement');
+      for(const [name,values] of Object.entries(batch.contacts))
+        assert.deepEqual(Array.from(mesh.geometry.getAttribute(name).array.slice(index*4,index*4+4)),
+          Array.from(values.slice(source*4,source*4+4)),`${name} stays paired with its terrain support and tint`);
       matrix.fromArray(batch.matrices,source*16);assert.ok(matrix.determinant()>0,'no hidden zero-scale slots are submitted');
       expectedBox.union(itemBox.copy(mesh.geometry.boundingBox!).applyMatrix4(matrix));
       sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(matrix);
@@ -66,6 +72,8 @@ test('understory submits only active placements and preserves their matrix/color
     assert.deepEqual(Float32Array.from(batch.mesh.instanceMatrix.array),batch.matrices);
     assert.deepEqual(Float32Array.from(batch.mesh.instanceColor!.array),batch.colors);
     if(batch.morph)assert.deepEqual(Float32Array.from(batch.mesh.morphTexture!.image.data as Float32Array),batch.morph);
+    for(const [name,values] of Object.entries(batch.contacts))
+      assert.deepEqual(Float32Array.from(batch.mesh.geometry.getAttribute(name).array),values,`${name} restores the original terrain identity`);
   }
   assert.equal(understory.stats().triangles,understory.stats().capacityTriangles);
 
@@ -83,7 +91,8 @@ test('idle understory does not upload and lifecycle changes take effect with an 
   }
   const active=new ChunkSet(batches.flatMap(batch=>batch.chunks));
   understory.update(state,active,7);assert.ok(active.lookups>0);
-  const lookups=active.lookups,versions=()=>batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version,mesh.morphTexture?.version]);
+  const lookups=active.lookups,versions=()=>batches.map(({mesh,contacts})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version,mesh.morphTexture?.version,
+    ...Object.keys(contacts).map(name=>(mesh.geometry.getAttribute(name) as THREE.InstancedBufferAttribute).version)]);
   const initialVersions=versions();
   for(let frame=0;frame<20;frame++){state.time+=.016;understory.update(state,active,7);}
   assert.equal(active.lookups,lookups,'unchanged chunk revisions skip membership scanning');
