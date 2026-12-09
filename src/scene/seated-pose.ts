@@ -19,7 +19,9 @@ export function applySeatedLegPose(player:THREE.Object3D,bones:ReadonlyMap<strin
   for(const side of ['l','r']){
     const thigh=bones.get('upperleg'+side),shin=bones.get('lowerleg'+side),foot=bones.get('foot'+side),toes=bones.get('toes'+side);
     if(!thigh||!shin||!foot||!toes)continue;
-    aimJoint(player,thigh,shin,new THREE.Vector3(0,-.44,.90).applyQuaternion(rotation));
+    // Keep the lower leg below the front edge without dropping the boot sole
+    // into the uphill end of the checked foot envelope on low, wide benches.
+    aimJoint(player,thigh,shin,new THREE.Vector3(0,-.30,.95).applyQuaternion(rotation));
     aimJoint(player,shin,foot,new THREE.Vector3(0,-1,0));
     aimJoint(player,foot,toes,new THREE.Vector3(0,-.15,1).applyQuaternion(rotation));
   }
