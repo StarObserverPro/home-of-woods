@@ -185,10 +185,12 @@ export const layoutBaseSlopeAt=(x:number,z:number)=>Math.hypot(
   (layoutBaseHeightAt(x,z+.3)-layoutBaseHeightAt(x,z-.3))/.6,
 );
 export const vertexHeight = rawHeight;
+export const SLOPE_SAMPLE_RADIUS = .3;
 export function slopeAt(x: number, z: number) {
+  const r=SLOPE_SAMPLE_RADIUS;
   return Math.hypot(
-    (heightAt(x + 0.3, z) - heightAt(x - 0.3, z)) / 0.6,
-    (heightAt(x, z + 0.3) - heightAt(x, z - 0.3)) / 0.6,
+    (heightAt(x + r, z) - heightAt(x - r, z)) / (2*r),
+    (heightAt(x, z + r) - heightAt(x, z - r)) / (2*r),
   );
 }
 export function inOpenArea(x: number, z: number,access:TravelAccess=CLOSED_ACCESS) {

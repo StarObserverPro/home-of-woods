@@ -1,4 +1,4 @@
-import {canTraverse,onBridge} from '../world/traversal.ts';
+import {canTraverse,canTraverseSegment,onBridge} from '../world/traversal.ts';
 import {bridgeOpen,CLOSED_ACCESS,regionAt,regionOpen,regionRoute} from '../world/regions.ts';
 import type {TravelAccess} from '../world/regions.ts';
 import { MOVEMENT,WORLD } from "../content/world.ts";
@@ -112,14 +112,7 @@ export function canWalkSegment(from:Point,to:Point,colliders:Collider[],access:T
       }else if(segmentEntersBox(from,to,c))return false;
     }
   }
-  // Finer than the movement integrator. Include both endpoints and every part
-  // of the actual terrain/bridge segment, rather than just the destination.
-  const steps=Math.max(1,Math.ceil(length/.12));
-  for(let i=0;i<=steps;i++){
-    const t=i/steps;
-    if(!canTraverse(from.x+(to.x-from.x)*t,from.z+(to.z-from.z)*t,access))return false;
-  }
-  return true;
+  return canTraverseSegment(from,to,access);
 }
 
 type SearchNode={id:string;x:number;z:number;g:number;f:number};
