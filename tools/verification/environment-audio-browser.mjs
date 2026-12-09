@@ -66,11 +66,11 @@ export async function reviewEnvironmentAudio({page, context, out, name, viewport
         toggle:box(section.querySelector('button')), label:box(section.querySelector('label')),
         range:box(section.querySelector('input'))};
     });
+    report.grid = grid;
     for (const [key, value] of Object.entries(grid)) {
       assert.ok(Math.abs(value.left-grid.content.left) <= 1, key + ': shared content left edge');
       assert.ok(Math.abs(value.right-grid.content.right) <= 1, key + ': shared content right edge');
     }
-    report.grid = grid;
     await page.screenshot({path:path.join(out, name + '-environment-audio-menu.png')});
     await page.locator('main[data-how-ui="timber"]').evaluate(element => {element.dataset.uiGridDebug = 'true';});
     await wait(() => !!document.querySelector('[data-ui-grid-overlay] svg'));

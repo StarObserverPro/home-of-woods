@@ -6,12 +6,13 @@
   },
   "branches": {
     "target": [-54, 1.2, 6], "heightAnchor": [-54, 6],
-    "yaw": 1.0, "elevation": 0.12, "distance": 9.5, "zoom": 1,
-    "review": "The tent-slope Douglas fir: the whole root shoulder and its continuous clay transition into the trunk, with root tips inside the frame."
+    "yaw": -2.06, "elevation": 0.45, "distance": 9.5, "zoom": 1,
+    "review": "The tent-slope Douglas fir from the sun-facing side: the whole root shoulder and its continuous clay transition into the trunk; the elevated eye clears the uphill terrain."
   },
   "regenerationTerrace": {
     "target": [-47.68, 0.65, -58.15], "heightAnchor": [-47.68, -58.15],
     "yaw": 0.45, "elevation": 0.22, "distance": 4.8, "zoom": 1,
+    "phone": {"distance": 8},
     "review": "Two existing hillside shrubs (source indices 20 and 35): upright and spreading clay silhouettes on the unchanged planted roots; both revisions use these exact world positions."
   },
   "rocksDetail": {
