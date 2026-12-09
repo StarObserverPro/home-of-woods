@@ -1,6 +1,7 @@
 import { CREEK_FOAM } from '../content/creek-foam.ts';
 import { riverX } from '../world/river.ts';
 import { creekDropSweepIsWet } from './creek-wet-region.ts';
+import { foamClusterCoordinates, foamClusterIdentity } from './creek-foam-shape.ts';
 
 export type FoamPoint = { x: number; z: number };
 export type FoamRock = { id: number; waterline: readonly FoamPoint[] };
@@ -147,7 +148,9 @@ export function sampleFoamPacket(path: FoamFlowPath, seconds: number, slot: numb
   let i = 1;
   while (i < path.points.length - 1 && path.points[i].distance < travelled) i++;
   const a = path.points[i - 1], b = path.points[i], t = (travelled - a.distance) / (b.distance - a.distance);
+  const {pulse} = foamClusterCoordinates(seconds, age, path.phase, path.period);
   return { rock: path.rock, side: path.side, slot, age, progress: age / path.life,
+    cluster: foamClusterIdentity(path.seed, pulse),
     x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t,
     width: a.width + (b.width - a.width) * t, opacity: foamPacketOpacity(age, path.life) };
 }
