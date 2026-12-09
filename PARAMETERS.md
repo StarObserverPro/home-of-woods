@@ -1,12 +1,32 @@
-# R4 候选参数
+# 参数入口与历史取值
+
+2026-12-09 按 `main@ced2bfd` 核对。当前取值由下列源码所有者维护；本文保留早期参数的来历，旧表中的数量、缓存或“未实现”说明只描述当时版本。后续平视镜头与树冠 LOD 仍在 [#72–#77 整合链](https://github.com/StarObserverPro/home-of-woods/pull/77)，不提前作为 main 的参数入口。
+
+## 当前参数入口
+
+| 范围 | 所有者与说明 |
+| --- | --- |
+| 室外镜头、缩放与操作 | [world.ts](src/content/world.ts)、[camera.ts](src/content/camera.ts)；按当前 main 的镜头规则读取 |
+| 地表、道路、草与溪岸 | [surface.ts](src/world/surface.ts)、[ground-surfaces.ts](src/content/ground-surfaces.ts)、[terrain-relief.ts](src/content/terrain-relief.ts)；渲染、角色和接触共用地表事实 |
+| 水体、阴影与帧预算 | [scene-props.ts](src/content/scene-props.ts)、[creek-surface.ts](src/content/creek-surface.ts)、[shadows.ts](src/content/shadows.ts)、[frame-budget.ts](src/content/frame-budget.ts)；模块预算和实际整帧提交分别统计 |
+| 角色、衣装与资源 | [characters.ts](src/content/characters.ts)、[assets.ts](src/content/assets.ts)、[衣装合同](docs/PLAYER_WARDROBE.md)；当前生产 KayKit 与本地开发 J01 按各自骨架适配 |
+| 时间、天气与林业 | [environment.ts](src/content/environment.ts)、[weather.ts](src/content/weather.ts)、[forestry.ts](src/content/forestry.ts)；行为与状态更新由 domain/app 的原所有者执行 |
+| 区域与东岸运输 | [regions.ts](src/content/regions.ts)、[地图扩展](docs/WORLD_EXPANSION.md)；布局、配方和各区规则按所属 content 定义 |
+| 存档与恢复 | [世界存档合同](docs/WORLD_SAVE.md)、[save-controller.ts](src/app/save-controller.ts)、[world-save-store.ts](src/app/world-save-store.ts)；完整现有世界存档已接入，旧“仅同会话保留”属于早期切片 |
+
+调参不自动改变产品要求或既定资源上限；断言分类与维护见 [文档治理](docs/DOCUMENTATION_GOVERNANCE.md#assertion-maintenance)。下方 R4 的模块统计不代替当前地平线、树冠或整帧预算。
+
+## R4 / R5d 历史参数（2026-10-30）
+
+以下保留当时的候选与接入记录。其中“未实现”“本轮”“当前”均指该历史切片；后续昼夜/天气、持久存档、河水与地形实现由上方入口接续。
 
 R5d 场景候选（2026-10-30）：视觉昼夜从 14:00 开始，每 1,200 模拟秒走完 24 小时；只借用现有模拟钟，不触发季年经济。天光的 night > 0.5 时点燃篝火，其余显示熄灭炭头。倒影 512²/256²、每 3/4 帧更新、0 MSAA；原木架逐根显示至 18 根，总库存继续准确。地形 19,896 三角形、166 处碎面，原 23,000 上限不变；碎面法向深浅约 16–36cm。巨木导航点 (-6,48) 避开新祭坛碰撞；树位与代次保持。正式每日时长 T04 仍待 M2 确定。见 [场景回接](evidence/scene-r5/README.md)。
 
 采集支线 HOW-GATHERING-1 的初始候选参数集中于 `src/content/gatherables.ts`：四个固定来源，每处容量 1 次；落枝每次 3 份枝杈、蘑菇每次 2 份，交互范围 2.4、当前动作耗时 0。生产恢复配置为空；周期单位和等待时长尚未设定，测试参数不进入正式玩法。具体位置、策略及接线见 [GATHERING_GUIDE](docs/GATHERING_GUIDE.md)。下表保留 R4 参数。
 
-R4 是 HOW-BASELINE-1.0 下已获准回接当前实现分支的候选，延用 R3 的模型、统一地表和固定树位，增加林业交互、规划地被、PNW 风格远山、天光、水面及透明 HUD。以下记录当前源码参数，不构成视觉冻结或性能验收；范围见 [docs/SCOPE-R4.md](docs/SCOPE-R4.md)。单位为游戏单位，Atlas 的预测尺度没有被标成现实测量。
+R4 是 HOW-BASELINE-1.0 下获准回接的候选，延用 R3 的模型、统一地表和固定树位，增加林业交互、规划地被、PNW 风格远山、天光、水面及透明 HUD。以下记录当时源码参数，不构成现行视觉冻结或性能验收；范围见 [docs/SCOPE-R4.md](docs/SCOPE-R4.md)。单位为游戏单位，Atlas 的预测尺度没有被标成现实测量。
 
-| 项目 | 当前值与依据 |
+| 项目 | 当时取值与依据 |
 | --- | --- |
 | 布局 / seed | r3-atlas-cleanup-1 / 104729。初始 580 个树实体：151 经营树、1 巨木、428 远景树。树位、代次、个体身份分别记录；场景重入不刷新林业资源。 |
 | 地表 | X/Z -150…150，步长 2，22,801 个顶点。渲染、落地、坡度和寻路使用同一三角形插值。 |
@@ -37,21 +57,21 @@ R3 历史设备样本为 Ryzen 7 7730U / AMD Radeon 集显 / Edge、ANGLE D3D11�
 
 本轮林业值是可审查的交互候选。完整制作、交易、修屋、供奉、季节、年度日历和持久存档仍在本范围之外。
 
-## 角色与持斧止点
+## 历史：角色与持斧止点（2026-10-30）
 
 角色参数在 `src/content/characters.ts`：模型倍率 1.5（约 2.55 高），斧头嵌入倍率 .78；横砍最大入木 .0375，竖劈不低于承托桩顶。每轮先采到接触点，phase .58… .69 保持，再沿原姿态回收。营地访客锚点 (-40,-1)、碰撞半径 .56，近距 12 内按应用时间每 9 秒局部挥手。近景检视暂停模拟，退出恢复原相机。
 
 本次为实际斧长收紧采伐距离：`min(3.6, 树干半径+1.15)`，走近目标为半径+1.1；额度、产出、4 次/3.6 秒和换代参数未改。原 R4 的 +1.6/+1.35 已被替换，当前以 content 为准。
 
-## 仓库与树种物产候选
+## 历史：仓库与树种物产候选（2026-10-30）
 
 首批 5 个固定宿主（2 松、2 栎、1 巨木），各有枝杈和蘑菇来源，共 10 池；松圈 6 簇、栎圈 7 簇，半径分别为 scale×1.6+0.8、scale×1.9+1，树下枝束 1 簇。每圈共享原先一次采集容量和产量，不按簇数增发。树脂挂点预留未启用，加工配比与耗时明确未定。参数在 content/tree-resources、content/gatherables、content/processing 统一维护。
 
-## 溪流东岸原型参数（2026-11-05）
+## 历史：溪流东岸原型参数（2026-11-05）
 
 以下数值集中定义于 src/content/regions.ts、upgrades.ts，尚非长期平衡。
 
-| 项目 | 当前值 |
+| 项目 | 当时取值 |
 | --- | --- |
 | 东岸范围 | z 0–72、x 小于 78，溪流东侧岸线内；以区域查询和坡度进一步约束 |
 | 木桥端点/宽 | (8,38) → (44,38)，宽 4.8；西桥头操作点 (6,38) |
