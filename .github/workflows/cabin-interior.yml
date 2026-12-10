@@ -39,6 +39,7 @@ permissions:
   contents: read
 jobs:
   cabin-browser:
+    name: cabin (${{ matrix.suite }}, ${{ matrix.viewport }})
     # Keep Playwright system dependencies on a reproducible Ubuntu image.
     # ubuntu26/20261207.23 could not resolve the required font packages.
     runs-on: ubuntu-24.04
@@ -46,7 +47,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [audit, portal]
+        include:
+          - suite: audit
+            viewport: desktop
+          - suite: audit
+            viewport: phone
+          - suite: audit
+            viewport: landscape
+          - suite: portal
+            viewport: portal
     env:
       CABIN_EVIDENCE_DIR: /tmp/how-cabin-evidence
     steps:
@@ -64,15 +73,17 @@ jobs:
       - run: npm run test:cabin
       - run: npm run verify:cabin-assets
       - name: Check the formal player against actual seat, bed and floor contacts
-        if: matrix.suite == 'audit'
+        if: matrix.suite == 'audit' && matrix.viewport == 'desktop'
         run: node sandbox/cabin-interior/review-character.mjs
       - name: Exercise the built cabin audit or fixed-step portal UI
+        env:
+          CABIN_AUDIT_FLOWS: ${{ matrix.viewport }}
         run: node tools/verification/cabin-interior-browser.mjs ${{ matrix.suite }}
       - name: Keep screenshots, recordings and exact run report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.suite == 'audit' && 'cabin-interior-evidence' || 'cabin-portal-evidence' }}
+          name: ${{ matrix.suite == 'audit' && format('cabin-interior-evidence-{0}', matrix.viewport) || 'cabin-portal-evidence' }}
           path: |
             /tmp/how-cabin-evidence/*.png
             /tmp/how-cabin-evidence/report.json
@@ -83,7 +94,7 @@ jobs:
         if: always() && matrix.suite == 'audit'
         uses: actions/upload-artifact@v4
         with:
-          name: cabin-interior-recordings
+          name: cabin-interior-recordings-${{ matrix.viewport }}
           path: /tmp/how-cabin-evidence/videos
           if-no-files-found: warn
           retention-days: 7

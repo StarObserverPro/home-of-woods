@@ -52,10 +52,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   frame-budget:
+    name: frame budget (${{ matrix.viewport }})
     runs-on: ubuntu-latest
-    # Both viewport flows include bounded camera travel on software WebGL.
-    # The CI wall-clock allowance is separate from the in-game frame budget.
+    # Keep full-resolution sampling; each software-WebGL viewport gets its own
+    # existing wall-clock allowance instead of sharing one serial deadline.
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [desktop, mobile]
     env:
       EVIDENCE_DIR: /tmp/how-frame-budget-review
     steps:
@@ -93,15 +98,16 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           sudo apt-get install -y fonts-noto-cjk
-      - name: Walk and settle the actual desktop and mobile game
+      - name: Walk and settle the actual game at the selected viewport
         env:
           SOURCE_REVISION: ${{ github.sha }}
+          FRAME_BUDGET_FLOWS: ${{ matrix.viewport }}
         run: node tools/verification/frame-budget-review.mjs
       - name: Upload current runtime diagnostics and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: frame-budget-review-evidence
+          name: frame-budget-review-evidence-${{ matrix.viewport }}
           path: ${{ env.EVIDENCE_DIR }}/
           if-no-files-found: warn
           retention-days: 7

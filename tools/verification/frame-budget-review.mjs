@@ -16,13 +16,17 @@ fs.mkdirSync(out, {recursive:true});
 const origin = 'http://127.0.0.1:5191';
 const requiresCamera = fs.existsSync(path.join(root, 'src/scene/anchored-overlook.ts'));
 const panoramaZoomClicks=16,maximumPitch=Math.PI*35/180;
+const viewports={desktop:{width:1280,height:800},mobile:{width:390,height:844}};
+const selectedFlows=(process.env.FRAME_BUDGET_FLOWS??'desktop,mobile').split(',').map(name=>name.trim());
+assert.ok(selectedFlows.length>0&&new Set(selectedFlows).size===selectedFlows.length&&selectedFlows.every(name=>Object.hasOwn(viewports,name)),
+  'FRAME_BUDGET_FLOWS must select desktop, mobile, or both once');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const report = {
   sourceRevision:process.env.SOURCE_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], {cwd:root, encoding:'utf8'}).trim(),
   result:'running', startedAt:new Date().toISOString(), origin,
   rendererNote:'Headless Chromium with SwiftShader: functional rendering evidence, not a physical-device frame-rate benchmark.',
   advancement:'The existing DEV inspection stepper advances the normal fixed-step owner; navigation comes from the route UI.',
-  requiresCamera, flows:[], frames:[], errors:[], failedRequests:[],
+  requiresCamera, selectedFlows, flows:[], frames:[], errors:[], failedRequests:[],
 };
 let server, serverExit, browser, context, page, flow;
 const readStats = () => page.evaluate(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current);
@@ -282,7 +286,10 @@ try {
   }
   browser = await chromium.launch({headless:true, args:['--no-sandbox','--disable-dev-shm-usage', '--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   report.browser = browser.version();
-  for (const viewport of [{width:1280,height:800}, {width:390,height:844}]) {
+  // Each independently initialized viewport can run in its own CI job. Keep
+  // the original full-resolution preparation, camera travel and sample checks.
+  for (const name of selectedFlows) {
+    const viewport=viewports[name];
     await fresh(viewport); await aerialIfPresent(); await walkAcrossChunks();
     flow.samples = await page.evaluate(() => window.__HOW_FRAME_REVIEW__.samples);
     assert.ok(flow.samples.every(s => s.frameWork.lastSteps <= 12 && s.worldUnchanged), 'All sampled slices respect the cap and frozen-world invariant');

@@ -295,8 +295,20 @@ export async function runNavigationReview(){
     await resizeHeld(page,report.inputs.desktop);
     const button=name=>page.getByRole('button',{name,exact:true});
     if(!await page.locator('.camera-tools').isVisible())await button('镜头').click();
-    for(let i=0;i<22;i++)await button('缩小').click();
-    for(let i=0;i<4;i++)await button('抬高镜头').click();
+    // This is view preparation, not the mouse/touch route input under test.
+    // Dispatch the existing visible button handlers in one task so software
+    // WebGL need not paint 26 intermediate panoramas between those requests.
+    const intents=await page.evaluate(()=>{
+      const activate=label=>{
+        const control=document.querySelector(`.camera-tools button[aria-label="${label}"]`);
+        if(!control||control.disabled||!control.getClientRects().length||getComputedStyle(control).visibility==='hidden')
+          throw Error('Unavailable camera preparation control: '+label);
+        control.click();
+      };
+      for(let i=0;i<22;i++)activate('缩小');
+      for(let i=0;i<4;i++)activate('抬高镜头');
+      return {zoomOut:22,raise:4,dispatch:'Visible UI button handlers in one preparation task'};
+    });
     await button('镜头').click();
     await resizeHeld(page,{width:384,height:256});
     await waitState(page,()=>{
@@ -309,7 +321,7 @@ export async function runNavigationReview(){
     const state=await readState(page);
     assert.equal(state.worldState.route.length,0,'Overview setup does not create a route');
     assert.equal(state.player.moving,false,'Overview setup keeps the player still');
-    report.cameraViews.push({name,source:'Actual zoom-out and pitch UI controls',camera:state.sceneSpace.outdoorCamera});
+    report.cameraViews.push({name,source:'Actual zoom-out and pitch UI controls',intents,camera:state.sceneSpace.outdoorCamera});
   };
   const waitForRouteCamera=async(name,player)=>{
     const viewport=page.viewportSize();

@@ -19,6 +19,22 @@
 
 Windows 常驻启动脚本新增 `.nvmrc` 版本核对和诊断日志，已静态复核启动／退出路径；本轮没有 Windows/PowerShell 实机执行结果。HTTP 检查验证服务与构建资源可读，没有据此宣称浏览器 WebGL、真实手机性能或新一轮视觉验收通过。GitHub Actions 结果按所属 PR 的精确提交和 run 另记。
 
+### 同一提交的 CI 追查与浏览器执行修订
+
+`303e9d8` 的 18 个工作流最终为 13 成功、2 失败、3 取消，全部使用 Ubuntu runner；Node 24 安装、Prototype、木作、正式人物、东岸、溪水、岩石、地表、帐篷、共享阴影和 Rainier 等检查通过。其余五项的实际停止点如下，不将部分画面或内部通过状态记作整个 job 成功。
+
+| 工作流 | 首轮实际结果与修订范围 |
+| --- | --- |
+| [Clay Forest 48465819142](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819142) | 只有候选手机分支失败：20 帧已留存，最后音频卸载重入按钮等待 60 秒超时，旧音频 owner 尚未销毁。后续修订只缩小已完成截图之后的纯音频／生命周期运行视口，保留真实点击、旧 owner 关闭、节点与声源归零及新 owner 恢复检查。 |
+| [Cabin Interior 48465819118](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819118) | Portal 通过；audit 完成 19 帧，横屏拖镜头后未在 30 秒内取得连续六帧低于 `1e-7` 的相机变化。修订采用 240 个真实帧采样及独立 120 秒看门狗，保留原稳定阈值与连续帧数，并记录实际收敛过程；桌面、竖屏、横屏拆分运行，分别保留原 20 分钟 job 预算和完整操作。 |
+| [Navigation 48465819109](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819109) | 脚本已记录通过和 8 帧，随后在收尾触及 25 分钟 job 上限。两次镜头准备的逐按钮等待合计约 11 分钟；改为一次任务中逐个触发可见、可用的原按钮，真实鼠标／触屏路由输入及最终状态断言保留。 |
+| [Camera Controls 48465819108](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819108) | 其余五组通过；桌面 housing 在正常全景回落期间触及 25 分钟上限。输入仍从原尺寸发起，仅在回落等待时复用同纵横比紧凑视口，恢复原尺寸后截图；相机、输入及 `groundReady` 前禁止移动的检查保留。 |
+| [Frame Budget 48465819139](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819139) | 四个近景对照通过；主审计完成桌面三帧、手机两帧后触及共享 35 分钟上限。桌面／手机拆为两个独立 job，各保留原 35 分钟预算、完整分辨率、样本与断言，分别上传报告。 |
+
+这些修订只调整验证脚本和工作流的执行组织，不改游戏源码或运行时预算。紧凑视口中的过渡可能使用不同 optics／LOD，不能作为全尺寸过渡性能证据；全尺寸截图与帧预算审计仍保持原规格。修订后的完整浏览器结论以 [PR #86 checks](https://github.com/StarObserverPro/home-of-woods/pull/86/checks) 对应新提交的运行记录为准，以上失败记录保留。
+
+定向检查使用仓库实际 `OrbitControls`（阻尼 `.1`）驱动修改后的相机观察器：相同初始残差在模拟 60 fps 与 2 fps 下均于 162 帧收敛，分别为 2.7 秒、81 秒，末次最大分量差均为 `5.7066e-8`。持续运动在 240 帧失败，无 RAF 在 120 秒失败，NaN 立即失败，五种情形均清理观察任务。这是观察器逻辑验证，不是浏览器实机结果。
+
 下方按原日期与提交保留先前的检查。“当前”“本次”和当时的环境、PR 状态均属于相应历史截面。
 
 ## 2026-12-09：正式人物与遗漏断言接续
