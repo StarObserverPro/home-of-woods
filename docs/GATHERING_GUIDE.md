@@ -2,29 +2,29 @@
 
 2026-11-28，主营地两岸的八处枝料源有两处低枝可攀取，六处从原宿主的落枝区拾取。沿用同一来源和树位，地面碎柴仍有独立存量。现行登记和接触规格见 [新增采集物接入规格](GATHERABLE_INTAKE.md)，林地源点、交接及加工见 [林地采集物全流程](scopes/forest-gathering-completion.md)。以下记录营地各批接入的起点与历史验证。
 
-对应用户指定的 v1.0 指导（2026-10-30）、HOW-BASELINE-1.0。实施基于 PR #3 的 `4ed0c0f`，位于本地 `codex/gathering-sources`；当前 main 仍是 `d22ac56`。范围见 [scope](scopes/gathering-sources.md)，前轮证据为 [gathering v1](../evidence/gathering/README.md)；当前仓库与树木物产见 [本轮验证](../evidence/warehouse-tree-resources/README.md)及[范围](scopes/warehouse-tree-resources.md)。
+2026-12-09 按主线核对。本页维护主营地两岸的注册、动作、恢复和加工接线；三片外出林地有自己的资源目录与恢复规则，见 [林地产物](FOREST_PRODUCE_ECONOMY.md)。最初的 2026-10-30 v1.0 实施基于 PR #3 的 `4ed0c0f`，当时的 `main@d22ac56`、零秒动作和未持久化状态仅属于 [原始 scope](scopes/gathering-sources.md) 与 [历史证据](../evidence/gathering/README.md)。
 
 ## 同一套注册与采集流程
 
 | 层 / 文件 | 已实现责任 |
 | --- | --- |
 | content/items、gatherables、assets | 稳定物品/来源定义、产物、资产引用、动作标签、恢复类型与候选数值 |
-| world/gathering-layout | 五个固定树木宿主、十个 sourceId；按树种配置蘑菇圈和树下枝束，hostRef 登记宿主与树位，挂点读取统一地表 |
+| world/gathering-layout | 西岸五个、东岸三个宿主，各登记枝料、菌圈和独立碎柴池；hostRef 登记树木宿主与树位，挂点和操作站位读取统一地表 |
 | domain/gathering-registry | 重复 ID、引用、数值、恢复策略、动作、锚点及可达性校验 |
 | domain/gathering、inventory、gathering-view | 来源数量/版本/恢复状态、动作、最小库存与候选；向 UI 提供纯数据快照 |
 | app/player-actions、runtime | 采集/采伐互斥，合法寻路、同一游戏时间与同步整笔提交 |
 | scene/gathering-presentation、interaction-registry | 模型、非阻挡命中代理、稳定来源映射、显隐和注销；不写业务资源 |
 | ui/App | 展示名称/原因/产物/数量/动作列表，按钮或 E 发送同一种明确采集意图 |
 
-树上枝杈使用 `branch` / `forage.branch-pile`（保留定义 ID）/ `gather.climb`；蘑菇簇使用 `mushroom` / `forage.mushroom-cluster` / `gather.pluck`。两类共用上述流程，同一蘑菇圈的多个簇共用一个来源池。落枝已改为对应树木的独立物产池，正式季度恢复调度尚未接入。
+低枝使用 `branch` / `forage.branch-pile`（保留定义 ID）/ `gather.climb`；落枝改用 `forage.fallen-branch` / `gather.pickup`；蘑菇簇使用 `mushroom` / `forage.mushroom-cluster` / `gather.pluck`。地面碎柴以 `scrap-fuel` 和独立池登记。它们共用上述流程，同一蘑菇圈的多个簇共用一个来源池。主营地正式季度恢复调度尚未启用。
 
 ## 状态与一次结算
 
 点选只查看；明确发起后，远处先寻找合法站位和路径，到达后复核目标、来源版本、动作占用、距离及整段地表/碰撞。不能隔建筑或河道采集。移动、取消、切换目标和场景销毁终止未提交动作。暂停和隐藏冻结同一游戏时间。
 
-候选生成不变更资源；app 同步重新校验，再一次写入来源扣减、库存增加、完成动作和结算记录。旧候选、旧目标、重复提交和表现重读不发物品。`GameState.inventory` 统一登记物产与原木，按 `itemId + qualityId` 堆叠；新产物明确为普通，旧会话数据为未分级，林业账本只管额度。没有轻料转结构料的规则。库存格式、未知目录隔离及旧余额适配见 [物品数据演进](ITEM_DATA_EVOLUTION.md)。
+候选生成不变更资源；app 同步重新校验，再一次写入来源扣减、随身库存增加、完成动作和结算记录。负重容量在开工和结算时复核，旧候选、旧目标、重复提交和表现重读不发物品。`GameState.inventory` 统一登记物产与原木，实际堆叠键还包含材料规格、位置和来源等属性，不能只按 `itemId + qualityId` 合并。林业账本只管额度，没有轻料转结构料的规则。库存字段见 [物品数据演进](ITEM_DATA_EVOLUTION.md)，随身、地面和营地的唯一归属见 [搬运合同](CARRYING.md)。
 
-`GatherActionView` 包含 actionId / actorId / sourceId / motionTag / 世界坐标 targetAnchor / phase / progress。阶段为 approaching、performing、completed、cancelled。人物线只消费这些语义，不写资源，不依赖骨骼名。当前动作耗时为 0，到达后直接完成、进度为 1；接口测试使用独立的 2 秒配置验证进行中进度。人物模型、骨骼、弯腰/伸手动画未接入。
+`GatherActionView` 包含 actionId / actorId / sourceId / motionTag / 世界坐标 targetAnchor / phase / progress。阶段为 approaching、performing、completed、cancelled。人物线消费这些语义并由正式 J01 的角色所有者表现动作，不写资源；业务接口不依赖骨骼名。动作时长由 [gatherables.ts](../src/content/gatherables.ts) 维护：低枝攀取、蘑菇采摘与地面拾取使用各自有限工时，已经不是初版的到达即完成。可见接触与动作范围见 [新增采集物规格](GATHERABLE_INTAKE.md) 和 [当前人物合同](scopes/online-worker-integration.md#current-player-contract)。
 
 ## 恢复契约与参数
 
@@ -32,26 +32,26 @@
 
 - `period-refill`：输入单调周期索引，同周期和旧周期幂等，新周期补至配置容量，跨多周期不叠加。
 - `after-depletion`：最后一份采空才记录游戏时间，各点独立；到期恢复容量并清除等待，部分采集不重置计时。
-- `regenerationCandidate` 接受受控时间/周期和配置。生产 `REGENERATION_CONFIG` 为空，也没有临时补货计时器；采空后保持耗尽，注册、加载、重入和换外观不补货。
-- 首批候选：每来源初始 1 次；枝杈每次 3 份、蘑菇每次 2 份；范围 2.4、耗时 0。恢复周期/时长与正式经济未定，测试容量和等待值不是正式参数。
+- `regenerationCandidate` 接受受控时间/周期和配置。主营地生产 `REGENERATION_CONFIG` 仍为空，也没有临时补货计时器；采空后保持耗尽，注册、加载、重入和换外观不补货。
+- 初始容量、每次产量、交互范围和动作工时由 [gatherables.ts](../src/content/gatherables.ts) 维护。测试注入的恢复周期和等待值不作为正式参数；外出林地的有限恢复由 [林地合同](FOREST_EXPEDITIONS.md) 单独定义。
 
 ## 素材、生命周期和后续接线
 
-重新核对 Kenney Nature Kit 2.1 两个具体 GLB、随包 CC0 与当前官方资产页后，只采用 campfire_logs 和 mushroom_tanGroup。`tools/build-gathering-assets.mjs` 保留低面拓扑，统一尺寸、根节点和非金属材质。源部件在 sources/kenney，产物在 public/assets/gathering，hash 与入口沿用既有 manifest 和 [ASSET_REGISTER](ASSET_REGISTER.md)。
+初版采用的 Kenney Nature Kit 2.1 campfire_logs 与 mushroom_tanGroup 按各自随包 CC0 登记；`tools/build-gathering-assets.mjs` 保留可复现修整。当前可采枝料和碎柴已改用程序几何，蘑菇仍使用登记 GLB；历史原件、hash 和实际入口由 [ASSET_REGISTER](ASSET_REGISTER.md) 维护，不能将旧枝束 GLB 当成当前所有采集物的可见模型。
 
-同类实例共享几何/材质；耗尽隐藏模型，命中代理保留状态查询。卸载注销表现与命中，缓存 owner 释放资源，来源/库存保留在唯一 GameState。后续人物表现、正式恢复调度、用途与整体存档分别接入，不另建背包或时钟。已增加只读加工数据服务与仓库查询；尚无加工执行、持久存档、完整日历、修屋、交易或祈愿，不宣称 M1/M2 完成。尚未开新 PR、合并或部署。
+同类实例共享几何/材质；耗尽隐藏模型，命中代理保留状态查询。卸载注销表现与命中，缓存 owner 释放资源，来源/库存保留在唯一 GameState。人物表现、完整世界存档、营地加工、修缮、行商交易和有限供奉已分别接线，当前用途见 [营地生活](CAMP_LIFE_INTEGRATION.md) 与 [林地产物](FOREST_PRODUCE_ECONOMY.md)。主营地自动补货和完整季节经济仍有独立前置，不用这些已实现切片宣称完整 M1/M2 完成。
 
-## 仓库、树种物产与加工数据（2026-10-30 追加）
+## 仓库、树种物产与加工数据
 
 仓库通过按钮或 B 打开，可按木料/林产分类，展示数量、来源与加工方向；Esc 关闭。domain/warehouse-view 从原木权威余额和 inventory 派生视图，UI 不另存一份仓库余额。面板使用同一运行时暂停/输入模式；打开后冻结游戏时间和移动，关闭后继续。
 
-content/tree-resources 提供当前虚构松/栎树的玩法与美术配置：松圈 6 簇、栎圈 7 簇，半径随宿主体量变化，每个地面点都消费共享高程。枝束在对应树下；树脂预留树干挂点和树种资格，未增加树脂模型或采集。五个宿主为两松、两栎及守林巨木，合计十个资源池、38 个表现挂点；通过四个实例绘制批次共享原有两件 GLB。
+content/tree-resources 提供主营地虚构松/栎树的玩法与美术配置，菌圈半径和簇数随宿主规则生成，每个地面点消费共享高程。低枝与落枝按宿主配置选择不同表现和操作站位。主营地树脂仍只预留挂点；三片外出林地已提供真实树脂采集，二者不要混为同一完成状态。最初五宿主、十资源池的数量属于 2026-10-30 首批；加入独立碎柴和东岸后按下方登记范围维护。
 
 普通来源保留稳定 sourceId 和 slotId，当前个体身份保存在来源状态。采伐倒伏使其关联物产失效；取消采伐不清空物产；树木换代清空旧代次资源并更新身份，幼树不会获得成熟树库存。正式恢复仍未启用，场景重建不补货。巨木资源绑定永久地标，保护状态不因采集改变。
 
-content/processing 与 domain/processing 登记并查询整理枝料、晾制蘑菇两条加工方向；输入/输出引用、工作条件、数量和耗时有校验。当前配比/耗时为明确未配置值，仓库展示后续方向，未执行制作。注册拒绝重复/悬空物品、无效参数及小型木料直接生成结构木。后续加工执行继续使用唯一库存和整笔事务。
+content/processing 与 domain/processing 登记并查询加工方向；整理枝料仍为 `planned`，数量与耗时未配置。晾制蘑菇已经 `configured`，配比与工时由 `MUSHROOM_DRYING` 维护，实际开工、到期与库存结算交给 `domain/food.ts`，见 [食物基础](FOOD_FOUNDATION.md)。查询服务不另执行一份加工事务。注册仍拒绝重复/悬空物品、无效参数及小型木料直接生成结构木。
 
-当前动作时长、独立碎柴池、木料规格与旧存档迁移以 [五动作接入说明](ACTION_WOOD_INTEGRATION.md) 为准。
+早期动作和木料规格的接入来源见 [五动作记录](ACTION_WOOD_INTEGRATION.md)；当前动作参数读源码，存档接受范围以 [世界存档](WORLD_SAVE.md) 为准，不重启旧迁移链。
 
 ## 2026-11-06 当前枝杈与碎柴表现
 

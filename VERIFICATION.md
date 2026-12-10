@@ -1,5 +1,42 @@
 # 工程验证与历史记录
 
+## 2026-12-09：Node 24 迁移与文档核查
+
+起点为 `main@ae527b7`，工作范围见 [迁移记录](docs/scopes/node24-and-documentation.md)，现行安装方法见 [开发环境](docs/DEVELOPMENT.md)。本次使用官方 Node **24.24.0** 的 Linux x64 发行包及其随附 npm **11.21.3**；解压前核对官方 `SHASUMS256.txt`。检查与下方早期批次各自独立记录。
+
+| 本轮检查 | 实际结果 |
+| --- | --- |
+| 根项目、独立木作、Scene R5、Action Lab 的干净锁定安装 | 四处 `npm ci` 均通过；后两者只验证安装，没有重做归档沙盒的画面验收 |
+| 根项目生产构建与类型检查 | `npm run build` 通过，四个入口、490 个模块；原有大 chunk 提示保留 |
+| 当前资产与 UI 合同 | 21 个登记 GLB、地表及 227 张 UI PNG 通过；6 个活跃入口的共享 UI 合同通过 |
+| 当前 Prototype 核心行为 | `npm run test:prototype` **79/79 通过，0 失败、0 跳过**；用不带实验标志的 Node 24 执行 |
+| 独立木作 | **30/30 测试通过**；独立类型检查、宿主适配检查与打包通过 |
+| 开发与生产 HTTP 入口 | Node 24 启动 Vite 开发服务器及生产 preview；四个页面均可读取，开发 TypeScript 转换与生产脚本资源响应通过 |
+| 工具链声明与锁文件 | 六份包声明一致，21 份工作流中的 27 个 Node setup 均读取对应 `.nvmrc`；四份锁文件除根 `engines` 外完全相同，依赖版本、下载地址和完整性值未变 |
+| 安装版本保护 | 在原宿主 Node 24.22.3 上执行根项目安装 dry-run，按预期以 `EBADENGINE` 拒绝；独立 `--prefix` 包的配置边界见开发环境说明 |
+| 工作流与脚本静态检查 | actionlint 1.7.12、浏览器检查调度脚本语法和 `git diff --check` 通过 |
+| 文档 | 核查当前合同、历史归属、相对文件链接和标题锚点；修复失效入口，保留旧版本、设备范围和失败记录 |
+
+Windows 常驻启动脚本新增 `.nvmrc` 版本核对和诊断日志，已静态复核启动／退出路径；本轮没有 Windows/PowerShell 实机执行结果。HTTP 检查验证服务与构建资源可读，没有据此宣称浏览器 WebGL、真实手机性能或新一轮视觉验收通过。GitHub Actions 结果按所属 PR 的精确提交和 run 另记。
+
+### 同一提交的 CI 追查与浏览器执行修订
+
+`303e9d8` 的 18 个工作流最终为 13 成功、2 失败、3 取消，全部使用 Ubuntu runner；Node 24 安装、Prototype、木作、正式人物、东岸、溪水、岩石、地表、帐篷、共享阴影和 Rainier 等检查通过。其余五项的实际停止点如下，不将部分画面或内部通过状态记作整个 job 成功。
+
+| 工作流 | 首轮实际结果与修订范围 |
+| --- | --- |
+| [Clay Forest 48465819142](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819142) | 只有候选手机分支失败：20 帧已留存，最后音频卸载重入按钮等待 60 秒超时，旧音频 owner 尚未销毁。后续修订只缩小已完成截图之后的纯音频／生命周期运行视口，保留真实点击、旧 owner 关闭、节点与声源归零及新 owner 恢复检查。 |
+| [Cabin Interior 48465819118](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819118) | Portal 通过；audit 完成 19 帧，横屏拖镜头后未在 30 秒内取得连续六帧低于 `1e-7` 的相机变化。修订采用 240 个真实帧采样及独立 120 秒看门狗，保留原稳定阈值与连续帧数，并记录实际收敛过程；桌面、竖屏、横屏拆分运行，分别保留原 20 分钟 job 预算和完整操作。 |
+| [Navigation 48465819109](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819109) | 脚本已记录通过和 8 帧，随后在收尾触及 25 分钟 job 上限。两次镜头准备的逐按钮等待合计约 11 分钟；改为一次任务中逐个触发可见、可用的原按钮，真实鼠标／触屏路由输入及最终状态断言保留。 |
+| [Camera Controls 48465819108](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819108) | 其余五组通过；桌面 housing 在正常全景回落期间触及 25 分钟上限。输入仍从原尺寸发起，仅在回落等待时复用同纵横比紧凑视口，恢复原尺寸后截图；相机、输入及 `groundReady` 前禁止移动的检查保留。 |
+| [Frame Budget 48465819139](https://github.com/StarObserverPro/home-of-woods/actions/runs/48465819139) | 四个近景对照通过；主审计完成桌面三帧、手机两帧后触及共享 35 分钟上限。桌面／手机拆为两个独立 job，各保留原 35 分钟预算、完整分辨率、样本与断言，分别上传报告。 |
+
+这些修订只调整验证脚本和工作流的执行组织，不改游戏源码或运行时预算。紧凑视口中的过渡可能使用不同 optics／LOD，不能作为全尺寸过渡性能证据；全尺寸截图与帧预算审计仍保持原规格。修订后的完整浏览器结论以 [PR #86 checks](https://github.com/StarObserverPro/home-of-woods/pull/86/checks) 对应新提交的运行记录为准，以上失败记录保留。
+
+定向检查使用仓库实际 `OrbitControls`（阻尼 `.1`）驱动修改后的相机观察器：相同初始残差在模拟 60 fps 与 2 fps 下均于 162 帧收敛，分别为 2.7 秒、81 秒，末次最大分量差均为 `5.7066e-8`。持续运动在 240 帧失败，无 RAF 在 120 秒失败，NaN 立即失败，五种情形均清理观察任务。这是观察器逻辑验证，不是浏览器实机结果。
+
+下方按原日期与提交保留先前的检查。“当前”“本次”和当时的环境、PR 状态均属于相应历史截面。
+
 ## 2026-12-09：正式人物与遗漏断言接续
 
 用户要求当前玩家全部统一为新人物。本次接续 `main@b26c74c`，修正旧清理遗漏的正式人物入口、测量、玩家 fixture 与现行说明；具体来源规则见 [当前人物合同](docs/scopes/online-worker-integration.md#current-player-contract)。原批 12 个正常合并与 #64 吸收关闭的关系见 [PR 协调](docs/scopes/forest-pr-coordination.md)。
@@ -71,7 +108,7 @@ node --experimental-strip-types --test --test-reporter=spec --test-concurrency=4
 
 `npm run verify:evidence` 是可选的历史审计：脚本在固定旧提交 `5911ac2fdf3ca25615a8292180207ef3ead9f758` 的隔离工作树中核对原回执，需要该段 Git 历史，不校验当前 main 的运行效果。`npm run freeze:runtime` 仍写旧 `HOW-CHARACTERS-1` 冻结格式与历史目录，不用于本轮预清理或新功能的默认交付。当前代码与历史材料的归属遵循 [文档治理](docs/DOCUMENTATION_GOVERNANCE.md)。
 
-本机、Prototype Check 和本节三个专题的运行环境以 [`.nvmrc`](.nvmrc) 为准，使用该 Node 发行版自带的 npm。项目依赖用 `npm ci`，Chromium 用本仓库锁定的 Playwright 安装。Windows PowerShell 将下列命令的 `npm` 写成 `npm.cmd`。
+本机与全部 CI Node setup 的运行环境以 [`.nvmrc`](.nvmrc) 为准，使用该 Node 发行版自带的 npm；多检出路径和独立包说明见 [开发环境](docs/DEVELOPMENT.md)。项目依赖用 `npm ci`，Chromium 用本仓库锁定的 Playwright 安装。Windows PowerShell 将下列命令的 `npm` 写成 `npm.cmd`。
 
 ```sh
 npm ci
@@ -87,7 +124,7 @@ npm run verify:browser -- timber-baseline
 
 截图、日志与 JSON 报告写到命令打印的系统临时目录。可设置 `HOW_REVIEW_EVIDENCE_DIR` 指定输出根目录，每个选中的专题使用自己的子目录。默认使用 Playwright 配套 Chromium。需要重现某个已知浏览器环境时，可用 `CHROMIUM_EXECUTABLE` 指定可执行文件并记录版本。桌面和模拟手机的功能结果按报告记录，实体设备性能单独测。
 
-[木色](.github/workflows/wood-tone-review.yml)、[光照](.github/workflows/lighting-review.yml)和 [Timber UI](.github/workflows/timber-ui.yml) 在 GitHub Actions 中由 **Run workflow** 手动启动，选择待复跑的分支。Timber 可选单个范围或全部范围。PR 记录实际运行的命令、提交、环境和结果。
+[木色](.github/workflows/wood-tone-review.yml)和 [光照](.github/workflows/lighting-review.yml) 在 GitHub Actions 中由 **Run workflow** 手动启动，选择待复跑的分支。[Timber UI](.github/workflows/timber-ui.yml) 支持手动选择单个或全部范围，也在命中自身 PR 路径时自动运行 integration。其它专题保留各自的路径触发和手动入口。PR 记录实际运行的命令、提交、环境和结果。
 
 ## 历史验证截面
 

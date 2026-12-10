@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4215 --strictPort",
     "build": "tsc -b && vite build",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test": "node --test tests/*.test.ts",
     "preview": "vite preview --host 127.0.0.1 --port 4216 --strictPort"
   },
   "dependencies": {
@@ -23,6 +23,8 @@
     "vite": "8.3.5"
   },
   "engines": {
-    "node": ">=22.14.0"
-  }
+    "node": ">=24.24.0 <25",
+    "npm": ">=11 <12"
+  },
+  "packageManager": "npm@11.21.3"
 }

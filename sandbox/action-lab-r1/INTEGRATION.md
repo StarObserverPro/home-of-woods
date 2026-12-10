@@ -1,4 +1,4 @@
-> 归档：R3 已获准接入并开 PR；实际实现及边界以 [主体统一接入说明](../../docs/ACTION_WOOD_INTEGRATION.md) 为准。下文保留设计阶段记录。
+> 历史接线方案（2026-10-30）：选定动作与木料用途已由 [PR #5](https://github.com/StarObserverPro/home-of-woods/pull/5) 接入。本文中“当前工作目录”“尚未”及建议迁移指原方案起点；后续工作从[生产接线说明](../../docs/ACTION_WOOD_INTEGRATION.md)和[物品数据合同](../../docs/ITEM_DATA_EVOLUTION.md)核对现状，不重复执行旧迁移。
 
 # 动作接线说明
 

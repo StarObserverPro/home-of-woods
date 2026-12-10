@@ -87,7 +87,7 @@ jobs:
       - name: East-bank behavior and verification contracts
         run: |
           node --test tests/east-bank*.test.mjs
-          node --experimental-strip-types --test tests/east-bank.test.ts
+          node --test tests/east-bank.test.ts
       - run: npm run build
       - name: Install browser and fonts
         timeout-minutes: 8

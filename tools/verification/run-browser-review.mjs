@@ -72,7 +72,7 @@ if (selectedSuites.some(suite => suite.tests === timberTests)) {
   requireSuccess([npm, 'run', 'verify:ui']);
 }
 const tests = [...new Set(selectedSuites.flatMap(suite => suite.tests))];
-requireSuccess(['--experimental-strip-types', '--test', '--test-concurrency=4', ...tests]);
+requireSuccess(['--test', '--test-concurrency=4', ...tests]);
 if (selection.includes('lighting')) requireSuccess([npm, 'run', 'verify:cabin-assets']);
 if (selection.some(name => name !== 'timber-baseline')) requireSuccess([npm, 'run', 'build']);
 if (selection.includes('timber-modules')) {

@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
       - name: Check existing characters and motion ownership
@@ -71,7 +71,7 @@ jobs:
           test -s public/assets/characters/j01-locomotion.glb
           npm run verify:assets
           npx tsc --noEmit -p sandbox/j01-wardrobe/tsconfig.json
-          node --experimental-strip-types --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/character-review-fixture.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts tests/local-character-*.test.ts tests/online-character-loading.test.ts tests/entry-models.test.ts tests/model-loading-failure.test.ts tests/seated-skin-contact.test.ts tests/housing-contact.test.ts tests/tent-portal.test.ts tests/character-action-timing.test.ts tests/broom-presentation.test.ts tests/meal-curtain-scene.test.ts tests/evening-p2.test.ts tests/east-bank.test.ts
+          node --test tests/character-liveliness.test.ts tests/character-contact.test.ts tests/character-wardrobe.test.ts tests/character-surfaces.test.ts tests/character-j01-surfaces.test.ts tests/character-equipment.test.ts tests/character-review-fixture.test.ts tests/wardrobe.test.ts tests/forest-expedition-work-contact.test.ts tests/neighbour*.test.ts tests/local-character-*.test.ts tests/online-character-loading.test.ts tests/entry-models.test.ts tests/model-loading-failure.test.ts tests/seated-skin-contact.test.ts tests/housing-contact.test.ts tests/tent-portal.test.ts tests/character-action-timing.test.ts tests/broom-presentation.test.ts tests/meal-curtain-scene.test.ts tests/evening-p2.test.ts tests/east-bank.test.ts
           node --check tools/verification/local-character-rig-audit.mjs
           node --check tools/verification/character-browser.mjs
   review:
@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
       - name: Build production assets

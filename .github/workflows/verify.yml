@@ -43,6 +43,8 @@ jobs:
           package-manager-cache: false
       - if: steps.changes.outputs.docs_only != 'true'
         run: |
+          node --version
+          npm --version
           npm ci
           npm run verify:assets
           npm run build

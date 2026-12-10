@@ -118,8 +118,11 @@ export async function reviewEnvironmentAudio({page, context, out, name, viewport
     await wait(() => !document.querySelector('[data-ui-grid-overlay]'));
     report.checks.push({name:'actual-volume-control', volume:(await read()).volume});
 
-    // Keep live rendering inexpensive after the full-size menu evidence.
-    await page.setViewportSize({width:550, height:380});
+    // The declared-size menu and grid evidence is complete. Keep the following
+    // real camera/audio/lifecycle input responsive under software WebGL; this
+    // viewport is functional evidence, not another full-size visual capture.
+    report.functionalViewport = {width:320, height:240};
+    await page.setViewportSize(report.functionalViewport);
     await resume();
     const playing = await read(); report.checks.push({name:'resume-audible-owner', state:playing});
     assert.equal(playing.liveSources, 4);
@@ -210,6 +213,12 @@ export async function reviewEnvironmentAudio({page, context, out, name, viewport
     report.status = 'passed-automated';
     return report;
   } catch (error) {
-    report.status = 'failed'; report.failure = String(error); throw error;
+    report.status = 'failed'; report.failure = String(error);
+    report.failureOwners = await page.evaluate(() => ({
+      current:window.__HOW_AUDIO_REVIEW__?.read(),
+      previous:window.__HOW_PREVIOUS_AUDIO_REVIEW__?.read(),
+      viewport:{width:innerWidth,height:innerHeight},
+    })).catch(() => null);
+    throw error;
   } finally {await save();}
 }

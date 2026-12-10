@@ -25,7 +25,7 @@
 - 四元数中点测试通过；在临时副本恢复“目标与输出共用四元数”的错误写法时，该测试确实失败。
 - 桌面与手机尺寸的主游戏实际操作、截图和 trace 由 `tools/verification/camera-controls-browser.mjs` 执行，包含家具聚焦/关闭/重选、真实键盘或摇杆、双指捏合、采集前后和高位回收。脚本记录运行前后的全量源码哈希，拒绝混入热更新；聚焦场景先等交接停稳再操作。执行结果与原始画面见 [PR #63 的 Camera Controls 检查和 artifact](https://github.com/StarObserverPro/home-of-woods/pull/63/checks)，单元测试不代替画面验收。
 
-图像和原始运行记录进入临时目录或 CI artifact；不提交截图到仓库。当前未合并、未部署。
+图像和原始运行记录进入临时目录或 CI artifact；不提交截图到仓库。[PR #63](https://github.com/StarObserverPro/home-of-woods/pull/63) 已合入；近身平视的后续规则见[平视镜头](level-camera-view.md)。
 
 ## 边界与回退
 

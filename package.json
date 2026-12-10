@@ -7,14 +7,14 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && tsc -p sandbox/cabin-interior/tsconfig.json && vite build",
     "dev:cabin": "vite --open /sandbox/cabin-interior/",
-    "test:cabin": "node --experimental-strip-types --test tests/cabin-interior.test.ts tests/cabin-portal.test.ts",
+    "test:cabin": "node --test tests/cabin-interior.test.ts tests/cabin-portal.test.ts",
     "verify:cabin-assets": "node tools/verify-cabin-assets.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:ai": "node --experimental-strip-types --test tests/visitor-ai.test.ts",
-    "verify:assets": "node --experimental-strip-types tools/verify-assets.mjs",
-    "test:prototype": "node --experimental-strip-types --test --test-concurrency=4 tests/item-transfers.test.ts tests/local-clock-resume.test.ts tests/save-checkpoints.test.ts tests/character-wardrobe.test.ts tests/release-integration.test.ts tests/housing.test.ts tests/movement.test.ts tests/east-bank.test.ts tests/navigation-route.test.ts tests/navigation-escape.test.ts tests/route-progress.test.ts tests/navigation-feedback.test.ts tests/gravel-bar-traversal.test.ts",
-    "test:navigation": "node --experimental-strip-types --test tests/navigation-route.test.ts tests/navigation-escape.test.ts tests/movement.test.ts tests/route-progress.test.ts tests/navigation-feedback.test.ts tests/terrain.test.ts tests/east-bank.test.ts tests/npc-camp-navigation.test.ts tests/tree-surface.test.ts",
+    "test": "node --test tests/*.test.ts",
+    "test:ai": "node --test tests/visitor-ai.test.ts",
+    "verify:assets": "node tools/verify-assets.mjs",
+    "test:prototype": "node --test --test-concurrency=4 tests/item-transfers.test.ts tests/local-clock-resume.test.ts tests/save-checkpoints.test.ts tests/character-wardrobe.test.ts tests/release-integration.test.ts tests/housing.test.ts tests/movement.test.ts tests/east-bank.test.ts tests/navigation-route.test.ts tests/navigation-escape.test.ts tests/route-progress.test.ts tests/navigation-feedback.test.ts tests/gravel-bar-traversal.test.ts",
+    "test:navigation": "node --test tests/navigation-route.test.ts tests/navigation-escape.test.ts tests/movement.test.ts tests/route-progress.test.ts tests/navigation-feedback.test.ts tests/terrain.test.ts tests/east-bank.test.ts tests/npc-camp-navigation.test.ts tests/tree-surface.test.ts",
     "verify:navigation-browser": "node tools/verification/navigation-browser.mjs",
     "check": "npm run verify:assets && npm test && npm run build",
     "verify:evidence": "node tools/run-archived-evidence-audits.mjs",
@@ -22,7 +22,7 @@
     "verify:browser": "node tools/verification/run-browser-review.mjs",
     "verify:ui": "node tools/verify-ui-contract.mjs",
     "dev:forest": "vite --open /sandbox/forest-expedition/",
-    "test:forest": "node --experimental-strip-types --test tests/forest-expedition*.test.ts",
+    "test:forest": "node --test tests/forest-expedition*.test.ts",
     "verify:character-browser": "node tools/verification/character-browser.mjs",
     "verify:character-surfaces": "node tools/verification/character-surfaces-browser.mjs",
     "verify:character-materials": "node tools/verification/character-material-browser.mjs"
@@ -43,6 +43,8 @@
     "vite": "8.3.5"
   },
   "engines": {
-    "node": ">=22.14.0"
-  }
+    "node": ">=24.24.0 <25",
+    "npm": ">=11 <12"
+  },
+  "packageManager": "npm@11.21.3"
 }

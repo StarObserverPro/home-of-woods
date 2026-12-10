@@ -1,4 +1,4 @@
-// Read-only geometry/contact audit. Run with node --experimental-strip-types.
+// Read-only geometry/contact audit. Run with node.
 import * as THREE from 'three';
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';

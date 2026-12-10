@@ -11,6 +11,13 @@ import { LOCAL_PLAYER } from '../../src/content/characters.ts';
 const cwd = process.cwd();
 const suite = process.argv[2] ?? 'audit';
 if (!['audit', 'portal'].includes(suite)) throw new Error('Choose the audit or portal browser suite');
+const knownAuditFlows = ['desktop', 'phone', 'landscape'];
+const requestedAuditFlows = suite === 'audit'
+  ? (process.env.CABIN_AUDIT_FLOWS ?? knownAuditFlows.join(',')).split(',').map(value => value.trim())
+  : [];
+if (requestedAuditFlows.some(flow => !knownAuditFlows.includes(flow)) || new Set(requestedAuditFlows).size !== requestedAuditFlows.length)
+  throw new Error('CABIN_AUDIT_FLOWS must contain nonempty, unique desktop, phone or landscape names');
+const auditFlows = knownAuditFlows.filter(flow => requestedAuditFlows.includes(flow));
 const out = path.resolve(process.env.CABIN_EVIDENCE_DIR ?? '/tmp/how-cabin-evidence');
 const origin = 'http://127.0.0.1:4180';
 const entry = suite === 'audit' ? '/sandbox/cabin-interior/' : '/';
@@ -22,7 +29,8 @@ const report = {
   startedAt: new Date().toISOString(),
   sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim(),
   builtEntrySha256: createHash('sha256').update(built).digest('hex'),
-  target, suite, node: process.version, browser: null, status: 'running',
+  target, suite, auditFlows: suite === 'audit' ? auditFlows : null,
+  node: process.version, browser: null, status: 'running',
   serverMode: suite === 'portal' ? 'vite-development' : 'production-preview',
   harness: suite === 'portal'
     ? 'Real portal UI and runtime; the existing DEV inspector advances route travel in bounded one-second steps. This is functional verification, not production frame-rate evidence.'
@@ -178,17 +186,33 @@ async function settledCamera(page) {
       const { camera, cameraPosition, cameraTarget, cameraQuaternion, viewport } = window.__CABIN_AUDIT__.stats();
       return { camera, cameraPosition, cameraTarget, cameraQuaternion, viewport };
     };
-    let previous = read(), still = 0, done = false;
-    const timeout = setTimeout(() => { done = true; reject(new Error('Camera did not settle after a real UI operation')); }, 30000);
+    // OrbitControls keeps 0.9 of its angular residual per update (damping .1).
+    // A real drag can therefore need roughly 160 updates to reach 1e-7. Bound
+    // the actual RAF samples independently of slow software-render wall time;
+    // retain the original tolerance and six consecutive stable observations.
+    const maxFrames = 240, watchdogMs = 120000, started = performance.now();
+    let previous = read(), still = 0, samples = 0, maxDelta = 0, done = false, frame;
+    const observation = () => ({samples, still, maxDelta, elapsedMs:performance.now()-started,
+      tolerance:1e-7, stableFrames:6, maxFrames, watchdogMs});
+    const fail = reason => {
+      if (done) return;
+      done = true; clearTimeout(timeout); cancelAnimationFrame(frame);
+      reject(new Error(`Camera did not settle after a real UI operation: ${reason}; ${JSON.stringify({...observation(), camera:previous})}`));
+    };
+    const timeout = setTimeout(() => fail('wall-clock watchdog'), watchdogMs);
     const sample = () => {
       if (done) return;
       const next = read();
-      const stable = ['cameraPosition', 'cameraTarget', 'cameraQuaternion'].every(key => next[key].every((value, i) => Math.abs(value - previous[key][i]) < 1e-7));
-      still = stable ? still + 1 : 0; previous = next;
-      if (still >= 6) { done = true; clearTimeout(timeout); resolve(next); }
-      else requestAnimationFrame(sample);
+      samples++;
+      maxDelta = Math.max(...['cameraPosition', 'cameraTarget', 'cameraQuaternion']
+        .flatMap(key => next[key].map((value, i) => Math.abs(value - previous[key][i]))));
+      still = maxDelta < 1e-7 ? still + 1 : 0; previous = next;
+      if (!Number.isFinite(maxDelta)) { fail('non-finite camera state'); return; }
+      if (still >= 6) { done = true; clearTimeout(timeout); resolve({...next, settlement:observation()}); }
+      else if (samples >= maxFrames) fail('RAF sample budget');
+      else frame = requestAnimationFrame(sample);
     };
-    requestAnimationFrame(sample);
+    frame = requestAnimationFrame(sample);
   }));
 }
 function assertCameraUnchanged(actual, expected, label) {
@@ -197,7 +221,7 @@ function assertCameraUnchanged(actual, expected, label) {
     assert.ok(actual[key].every((value, i) => Math.abs(value - expected[key][i]) < 1e-4), `${label}: ${key} changed from ${expected[key]} to ${actual[key]}`);
 }
 
-async function verifyAudit() {
+async function verifyDesktopAudit() {
   const desktop = await setupContext({ viewport: { width: 1440, height: 960 } }, 'desktop');
   const page = desktop.page;
   phase = 'starter preset';
@@ -331,8 +355,15 @@ async function verifyAudit() {
   await assertNoOverflow(page, 'desktop');
   report.flows.push({ name: 'move-host-preserve-children-store-dependents-restore-refresh', passed: true });
   await desktop.close(); activePage = undefined;
+}
 
-  for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+async function verifyAudit() {
+  if (auditFlows.includes('desktop')) await verifyDesktopAudit();
+  const mobileFlows = [
+    { flow:'phone', viewport:{ width:390, height:844 } },
+    { flow:'landscape', viewport:{ width:844, height:390 } },
+  ].filter(({flow}) => auditFlows.includes(flow));
+  for (const {viewport} of mobileFlows) {
     const label = `mobile-${viewport.width}x${viewport.height}`;
     phase = `${label} touch input`;
     const mobile = await setupContext({ viewport, isMobile: true, hasTouch: true }, label);

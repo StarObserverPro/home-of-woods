@@ -6,7 +6,7 @@
 - 作者逐文件目录：https://gobkit.com/api/free
 - 原文件：https://gobkit.com/freebies/animal006/Squirrel.glb
 - 原文件：https://gobkit.com/freebies/animal006/Hare.glb
-- 许可正文：[CC0 1.0 Universal](../../../../public/assets/licenses/gobkit-CC0-1.0.txt)。作者对这两项及免费包声明允许修改、商业使用与再分发，无强制署名；仍保留来源。
+- 许可正文：[CC0 1.0 Universal](../../../public/assets/licenses/gobkit-CC0-1.0.txt)。作者对这两项及免费包声明允许修改、商业使用与再分发，无强制署名；仍保留来源。
 
 作者目录标注绑定和 idle/attack/dead/walk 动作；实取文件各含 16 骨骼。运行时只采用 idle/walk，来源原件保留不改写。使用 `node tools/prepare-wildlife-assets.mjs` 从本目录重建；`--download` 只从上述固定 URL 取回与锁定 SHA-256 一致的原件，上游变化时停止而非静默更新。普通构建和游戏不联网取素材。
 

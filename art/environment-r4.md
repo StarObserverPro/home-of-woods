@@ -1,6 +1,6 @@
 # R4 雪山、天空与河流表现
 
-状态：2026-10-30获准回接，当前实现分支已接入；PR待审查，尚未合并或部署。
+历史实现记录：R4 随 [PR #3](https://github.com/StarObserverPro/home-of-woods/pull/3) 合入。下文保留 2026-10-30 的接口、几何预算、调色和验证经过；后续山谷、河水、相机及光照已继续演进。当前规则见 [RENDERING](../docs/RENDERING.md)、[PARAMETERS](../PARAMETERS.md) 和 [VERIFICATION](../VERIFICATION.md)，不按本页旧数值恢复表现。
 
 ## 范围与权属
 

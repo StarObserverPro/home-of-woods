@@ -4,7 +4,7 @@
 
 ## 运行与接入
 
-在仓库根目录先 `npm ci`，再进入本目录执行 `npm ci && npm test && npm run build`。使用 Node.js 22.14+；当前浏览器工作流锁定 22.16.0。打开 `dist/woodworking.html` 即可离线试玩；Three.js、手锯 GLB、桌面贴图和共享 Timber UI 都已打入文件，不依赖 CDN。该页是提供练习材料的独立宿主，不是主游戏免费发料入口。
+在仓库根目录先 `npm ci`，再进入本目录执行 `npm ci && npm test && npm run build`。使用仓库根 [.nvmrc](../../.nvmrc) 指定的 Node.js 24 与配套 npm 11；本模块和浏览器工作流共用该版本入口。打开 `dist/woodworking.html` 即可离线试玩；Three.js、手锯 GLB、桌面贴图和共享 Timber UI 都已打入文件，不依赖 CDN。该页是提供练习材料的独立宿主，不是主游戏免费发料入口。
 
 `npm pack` 产生 `@home-of-woods/woodworking` 组件包，导出 `mountWoodworking`。原 `WoodworkingOptions` / `WoodworkingMount` 合同保留；`getDraft()`、`setPaused()`、`destroy()` 分别取草稿、暂停和卸载。宿主仍负责唯一材料事务与保存；`integration/mount-camp.ts` 是现有营地适配器。正式营地菜单、角色进出工作台和方料供应尚未接入本版本。
 

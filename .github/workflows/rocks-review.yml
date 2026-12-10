@@ -47,7 +47,7 @@ jobs:
       - run: npm ci
       - name: Verify rock geometry, terrain contact, clearances and resources
         run: |
-          node --experimental-strip-types --test tests/rock-geometry.test.ts tests/rock-layout.test.ts tests/rock-contact.test.ts tests/ground-surface.test.ts tests/outdoor-shadows.test.ts tests/understory-submission.test.ts tests/movement.test.ts tests/terrain.test.ts
+          node --test tests/rock-geometry.test.ts tests/rock-layout.test.ts tests/rock-contact.test.ts tests/ground-surface.test.ts tests/outdoor-shadows.test.ts tests/understory-submission.test.ts tests/movement.test.ts tests/terrain.test.ts
           npm run verify:assets
           npm run build
       - name: Select runner browser and Chinese fonts

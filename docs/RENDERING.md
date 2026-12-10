@@ -1,5 +1,7 @@
 # 运行时、数据与资源管理
 
+本页维护当前代码的所有者、调用关系与资源边界，2026-12-09 按主线核对。带日期的批次段落保留其测量来源；旧实现和旧验证不定义当前参数。开发环境与命令入口见 [开发环境](DEVELOPMENT.md)，实际检查结果见 [VERIFICATION](../VERIFICATION.md)。
+
 ## 近景资源需求（2026-12-08）
 
 森林后续批次在原 `forest-view-plan` 中计算当前、短前瞻与水面镜像所需的最大 CSS 像素尺寸。9 批营地景观树复用两档树冠，按 96/128 px 迟滞切换；粗档保留近档全部木质属性与实体阴影前缀。完整两档包围球的并集同时用于规划与 renderer 裁剪，切档当帧沿用原阴影 owner 重绑范围。没有新实例批次、材质、贴图或主循环；新增几何缓存约 5.97 MiB。`forestView.crownLod` 记录档位与实例几何容量，实际整帧提交另看顶层 renderer 计数；DEV 检视参数 `forestCrownLod=near` 可冻结近档作对照。实际状态见[树冠档位](scopes/forest-next-lod.md)与[整合胶囊](scopes/forest-next-capsules.md)。
@@ -26,7 +28,7 @@
 
 2026-11-23 Rainier 山麓表现接入：地域权重仍消费唯一地表；空气透视消费共享太阳、天光与天气；高位导航镜头加入按画幅适配的广角和克制的前后焦外。默认远林仍为 `mass`，`farForest=impostor` 提供图集 A/B。实现、成本估算、诊断入口及实际 GPU 验证状态统一维护在 [Rainier 渲染实现](RAINIER_RENDERING.md)；生态来源及美术缩尺见 [生态原型](RAINIER_ECOLOGY.md)。本轮不改变经营树 ID、资源和存档所有权。
 
-光照/阴影共享规则见 [SHADOW_RULES](SHADOW_RULES.md)：生成和调度共用，室外环境、人物、室内按类别配置；场景与资源所有权独立。新林地按未来正式模块接入，旧沙盒本轮不回填，木作入场快照和室内专题边界以该文档为准。
+光照/阴影共享规则见 [SHADOW_RULES](SHADOW_RULES.md)：生成和调度共用，室外环境、人物、室内按类别配置；场景与资源所有权独立。正式外出林地已从主游戏小径接入并消费共享室外规则；旧沙盒的历史状态、木作入场快照和室内专题边界以该文档为准。
 
 天气与湿度已获准回接。domain/weather 消费唯一游戏时间，runtime 在正常推进、睡觉和恢复后结算。scene/weather-presentation 复用原相机、Resources 和渲染循环，降水位置与密度阈值采用独立稳定随机数，强度在完整空间范围内增减粒子。四处水坑、地表洇湿、覆雪、屋顶遮蔽与局部镜头雨滴由原场景更新；储木架新增遮雨棚，立柱几何与导航碰撞共用配置。天气与湿度继续由原世界存档写入者保存。实际结果见 [天气回接记录](scopes/running-selection-weather.md)。
 
@@ -36,13 +38,13 @@
 
 2026-11-05 营地生活代表功能已回接本地主体；当前制作/住房/饮食/清扫、坐立接触与恢复合同见 [CAMP_LIFE_INTEGRATION](CAMP_LIFE_INTEGRATION.md)。继续使用下述唯一 GameState、循环、地表与资源所有者；原 R4 证据保留其历史范围。
 
-对应 HOW-BASELINE-1.0。M0 与有限采伐的 R4 实现已获用户授权回接工作分支，已通过 PR #3/#4 合并至 main，未部署；原 R4 验证与主体回接验证分开记录。本文保留后续 M1/M2 的契约，并标明当前已经存在的所有者。参考水晶花园的库存事务、主循环、道具生命周期和交互注册，不移植其他项目业务或私有记录。
+对应 HOW-BASELINE-1.0。M0 与有限采伐的 R4 最初通过 PR #3/#4 合入 main；其原始验证保留在历史证据中。下面区分现有所有者与尚未开放的扩展，不以早期回接时的发布状态描述今日主线。参考水晶花园的库存事务、主循环、道具生命周期和交互注册，不移植其他项目业务或私有记录。
 
 ## 当前实现
 
 点击导航由 `domain/navigation.planNavigation` 同时给出精确目的地、经过检查的路线和不可达原因；已有交互的 `findPath` 复用此规则。`domain/movement` 按真实位移转向并连续消费已到节点，`route-progress` 只在实际移动步内检测停滞，同一意图最多重规划一次。`scene/navigation-feedback` 消费剩余路线及会话内预览/结果，复用 Resources 与现有渲染循环；提示寿命使用未缩放的循环时间，悬停定时器只合并输入，不推进模拟。道路路基、人物接地和箭头均读取同一地表；拒绝水面落点的红叉可显示在水面上，其高度不参与通行判定。范围与验证见 [点击寻路](scopes/readable-navigation.md)。
 
-采集支线新增 content/items、qualities、gatherables、assets，world/gathering-layout，domain/gathering-registry、gathering、gathering-view、inventory，app/player-actions 和 scene/gathering-presentation、interaction-registry。固定来源、库存、动作与恢复记录进入唯一 GameState；枝杈、蘑菇与原木统一由 inventory 按物品和品质持有，forestry 只持有林业额度与树木状态。app 同步复核并提交，场景不发物品。职责、动作契约和正式恢复未启用的边界见 [GATHERING_GUIDE](GATHERING_GUIDE.md)。
+采集使用 content/items、qualities、gatherables、assets，world/gathering-layout，domain/gathering-registry、gathering、gathering-view、inventory，app/player-actions 和 scene/gathering-presentation、interaction-registry。固定来源、库存、动作与恢复记录进入唯一 GameState；枝杈、蘑菇与原木由 inventory 按实际物品、品质、材料与归属属性持有，forestry 只持有林业额度与树木状态。app 同步复核并提交，场景不发物品。主营地恢复配置仍未启用；外出林地的恢复另由林地资源规则处理。职责与动作合同见 [GATHERING_GUIDE](GATHERING_GUIDE.md)。
 
 | 当前文件 | 已承担的责任 |
 | --- | --- |
@@ -59,7 +61,7 @@
 | src/content/upgrades.ts、domain/upgrades.ts | 图纸升级路径、操作点、材料校验、实际投入账本和阶段；共用 workshop 任务与唯一世界存档 |
 | src/domain/interaction-access.ts、ui/useItemDrag.ts | 分离距离资格与材料资格；鼠标/触控发送同类取放意图，app 在松手时复核并调用原事务 |
 
-当前已有 IndexedDB 存档与事务备份、本地日历、营地制作/加工、行商和生活节律；完整通用建筑与在线服务仍不在本轮范围。下面的原 M1/M2 规划表保留职责方向，实际已开放接口以各模块合同及当前源码为准。实际有限林业合同见 [forestry-r4](forestry-r4.md)，参数见 [PARAMETERS](../PARAMETERS.md)，回接状态见 [scope](scopes/m0-walkable-valley.md)。
+当前已有 IndexedDB 存档与事务备份、本地日历、营地制作/加工、行商和生活节律；完整通用建筑与在线经济仍未开放。有限林业的原始接入见 [forestry-r4](forestry-r4.md)，当前参数入口见 [PARAMETERS](../PARAMETERS.md)，已有区域与收运合同见 [WORLD_EXPANSION](WORLD_EXPANSION.md)。可选叙事接口的服务端边界由 [OPENAI_API](OPENAI_API.md) 维护。
 
 ## 分层
 
@@ -78,16 +80,16 @@
 
 Service 为纯本地规则模块，不设首版在线经济、账号或微服务。模块共享同一份 game state，不各存一份余额、日期或树木表。
 
-当前 forestry 模块已经承担有限采伐和基础原位换代；下表其他模块按 M1/M2 的实际功能逐步建立，不先增加无人使用的空 service。
+下表按现有代码列出职责；它不是待创建的 service 名单。后续扩展沿已有事务与所有者接线，不先增加无人使用的空 service。
 
 | 模块 | 责任 |
 | --- | --- |
-| inventory / transaction | 检查整笔材料增减与装备变更；生成候选结果或返回原因 |
-| forestry | 个体资格、体量点数、即时审批、动作预留和结算 |
-| forest lifecycle | 成长、资源再生、伐后原位补生与人工种植 |
-| crafting / building | 配方、加工、修缮、升级、放置与实际投入回收 |
-| calendar | 唯一游戏时钟及到期事项；M2 接入 prayer / merchant |
-| app commit / save | 跨模块候选整笔验证后提交，唯一持久化写入 |
+| domain/inventory、carrying、owned-items | 材料增减、批次归属、实例和装备变更；候选校验或具体拒绝原因 |
+| domain/forestry、gathering | 个体资格、体量点数、动作预留和一次结算；原位补生与宿主同步；主营地自动物产恢复仍待配置 |
+| domain/workshop、upgrades、housing、food | 已开放配方、晾晒/烹饪、修缮、装配、放置和投入回收 |
+| domain/local-clock、day-cycle | 从唯一 GameState.time 派生日历、沙漏与生活日；傍晚停靠、睡到日出和到期推进 |
+| domain/merchant、ritual、npcs | 现有来访货单、交易账本、有限供奉动作和邻居状态；完整赐福及更多 NPC 行为按各专题扩展 |
+| app/runtime、save-controller、world-save-store | 同步提交与到期协调；完整候选校验后由唯一适配器持久化 |
 
 一次命令先校验实体、距离、状态版本、占地与资源，再同步提交完整结果；校验与提交之间不插入异步边界。失败不留下部分扣款，重复 actionId 不二次发奖。动画只消费结果，不拥有结算。
 
@@ -95,7 +97,7 @@ Service 为纯本地规则模块，不设首版在线经济、账号或微服务
 
 ## 持久化数据
 
-以下为 M1/M2 持久化语义。原 R4 的 GameState 包含 seed、time、forestry、player、selected、route、visited；本轮再加入 inventory 与 gathering（含来源、恢复及动作记录）。运行时重建复用同一引用；当前世界快照已整体持久化上述切片，刷新后校验并恢复，游戏时间不按真实离线时间补进度。
+当前 GameState 由 `domain/state.ts` 定义；世界快照由 `domain/world-save.ts` 编码和校验。除 seed、time、林业、玩家、路径和探索外，库存、采集、工作台、行商、食物、生活日、天气、邻居及外出林地等已各有切片。下表描述主要语义，不另规定一套类型名或要求创建这些名称的类。会话动物不持久化；刷新整体恢复世界，游戏时间不按真实离线时间补进度。
 
 | 记录 | 最小字段语义 |
 | --- | --- |
@@ -105,15 +107,15 @@ Service 为纯本地规则模块，不设首版在线经济、账号或微服务
 | TreeIndividual | 独立 ID、树位、树种、出生时间、尺寸/变异、健康/保护、资源池与结算记录 |
 | ForestLandmark | 固定巨木 ID、位置、不可采伐语义与独立资源池 |
 | ForestryLedger | 年度基础/已授特批/已用/预留，特批上限累计与命令记录 |
-| InventoryState | schemaVersion、事务 revision、按 itemId 与 qualityId 合并的稀疏数量；不逐根编号普通枝条 |
+| InventoryState | schemaVersion、运行时 revision、带材料/来源/归属属性的批次与独立物品实例；实际堆叠键由 inventory 维护 |
 | BuildingState | 建筑 ID、占地、修缮/升级状态、初始结构与实际投入 |
-| FeatureState | M2 实现时加入祈愿、待生效赐福、来访和商货；不提前建空模块 |
+| 已有专题切片 | merchant、workshop、food、dayCycle、npcs、expedition 等分别由对应 domain 模块定义并校验；计划中的赐福字段不提前加入 |
 
 TreeSlot 与 TreeIndividual 分开；实体 ID 不取自实例绘制索引。可用 worldSeed + slotId + generation 派生个体 seed，并保存身份/结果及布局版本，版本迁移不能静默重抽已存在个体。
 
 存档统一包含 schemaVersion、布局版本和所有玩法切片，当前数据库为 `home-of-woods-save-v2`，版本与备份合同见 [WORLD_SAVE](WORLD_SAVE.md)。写入前做全状态校验；失败保留上一份有效数据，损坏/未知版本先保留原字节再报告，不擅自覆盖新档。库存与额度不得分别恢复。
 
-物产细分、普通/精品堆叠、旧泛品保留、目录未知项与加工结果版本见 [物品扩展与存档兼容方案](ITEM_DATA_EVOLUTION.md)。身份、品质堆叠、库存切片 JSON 读写及旧会话适配已经实现；库存 schemaVersion 与运行时 revision 分开，原木已归统一库存。domain/inventory-persistence 对未知目录保留记录，对未来结构和损坏数据返回 protected 且保留原数据；app/inventory-session 在场景创建前整笔校验旧库存与旧林业余额。当前完整世界存档由 app/save-controller 经 app/world-save-store 的单笔 IndexedDB 事务写入主档和备份，包含版本和 SHA-256 摘要；损坏与未来数据受到保护。加工执行后续按 M1 接入，详见 [世界存档与目录](WORLD_SAVE.md)。
+物产细分、品质、目录未知项与加工结果字段见 [物品扩展契约](ITEM_DATA_EVOLUTION.md)。库存 schemaVersion 与运行时 revision 分开，原木归统一库存。`domain/inventory-persistence` 由 `domain/world-save` 调用，保留有效未知附加属性，并按明确白名单处理核心格式；旧 `app/inventory-session` 适配器已移除。完整世界由 `app/save-controller` 协调，经 `app/world-save-store` 的单笔 IndexedDB 事务写入主档和备份，包含版本和 SHA-256 摘要。实际晾晒和烹饪由 `domain/food` 结算，不由库存查询服务执行；当前格式与接受范围见 [世界存档](WORLD_SAVE.md)。
 
 ## 唯一 owner
 
@@ -126,7 +128,7 @@ R5d 回接：domain/scene-props 从 GameState.time 派生视觉时刻和篝火�
 | renderer / scene / camera | scene/create-scene；其他模式显式借用相机控制 |
 | requestAnimationFrame | app/runtime-loop；唯一帧调度 |
 | game state / 命令提交 | app 持有 domain 状态；统一 commit |
-| 游戏时间 / 到期结算 | 当前 GameState.time 由 app/runtime 固定步长推进，domain/forestry 处理林业到期；后续 calendar / 休息仍共用此唯一时钟 |
+| 游戏时间 / 到期结算 | GameState.time 由 app/runtime 协调推进，local-clock 派生日历；day-cycle 的傍晚停靠和睡到日出已经接线，林业、食物、天气等到期规则消费同一时间 |
 | 地表与路径事实 | world/surface 与解析布局 |
 | 动态占地 / 树位使用 | domain 空间状态 |
 | 共享 GPU 资源 | scene/resources 缓存 owner |
@@ -238,7 +240,9 @@ content/tree-resources、world/gathering-layout 管理按树种的圈形挂点�
 ## 八树形与林下回接
 Models 的固定树形缓存同时提供静态合并与动作 source，远景按形态/变体实例绘制；物种视觉映射只读 world，不改 Tree.kind 与存档。createUnderstory 的装饰数据只在建场时生成，唯一 render 消费宿主生长/伐倒状态，Resources 统一回收。不新增 RAF 或写入者。详见 [回接](FOREST_INTEGRATION.md)。
 
-## 物品等级：全表面柔光
+## 历史：物品等级初版全表面柔光
+
+以下是 2026-11-02 被后续 R2/R3 替换的初版实现记录；当前行为以本节末的 R3 合同为准。
 
 `item-surface.ts` 在标准材质上增加弱表面发光项，使用物体世界法线和原有漫反射亮度温和调制，避免夜间成为无明暗的纯色块。覆盖所有材质槽；端面/侧面、原有贴图、粗糙度、深度和阴影行为保留。不是 Fresnel 轮廓线，也不添加光柱、粒子、透明外壳、额外点光源或全屏 bloom。
 

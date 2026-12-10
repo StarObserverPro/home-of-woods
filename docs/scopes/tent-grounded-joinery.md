@@ -45,4 +45,4 @@
 
 ## 状态与回退
 
-代码、数值验证、构建、专项实机取证和人工看图均已完成，交付 [PR #68](https://github.com/StarObserverPro/home-of-woods/pull/68) 审阅。尚未合并或部署。撤回本批代码即可恢复原外观，不涉及存档 schema 或业务数据迁移。
+代码、数值验证、构建、专项实机取证和人工看图均已完成，已随 [PR #68](https://github.com/StarObserverPro/home-of-woods/pull/68) 合入主线。上述验证绑定本批提交。撤回本批代码即可恢复原外观，不涉及存档 schema 或业务数据迁移。

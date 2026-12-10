@@ -2,7 +2,7 @@
 
 后续 R3 保留本轮已批准的史诗表现，只收传说并加入三档显示；当前参数和入口以 [RARITY_VFX_R3](RARITY_VFX_R3.md) 为准。
 
-2026-11-02。用户否决 PR #9 初版仅靠亮度/色相差异的表现；数据层和五级 UI 不变。本文件替代初版“静态弱自发光已经满足视觉要求”的结论。当前代码在 PR #9 分支继续提交，不合并、不部署。
+2026-11-02。用户否决 PR #9 初版仅靠亮度/色相差异的表现；数据层和五级 UI 不变。本文件替代初版“静态弱自发光已经满足视觉要求”的结论。当时继续在 PR #9 分支提交；该表述只记录原任务的交付边界，不是今日主线或部署状态。
 
 ## 视觉含义
 
@@ -31,4 +31,4 @@
 - `dt=0` 两次截图一致；减少动态效果时两个不同 dt 的截图一致。100 次释放/重接的资源计数保持稳定。
 - 没有改动 domain 数据读写、稀有度生成、库存 UI 或存档格式。真实手机 GPU、长期满营地珍品负载及其他未来模型尚未验收。
 
-证据：[实机动图](https://raw.githubusercontent.com/StarObserverPro/home-of-woods/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/evidence/item-vfx-r2/surface-motion.gif)、[白天局部](https://raw.githubusercontent.com/StarObserverPro/home-of-woods/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/evidence/item-vfx-r2/day-crop.webp)、[日夜/地图等帧统计](../evidence/item-vfx-r2/verification.json)、[检查日志](../evidence/item-vfx-r2/check.log)。复现使用 `tools/fixtures/rarity-vfx-r2.html` 和 `tools/verification/item-vfx-r2.mjs`；Playwright、gifenc 是外部验收工具，不加入游戏依赖。
+证据：[实机动图](https://raw.githubusercontent.com/StarObserverPro/home-of-woods/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/evidence/item-vfx-r2/surface-motion.gif)、[白天局部](https://raw.githubusercontent.com/StarObserverPro/home-of-woods/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/evidence/item-vfx-r2/day-crop.webp)、[日夜/地图等帧统计](https://github.com/StarObserverPro/home-of-woods/blob/5911ac2fdf3ca25615a8292180207ef3ead9f758/evidence/item-vfx-r2/verification.json)、[检查日志](https://github.com/StarObserverPro/home-of-woods/blob/5911ac2fdf3ca25615a8292180207ef3ead9f758/evidence/item-vfx-r2/check.log)。复现使用 `tools/fixtures/rarity-vfx-r2.html` 和 `tools/verification/item-vfx-r2.mjs`；Playwright、gifenc 是外部验收工具，不加入游戏依赖。

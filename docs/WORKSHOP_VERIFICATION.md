@@ -1,6 +1,6 @@
 # 木作切片验证记录
 
-本轮改动以 `d3e4566` 为基线。实现说明与范围见 [WORKSHOP.md](WORKSHOP.md)，任务边界见 [scopes/blueprint-workbench.md](scopes/blueprint-workbench.md)。
+本页为首轮木作切片的历史验证，改动以 `d3e4566` 为基线。下述 Draft 状态、数量和未完成项均限于当时候选；当前制作、座具与装配合同见 [CAMP_LIFE_INTEGRATION](CAMP_LIFE_INTEGRATION.md)，后续结果见根 [VERIFICATION](../VERIFICATION.md)。实现说明与范围见 [WORKSHOP.md](WORKSHOP.md)，任务边界见 [scopes/blueprint-workbench.md](scopes/blueprint-workbench.md)。
 
 ## 已执行
 

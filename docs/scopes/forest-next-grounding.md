@@ -60,4 +60,4 @@
 
 最终 manifest 保留玩家起点 `(-35,2)`，选用仍在正常保留区内的第 4、2、1 组。初始建议的东侧第 10、9 组不在该固定玩家位置的林下保留区，已从验收机位替换；只改变检视镜头不足以使它们重新加载。
 
-本模块已通过独立提交进入 [整合 draft PR #76](https://github.com/StarObserverPro/home-of-woods/pull/76)，未合并或部署；组合检查与后续取证状态见[本批胶囊](forest-next-capsules.md)。
+本模块通过独立提交进入 [PR #76](https://github.com/StarObserverPro/home-of-woods/pull/76)，该 PR 已于 2026-12-09 合入主线。上述检查继续绑定原测试提交；后续组合状态见[本批胶囊](forest-next-capsules.md)和[PR 协调](forest-pr-coordination.md)。

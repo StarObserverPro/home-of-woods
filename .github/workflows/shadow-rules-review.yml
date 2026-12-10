@@ -45,15 +45,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: node node_modules/typescript/bin/tsc -p tsconfig.json
-      - run: node --experimental-strip-types --test tests/*shadow*.test.ts tests/local-occlusion*.test.ts tests/foot-contact-anchors.test.ts
+      - run: node --test tests/*shadow*.test.ts tests/local-occlusion*.test.ts tests/foot-contact-anchors.test.ts
       - name: Forest lighting contracts when the production module is present
         run: |
           if [ -f tests/forest-expedition-lighting.test.ts ]; then
-            node --experimental-strip-types --test tests/forest-expedition-lighting.test.ts
+            node --test tests/forest-expedition-lighting.test.ts
           fi
       - run: npx playwright install --with-deps chromium
       - run: node tools/verification/shadow-rules-review.mjs

@@ -32,7 +32,7 @@ const report={status:'running',sourceRevision:execFileSync('git',['rev-parse','H
   startedAt:new Date().toISOString(),origin,seed:104729,baseline,frames:[],flows:[],resizeChecks:[],errors:[],warnings:[],failedRequests:[],
   limits:['Fixtures are valid ordinary saved worlds built with domain modules; subsequent controls use the actual game UI.',
     'Natural keyboard/touch input uses the one existing RAF. Action/route acceleration uses the existing DEV fixed-step owner.',
-    'Idle camera settling uses the same-aspect 384x256 desktop / 195x422 phone viewport; all UI input and evidence frames use 960x640 / 390x844. Held resizes use the existing zero-dt renderer and verify camera pose, projection, world, input and loop preservation.',
+    'Idle camera settling and an input-triggered panorama return use the same-aspect 384x256 desktop / 195x422 phone viewport; inputs begin and evidence frames are captured at 960x640 / 390x844. Held resizes use the existing zero-dt renderer and verify camera pose, projection, world, input and loop preservation. Compact transition frames can select different optics/LOD and do not establish full-resolution transition performance.',
     'Published diagnostic samples are recorded, not an added RAF. Discrete samples do not establish high-frame-rate smoothness.',
     'Chromium SwiftShader and a phone viewport verify behavior and rendering, not physical mobile GPU performance.']};
 let server,serverLog='',browser,context,page,phase='startup',closing=false,heartbeatBusy=false;
@@ -229,7 +229,9 @@ async function pinchNear(name){
 }
 async function movement(key,minimum=.2,timeout=120000){
   await button('镜头').waitFor({state:'visible'});
-  const before=(await stats()).player;
+  const initial=await stats(),before=initial.player,viewport=page.viewportSize();
+  const compact=viewport.width<viewport.height?{width:195,height:422}:{width:384,height:256};
+  const returning=!camera(initial).overlook.groundReady;
   let touch;
   if(page.viewportSize().width<600){
     const box=await page.getByRole('group',{name:'触控移动摇杆'}).boundingBox();assert.ok(box,'Visible touch joystick');
@@ -238,8 +240,22 @@ async function movement(key,minimum=.2,timeout=120000){
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
     await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+(key==='KeyS'?32:-32),id:1}]});
   }else{await page.locator(canvas).focus();await page.keyboard.down(key);}
-  try{await wait(({before,minimum})=>{const p=JSON.parse(document.querySelector('#runtime-stats').textContent).current.player;return Math.hypot(p.x-before.x,p.z-before.z)>minimum;},{before,minimum},timeout);}
-  finally{if(touch){await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await touch.detach();}else await page.keyboard.up(key);}
+  try{
+    // The original-size keyboard/joystick event requests the normal return.
+    // Keep that input and the one RAF; only reduce software-rendered pixels
+    // while it returns, then restore the evidence viewport under a hold.
+    if(returning)await resizeHeld(compact);
+    await wait(({before,minimum})=>{
+      const s=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+      const moved=Math.hypot(s.player.x-before.x,s.player.z-before.z);
+      if(!s.sceneSpace.outdoorCamera.overlook.groundReady&&moved>.02)
+        throw Error('Input travel started before the panorama camera returned');
+      return moved>minimum;
+    },{before,minimum},timeout);
+  }finally{
+    if(touch){await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await touch.detach();}else await page.keyboard.up(key);
+    if(returning)await resizeHeld(viewport);
+  }
   return {before,after:(await stats()).player};
 }
 async function framingFlow(name,viewport){

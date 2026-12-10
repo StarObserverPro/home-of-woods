@@ -36,7 +36,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --experimental-strip-types --test tests/camera-control.test.ts tests/camera-handoff-clearance.test.ts tests/camera-anchor-framing.test.ts tests/camera-follow-framing.test.ts tests/camera-tree-reveal.test.ts tests/camera-forest-reveal.test.ts tests/anchored-overlook.test.ts tests/overlook-optics.test.ts tests/movement.test.ts tests/presentation-loop.test.ts
+      - run: node --test tests/camera-control.test.ts tests/camera-handoff-clearance.test.ts tests/camera-anchor-framing.test.ts tests/camera-follow-framing.test.ts tests/camera-tree-reveal.test.ts tests/camera-forest-reveal.test.ts tests/anchored-overlook.test.ts tests/overlook-optics.test.ts tests/movement.test.ts tests/presentation-loop.test.ts
       - run: npx playwright install --with-deps chromium
       - name: Capture the previous default and near framing
         if: github.event_name == 'pull_request' && matrix.scenario == 'framing'

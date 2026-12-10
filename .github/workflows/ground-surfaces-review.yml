@@ -88,8 +88,8 @@ jobs:
           GROUND_EVIDENCE_DIR: ${{ runner.temp }}/how-ground-${{ matrix.revision }}-${{ matrix.viewport }}
         run: |
           mkdir -p "$GROUND_EVIDENCE_DIR"
-          node --experimental-strip-types tools/verification/terrain-landforms-metrics.mjs --out "$GROUND_EVIDENCE_DIR/terrain-landforms.json"
-          node --experimental-strip-types tools/verification/debris-contact-audit.mjs --out "$GROUND_EVIDENCE_DIR/debris-contact.json"
+          node tools/verification/terrain-landforms-metrics.mjs --out "$GROUND_EVIDENCE_DIR/terrain-landforms.json"
+          node tools/verification/debris-contact-audit.mjs --out "$GROUND_EVIDENCE_DIR/debris-contact.json"
       - name: Capture semantic terrain views and real navigation
         working-directory: candidate
         env:
