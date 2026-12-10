@@ -139,6 +139,6 @@ React 新模块优先使用 [components.tsx](src/ui/timber/components.tsx) 的 `
 2. 在 [UI 入口登记](tools/ui-contract.json) 中标明活跃入口；历史沙盒恢复开发时转入活跃组。
 3. 使用主题层、共享语义和 `data-ui-grid` 标记；运行 `npm run verify:ui`。
 4. 在桌面、390px、320px 和 844×390 中检查实际画面、主操作和键盘焦点；按三层网格检查真实矩形，并保留辅助线图与干净图。有新的状态再补相应样例。
-5. 把具体已验证范围记在本轮 scope；构建、样板渲染、主游戏操作和实体手机性能分别记录。网格对齐补充的实际通过状态以 [PR36 checks](https://github.com/StarObserverPro/home-of-woods/pull/36/checks) 中对应提交的报告与截图为准；本规范及此前木质表面验证不代表新增对齐检查已经通过。
+5. 把具体已验证范围记在本轮 scope；构建、样板渲染、主游戏操作和实体手机性能分别记录。早期网格对齐验证见 [PR36 checks](https://github.com/StarObserverPro/home-of-woods/pull/36/checks) 中对应提交的报告与截图；后续改动需记录该版本的实际检查，不能沿用旧提交的通过状态。
 
-旧 `action-lab-r1`、`scene-r5`、`tree-variation`、`understory` 属历史检视工具，本轮不为它们重建界面；恢复为活跃模块时必须接入此契约。未合并 PR35 的有限锯切逻辑独立推进，合流时保留本次共享主题接线，不把旧操作流程带回 PR35。
+旧 `action-lab-r1`、`scene-r5`、`tree-variation`、`understory` 属历史检视工具；恢复为活跃模块时必须接入此契约。当前木作台 0.3 已采用有限锯切 V2 与共享 Timber 主题，交互和验证边界见 [木作台接入](docs/scopes/woodworking-game-stage.md)；后续改动继续使用当前工作面与量具操作合同。

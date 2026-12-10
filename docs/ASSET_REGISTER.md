@@ -179,9 +179,9 @@ J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；
 
 树干接触读取现有真实几何；竖劈承托桩为原创诊断几何。Models/Resources 统一拥有共享几何、材质、图像纹理及克隆后的独立 skeleton；每实例骨纹理一并释放。旧 `m0/ranger.glb` 仅作历史归档，运行角色引用已替换。本轮来源、实际采伐、手机视口与释放结果见 [角色证据](../evidence/characters/README.md)，不沿用旧人物结论。
 
-## 实际资产
+## R4 原始资产批次
 
-R4 已于2026-10-30获准回接，当前状态为实现分支已集成，PR待审查，尚未合并或部署。五个 HOW-M0-R3 原创运行GLB共704,240字节，规范字节与原来源保持；回接差异与新检查另见 ../evidence/integration/。
+R4 于 2026-10-30 获准回接；下述记录来自当时待审查的实现分支，后续已随 PR #3/#4 合入主线。该批五个 HOW-M0-R3 原创运行 GLB 共 704,240 字节，规范字节与原来源保持；原回接差异与检查见 `evidence/integration/` 的历史记录。当前资产范围与来源由本页其他日期批次和 `public/assets/manifest.json` 接续，不将 R4 的发布状态沿用至今。
 
 ## R4 新增表现与参考
 
@@ -206,7 +206,7 @@ R4 已于2026-10-30获准回接，当前状态为实现分支已集成，PR待�
 | how-gathering-branches（9,536 字节） | Kenney Nature Kit 2.1 / campfire_logs.glb；CC0，允许修改、游戏使用和公开分发；居中落地，1.9×0.32×1.25，暖木色、粗糙度 .68、金属度 0、保留拓扑 | public/assets/gathering/branches.glb；gathering-presentation / interaction-registry |
 | how-gathering-mushrooms（15,272 字节） | 同包 mushroom_tanGroup.glb；同一 CC0，居中落地，1.5×0.95×1.25，奶油柄/赭色菌盖、粗糙度 .68、金属度 0、保留拓扑 | public/assets/gathering/mushrooms.glb；同一加载和命中流程 |
 
-2026-10-30 重新核对[官方资产页](https://kenney.nl/assets/nature-kit)与随包 [CC0 许可](../public/assets/licenses/Kenney-Nature-Kit-CC0.txt)；原包 SHA-256 为 fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d，只把采用的两个部件保存在 sources/kenney。加工脚本 tools/build-gathering-assets.mjs 使用锁定 Three.js 的 glTF 解析、bounds 和线性色彩变换，不修改既有 Blender 工程，不将第三方网格改标项目原创。前后尺寸/hash 在 [asset-normalization](../evidence/gathering/asset-normalization.json)，完整来源和加载/释放入口沿用 manifest。默认不阻挡行走，独立命中，共享资源由 Models/Resources 释放。本批实现/验证边界见[采集证据](../evidence/gathering/README.md)。
+2026-10-30 重新核对[官方资产页](https://kenney.nl/assets/nature-kit)与随包 [CC0 许可](../public/assets/licenses/Kenney-Nature-Kit-CC0.txt)；原包 SHA-256 为 fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d，只把采用的两个部件保存在 sources/kenney。加工脚本 tools/build-gathering-assets.mjs 使用锁定 Three.js 的 glTF 解析、bounds 和线性色彩变换，不修改既有 Blender 工程，不将第三方网格改标项目原创。前后尺寸/hash 在 [asset-normalization](https://github.com/StarObserverPro/home-of-woods/blob/5911ac2fdf3ca25615a8292180207ef3ead9f758/evidence/gathering/asset-normalization.json)，完整来源和加载/释放入口沿用 manifest。默认不阻挡行走，独立命中，共享资源由 Models/Resources 释放。本批实现/验证边界见[采集证据](../evidence/gathering/README.md)。
 
 以下保留原批次来源、修改和规范字节。五个 GLB 均为 R3 定制模型；项目没有因此取得第三方资源的额外权利，也没有将生成稿或定制模型标为 CC0。
 

@@ -1,27 +1,26 @@
 # PR25 / PR26：完整规划与当前推进映射
 
-核对日期：2026-11-05。此页回答“原规划中的目标，现在推进到哪里”；[营地生活接入](CAMP_LIFE_INTEGRATION.md) 维护实际接口和玩法合同，[VERIFICATION](../VERIFICATION.md) 维护运行检查与实机结果，[文档治理](DOCUMENTATION_GOVERNANCE.md) 规定状态的使用方式。规划阶段不等同于全项目 M0–M2，也不按自然日或 PR 个数判定。
+规划基线：2026-11-05；本次核对：2026-12-09，`main@ae527b7`。此页回答“原规划中的目标，现在推进到哪里”；[营地生活接入](CAMP_LIFE_INTEGRATION.md) 维护实际接口和玩法合同，[VERIFICATION](../VERIFICATION.md) 维护运行检查与实机结果，[文档治理](DOCUMENTATION_GOVERNANCE.md) 规定状态的使用方式。规划阶段不等同于全项目 M0–M2，也不按自然日或 PR 个数判定。
 
 ## 规划来源与交付状态
 
-| 来源 | 固定 head / 本地路径 | 开工核对时远端状态 |
+2026-12-09 重新读取 GitHub 状态：PR #25、#26、#27 均为 `merged=true`，合并发生在 2026-11-05（美国东部时间）。两份规划的固定 head 和营地生活实现都已进入当前主线。
+
+| 来源 | 固定 head / 本地路径 | 已核实的合并提交 |
 | --- | --- | --- |
-| [PR #25](https://github.com/StarObserverPro/home-of-woods/pull/25) | `9b0a03a55e254f9ccd3cbd1135f54f930735f82e`；[住类三阶段完整规划](HOUSING_AFFIXES_THREE_STAGE_PLAN.md) | open，merged=false |
-| [PR #26](https://github.com/StarObserverPro/home-of-woods/pull/26) | `00b1899ad04db23e147946599c555d2ea7c7a472`；[食与生活四阶段完整规划](FOOD_LIFE_PHASES.md) | open，merged=false |
+| [PR #25](https://github.com/StarObserverPro/home-of-woods/pull/25) | `9b0a03a55e254f9ccd3cbd1135f54f930735f82e`；[住类三阶段完整规划](HOUSING_AFFIXES_THREE_STAGE_PLAN.md) | `ed234e91dc043bf4d0f54bb1019fb72666723aef` |
+| [PR #26](https://github.com/StarObserverPro/home-of-woods/pull/26) | `00b1899ad04db23e147946599c555d2ea7c7a472`；[食与生活四阶段完整规划](FOOD_LIFE_PHASES.md) | `0ced729e61d8144127ca0461063ce9f9a750affa` |
+| [PR #27](https://github.com/StarObserverPro/home-of-woods/pull/27) | 营地生活、沙漏恢复与规划治理的合批实现 | `ffcf093de3cfa1923a6afc3db4b7b1c4901b44be` |
 
-两个 PR 的规划基线均为 `e2e04a594014f9e2b37b93f080d7ba796f3b617c`。PR25 仅新增住类规划；PR26 另含 README、食物基础与晚间节律的三处索引。此次按原路径引入两份完整正文，选择性合并索引，不覆盖已有本地推进、菜单或玩法文档。
-
-2026-11-28 核对远端，PR #26 和营地生活合批 PR #27 均已合并。[PR #27](https://github.com/StarObserverPro/home-of-woods/pull/27)
-
-营地实现已按用户授权回接主体。上表的 open 状态与本页 local / verified-main 记录分别属于开工核对、本地验收截面。本合批分支 `codex/camp-life-pr25-pr26` 通过标准 merge 保留 PR25/26 上述固定 head 的祖先关系，将完整规划与已接受的代表实现、正式资产、文档和治理改动共同交付。CI、远端是否 merged 与 main 状态以所属 GitHub PR 及 main 实际记录为准；发布另记，不从非空的 `merge_commit_sha` 或构建通过推断。
+两份规划的共同基线是 `e2e04a594014f9e2b37b93f080d7ba796f3b617c`。PR25 仅新增住类规划；PR26 另含 README、食物基础与晚间节律的三处索引。合批按原路径保留完整正文，选择性合并索引，并保留两份固定 head 的祖先关系。原开工记录中的 `open`、`implemented-local` 和 `verified-main` 分别描述当时远端状态与本地验证入口；本页当前交付状态以上表为准，发布与设备验证另记。
 
 ## 「住」三阶段
 
-| 原规划目标 | 当前已实现的本地代表 | 已验证到的范围与下一步 |
+| 原规划目标 | 主线已有的代表实现 | 验证出处与剩余前置 |
 | --- | --- | --- |
 | 阶段一：普通物件的图纸→制作→入库→安装/摆放→使用→拆回 | 松果门铃普通本体和实际门前挂点；会客长凳制作、摆收、旋转与坐读 | 主体领域/场景检查已覆盖；主线 fixture 验证长凳坐读、起身及前方阻挡。正常采料制作、门铃装卸等连续实玩材料仍归沙盒历史。纸条箱、木牌及其他样板池没有随此批全部开放 |
 | 阶段二：共享图纸、形体和装配规则的制作/设施系列 | 工作台支架改良；同一 supported-surface 的量身长凳/备餐边桌；备料、逐件试放/卡位、收尾与真实尺寸重建 | 主体装配/几何/接触专项及宽窄凳 fixture 已覆盖相应边界。收纳容量、转轴/可动设施、燃料/热量和澡堂设计仍是独立前置，没有宣布完整阶段二完成 |
-| 阶段三：普通用途被高阶行为改变，异类词条合法并存 | 原枝扫帚的普通持握清扫；Z57 短时顽皮与 Z83 叶形手作印记共存，频率写原实例，显示可降级/关闭 | 主体规则/持握/取消/重复事件与资源专项已覆盖；正常来源、神谕与跨生活日实玩来自沙盒。木偶、自动工具、宠物/来访、其他高阶 VFX 仍按载体和触发前置推进，未完成整阶段或全部接受项 |
+| 阶段三：普通用途被高阶行为改变，异类词条合法并存 | 原枝扫帚的普通持握清扫；Z57 短时顽皮与 Z83 叶形手作印记共存，频率写原实例，显示可降级/关闭 | 主体规则/持握/取消/重复事件与资源专项已覆盖；正常来源、神谕与跨生活日实玩来自沙盒。木偶、自动工具及词条驱动的宠物/来访联动仍按载体与触发前置推进；普通邻居来访已另行接入，见 [NPC_VISITORS](NPC_VISITORS.md)。整阶段和其余接受项继续按各自目标判断 |
 
 ## 「食—日常生活」P1–P4
 
@@ -45,10 +44,10 @@
 | F73 面饼 / F95 木杯 | 燕麦烤饼已获得独立的普通物品身份、烤制与食用入口。F73 的归属和奇趣触发仍待设计。F95 仍需普通木杯和饮用用途 |
 | 修改与不要项 | 修改保留原意见待复审；不要项不进入施工，不因阶段推荐或参数库注册而复活 |
 
-## 当前证据与本轮沙漏工作
+## 证据出处与沙漏实现
 
 主体自动检查、真实蒙皮/座面、原碗消费与取消、宽窄凳从前/侧方接近、起身口阻挡、桌面/手机视口和读档不重演的实际结果，统一见 [CAMP_LIFE_INTEGRATION](CAMP_LIFE_INTEGRATION.md#主体验证记录) 和根 [VERIFICATION](../VERIFICATION.md)。主线浏览器材料使用显式 fixture 的隔离 origin，证明相应动作/事务/净空；它不作为正常材料取得的证据。沙盒连续实玩仍见[历史验证](history/camp-life-sandbox-2026-11-05/VERIFICATION.md)，不转写成主线通过。
 
-沙漏入口、停钟恢复、真实分钟与暂停说明已在本地主体实现并实际操作验证：显示 HH:mm、停钟时明确提供“继续时间”，仓库/阅读期间禁用并说明原因，关闭后保留原速度。原 summary 能够展开，本轮改进其可发现性和恢复路径；速度变化也纳入唯一保存器的检查点，保护不推进时间时的选择。实现归 `ClockControls` / `clock-time`、既有 app 接线与保存协调者，不改 domain 时间事实。具体版本与验证范围统一见 [沙漏 scope](scopes/clock-controls-mainline.md) 和根 VERIFICATION。
+2026-11-05 的沙漏入口、停钟恢复、真实分钟与暂停说明已随 PR #27 接入主线，原操作验证覆盖：显示 HH:mm、停钟时明确提供“继续时间”，仓库/阅读期间禁用并说明原因，关闭后保留原速度。该批改善原 summary 的可发现性和恢复路径；速度变化也纳入唯一保存器的检查点，保护不推进时间时的选择。实现归 `ClockControls` / `clock-time`、既有 app 接线与保存协调者，不改 domain 时间事实。原版本与验证范围见 [沙漏 scope](scopes/clock-controls-mainline.md)；后续停钟烹饪见 [晚饭切片](scopes/evening-cooking.md)，当前组合结果归根 [VERIFICATION](../VERIFICATION.md)。
 
 实际物理手机、完整词条库、全阶段扩展与公开发行验收不在上述结论中。下次施工从真实缺口和用户授权选切片，继续保持一套库存、一份世界时间、一次经济提交和已有资源 owner。

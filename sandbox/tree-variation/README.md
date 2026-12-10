@@ -1,6 +1,8 @@
 # 林相观察沙盒
 
-入口：在本目录运行 `npm install`，然后 `npm run dev`，打开终端给出的地址。也可以在项目根目录执行 `npx vite sandbox/tree-variation --host 127.0.0.1`（需要已安装依赖）。
+> 归档样区：选定树形和林下规则已通过 [PR #6](https://github.com/StarObserverPro/home-of-woods/pull/6) 接入，见[生产接入范围](../../docs/scopes/forest-integration.md)。后文逐轮计划和 2026-10-30 验收保留原批次范围；本目录继续作为独立历史参考，不参加根生产构建。活跃状态见[入口索引](../README.md)。
+
+复现入口：在仓库根按 [.nvmrc](../../.nvmrc) 选择 Node 并执行 `npm ci`，再运行 `node node_modules/vite/bin/vite.js sandbox/tree-variation --host 127.0.0.1`，打开终端给出的地址。本目录没有独立锁文件，优先复用根锁定的 Three/Vite。
 
 固定种子样区展示高处松林与溪谷混交，以及每棵树稳定的色彩、比例、冠形与倾斜。按钮切换观察位置；拖动和双指可改变镜头。林相按样区高度平滑控制比例，属艺术方向实验。
 

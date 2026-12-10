@@ -83,11 +83,13 @@
 
 林地与主营地统一使用随构建分发的正式 J01 和匹配动作；当前玩家验收读取同一模型与接触 owner，见[正式人物合同](scopes/online-worker-integration.md#current-player-contract)。菌簇、枝料和其他林地可采物由程序形体生成。树皮、部分树形和木质 UI 继续共用仓库内实现。程序植被包含十六种树和灌木形态、八种林下地物。[资产登记](ASSET_REGISTER.md) · [树形精修备忘](FOREST_BLENDER_NOTES.md)
 
-## 检查状态
+## 检查入口与历史结果
 
-三片林地的源点模型、动作、工位与回收按最新实物流程复核。以下保留原样区交付时的检查记录。[最新实跑](scopes/forest-gathering-completion.md) · [补齐前的分项审计](scopes/forest-produce-presentation-audit.md)
+当前检查使用 `npm run test:forest`、生产构建及与改动对应的浏览器专题，环境和命令归 [开发环境](DEVELOPMENT.md) 与 [VERIFICATION](../VERIFICATION.md) 维护。后续三片林地已有源点、工位、搬运、返营及手机视口实跑，见 [实物流程复核](scopes/forest-gathering-completion.md)；正式 J01 与后续森林整合的结果分别按其版本读取。
 
-| 检查项 | 本次记录 |
+下表仅保留 2026-11-19 原样区与共用照明接入时的检查截面，包含当时的浏览器限制；旧角色量测与测试数量不作为当前 J01 的验收结果。[原始样区](scopes/forest-biome-expeditions.md) · [补齐前的分项审计](scopes/forest-produce-presentation-audit.md)
+
+| 检查项 | 原交付记录 |
 | --- | --- |
 | `npm run build` | 已通过，包括 TypeScript 与生产构建 |
 | `npm run test:forest` | 20 项通过：原5项布局、12项资源/搬运/存档，新增3项真实冠层与照明切图检查 |
@@ -98,4 +100,4 @@
 | 真实 3D 画面、着色器与遮挡 | 尚未取得结论。云浏览器报告 `GL_VENDOR`、`GL_RENDERER` 均为 `Disabled`；本地 Chromium 启动所需 `AF_UNIX` 被执行环境拒绝 |
 | 实体手机 GPU 与帧率 | 尚未验证 |
 
-源码和行为测试通过，不等于森林轮廓、根部接触、冠层遮挡、阴影覆盖或手机 3D 性能已经通过。恢复可用 WebGL 后，仍需在三图、近中远镜头与桌面/手机视口下实际游玩和看图；UI 检查结果与 3D 检查结果分别记录。
+上述未取得 WebGL 的结论只适用于原交付环境，不能据此抹去后续已经完成的实跑。今后视觉改动仍需按当前提交在三图、相应镜头与桌面/手机视口实际检查；软件 WebGL 和触控仿真不替代实体手机 GPU 性能。

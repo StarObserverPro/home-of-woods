@@ -1,5 +1,7 @@
 # 林下形态沙盒
-运行：在仓库根执行 `node node_modules/vite/bin/vite.js sandbox/understory --host 127.0.0.1 --port 5182`。
+
+> 归档样区：选定树形和林下规则已通过 [PR #6](https://github.com/StarObserverPro/home-of-woods/pull/6) 接入，见[生产接入范围](../../docs/scopes/forest-integration.md)。本页的三轮数据和“继续独立”决定保留原批次语境；目录仍是独立历史参考，不参加根生产构建。活跃状态见[入口索引](../README.md)。
+复现历史样区：在仓库根按 [.nvmrc](../../.nvmrc) 选择 Node 并执行 `npm ci`，再运行 `node node_modules/vite/bin/vite.js sandbox/understory --host 127.0.0.1 --port 5182`。本目录没有独立锁文件，优先复用根锁定的 Three/Vite。
 全部形态为本轮程序生成，无第三方美术资产；Three.js 使用现有安装库（MIT）。不依赖游戏运行时或存档。
 标准密度浏览器主通道实测：阴凉林下 13 calls / 77128 triangles；林缘空地 13 / 38712；溪谷缓坡 14 / 74264。固定 seed 731，DPR 1.25。无贴图资产，renderer 显示 1 个内部纹理。
 共享实例批次、DPR 上限 1.5、静止按需渲染、轻量密度 55%；无实时阴影/反射/后处理。三组均低于预设 100k 三角形和 40 calls。

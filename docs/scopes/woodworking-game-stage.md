@@ -1,6 +1,6 @@
 # 木作游戏化工作台
 
-基线 main `81a01f8519b921128575f6cf462416c191ae392c`，复用 PR35 `675063f6a8724f0941ca344dd2c7bf192da26f8f` 的有限锯切。分支 `feat/woodworking-game-stage`；不改动、合并或关闭 PR35，不部署。状态：功能已实现并完成首轮真实 WebGL 全流程；最终提交与组合检查以所属 PR 回执为准。
+当前状态（2026-12-09）：木作台 0.3 已由 [PR #38](https://github.com/StarObserverPro/home-of-woods/pull/38) 合入，[PR #35](https://github.com/StarObserverPro/home-of-woods/pull/35) 已关闭并由它接替。原施工基线为 main `81a01f8519b921128575f6cf462416c191ae392c`，复用 PR35 `675063f6a8724f0941ca344dd2c7bf192da26f8f` 的有限锯切。下面的 WebGL 结果保留当批范围；当前运行命令见[木作台说明](../../sandbox/woodworking/README.md)。
 
 ## 已实现
 

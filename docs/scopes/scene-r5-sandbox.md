@@ -1,6 +1,6 @@
 # R5 场景优化独立沙盒
 
-后续状态（2026-10-30）：用户已批准补白昼炭头、增强同密度碎面后直接回接。当前主体的接入与验证见 [R5d 回接范围](scene-r5-integration.md)及[证据](../../evidence/scene-r5/README.md)。下文 R5a/R5b/R5c 为当轮沙盒历史记录，去留授权以此后续状态为准。
+后续状态（2026-12-09 核对）：白昼炭头与同密度碎面修整后的选定模块已通过 [PR #4](https://github.com/StarObserverPro/home-of-woods/pull/4) 回接。原批主体接入与验证见 [R5d 回接范围](scene-r5-integration.md)及[证据](../../evidence/scene-r5/README.md)。下文 R5a/R5b/R5c 为当轮沙盒历史记录，去留授权以此后续状态为准。
 
 日期：2026-10-30。用户要求先建好查看，之后另行决定回接。
 

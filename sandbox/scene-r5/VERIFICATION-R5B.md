@@ -1,6 +1,6 @@
 # R5b：用户审看后修正
 
-历史记录：当前迭代见 [R5c](VERIFICATION-R5C.md)。本轮源码指纹已归档为 [r5b-source-freeze](evidence/r5b-source-freeze.json)，下文面数、截图和测试结论均属于 R5b。
+历史记录：后续独立样片见 [R5c](VERIFICATION-R5C.md)，归档及主体接入状态见 [README](README.md)。本轮源码指纹已归档为 [r5b-source-freeze](evidence/r5b-source-freeze.json)，下文面数、截图和测试结论均属于 R5b。
 
 2026-10-30，继续独立沙盒；未回接、开 PR、合并或发布。用户已接受溪流，本次只修正火焰、祭坛承托、崖顶接缝。R5a 的截图、指纹与日志保留。
 
@@ -14,9 +14,9 @@
 
 ## 检查与证据
 
-- 当前行为与实际几何检查共 50 项，包含新剖面折角、材质法线分离、地形封闭且绕向一致、石基顶面/埋地/碰撞，以及透明火焰几何预算与暂停相位。实际本轮结果见 [测试日志](evidence/r5b-check-tests.log)。
-- 类型与构建见 [构建日志](evidence/r5b-check-build.log)。保留原有 JS 包体积提示，不提高阈值。
-- 本轮图片以前缀 `r5b-` 放在 [captures](evidence/captures/)，旁边同名 JSON 记录 seed、视口、相机、灯光、石基、火焰、绘制及着色器信息；旧 R5a 图片不覆盖。
+- 当前行为与实际几何检查共 50 项，包含新剖面折角、材质法线分离、地形封闭且绕向一致、石基顶面/埋地/碰撞，以及透明火焰几何预算与暂停相位。实际本轮结果见 [测试日志](https://github.com/StarObserverPro/home-of-woods/blob/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/sandbox/scene-r5/evidence/r5b-check-tests.log)。
+- 类型与构建见 [构建日志](https://github.com/StarObserverPro/home-of-woods/blob/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/sandbox/scene-r5/evidence/r5b-check-build.log)。保留原有 JS 包体积提示，不提高阈值。
+- 本轮图片以前缀 `r5b-` 放在 [captures](https://github.com/StarObserverPro/home-of-woods/tree/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/sandbox/scene-r5/evidence/captures)，旁边同名 JSON 记录 seed、视口、相机、灯光、石基、火焰、绘制及着色器信息；旧 R5a 图片不覆盖。
 - 所有几何、材质、局部灯和图形资源继续由原所有者释放；既有角色、林业、采集、库存与生命周期回归同时执行。本轮完整源码、实际资产及离线包校验见 [r5b-source-freeze](evidence/r5b-source-freeze.json)。
 
 桌面 1440×900 与手机 390×844 均已看图；新场景着色器错误计数为 0，控制台本轮无 error。手机是同机视口仿真。最初最小化 Edge 页面的后台帧时不作为性能结论；最终审看使用应用内浏览器，JSON 保留实际 AMD/ANGLE 后端和视口，不扩展为真实手机帧率保证。

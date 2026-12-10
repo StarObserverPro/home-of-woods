@@ -2,19 +2,19 @@
 
 2026-12-08 追加 HOW-ONLINE-WORKER-1：用户上传“林工.glb”并明确指定线上使用，按原字节登记正式玩家及已审阅的匹配动作。来源、项目使用授权与动作使用条件分别随构建保留，不改标 CC0；四个本地村民不随本轮扩大准入。主营地/林地加载、实模型必跑和生产画面验证见 [线上林工记录](scopes/online-worker-integration.md)。
 
-2026-10-30 追加 HOW-CHARACTERS-1：按用户明确回接授权，只接入选定 KayKit Rogue、六段动作、重绘色图及本地斧头；原包 CC0、源文件 hash、修改与释放责任分别登记在 [ASSET_REGISTER](ASSET_REGISTER.md)。独立设计沙盒与整套素材包不进入运行时；完整可重建来源保留采用的部件和脚本。后续外观变更、PR 合并与部署另行记录。
+2026-10-30 的 HOW-CHARACTERS-1 属于早期人物接入：当时按用户明确回接授权，只接入选定 KayKit Rogue、六段动作、重绘色图及本地斧头；原包 CC0、源文件 hash、修改与释放责任分别登记在 [ASSET_REGISTER](ASSET_REGISTER.md)。独立设计沙盒与整套素材包不进入运行时；完整可重建来源保留采用的部件和脚本。后续外观变更、PR 合并与部署另行记录。
 
-对应 HOW-BASELINE-1.0；最初基线 PR 仅建立规范。当前 R4 已完成设计/空间试验、独立模型和运行时接入，并于 2026-10-30 获用户授权按白名单回接主体工作分支、准备实现 PR；已通过 PR #3/#4 合并至 main，未部署。以下流程持续约束当前及后续资产，不把回接授权外推为采购、合并或发布授权。
+对应 HOW-BASELINE-1.0。R4 最初于 2026-10-30 按白名单回接并通过 PR #3/#4 合入 main；当时的五模型及发布状态不代表今日资产集合。当前正式资源、来源和许可由 manifest 与 ASSET_REGISTER 逐项维护。以下流程持续适用于后续资产，任务中的回接、采购、合并和发布按各自授权执行。
 
-## 当前批次与证据
+## 早期准入链路与历史证据
 
-HOW-GATHERING-1 对旧本地 Kenney Nature Kit 2.1 包重新核对官方页和随包 CC0，逐项采用 campfire_logs 与 mushroom_tanGroup；没有继承旧试稿的准入或完成结论。`tools/build-gathering-assets.mjs` 做可复现 glTF 根节点/尺寸/材质修整，具体源部件和许可在 sources/kenney，产物加入既有 manifest。前后尺寸/hash 见 [asset-normalization](../evidence/gathering/asset-normalization.json)，两类在同一可玩功能包接入，验证见[本批证据](../evidence/gathering/README.md)。
+HOW-GATHERING-1 对旧本地 Kenney Nature Kit 2.1 包重新核对官方页和随包 CC0，逐项采用 campfire_logs 与 mushroom_tanGroup；没有继承旧试稿的准入或完成结论。`tools/build-gathering-assets.mjs` 做可复现 glTF 根节点/尺寸/材质修整，具体源部件和许可在 sources/kenney，产物加入既有 manifest。前后尺寸/hash 见 [asset-normalization](https://github.com/StarObserverPro/home-of-woods/blob/5911ac2fdf3ca25615a8292180207ef3ead9f758/evidence/gathering/asset-normalization.json)，两类在同一可玩功能包接入，验证见[本批证据](../evidence/gathering/README.md)。
 
 本轮实际链路为 Midjourney R3 构图与局部编辑 → Atlas RGBD/多视图空间试验 → 人工审查地面锚点与玩法清理 → 统一地表及五个独立 Blender GLB → R4 林业、地被、雪山、天光、水面和 HUD。具体操作、失败分支与采用理由见 [R3 PIPELINE](../art-direction-r3/PIPELINE.md)；原始账号回执、临时链接和整景 SPZ 不进入公开回接包。
 
-当前生产 GLB 是项目原创模型；Kenney 曾作为 CC0 候选审查，manifest 的 previousSource 不表示生产网格仍复用该候选，也不将生成参考统一标成 CC0。运行时文件、来源与 hash 由 [manifest](../public/assets/manifest.json)、[ASSET_REGISTER](ASSET_REGISTER.md) 和原 [R4 source-freeze](../evidence/r4/source-freeze.json) 追踪。Blender 重新导出存在极小浮点差异，保留规范运行时 GLB，差异说明见 [re-export-audit](../art/re-export-audit.json)。
+原 R4 五个生产 GLB 是项目原创模型；该批 Kenney 候选的 previousSource 不表示生产网格仍复用该候选，也不将生成参考统一标成 CC0。后续正式 J01、Kenney 采集物、动物及其它资源按各自来源和许可登记，不能沿用 R4 的原创结论。运行时文件、来源与 hash 由 [manifest](../public/assets/manifest.json)、[ASSET_REGISTER](ASSET_REGISTER.md) 和原 [R4 source-freeze](../evidence/r4/source-freeze.json) 追踪。Blender 重新导出存在极小浮点差异，保留规范运行时 GLB，差异说明见 [re-export-audit](../art/re-export-audit.json)。
 
-回接清单与授权记录位于 [integration/intake.json](../evidence/integration/intake.json)；回接后的加载、构建、交互和资源检查另存 evidence/integration。原 R4 已取得的工程和实机证据仍由 [VERIFICATION](../VERIFICATION.md) 说明，不能靠复制证据目录给后续修改自动记为 verified。
+回接清单与授权记录位于 [integration/intake.json](https://github.com/StarObserverPro/home-of-woods/blob/5911ac2fdf3ca25615a8292180207ef3ead9f758/evidence/integration/intake.json)；回接后的加载、构建、交互和资源检查另存 evidence/integration。原 R4 已取得的工程和实机证据仍由 [VERIFICATION](../VERIFICATION.md) 说明，不能靠复制证据目录给后续修改自动记为 verified。
 
 ## 1. 选择顺序与授权
 
@@ -70,7 +70,7 @@ HOW-GATHERING-1 对旧本地 Kenney Nature Kit 2.1 包重新核对官方页和�
 
 具体记录格式见 [ASSET_REGISTER](ASSET_REGISTER.md)。每个运行时资产可追到来源文件、许可依据、修改过程和游戏入口；CC0 也记录出处以便维护。对于要求署名的许可，必要通知同时出现在分发物与适当的游戏署名入口。
 
-当前已建立 public/assets/manifest.json 与 public/assets/licenses/，后续批次在同一登记体系补充实际产物，不预填假资源或通过结果。R4 的模型、地表来源、缓存与释放已有原冻结版本检查；当前实现 PR 仍需完成主体回接复核。若新增加载器、材质或资源缓存代码，相应 PR 同时验证加载失败回退、重复进入释放与共享资源不被误销毁。
+当前使用 public/assets/manifest.json 与 public/assets/licenses/，后续批次在同一登记体系补充实际产物，不预填假资源或通过结果。R4 冻结检查只覆盖原版本；每次修改的主体加载、缓存和释放由对应变更提供实际复核。若新增加载器、材质或资源缓存代码，相应 PR 同时验证加载失败回退、重复进入释放与共享资源不被误销毁。
 
 本基线之前的所有试稿默认未准入。需要复用时，从候选授权和风格审查重新进入本流程；旧展示效果、旧测试通过或旧使用记录均不构成豁免。
 

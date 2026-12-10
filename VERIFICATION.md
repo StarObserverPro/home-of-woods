@@ -1,5 +1,26 @@
 # 工程验证与历史记录
 
+## 2026-12-09：Node 24 迁移与文档核查
+
+起点为 `main@ae527b7`，工作范围见 [迁移记录](docs/scopes/node24-and-documentation.md)，现行安装方法见 [开发环境](docs/DEVELOPMENT.md)。本次使用官方 Node **24.24.0** 的 Linux x64 发行包及其随附 npm **11.21.3**；解压前核对官方 `SHASUMS256.txt`。检查与下方早期批次各自独立记录。
+
+| 本轮检查 | 实际结果 |
+| --- | --- |
+| 根项目、独立木作、Scene R5、Action Lab 的干净锁定安装 | 四处 `npm ci` 均通过；后两者只验证安装，没有重做归档沙盒的画面验收 |
+| 根项目生产构建与类型检查 | `npm run build` 通过，四个入口、490 个模块；原有大 chunk 提示保留 |
+| 当前资产与 UI 合同 | 21 个登记 GLB、地表及 227 张 UI PNG 通过；6 个活跃入口的共享 UI 合同通过 |
+| 当前 Prototype 核心行为 | `npm run test:prototype` **79/79 通过，0 失败、0 跳过**；用不带实验标志的 Node 24 执行 |
+| 独立木作 | **30/30 测试通过**；独立类型检查、宿主适配检查与打包通过 |
+| 开发与生产 HTTP 入口 | Node 24 启动 Vite 开发服务器及生产 preview；四个页面均可读取，开发 TypeScript 转换与生产脚本资源响应通过 |
+| 工具链声明与锁文件 | 六份包声明一致，21 份工作流中的 27 个 Node setup 均读取对应 `.nvmrc`；四份锁文件除根 `engines` 外完全相同，依赖版本、下载地址和完整性值未变 |
+| 安装版本保护 | 在原宿主 Node 24.22.3 上执行根项目安装 dry-run，按预期以 `EBADENGINE` 拒绝；独立 `--prefix` 包的配置边界见开发环境说明 |
+| 工作流与脚本静态检查 | actionlint 1.7.12、浏览器检查调度脚本语法和 `git diff --check` 通过 |
+| 文档 | 核查当前合同、历史归属、相对文件链接和标题锚点；修复失效入口，保留旧版本、设备范围和失败记录 |
+
+Windows 常驻启动脚本新增 `.nvmrc` 版本核对和诊断日志，已静态复核启动／退出路径；本轮没有 Windows/PowerShell 实机执行结果。HTTP 检查验证服务与构建资源可读，没有据此宣称浏览器 WebGL、真实手机性能或新一轮视觉验收通过。GitHub Actions 结果按所属 PR 的精确提交和 run 另记。
+
+下方按原日期与提交保留先前的检查。“当前”“本次”和当时的环境、PR 状态均属于相应历史截面。
+
 ## 2026-12-09：正式人物与遗漏断言接续
 
 用户要求当前玩家全部统一为新人物。本次接续 `main@b26c74c`，修正旧清理遗漏的正式人物入口、测量、玩家 fixture 与现行说明；具体来源规则见 [当前人物合同](docs/scopes/online-worker-integration.md#current-player-contract)。原批 12 个正常合并与 #64 吸收关闭的关系见 [PR 协调](docs/scopes/forest-pr-coordination.md)。
@@ -71,7 +92,7 @@ node --experimental-strip-types --test --test-reporter=spec --test-concurrency=4
 
 `npm run verify:evidence` 是可选的历史审计：脚本在固定旧提交 `5911ac2fdf3ca25615a8292180207ef3ead9f758` 的隔离工作树中核对原回执，需要该段 Git 历史，不校验当前 main 的运行效果。`npm run freeze:runtime` 仍写旧 `HOW-CHARACTERS-1` 冻结格式与历史目录，不用于本轮预清理或新功能的默认交付。当前代码与历史材料的归属遵循 [文档治理](docs/DOCUMENTATION_GOVERNANCE.md)。
 
-本机、Prototype Check 和本节三个专题的运行环境以 [`.nvmrc`](.nvmrc) 为准，使用该 Node 发行版自带的 npm。项目依赖用 `npm ci`，Chromium 用本仓库锁定的 Playwright 安装。Windows PowerShell 将下列命令的 `npm` 写成 `npm.cmd`。
+本机与全部 CI Node setup 的运行环境以 [`.nvmrc`](.nvmrc) 为准，使用该 Node 发行版自带的 npm；多检出路径和独立包说明见 [开发环境](docs/DEVELOPMENT.md)。项目依赖用 `npm ci`，Chromium 用本仓库锁定的 Playwright 安装。Windows PowerShell 将下列命令的 `npm` 写成 `npm.cmd`。
 
 ```sh
 npm ci
@@ -87,7 +108,7 @@ npm run verify:browser -- timber-baseline
 
 截图、日志与 JSON 报告写到命令打印的系统临时目录。可设置 `HOW_REVIEW_EVIDENCE_DIR` 指定输出根目录，每个选中的专题使用自己的子目录。默认使用 Playwright 配套 Chromium。需要重现某个已知浏览器环境时，可用 `CHROMIUM_EXECUTABLE` 指定可执行文件并记录版本。桌面和模拟手机的功能结果按报告记录，实体设备性能单独测。
 
-[木色](.github/workflows/wood-tone-review.yml)、[光照](.github/workflows/lighting-review.yml)和 [Timber UI](.github/workflows/timber-ui.yml) 在 GitHub Actions 中由 **Run workflow** 手动启动，选择待复跑的分支。Timber 可选单个范围或全部范围。PR 记录实际运行的命令、提交、环境和结果。
+[木色](.github/workflows/wood-tone-review.yml)和 [光照](.github/workflows/lighting-review.yml) 在 GitHub Actions 中由 **Run workflow** 手动启动，选择待复跑的分支。[Timber UI](.github/workflows/timber-ui.yml) 支持手动选择单个或全部范围，也在命中自身 PR 路径时自动运行 integration。其它专题保留各自的路径触发和手动入口。PR 记录实际运行的命令、提交、环境和结果。
 
 ## 历史验证截面
 

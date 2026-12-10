@@ -1,5 +1,7 @@
 # R5c：浅碎面与超自然祭坛
 
+> 本页保留 2026-10-30 的独立样片验证。选定模块后来已随 PR #4 接入；下文未回接状态、参数、测试与截图不作为当前游戏的新验证。归档说明见 [README](README.md)。
+
 2026-10-30。用户接受 R5b 的崖顶交界、篝火和祭坛下半部；本轮只在独立沙盒修整崖面与祭坛上部。未回接主体、开 PR、合并或发布。
 
 ## 实现与实际预算
@@ -12,12 +14,12 @@
 
 ## 检查
 
-- [51 项测试](evidence/r5c-check-tests.log)通过，包含地形封闭、绕向、高程一致、崖顶折角、供品锚点、四祭坛状态×三供品布局、点选身份、纹理更新和一次释放；同时保留角色/采集/库存/火焰回归。
-- [类型与构建](evidence/r5c-check-build.log)通过；保留既有单包体积提示，没有提高阈值。
+- [51 项测试](https://github.com/StarObserverPro/home-of-woods/blob/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/sandbox/scene-r5/evidence/r5c-check-tests.log)通过，包含地形封闭、绕向、高程一致、崖顶折角、供品锚点、四祭坛状态×三供品布局、点选身份、纹理更新和一次释放；同时保留角色/采集/库存/火焰回归。
+- [类型与构建](https://github.com/StarObserverPro/home-of-woods/blob/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/sandbox/scene-r5/evidence/r5c-check-build.log)通过；保留既有单包体积提示，没有提高阈值。
 - 桌面 1440×900、手机 390×844 实际看图，浏览器点选神谕后读到“取木有度　留荫待生”；空盘、林产、混合供品及四种祭坛状态均操作检查。手机为同机视口仿真。
 - 最终场景着色器错误 0，最终重新加载后的验收页与打包页控制台无 error。开发中多次热更新/刷新附近曾有被中断的纹理加载、fetch 错误，未沿用那些页面作为最终证据；最终场景重新加载和卸载重入均正常。没有将本机帧时外推为真实手机性能。
 - 导出的 `review.html` 另经 HTTP 打开，实际切换到“祭品与神谕”，文字纹理、空置的第三供盘与悬浮上部正常显示，控制台无 error；留有 [打包页画面](https://raw.githubusercontent.com/StarObserverPro/home-of-woods/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/sandbox/scene-r5/evidence/captures/r5c-desktop-ritual-14-ready-forest-1.png)。临时 HTTP 页与本轮服务器已关闭。
-- 一次实际卸载重入后，旧 owner 的 geometry/material/extra 均为 0，旧 camp/river 已释放，旧主循环不再执行或调度；旧 renderer 报告 GPU geometry 0、texture 1。神谕纹理的 dispose 一次性另由测试直接验证。重入后新场景正常，供品布局保留。审计在 [手机重入记录](evidence/captures/r5c-mobile-ritual-14-ready-mixed-3.json) 及其后截图 JSON 的 `audits` 中。
+- 一次实际卸载重入后，旧 owner 的 geometry/material/extra 均为 0，旧 camp/river 已释放，旧主循环不再执行或调度；旧 renderer 报告 GPU geometry 0、texture 1。神谕纹理的 dispose 一次性另由测试直接验证。重入后新场景正常，供品布局保留。审计在 [手机重入记录](https://github.com/StarObserverPro/home-of-woods/blob/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/sandbox/scene-r5/evidence/captures/r5c-mobile-ritual-14-ready-mixed-3.json) 及其后截图 JSON 的 `audits` 中。
 - 溪流与河道规格对比 R5a、火焰/石基/崖顶切边模块对比 R5b 的字节指纹保持；当前离线包与源码冻结由 [校验脚本](verify-review.mjs) 生成 [source-freeze](evidence/source-freeze.json)。
 
 ## 实机截图

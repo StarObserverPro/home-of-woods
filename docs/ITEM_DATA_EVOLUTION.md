@@ -35,7 +35,7 @@
 
 `inventoryPersistenceData()` 是库存持久化切片的唯一编码入口，供世界存档与切片测试共同使用。不存在第二份 localStorage 库存。
 
-独立持有、可拆装的道具定义现通过同一个 `ITEM_CATALOG.ownedItems` 注册索引，与堆叠类 `ITEM_CATALOG.items` 共用稳定 ID 空间。候选门铃/纸条箱/铜壶仅登记为计划态，不暗含已获图纸、词条效果或模型。原有 `workshop.mounted` 仍服务于固定设施升级，不能把它与实例 `location.kind='mounted'` 当作重复所有权记录。
+独立持有、可拆装的道具定义现通过同一个 `ITEM_CATALOG.ownedItems` 注册索引，与堆叠类 `ITEM_CATALOG.items` 共用稳定 ID 空间。松果门铃已开放制作、安装、响铃与拆回；纸条箱、铜壶仍为计划态，不暗含已获图纸、词条效果或模型。开放状态由 `content/owned-item-definitions.ts` 维护，使用合同见 [独立道具去向](ITEM_DESTINATIONS.md)。原有 `workshop.mounted` 仍服务于固定设施升级，不能把它与实例 `location.kind='mounted'` 当作重复所有权记录。
 
 ## 什么仍需要版本变更
 

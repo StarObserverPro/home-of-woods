@@ -1,5 +1,7 @@
 # M0 可行走山谷：实施与回接范围
 
+> 2026-12-09 状态：可行走山谷与 R4 环境已通过 [PR #3](https://github.com/StarObserverPro/home-of-woods/pull/3) 合入。下文保留原施工阶段的范围与验证；“未回接/待审”等文字指当时截面，后续接续见[范围索引](README.md)。
+
 对应 HOW-BASELINE-1.0、基线 PR #2 合并提交 d22ac56。用户最初授权合并 #2 并完成第一阶段；2026-10-30 又明确“允许回接主线，准备实现 PR”。冻结 R4 的白名单代码和选定资产现已复制到主体的 `feat/m0-walkable-valley` 工作分支。这里的“回接”是进入主体实现分支，当前实现分支待PR审查、未合并 main、未部署。
 
 ## 目标与涉及层
@@ -16,7 +18,7 @@
 
 验收覆盖固定 seed 的家园望谷、谷底回望、角色近景、目标选择、桌面与 390×844/844×390 手机视口；实际行走/镜头和采伐演示；HUD/摇杆输入隔离；唯一循环、暂停恢复、模型碰撞、资源与多次卸载收敛。雪山采用最终亮白雪面/浅蓝冰沟版本，倒树采用斜侧站位与落地停留版本，不沿用首检缺陷或旧 R3 图作结论。
 
-冻结原版为 `HOW-M0-SANDBOX-20261030-r4`，运行时指纹 `00cd10ce44cbc567ad24b854c52867ec1ba27c5215e92d01401e65a4ba50dd42`，记录位于 [source-freeze.json](../../evidence/r4/source-freeze.json)。原 R4 已有工程、实机和五轮资源循环证据；主体接入清单见 [intake.json](../../evidence/integration/intake.json)，最终回接检查另存 evidence/integration，统一结论见 [VERIFICATION](../../VERIFICATION.md)。本 scope 不预填尚未取得的分支检查通过。
+冻结原版为 `HOW-M0-SANDBOX-20261030-r4`，运行时指纹 `00cd10ce44cbc567ad24b854c52867ec1ba27c5215e92d01401e65a4ba50dd42`，记录位于 [source-freeze.json](../../evidence/r4/source-freeze.json)。原 R4 已有工程、实机和五轮资源循环证据；主体接入清单见 [intake.json](https://github.com/StarObserverPro/home-of-woods/blob/5911ac2fdf3ca25615a8292180207ef3ead9f758/evidence/integration/intake.json)，最终回接检查另存 evidence/integration，统一结论见 [VERIFICATION](../../VERIFICATION.md)。本 scope 不预填尚未取得的分支检查通过。
 
 ## 隔离、授权与来源
 

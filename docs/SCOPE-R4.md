@@ -1,6 +1,6 @@
 # R4 实现与回接范围
 
-日期 2026-10-30。R4 起初在 R3 独立候选内响应用户补充：做出实际砍树与倒树、透明并合并 HUD、按林下/草甸规划地被色块、加强 PNW 风格雪山与河水表现，并参考用户指认的 Sky Porch 天光。用户随后明确“允许回接主线，准备实现 PR”；冻结 R4 的选定白名单现已进入主体实现工作分支。当前实现分支待PR审查、未合并 main、未部署。沙盒历史保留，本文件说明获准回接的范围，不代替最终回接验证。
+日期 2026-10-30。R4 起初在 R3 独立候选内响应用户补充：做出实际砍树与倒树、透明并合并 HUD、按林下/草甸规划地被色块、加强 PNW 风格雪山与河水表现，并参考用户指认的 Sky Porch 天光。用户随后明确“允许回接主线，准备实现 PR”；冻结 R4 的选定白名单现已进入主体实现工作分支。本段记录 2026-10-30 的回接候选状态；实现随后通过 PR #3/#4 合入 main。沙盒历史保留，本文件说明原获准范围，当前合同见 [RENDERING](RENDERING.md)，实际验证见 [VERIFICATION](../VERIFICATION.md)。
 
 ## 入口与目标
 
@@ -32,7 +32,7 @@ R3 的五个 GLB、地表锚点、统一地面插值和固定树位继续使用�
 
 上述是持续适用的验收目标。冻结原 R4 已取得当前游戏截图、行走/镜头与采伐录像、浏览器 shader 编译与输入检查、19 项测试、类型/构建及五轮实际卸载重入证据；最终白雪/浅蓝冰沟与斜侧倒树/躺地停留已重新采集。原证据位于 [evidence/r4](../evidence/r4/)，版本见 [source-freeze.json](../evidence/r4/source-freeze.json)，不得用首检或旧 R3 材料替代。
 
-回接授权与原文件清单见 [integration/intake.json](../evidence/integration/intake.json)。最终工作分支的验证另存 evidence/integration；文档、配置或实现变化不改写原 R4 指纹。当前参数见 [PARAMETERS.md](../PARAMETERS.md)，林业与 HUD 合同见 [forestry-r4.md](forestry-r4.md)、[hud-r4.md](hud-r4.md)。已验证、未测和待复核结论统一维护于 [VERIFICATION.md](../VERIFICATION.md)；真实手机设备与完整 M1/M2 不因本轮接入而标记通过。
+回接授权与原文件清单见 [integration/intake.json](https://github.com/StarObserverPro/home-of-woods/blob/5911ac2fdf3ca25615a8292180207ef3ead9f758/evidence/integration/intake.json)。最终工作分支的验证另存 evidence/integration；文档、配置或实现变化不改写原 R4 指纹。当前参数见 [PARAMETERS.md](../PARAMETERS.md)，林业与 HUD 合同见 [forestry-r4.md](forestry-r4.md)、[hud-r4.md](hud-r4.md)。已验证、未测和待复核结论统一维护于 [VERIFICATION.md](../VERIFICATION.md)；真实手机设备与完整 M1/M2 不因本轮接入而标记通过。
 
 ## 来源与范围边界
 

@@ -1,7 +1,7 @@
 # 物品扩展与稀有度验收
 
-> 2026-11-02 后续：用户否决本轮静态弱自发光的视觉效果。数据结论保留，旧截图仅作对照；当前流光与星芒实现及验收见 [R2](RARITY_VFX_R2.md)。
-2026-11-02。本轮叠加在 PR #8（`dff2e9bd04dfafbd593feaccd92df806c49095f1`）上，独立分支 `feat/item-properties-rarity`；不合并、不部署。所有样品与浏览器存档均为隔离生成的测试数据。
+> 历史验收：2026-11-02 后续，用户否决本轮静态弱自发光的视觉效果。数据结论保留，旧截图仅作对照；后续流光与星芒接入见 [R2](RARITY_VFX_R2.md) 和 [R3](RARITY_VFX_R3.md)。
+2026-11-02，本批叠加在 PR #8（`dff2e9bd04dfafbd593feaccd92df806c49095f1`）上，独立分支为 `feat/item-properties-rarity`，当时未合并或部署。以下数字与截图均属于该批，所有样品与浏览器存档均为隔离生成的测试数据；本次实际验证另见根 [VERIFICATION](../VERIFICATION.md)。
 
 ## 已执行
 
@@ -20,24 +20,24 @@
 
 ## 证据
 
-`evidence/item-rarity/` 包含：
+[固定历史提交中的 `evidence/item-rarity/`](https://github.com/StarObserverPro/home-of-woods/tree/5911ac2fdf3ca25615a8292180207ef3ead9f758/evidence/item-rarity) 包含：
 
 - `surface-day.jpg`、`surface-dusk.jpg`、`surface-night.jpg`、`surface-orbit.jpg`、`surface-night-baseline.jpg` 与 `visual-stats.json`。
 - `inventory-desktop.jpg`、`inventory-mobile.jpg`、`after-placement.jpg`、`selected-detail.jpg`、`ui-check.json`、`detail-check.json`。
 - 本轮 `check.log`、原冻结证据审计日志、以及对应源码摘要 `source-manifest.json`。
 
-## 复现
+## 保留的专项复查入口
 
-先 `npm ci`、`npm run check`，用 `npm run dev -- --port 5174` 启动当前工作树。测试浏览器需另行安装 Playwright / Chromium；它不是游戏运行时依赖。可将 `PLAYWRIGHT_MODULE` 指向已有 Playwright 的 `index.mjs`，否则使用本地已安装的 `playwright` 包。
+开发环境统一见 [DEVELOPMENT](DEVELOPMENT.md)。以下历史专项工具仍在仓库，未作为本次文档整理的验收运行；旧脚本和旧截图不代替当前玩法检查。需要重启这一专项时，使用 `npm ci`、`npm run dev -- --port 5174` 准备服务，并将输出写入临时目录。测试浏览器需另行安装 Playwright / Chromium；可将 `PLAYWRIGHT_MODULE` 指向已有 Playwright 的 `index.mjs`，否则使用本地已安装的 `playwright` 包。
 
 ```sh
-node --experimental-strip-types tools/fixtures/rarity-save.mjs > /tmp/rarity-fixture.json
-node tools/verification/item-rarity-visual.mjs
-node tools/verification/item-rarity-ui.mjs
-node tools/verification/item-rarity-detail.mjs
+node tools/fixtures/rarity-save.mjs > /tmp/rarity-fixture.json
+EVIDENCE_DIR=/tmp/how-item-rarity node tools/verification/item-rarity-visual.mjs
+EVIDENCE_DIR=/tmp/how-item-rarity node tools/verification/item-rarity-ui.mjs
+EVIDENCE_DIR=/tmp/how-item-rarity node tools/verification/item-rarity-detail.mjs
 ```
 
-可覆盖 `TEST_ORIGIN`、`EVIDENCE_DIR`、`FIXTURE_PATH`。fixture 页面只用于开发验证，不作为生产入口、不向真实玩家发放样品。初始真实制作权重为 60/25/10/4/1，可在内容表调整。
+可覆盖 `TEST_ORIGIN`、`EVIDENCE_DIR`、`FIXTURE_PATH`。fixture 页面只用于开发验证，不作为生产入口、不向真实玩家发放样品。该批初始制作权重为 60/25/10/4/1；当前制作概率按 [参数化制作合同](PARAMETRIC_CRAFTING.md) 与对应内容表维护。
 
 ## 未覆盖与范围边界
 

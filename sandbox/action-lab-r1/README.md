@@ -1,4 +1,4 @@
-> 归档状态：R3 表现已通过 PR #5 接入主体。此独立审看包在 Git 仓库中归档，本地日常检出排除 sandbox；生产接线见 [统一说明](../../docs/ACTION_WOOD_INTEGRATION.md)。
+> 归档状态：选定的 R3 表现已通过 [PR #5](https://github.com/StarObserverPro/home-of-woods/pull/5) 接入主体；本目录是独立历史样片，登记于 [归档清单](../../tools/ui-contract.json)，不参加根生产构建。下方 R1–R3 的“未接入”等状态按 2026-10-30 的原批次理解；当前生产接线见 [统一说明](../../docs/ACTION_WOOD_INTEGRATION.md)。活跃模块和归档的边界见[入口索引](../README.md)。
 
 # 林间动作室 R2
 
@@ -8,7 +8,7 @@
 
 双击 [review.html](review.html)；浏览器需支持 WebGL。它内嵌 Three.js、角色/树木/蘑菇模型、贴图和许可证，打开后不需要网络或开发服务器。
 
-当前本地审看服务：<http://127.0.0.1:4226/review.html>。若服务已结束，直接打开上面的单文件即可。
+需要 HTTP 预览时，在本目录构建后运行 `python -m http.server 4226 --bind 127.0.0.1 --directory dist`，再打开 <http://127.0.0.1:4226/review.html>。该地址只在你启动服务后可用。
 
 - 点击顶部四个动作；重播、暂停、拖动时间条，选择正常/半速/四分之一速。
 - 拖动画面环视、滚轮缩放。全景/看近一点恢复自动镜头；爬树会在抱稳并上一步后拉远镜头。
@@ -40,7 +40,7 @@
 - `npm test`：6 组行为测试通过，覆盖两种树×两种坡度的根桩固定、倒木脱离、落地不穿地；反向拖动复原及不改源网格；保留上部裁切边界；局部几何卸载且不释放共享源网格；四动作有限/可重放姿态、蹲姿脚位、祈祷双手接近、持斧接触与切口高度。
 - `npm run build`：通过；产出常规 dist 和约 1.73MB 的单文件 review.html。保留 Vite 的 >500kB 单包提示，未提高阈值；本沙盒优先便于离线审看。
 - 实际浏览器操作：切换四动作、拖动时刻、近景/断口特写、松/阔叶、缓坡、390×844 手机视口。手机按钮高度至少 44 CSS px，无横向溢出。手机为桌面浏览器视口仿真，尚无真实手机帧率结论。
-- 截图和检查结果在 [evidence](evidence/)；源码/离线页 SHA-256 在 [source-snapshot.json](evidence/source-snapshot.json)，采用模型源字节在 [intake.json](evidence/intake.json)。截图使用确定性姿态，无随机状态。
+- 截图和检查结果在 [evidence](evidence/)；源码/离线页 SHA-256 在 [source-snapshot.json](https://github.com/StarObserverPro/home-of-woods/blob/79f4375ec2ddd3a4528eab0c6a9f34c4c203502e/sandbox/action-lab-r1/evidence/source-snapshot.json)，采用模型源字节在 [intake.json](evidence/intake.json)。截图使用确定性姿态，无随机状态。
 - 单文件通过本地 HTTP 实际载入验证；浏览器自动化工具不允许 file:// 协议，未把直接双击打开写成已验证结果。文件已内嵌运行所需代码和模型，可供用户在普通浏览器本地打开。
 - 典型画面约 55–210 次绘制、18k–21k 三角形（含阴影重复绘制；取决于镜头）。未将这组数据宣称为主体预算或手机性能验收。
 
@@ -53,9 +53,9 @@ npm.cmd test
 npm.cmd run build
 ```
 
-独立 package/锁文件和本地 node_modules 均在本目录。当前环境的离线 npm registry 元数据不齐，依赖按主项目已安装且锁定的对应包只读复制到本目录，再在本目录完成测试/构建；未修改主体依赖。`prepare-local.mjs` 是一次性来源复制和校验辅助，不是运行时依赖；独立检出可正常按锁文件安装。也可 `python -m http.server 4226 --bind 127.0.0.1 --directory dist` 预览构建。
+以上命令在本目录执行，Node/npm 沿用根 [.nvmrc](../../.nvmrc) 与 package 声明，依赖按本目录的锁文件安装。2026-10-30 初次验证因当时离线 registry 元数据不全，曾从主项目只读复制相同锁定依赖；这是历史操作，不是现在的安装步骤。`prepare-local.mjs` 是一次性来源复制和校验辅助，不是运行时依赖。恢复开发时先按[入口索引](../README.md)重新确认活跃模块接入范围。
 
-来源与许可见 [ASSET_REGISTER](ASSET_REGISTER.md)；沙盒启动范围见 [action-lab-r1 scope](../../docs/scopes/action-lab-r1.md)。本轮不提交 PR、不合并、不部署。后续继续隔离修整；只有用户明确要求后再考虑回接。
+来源与许可见 [ASSET_REGISTER](ASSET_REGISTER.md)；原沙盒启动范围见 [action-lab-r1 scope](../../docs/scopes/action-lab-r1.md)。以下各轮记录保留当时的实现、验证和接入计划；后续已合并的生产接线以上方归档说明为准。
 
 ## R2 隔离修整（2026-10-30）
 

@@ -1,5 +1,7 @@
 # 第一期木作沙盒
 
+> 历史一期记录：本批 #30 已随 [PR #34](https://github.com/StarObserverPro/home-of-woods/pull/34) 合入，组件后续升级为 [PR #38](https://github.com/StarObserverPro/home-of-woods/pull/38) 的木作台 0.3。当前接口与入口见[模块说明](../../sandbox/woodworking/README.md)；下文原五刀流程和检查结果只对应一期。
+
 目标是把已对齐的[手作图纸](../WOODWORKING_HANDWORK.md)做成可独立试玩、可由工作台挂载的直榫试配。入口为 `sandbox/woodworking/`。验收覆盖按三视图在木料上划线、实际切削、尺寸传递、试配返工、成品结算和挂载后卸载。主游戏继续持有工作台、库存和存档；沙盒由独立宿主提供示例材料。完成后按包接入工作台，演示宿主留在沙盒目录。
 
 ## 实现与验证

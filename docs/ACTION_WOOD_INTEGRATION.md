@@ -1,6 +1,6 @@
 # 五动作与木料用途接入
 
-本次以已合并 main `6135733` 为基线，抽取已接受的 R3 动作沙盒表现。PR #3（M0 山谷）和 #4（角色、采集仓库、完整存档、R5 场景）均已合并；其旧目录和证据保留为历史档案。本次通过 [PR #5](https://github.com/StarObserverPro/home-of-woods/pull/5) 合并至 main，未部署。
+本页记录 2026-10-30 的动作与木料接入。当前玩家、采集动作、搬运和存档合同分别见 [CHARACTER_EQUIPMENT](CHARACTER_EQUIPMENT.md)、[GATHERING_GUIDE](GATHERING_GUIDE.md)、[CARRYING](CARRYING.md) 和 [WORLD_SAVE](WORLD_SAVE.md)；下文参数与完成范围只描述原批次。原实施以已合并 main `6135733` 为基线，抽取已接受的 R3 动作沙盒表现。PR #3（M0 山谷）和 #4（角色、采集仓库、完整存档、R5 场景）均已合并；其旧目录和证据保留为历史档案。本次通过 [PR #5](https://github.com/StarObserverPro/home-of-woods/pull/5) 合并至 main，未部署。
 
 ## 场景接线与结算
 

@@ -1,8 +1,8 @@
 # 木屋内部 · 规划胶囊与施工边界
 
-当前人物基准（2026-12-09）：活跃木屋展台使用正式 J01 与匹配动作，家具尺度、坐卧及穿行按实际可见模型核验，见 [当前人物合同](online-worker-integration.md#current-player-contract)。下方早期展台画面与姿势测量保留原批身份。
+当前状态（2026-12-09）：木屋展台 [PR #32](https://github.com/StarObserverPro/home-of-woods/pull/32) 及复盘 #31 已随 [PR #34](https://github.com/StarObserverPro/home-of-woods/pull/34) 整合进入主线。活跃木屋展台使用正式 J01 与匹配动作，家具尺度、坐卧及穿行按实际可见模型核验，见 [当前人物合同](online-worker-integration.md#current-player-contract)。下方早期展台画面与姿势测量保留原批身份。
 
-日期：2026-11-12。任务基线：`main` 的 `75bf51a`。本次重新授权规划并施工独立木屋内部展台；本文件在施工前单独建立，远端保留独立规划提交 `b9dfae1`。状态：**已实现并完成本轮验证（独立展台范围）**；未合并、未发布。实现与证据汇总于 [PR32](https://github.com/StarObserverPro/home-of-woods/pull/32)。
+日期：2026-11-12。任务基线：`main` 的 `75bf51a`。本次重新授权规划并施工独立木屋内部展台；本文件在施工前单独建立，远端保留独立规划提交 `b9dfae1`。当时状态：**已实现并完成本轮验证（独立展台范围）**，尚未合并、发布。实现与证据汇总于 [PR32](https://github.com/StarObserverPro/home-of-woods/pull/32)。
 
 ## 目的与入口
 
@@ -12,7 +12,7 @@
 
 ## PR31 对应改正
 
-已完整阅读 [PR31](https://github.com/StarObserverPro/home-of-woods/pull/31) 的 [固定版本复盘](https://github.com/StarObserverPro/home-of-woods/blob/ded264175d62dd8c4b727ab93b191ef63ef473c4/docs/CABIN_WORKFLOW_LESSONS.md)。该 PR 当前尚未合并，仅记录教训。前期灰盒不作为新模型来源。
+已完整阅读 [PR31](https://github.com/StarObserverPro/home-of-woods/pull/31) 的 [固定版本复盘](https://github.com/StarObserverPro/home-of-woods/blob/ded264175d62dd8c4b727ab93b191ef63ef473c4/docs/CABIN_WORKFLOW_LESSONS.md)。该 PR 在本胶囊开工时尚未合并，用于记录教训；后续合入见上方状态。前期灰盒不作为新模型来源。
 
 | 既有失败 | 本次设计及关口 |
 | --- | --- |
