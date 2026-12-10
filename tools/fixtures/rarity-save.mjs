@@ -1,4 +1,4 @@
-/** Run with node --experimental-strip-types; outputs synthetic current-format data only. */
+/** Run with node; outputs synthetic current-format data only. */
 import {createState} from '../../src/domain/state.ts';
 import {createSaveContext} from '../../src/domain/save-context.ts';
 import {serializeWorldSave} from '../../src/domain/world-save.ts';

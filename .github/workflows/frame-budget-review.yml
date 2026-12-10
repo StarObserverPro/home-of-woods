@@ -69,7 +69,7 @@ jobs:
       - run: npm ci
       - name: Scheduling, forest residency and paused lifecycle checks
         run: >-
-          node --experimental-strip-types --test
+          node --test
           tests/frame-work-queue.test.ts
           tests/frame-channel-audit.test.ts
           tests/streamed-forest-budget.test.ts
@@ -86,7 +86,7 @@ jobs:
       - name: Anchored camera behavior when included in this revision
         run: |
           if test -f tests/anchored-overlook.test.ts; then
-            node --experimental-strip-types --test tests/anchored-overlook.test.ts tests/forest-view-plan.test.ts
+            node --test tests/anchored-overlook.test.ts tests/forest-view-plan.test.ts
           fi
       - run: npm run build
       - name: Install WebGL browser and CJK fonts

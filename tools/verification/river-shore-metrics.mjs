@@ -1,5 +1,5 @@
 // Measure the actual bed/water intersection before presentation tessellation.
-// node --experimental-strip-types tools/verification/river-shore-metrics.mjs --out /tmp/river-shore.json --actor-report /tmp/creek/report.json
+// node tools/verification/river-shore-metrics.mjs --out /tmp/river-shore.json --actor-report /tmp/creek/report.json
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';

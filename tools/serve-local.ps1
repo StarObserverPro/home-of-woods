@@ -3,7 +3,6 @@ $PSDefaultParameterValues['Out-File:Encoding'] = 'utf8'
 $PSDefaultParameterValues['Add-Content:Encoding'] = 'utf8'
 $env:NO_COLOR = '1'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$nodePath = (Get-Command node.exe).Source
 $cachePath = Join-Path $projectRoot '.cache/local-server'
 New-Item -ItemType Directory -Force -Path $cachePath | Out-Null
 $mutex = [System.Threading.Mutex]::new($false, 'Local\HomeOfWoods5286')
@@ -17,7 +16,20 @@ try {
         if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 5000000) {
             Move-Item -LiteralPath $log -Destination (Join-Path $cachePath 'server.previous.log') -Force
         }
-        Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) Starting Home of Woods on 127.0.0.1:5286"
+        # Recheck on each launch: an existing watcher can outlive a Node switch
+        # or a checkout update. Do not retry Vite under an unintended runtime.
+        try {
+            $expectedNodeVersion = (Get-Content -LiteralPath (Join-Path $projectRoot '.nvmrc') -Raw).Trim()
+            $nodePath = (Get-Command node.exe -ErrorAction Stop).Source
+            $actualNodeVersion = (& $nodePath -p 'process.versions.node').Trim()
+            if ($LASTEXITCODE -ne 0 -or $actualNodeVersion -ne $expectedNodeVersion) {
+                throw "Node version mismatch: expected $expectedNodeVersion from .nvmrc, found $actualNodeVersion at $nodePath. Select the project Node version, run npm.cmd ci, then restart this watcher."
+            }
+        } catch {
+            Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) Toolchain check failed: $($_.Exception.Message)"
+            throw
+        }
+        Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) Starting Home of Woods on 127.0.0.1:5286 with Node $actualNodeVersion at $nodePath"
         # Vite strictPort never takes over another process or chooses another port.
         try {
             & $nodePath (Join-Path $projectRoot 'node_modules/vite/bin/vite.js') --host 127.0.0.1 --port 5286 --strictPort >> $log 2>&1

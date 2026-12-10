@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.16.0'
+          node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci && npm ci --prefix sandbox/woodworking
       - name: Tests, shared UI contract and bundles

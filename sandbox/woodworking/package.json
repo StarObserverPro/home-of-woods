@@ -18,7 +18,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.host.json && node tools/build.mjs",
-    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test": "node --test test/*.test.ts",
     "prepack": "npm run build"
   },
   "devDependencies": {
@@ -26,6 +26,8 @@
     "typescript": "5.9.3"
   },
   "engines": {
-    "node": ">=22.14.0"
-  }
+    "node": ">=24.24.0 <25",
+    "npm": ">=11 <12"
+  },
+  "packageManager": "npm@11.21.3"
 }

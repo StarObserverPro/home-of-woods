@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: candidate/.nvmrc
           package-manager-cache: false
       - name: Install the candidate dependencies
         working-directory: candidate
@@ -57,7 +57,7 @@ jobs:
         run: npm ci
       - name: Verify tent structure and its existing contracts
         working-directory: candidate
-        run: node --experimental-strip-types --test tests/tent*.test.ts tests/interior-materials.test.ts tests/camp-exterior.test.ts
+        run: node --test tests/tent*.test.ts tests/interior-materials.test.ts tests/camp-exterior.test.ts
       - name: Check the production build
         working-directory: candidate
         run: npm run build

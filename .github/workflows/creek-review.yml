@@ -39,18 +39,18 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
       - name: Verify wet shoreline, rock contact, wave and lifecycle invariants
-        run: node --experimental-strip-types --test --test-concurrency=4 tests/creek*.test.ts tests/rock-geometry.test.ts tests/rock-layout.test.ts tests/terrain-relief.test.ts tests/gravel-bar-traversal.test.ts tests/understory-submission.test.ts
+        run: node --test --test-concurrency=4 tests/creek*.test.ts tests/rock-geometry.test.ts tests/rock-layout.test.ts tests/terrain-relief.test.ts tests/gravel-bar-traversal.test.ts tests/understory-submission.test.ts
       - run: npm run build
       - name: Install WebGL browser
         run: npx playwright install --with-deps chromium
       - name: Inspect river waves and rapids in the actual game
         run: |
           node tools/verification/creek-browser.mjs
-          node --experimental-strip-types tools/verification/river-shore-metrics.mjs --out "$EVIDENCE_DIR/shore-metrics.json" --actor-report "$EVIDENCE_DIR/report.json"
+          node tools/verification/river-shore-metrics.mjs --out "$EVIDENCE_DIR/shore-metrics.json" --actor-report "$EVIDENCE_DIR/report.json"
         env:
           SOURCE_REVISION: ${{ github.sha }}
           REVIEW_FLOW: ${{ matrix.flow }}

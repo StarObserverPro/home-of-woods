@@ -48,12 +48,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
       - name: Verify camera, atmosphere, ecology and atlas rules
         run: >-
-          node --experimental-strip-types --test
+          node --test
           tests/atmosphere-lite.test.ts tests/overlook-optics.test.ts
           tests/anchored-overlook.test.ts tests/impostor-atlas.test.ts
           tests/valley-horizon.test.ts tests/panorama-framing.test.ts
@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
       - name: Install WebGL browser and CJK fonts

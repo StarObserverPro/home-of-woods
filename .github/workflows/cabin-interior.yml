@@ -65,7 +65,7 @@ jobs:
       - run: npm run verify:cabin-assets
       - name: Check the formal player against actual seat, bed and floor contacts
         if: matrix.suite == 'audit'
-        run: node --experimental-strip-types sandbox/cabin-interior/review-character.mjs
+        run: node sandbox/cabin-interior/review-character.mjs
       - name: Exercise the built cabin audit or fixed-step portal UI
         run: node tools/verification/cabin-interior-browser.mjs ${{ matrix.suite }}
       - name: Keep screenshots, recordings and exact run report

@@ -60,7 +60,7 @@ jobs:
         working-directory: baseline
       - name: Verify cabin geometry and surface invariants
         if: matrix.revision == 'candidate'
-        run: node --experimental-strip-types --test tests/cabin-surfaces.test.ts tests/cabin-detail.test.ts
+        run: node --test tests/cabin-surfaces.test.ts tests/cabin-detail.test.ts
         working-directory: source
       - name: Capture the real game and exercise the cabin portal
         working-directory: source
