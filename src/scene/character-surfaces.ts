@@ -3,6 +3,7 @@ import { CHARACTER_SURFACES, CHARACTER_SURFACE_TEXTURE_SIZE, CHARACTER_SURFACE_V
 import type { CharacterSurfaceKind } from '../content/character-surfaces.ts';
 import type { Resources } from './resources.ts';
 import {splitJ01BootSurfaces} from './j01-boot-surface.ts';
+import {fitJ01HeadGeometry, j01HairDye, type J01HeadPart} from './j01-head-surface.ts';
 
 export type { CharacterSurfaceKind } from '../content/character-surfaces.ts';
 type Size = number | readonly [number, number, number] | THREE.Vector3Like;
@@ -11,7 +12,7 @@ type Maps = { color: THREE.DataTexture; normal: THREE.DataTexture; roughness: TH
 type Cache = {
   maps: Map<CharacterSurfaceKind, Maps>;
   plain: Map<string, THREE.MeshPhysicalMaterial>;
-  variants: WeakMap<THREE.Material, Map<CharacterSurfaceKind, THREE.MeshPhysicalMaterial>>;
+  variants: WeakMap<THREE.Material, Map<string, THREE.MeshPhysicalMaterial>>;
   geometry: WeakMap<THREE.BufferGeometry, Map<string, THREE.BufferGeometry>>;
   kaykit: WeakMap<THREE.BufferGeometry, { geometry: THREE.BufferGeometry; kinds: (CharacterSurfaceKind | null)[] }>;
 };
@@ -119,11 +120,12 @@ export function characterMaterial(resources: Resources, kind: CharacterSurfaceKi
   return material;
 }
 
-function variant(resources: Resources, source: THREE.MeshStandardMaterial, kind: CharacterSurfaceKind, family: Family) {
+function variant(resources: Resources, source: THREE.MeshStandardMaterial, kind: CharacterSurfaceKind, family: Family, head: J01HeadPart | null = null) {
   const cache = cacheFor(resources);
   let variants = cache.variants.get(source);
   if (!variants) { variants = new Map(); cache.variants.set(source, variants); }
-  let material = variants.get(kind);
+  const key = head ? 'j01-head:' + kind : kind;
+  let material = variants.get(key);
   if (!material) {
     material = new THREE.MeshPhysicalMaterial();
     // MeshPhysicalMaterial.copy expects physical-only fields. Standard.copy
@@ -135,9 +137,26 @@ function variant(resources: Resources, source: THREE.MeshStandardMaterial, kind:
     material.defines = { ...material.defines, PHYSICAL: '' };
     if (family === 'wardrobe' && LEGACY_FABRIC_MAP.test(material.map?.name ?? '')) material.map = null;
     response(resources, material, kind);
-    // Dye. names, map/vertex colours and alpha state are part of the existing wardrobe contract.
+    if (head === 'beret') {
+      const felt = makeMaps(resources, 'wool'), band = source.name.includes('帽圈');
+      material.color.set(band ? '#4a4540' : '#635e57');
+      material.map = felt.color;
+      material.normalMap = felt.normal;
+      material.roughnessMap = felt.roughness;
+      material.normalScale.setScalar(band ? .072 : .135);
+      material.specularIntensity = band ? .14 : .21;
+      material.sheen = band ? .11 : .25;
+    } else if (head) {
+      const dye = j01HairDye(source.map);
+      material.color.set(0xffffff);
+      material.vertexColors = true;
+      material.map = dye ? resources.own(dye) : null;
+      material.roughness = .66;
+      material.specularIntensity = .31;
+    }
+    // Dye names and alpha state are part of the wardrobe contract.
     material.name = source.name;
-    resources.own(material); variants.set(kind, material);
+    resources.own(material); variants.set(key, material);
   }
   return material;
 }
@@ -322,20 +341,24 @@ export function applyCharacterSurfaces(resources: Resources, root: THREE.Object3
       });
       summary.converted++; return;
     }
+    const part = family === 'j01' && object instanceof THREE.SkinnedMesh ? metadata(object, 'j01Part') : null;
+    const head = part === 'beret' || part === 'hair' || part === 'hair-tucked' ? part : null;
     let changed = false;
     const materials = source.map(material => {
       if (!(material instanceof THREE.MeshStandardMaterial)) return material;
       const kind = characterSurfaceKind(object, material, family);
       if (!kind) return material;
       changed = true; summary.kinds[kind] = (summary.kinds[kind] ?? 0) + 1;
-      return variant(resources, material, kind, family);
+      return variant(resources, material, kind, family, head);
     });
     if (changed) {
       const needsClothUv = materials.some(material => material instanceof THREE.MeshStandardMaterial &&
         [material.map, material.normalMap, material.roughnessMap].some(map => map?.userData.characterSurfaceUv === true));
-      // Facial fitting deltas and blink/morph adapters address original vertex
-      // indices. Untextured skin, hair and fittings need no new chart topology.
-      if (needsClothUv && !object.geometry.userData.j01BootSurfaceUvScale)
+      // J01 headwear uses its own fitted vertices and existing UV unwrap.
+      // Facial fitting and blink adapters still address the original indices.
+      if (head)
+        object.geometry = resources.own(fitJ01HeadGeometry(object.geometry, head));
+      else if (needsClothUv && !object.geometry.userData.j01BootSurfaceUvScale)
         object.geometry = prepareCharacterSurfaceGeometry(resources, object.geometry, undefined, textureScale);
       object.material = Array.isArray(object.material) ? materials : materials[0];
       summary.converted++;
