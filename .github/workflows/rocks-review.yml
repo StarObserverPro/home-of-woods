@@ -1,27 +1,5 @@
 name: Close Terrain Rocks
 on:
-  pull_request:
-    paths:
-      - 'src/content/rocks.ts'
-      - 'src/world/rock-layout.ts'
-      - 'src/scene/rock-geometry.ts'
-      - 'src/scene/terrain-rocks.ts'
-      - 'src/scene/rock-contact*.ts'
-      - 'src/scene/ground-surface.ts'
-      - 'src/scene/ground-rocks.ts'
-      - 'src/scene/road-debris.ts'
-      - 'src/scene/gorge-debris.ts'
-      - 'src/scene/forest-expedition-scene.ts'
-      - 'src/scene/lighting/outdoor-shadows.ts'
-      - 'src/content/shadows.ts'
-      - 'src/scene/terrain.ts'
-      - 'src/scene/landscape-props.js'
-      - 'src/scene/understory.js'
-      - 'src/scene/creek.ts'
-      - 'src/content/scene-props.ts'
-      - 'tools/verification/rocks-review.mjs'
-      - 'tests/rock-*.test.ts'
-      - '.github/workflows/rocks-review.yml'
   workflow_dispatch:
 permissions:
   contents: read

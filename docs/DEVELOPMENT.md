@@ -74,7 +74,7 @@ npm --prefix sandbox/woodworking run build
 
 ## CI 与后续版本更新
 
-所有 `actions/setup-node` 都使用 `node-version-file`。普通检出读 `.nvmrc`；在 `candidate/` 或 `source/` 下检出的工作流读对应路径。对照工作流以候选版本选择运行环境，保留各专题原有的依赖安装方式：帐篷等分别按两个检出的锁文件安装，地表专题沿用共享候选 `node_modules` 的方式。本次四份锁文件的依赖图没有变化；以后涉及依赖升级时须重新核对共享安装是否适合该对照。
+所有 `actions/setup-node` 都使用 `node-version-file`。普通检出读 `.nvmrc`；在 `w/`、`candidate/` 或 `source/` 下检出的工作流读对应路径。对照工作流以候选版本选择运行环境，保留各专题原有的依赖安装方式：帐篷等分别按两个检出的锁文件安装，地表专题沿用共享候选 `node_modules` 的方式。本次四份锁文件的依赖图没有变化；以后涉及依赖升级时须重新核对共享安装是否适合该对照。
 
 维护 Node 时同步检查：
 

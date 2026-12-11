@@ -50,6 +50,18 @@ async function inspect(page, preset) {
   await diagnostics.evaluate(element => { element.style.display = 'none'; });
 }
 
+async function openMaterialView(page, url) {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  // World-state diagnostics are published after model and shader warmup.
+  // Keep the original outdoor-space and geometry checks after the entry gate.
+  await page.waitForFunction(() => {
+    const entry = document.querySelector('#game-entry');
+    if (entry?.dataset.entryPhase === 'error') throw Error(entry.querySelector('.entry-error')?.textContent || 'Valley entry failed');
+    return !entry && !!document.querySelector('main.game-shell:not([inert])');
+  }, null, { timeout: 180000, polling: 250 });
+  await tentReady(page);
+}
+
 async function materialCaptures() {
   for (const mode of ['final', 'clay', 'normals', 'wireframe']) {
     const context = await browser.newContext({ viewport: { width: 1000, height: 740 }, deviceScaleFactor: 1 });
@@ -58,8 +70,7 @@ async function materialCaptures() {
     observeTentPage(page, origin, report, () => `material-${mode} / ${materialPhase}`);
     let sideAtZero;
     try {
-      await page.goto(`${origin}/?inspect=1&hour=14&optics=off&tentMaterial=${mode}&tentWindTime=0`);
-      await tentReady(page);
+      await openMaterialView(page, `${origin}/?inspect=1&hour=14&optics=off&tentMaterial=${mode}&tentWindTime=0`);
       for (const preset of mode === 'final' ? ['tentNear', 'tentSide', 'tentFar'] : ['tentSide']) {
         materialPhase = `${preset} / wind 0`;
         await inspect(page, preset);
@@ -74,8 +85,7 @@ async function materialCaptures() {
         // Same authored camera and material, another fixed fabric phase. The
         // exterior's diagnostic vertex samples also accompany these captures.
         materialPhase = 'reload for wind 2.5';
-        await page.goto(`${origin}/?inspect=1&hour=14&optics=off&tentMaterial=final&tentWindTime=2.5`);
-        await tentReady(page);
+        await openMaterialView(page, `${origin}/?inspect=1&hour=14&optics=off&tentMaterial=final&tentWindTime=2.5`);
         const resume = page.locator('.pause-dialog .primary-button');
         if (await resume.isVisible()) await resume.click();
         materialPhase = 'tentSide / wind 2.5';
@@ -87,7 +97,12 @@ async function materialCaptures() {
           maxLocalDisplacement: later.tentExterior.maxWindDisplacement });
       }
     } catch (error) {
-      report.materialFailure = { mode, phase: materialPhase, state: await tentStats(page).catch(() => null) };
+      const entry = await page.locator('#game-entry').evaluate(element => ({
+        phase: element.dataset.entryPhase, progress: element.querySelector('progress')?.value,
+        status: element.querySelector('[data-entry-status]')?.textContent, error: element.querySelector('.entry-error')?.textContent,
+      }), undefined, { timeout: 1500 }).catch(() => null);
+      report.materialFailure = { mode, phase: materialPhase, entry, state: await tentStats(page).catch(() => null) };
+      await page.screenshot({ path: path.join(out, 'material-failure-page.png'), timeout: 5000 }).catch(() => {});
       await captureTentFrame(page, out, report, `tent-material-${mode}-failure`).catch(() => {});
       throw error;
     } finally { await context.close(); }

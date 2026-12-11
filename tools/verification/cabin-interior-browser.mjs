@@ -150,7 +150,8 @@ async function capture(page, name, camera) {
   } finally { await page.evaluate(() => window.__CABIN_AUDIT__.resume()); }
 }
 async function setupContext(options, label) {
-  const context = await browser.newContext({ deviceScaleFactor: 1, ...options, recordVideo: { dir: path.join(out, 'videos'), size: options.viewport } });
+  const recordVideo = process.env.HOW_CI_RECORDINGS === '0' ? undefined : { dir: path.join(out, 'videos'), size: options.viewport };
+  const context = await browser.newContext({ deviceScaleFactor: 1, ...options, recordVideo });
   await context.addInitScript(() => {
     window.__CABIN_CONTEXT_LOST__ = false;
     document.addEventListener('webglcontextlost', () => { window.__CABIN_CONTEXT_LOST__ = true; }, true);

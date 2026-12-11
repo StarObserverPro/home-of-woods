@@ -1,39 +1,5 @@
 name: Cabin Interior Browser
 on:
-  pull_request:
-    paths:
-      - 'sandbox/cabin-interior/**'
-      - 'public/assets/cabin-interior/**'
-      - 'public/assets/characters/**'
-      - 'public/assets/m0/cabin.glb'
-      - 'src/app/runtime.ts'
-      - 'src/content/cabin.ts'
-      - 'src/content/characters.ts'
-      - 'src/content/world.ts'
-      - 'src/content/wood-grain.ts'
-      - 'src/domain/cabin.ts'
-      - 'src/scene/cabin/**'
-      - 'src/scene/cabin-repair.ts'
-      - 'src/scene/characters.ts'
-      - 'src/scene/j01-*.ts'
-      - 'src/scene/local-character-model.ts'
-      - 'src/scene/create-scene.ts'
-      - 'src/scene/lighting/sky-light.ts'
-      - 'src/scene/resources.ts'
-      - 'src/scene/wood-grain.ts'
-      - 'src/scene/seated-pose.ts'
-      - 'tests/cabin-interior.test.ts'
-      - 'tests/cabin-portal.test.ts'
-      - 'src/ui/App.tsx'
-      - 'tools/prepare-cabin-assets.mjs'
-      - 'tools/verify-cabin-assets.mjs'
-      - 'sources/kaykit/furniture-bits/**'
-      - 'tools/verification/cabin-interior-browser.mjs'
-      - 'tools/verification/cabin-portal-browser.mjs'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.ts'
-      - '.github/workflows/cabin-interior.yml'
   workflow_dispatch:
 permissions:
   contents: read

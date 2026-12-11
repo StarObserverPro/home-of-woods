@@ -1,0 +1,89 @@
+name: Select verification runner
+on:
+  workflow_call:
+    inputs:
+      preference:
+        type: string
+        default: auto
+    outputs:
+      labels:
+        value: ${{ jobs.route.outputs.labels }}
+      browser_labels:
+        value: ${{ jobs.route.outputs.browser_labels }}
+      local:
+        value: ${{ jobs.route.outputs.local }}
+permissions:
+  actions: write
+jobs:
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      labels: ${{ steps.choose.outputs.labels }}
+      browser_labels: ${{ steps.choose.outputs.browser_labels }}
+      local: ${{ steps.choose.outputs.local }}
+    steps:
+      # No checkout or repository code in this job. Its only write operations
+      # dispatch and cancel a code-free availability check on the default branch.
+      - id: choose
+        uses: actions/github-script@v8
+        env:
+          PREFERENCE: ${{ inputs.preference }}
+        with:
+          script: |
+            const hosted = ['windows-2025'];
+            const local = ['self-hosted', 'Windows', 'X64'];
+            const cloudBrowser = ['ubuntu-24.04'];
+            const select = async (labels, reason, browser = labels) => {
+              core.setOutput('labels', JSON.stringify(labels));
+              core.setOutput('browser_labels', JSON.stringify(browser));
+              core.setOutput('local', String(labels === local));
+              core.info(reason);
+              await core.summary.addHeading('Verification runner', 3)
+                .addRaw('Source: ' + labels.join(', ') + ' / Browser: ' + browser.join(', ') + ' — ' + reason).write();
+            };
+            if (process.env.PREFERENCE === 'hosted-linux') return select(['ubuntu-24.04'], 'explicit hosted Linux');
+            if (process.env.PREFERENCE === 'hosted-windows') return select(hosted, 'explicit hosted Windows');
+            const pr = context.payload.pull_request;
+            if ((pr && (pr.head.repo?.full_name !== context.payload.repository.full_name ||
+                        !['OWNER', 'MEMBER', 'COLLABORATOR'].includes(pr.author_association))) ||
+                context.actor === 'dependabot[bot]' || pr?.user?.login === 'dependabot[bot]') {
+              return select(hosted, 'external contribution uses hosted workers', cloudBrowser);
+            }
+            const repo = context.repo;
+            const options = { ...repo, headers: { 'X-GitHub-Api-Version': '2026-03-10' }, request: { timeout: 6000 } };
+            let id, finished = false;
+            try {
+              const { data } = await github.request('POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches', {
+                ...options, workflow_id: 'windows-availability.yml', ref: context.payload.repository.default_branch
+              });
+              id = data?.workflow_run_id;
+              if (!Number.isSafeInteger(id)) throw Error('no identifiable probe run returned');
+              core.setOutput('probe', String(id));
+              const deadline = Date.now() + 35000;
+              while (Date.now() < deadline) {
+                let run;
+                try { ({ data: run } = await github.rest.actions.getWorkflowRun({ ...options, run_id: id })); }
+                catch (error) { if (![404, 502, 503, 504].includes(error.status)) throw error; }
+                if (run?.status === 'completed') {
+                  finished = true;
+                  if (run.conclusion === 'success') return select(local, 'local Windows answered probe ' + id);
+                  return select(hosted, 'probe ' + id + ' ended with ' + run.conclusion, cloudBrowser);
+                }
+                await new Promise(resolve => setTimeout(resolve, 2500));
+              }
+              return select(hosted, 'local Windows did not answer probe ' + id + ' within 35 seconds', cloudBrowser);
+            } catch (error) {
+              return select(hosted, 'availability could not be verified (' + (error.status || error.message) + ')', cloudBrowser);
+            } finally {
+              if (Number.isSafeInteger(id) && !finished) {
+                try { await github.rest.actions.cancelWorkflowRun({ ...options, run_id: id }); }
+                catch (error) { if (error.status !== 409) core.warning('Could not cancel probe ' + id + ': ' + error.message); }
+              }
+            }
+      - name: Cancel an interrupted availability check
+        if: cancelled() && steps.choose.outputs.probe != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.choose.outputs.probe }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/cancel" --silent

@@ -1,22 +1,5 @@
 name: East Bank Review
 on:
-  pull_request:
-    paths:
-      - 'src/**'
-      - 'public/assets/**'
-      - 'tests/east-bank*.ts'
-      - 'tests/east-bank*.mjs'
-      - 'tests/local-character-fixture.ts'
-      - 'tests/glb-fixtures.ts'
-      - 'tests/seated-geometry.ts'
-      - 'tools/verification/east-bank*.mjs'
-      - 'tools/verification/actor-reference.mjs'
-      - 'index.html'
-      - '.nvmrc'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.*'
-      - '.github/workflows/east-bank-review.yml'
   workflow_dispatch:
 permissions:
   contents: read

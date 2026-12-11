@@ -1,28 +1,6 @@
 name: Clay Forest Review
 on:
-  pull_request:
-    paths:
-      - 'src/scene/understory*'
-      - 'src/scene/clay-*'
-      - 'src/scene/camp-tree-shape.ts'
-      - 'src/scene/forest-*'
-      - 'src/scene/models.ts'
-      - 'src/scene/create-scene.ts'
-      - 'src/content/forest-detail.ts'
-      - 'src/scene/bark-surface.ts'
-      - 'src/scene/actions/tree.js'
-      - 'src/scene/ground-surface.ts'
-      - 'src/scene/ground-detail-texture.ts'
-      - 'src/content/ground-surfaces.ts'
-      - 'src/scene/environment-audio*'
-      - 'src/app/audio-preferences.ts'
-      - 'src/ui/EnvironmentAudioControls.tsx'
-      - 'src/ui/environment-audio-controls.css'
-      - 'tools/verification/clay-forest-*'
-      - 'tools/verification/forest-next-*'
-      - 'tools/verification/environment-audio-browser.mjs'
-      - 'tools/verification/rocks-review.mjs'
-      - '.github/workflows/clay-forest-review.yml'
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read

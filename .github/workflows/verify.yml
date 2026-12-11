@@ -3,49 +3,232 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Execution host for portable checks
+        type: choice
+        options: [auto, hosted-windows, hosted-linux]
+      reviews:
+        description: Extra topics or topic/case pairs (comma-separated)
+        type: string
+      base:
+        description: Optional exact comparison commit
+        type: string
+      recordings:
+        description: Keep continuous review recordings
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 concurrency:
-  group: prototype-check-${{ github.ref }}
+  group: prototype-check-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
+
 jobs:
-  prototype:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  plan:
+    name: Verification plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.plan.outputs.source }}
+      topics: ${{ steps.plan.outputs.topics }}
+      browser: ${{ steps.plan.outputs.browser }}
+      hosted_browser: ${{ steps.plan.outputs.hosted_browser }}
+      has_browser: ${{ steps.plan.outputs.has_browser }}
+      specialists: ${{ steps.plan.outputs.specialists }}
+      transport: ${{ steps.plan.outputs.transport }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
           persist-credentials: false
-      - name: Detect documentation-only changes
-        id: changes
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          docs_only=false
-          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            git diff --no-renames --name-only -z "$BASE_SHA" HEAD > "$RUNNER_TEMP/prototype-paths"
-            while IFS= read -r -d '' changed; do
-              case "$changed" in
-                docs/*.md|.github/pull_request_template.md) docs_only=true ;;
-                */*) docs_only=false; break ;;
-                *.md) docs_only=true ;;
-                *) docs_only=false; break ;;
-              esac
-            done < "$RUNNER_TEMP/prototype-paths"
-          fi
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          if [[ "$docs_only" == true ]]; then git diff --check "$BASE_SHA" HEAD; fi
       - uses: actions/setup-node@v7
-        if: steps.changes.outputs.docs_only != 'true'
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - if: steps.changes.outputs.docs_only != 'true'
+      - run: node --test tests/verification-ci.test.mjs
+      - id: plan
+        env:
+          CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base }}
+          CI_EXTRA: ${{ inputs.reviews }}
         run: |
-          node --version
-          npm --version
-          npm ci
-          npm run verify:assets
-          npm run build
-          npm run test:prototype
+          if [[ "$CI_BASE" =~ ^[0-9a-f]{40}$ ]] && ! git cat-file -e "${CI_BASE}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$CI_BASE" || echo "Comparison base unavailable; using conservative scope"
+          fi
+          node tools/ci/plan.mjs
+
+  route:
+    needs: plan
+    if: needs.plan.outputs.source == 'true'
+    permissions:
+      actions: write
+    uses: ./.github/workflows/route-windows.yml
+    with:
+      preference: ${{ inputs.runner || 'auto' }}
+
+  source:
+    name: Source and production build
+    needs: [plan, route]
+    runs-on: ${{ fromJSON(needs.route.outputs.labels) }}
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ format('how-dist-{0}-{1}', github.run_id, github.run_attempt) }}
+    defaults:
+      run:
+        working-directory: w
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: w
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: w/.nvmrc
+          package-manager-cache: false
+      - name: Install locked project dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Check assets and distinct native test files
+        env:
+          CI_TOPICS: ${{ needs.plan.outputs.topics }}
+        run: node tools/ci/source.mjs
+      - name: Type-check and build all production entries
+        run: npm run build
+      - name: Keep production output for the selected browser consumers
+        if: needs.plan.outputs.transport == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: how-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          path: w/dist/
+          retention-days: 3
+          if-no-files-found: error
+
+  browser:
+    name: Browser · ${{ matrix.key }}
+    needs: [plan, route, source]
+    if: needs.plan.outputs.has_browser == 'true'
+    runs-on: ${{ fromJSON(needs.route.outputs.browser_labels) }}
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.route.outputs.local == 'true' && needs.plan.outputs.browser || needs.plan.outputs.hosted_browser) }}
+    defaults:
+      run:
+        working-directory: w
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: w
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: w/.nvmrc
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - name: Restore the build from this run's source job
+        if: matrix.dist
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.source.outputs.artifact }}
+          path: w/dist
+      - name: Prepare Chromium on Windows
+        if: runner.os == 'Windows'
+        run: node node_modules/playwright/cli.js install chromium
+      - name: Prepare Chromium and CJK fonts on Linux
+        if: runner.os == 'Linux'
+        run: |
+          node node_modules/playwright/cli.js install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Exercise the selected scenarios
+        env:
+          CI_TOPIC: ${{ matrix.topic }}
+          CI_CASES: ${{ toJSON(matrix.cases) }}
+          HOW_CI_EVIDENCE: ${{ runner.temp }}/how-review-${{ github.run_id }}-${{ github.run_attempt }}
+          HOW_CI_RECORDINGS: ${{ inputs.recordings && '1' || '0' }}
+          SOURCE_REVISION: ${{ github.sha }}
+        run: node tools/ci/browser.mjs
+      - name: Keep review frames and measurements
+        if: success() && matrix.evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-${{ matrix.key }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/how-review-${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.topic }}/**/*.png
+            ${{ runner.temp }}/how-review-${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.topic }}/**/*.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Keep requested recordings
+        if: success() && inputs.recordings
+        uses: actions/upload-artifact@v4
+        with:
+          name: recordings-${{ matrix.key }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/how-review-${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.topic }}/**/*.webm
+            ${{ runner.temp }}/how-review-${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.topic }}/**/*.mp4
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Keep failed browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ matrix.key }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/how-review-${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.topic }}/
+          retention-days: 3
+          if-no-files-found: ignore
+
+  cabin-detail:
+    needs: [plan, source]
+    if: contains(fromJSON(needs.plan.outputs.specialists), 'cabin-detail')
+    uses: ./.github/workflows/cabin-detail.yml
+
+  camera:
+    needs: [plan, source]
+    if: contains(fromJSON(needs.plan.outputs.specialists), 'camera')
+    uses: ./.github/workflows/camera-controls.yml
+
+  clay-forest:
+    needs: [plan, source]
+    if: contains(fromJSON(needs.plan.outputs.specialists), 'clay-forest')
+    uses: ./.github/workflows/clay-forest-review.yml
+
+  frame-budget:
+    needs: [plan, source]
+    if: contains(fromJSON(needs.plan.outputs.specialists), 'frame-budget')
+    uses: ./.github/workflows/frame-budget-review.yml
+
+  ground:
+    needs: [plan, source]
+    if: contains(fromJSON(needs.plan.outputs.specialists), 'ground')
+    uses: ./.github/workflows/ground-surfaces-review.yml
+
+  rainier:
+    needs: [plan, source]
+    if: contains(fromJSON(needs.plan.outputs.specialists), 'rainier')
+    uses: ./.github/workflows/rainier-optics-review.yml
+
+  tent-detail:
+    needs: [plan, source]
+    if: contains(fromJSON(needs.plan.outputs.specialists), 'tent-detail')
+    uses: ./.github/workflows/tent-detail-review.yml
+
+  woodworking:
+    needs: [plan, source]
+    if: contains(fromJSON(needs.plan.outputs.specialists), 'woodworking')
+    uses: ./.github/workflows/woodworking-stage-review.yml
+
+  prototype:
+    name: prototype
+    if: always()
+    needs: [plan, route, source, browser, cabin-detail, camera, clay-forest, frame-budget, ground, rainier, tent-detail, woodworking]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require every job selected by the plan
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: node tools/ci/verdict.mjs
