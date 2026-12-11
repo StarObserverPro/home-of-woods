@@ -11,8 +11,8 @@ export function scrapGeometry(seed:string|number='scrap'){
   const geometry=new ConvexGeometry(points),normal=geometry.attributes.normal,colors:number[]=[];
   const bark=new THREE.Color(WOOD_TONES.scrap.bark),split=new THREE.Color(WOOD_TONES.scrap.face),end=new THREE.Color(WOOD_TONES.scrap.end);
   for(let i=0;i<normal.count;i++)(Math.abs(normal.getY(i))>.65?end:normal.getZ(i)>.4?split:bark).toArray(colors,i*3);
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));woodCoordinates(geometry,'board','y',seed);
-  const grain=geometry.getAttribute('woodCoord');for(let i=0;i<normal.count;i++)if(Math.abs(normal.getY(i))<=.65&&normal.getZ(i)<=.4)grain.setZ(i,1);
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  woodCoordinates(geometry,'board','y',seed,(i,cut)=>cut||Math.abs(normal.getY(i))>.65||normal.getZ(i)>.4?'split':'bark');
   return geometry;
 }
 export function scrapMaterial(r:Resources){return woodMaterial(r,'#ffffff',.88,true);}

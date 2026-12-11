@@ -7,5 +7,7 @@ import {attachedBranchGeometry} from './branch-attachment.ts';
 export function harvestBranchTemplate(r:Resources,models:Models){
   const geometry=r.geometry('attached-gather-branch',attachedBranchGeometry);
   const material=r.own(new THREE.MeshStandardMaterial({color:'#917254',roughness:.9,...models.barkSurface}));
-  const root=new THREE.Group();root.add(new THREE.Mesh(geometry,material));return root;
+  material.userData.campWoodNative='bark-map';
+  const root=new THREE.Group(),mesh=new THREE.Mesh(geometry,material);
+  mesh.name='harvested-branch-bark';root.add(mesh);return root;
 }

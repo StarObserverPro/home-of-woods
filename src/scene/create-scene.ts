@@ -90,6 +90,7 @@ import {createHorizon} from './horizon.ts';
 import {createCreek} from './creek.ts';
 import type {CreekDebugMode} from './creek-surface.ts';
 import {createCampProps} from './camp-props.ts';
+import {auditCampWood} from './camp-wood-audit.ts';
 import {createSelectionMarker} from './selection-marker.ts';
 import {createCabinRepair} from './cabin-repair.ts';
 import {createCabinRoom} from './cabin/room.ts';
@@ -719,6 +720,9 @@ async function buildScene(
     }
   }
   const view = {
+    auditCampWood:import.meta.env.DEV?()=>auditCampWood([
+      scene,...(cabinRoom?[cabinRoom.scene]:[]),...(tentRoom?[tentRoom.scene]:[]),
+    ]):undefined,
     setNavigationFeedback(preview:NavigationCue|null,notice:NavigationCue|null){
       if(navigationPreview===preview&&navigationNotice===notice)return;
       navigationPreview=preview;navigationNotice=notice;

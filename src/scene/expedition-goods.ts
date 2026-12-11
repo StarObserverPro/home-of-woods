@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {EXPEDITION_RESOURCES} from '../content/expedition-resources.ts';
 import type {ExpeditionPoint} from '../content/forest-expedition.ts';
 import {expeditionGoodShape,woodGoodShape} from './expedition-goods-shapes.ts';
+import {woodCoordinates,woodMaterial} from './wood-grain.ts';
 import type {GoodShape,TimberDimensions} from './expedition-goods-shapes.ts';
 import type {Resources} from './resources.ts';
 
@@ -34,9 +35,13 @@ export function expeditionGoodVariantForSource(sourceId:string):string|undefined
 function makeGood(resources:Resources,key:string,itemId:string,placement:Placement,shape:GoodShape):ExpeditionGood {
   const root=new THREE.Group();
   root.name=itemId+'-expedition-good';
-  const geometry=resources.geometry('forest-good:'+key,shape.geometry);
-  const material=resources.material('#ffffff',itemId==='tree-resin'?.48:.81);
-  material.vertexColors=true;material.flatShading=true;
+  const wooden=itemId==='wood'||itemId==='branch';
+  const geometry=resources.geometry('forest-good:'+key,()=>{
+    const g=shape.geometry();
+    return wooden?woodCoordinates(g,'board','x',key,'bark'):g;
+  });
+  const material=wooden?woodMaterial(resources,'#ffffff',.82,true):resources.material('#ffffff',itemId==='tree-resin'?.48:.81);
+  if(!wooden){material.vertexColors=true;material.flatShading=true;}
   const model=new THREE.Mesh(geometry,material);
   model.name=itemId+'-shape';
   model.castShadow=model.receiveShadow=true;

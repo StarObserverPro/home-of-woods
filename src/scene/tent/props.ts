@@ -3,6 +3,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { TENT_FURNISHINGS as F, TENT_SHAPE as S } from '../../content/tent.ts';
 import type { Resources } from '../resources.ts';
 import { mergeTentParts, tentRod, tentTube } from './geometry.ts';
+import {campRoundTimber} from '../camp-timber.ts';
+import {woodCoordinates,woodMaterial} from '../wood-grain.ts';
 
 /** The exterior doorway and the room use the exact same local furniture layout.
  * These are decorative belongings; they do not mint inventory items on entry. */
@@ -39,7 +41,9 @@ export function createTentFurnishings(r: Resources) {
   const drum = F.drum, drumBase = S.floorY + .015;
   const profile = [[0, 0], [.22, 0], [.27, .035], [.29, .11], [.31, .48], [.34, .62], [.33, .68],
     [.30, .68], [.30, .62], [.26, .11], [.22, .035], [0, .035]];
-  mesh('tent:small-drum:body', new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 12), r.material('#87523b', .9))
+  const drumWood=woodCoordinates(new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),12),
+    'round-board','y','tent-drum','sawn');
+  mesh('tent:small-drum:body',drumWood,woodMaterial(r,'#87523b',.88))
     .position.set(drum.x, drumBase, drum.z);
   const skin = mesh('tent:small-drum:skin', new THREE.CylinderGeometry(.326, .328, .035, 16), r.material('#dbc594', .97));
   skin.position.set(drum.x, drumBase + drum.height - .03, drum.z);
@@ -64,7 +68,12 @@ export function createTentFurnishings(r: Resources) {
   const bronze = r.own(new THREE.MeshStandardMaterial({ color: '#b99752', roughness: .43, metalness: .7 }));
   mesh('tent:singing-bowl', new THREE.LatheGeometry(bowlProfile.map(([x, y]) => new THREE.Vector2(x, y)), 20), bronze)
     .position.set(bowl.x, S.floorY + .08, bowl.z);
-  mesh('tent:singing-bowl:mallet', tentRod([bowl.x + .40, S.floorY + .065, bowl.z - .26],
-    [bowl.x + .44, S.floorY + .065, bowl.z + .25], .037), r.material('#704c31', .86));
+  const malletStart=new THREE.Vector3(bowl.x+.40,S.floorY+.065,bowl.z-.26);
+  const malletEnd=new THREE.Vector3(bowl.x+.44,S.floorY+.065,bowl.z+.25);
+  const malletAxis=malletEnd.clone().sub(malletStart);
+  const mallet=mesh('tent:singing-bowl:mallet',campRoundTimber(.034,.037,malletAxis.length(),'tent-mallet',{kind:'turned'}),
+    woodMaterial(r,'#704c31',.81));
+  mallet.position.copy(malletStart).lerp(malletEnd,.5);
+  mallet.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,malletAxis.normalize());
   return group;
 }

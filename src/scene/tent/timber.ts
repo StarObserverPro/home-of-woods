@@ -161,7 +161,8 @@ export function createTentTimber(spec: TentTimberSpec) {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('tentWoodLocal', new THREE.Float32BufferAttribute(local, 3));
   geometry.setAttribute('tentWoodKnot', new THREE.Float32BufferAttribute(knots, 4));
-  woodCoordinates(geometry, 'round-board', 'y', spec.seed);
+  woodCoordinates(geometry, 'round-board', 'y', spec.seed, i =>
+    local[i * 3 + 2] ? kind === 'stake' && local[i * 3] > .5 ? 'split' : 'cut' : 'weathered');
   geometry.applyQuaternion(rotation); geometry.translate(...spec.from);
   geometry.computeBoundingBox(); geometry.computeBoundingSphere();
   geometry.userData.timber = { kind, detail, seed: spec.seed, from: [...spec.from], to: [...spec.to], radius: spec.radius,
@@ -241,10 +242,10 @@ float howTentScar(float viewDistance){
   return (.24*core+.14*rim)*howTentKnotCoverage(viewDistance);
 }
 ` + shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace('howWoodInk(vHowWood.xy,vHowWood.z,howFootprint)',
-      'howWoodInk(vHowWood.xy+vec2(0.,howTentGrainWarp(length(vViewPosition))),vHowWood.z,howFootprint)');
+    shader.fragmentShader = shader.fragmentShader.replace('vec2 howWoodUV=vHowWood.xy;',
+      'vec2 howWoodUV=vHowWood.xy+vec2(0.,howTentGrainWarp(length(vViewPosition)));');
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>',
-      '#include <color_fragment>\ndiffuseColor.rgb*=1.-howTentScar(length(vViewPosition));');
+      '#include <color_fragment>\nif(howWoodDebug<3.5) diffuseColor.rgb*=1.-howTentScar(length(vViewPosition));');
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+howTentScar(length(vViewPosition))*.22,0.,1.);');
   };

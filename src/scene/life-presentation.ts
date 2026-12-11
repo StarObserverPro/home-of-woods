@@ -9,6 +9,8 @@ import {createItemSurface} from './item-surface.ts';
 import {itemProperties} from '../domain/item-properties.ts';
 import {createOatFlatbread} from './oat-flatbread.ts';
 import {createGrilledMushrooms} from './grilled-mushrooms.ts';
+import {campWoodBowl} from './camp-timber.ts';
+import {woodMaterial} from './wood-grain.ts';
 
 export type MealPresentationKind=MealCommitted['kind'];
 export const MEAL_PRESENTATION_SECONDS=3.6;
@@ -32,12 +34,12 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
   const mesh=(key:string,make:()=>THREE.BufferGeometry,color:string)=>
     new THREE.Mesh(r.geometry('camp-life:'+key,make),r.material(color,.86));
   const bowl=new THREE.Group();bowl.name='meal-wooden-bowl';
-  const bowlBody=mesh('bowl',()=>new THREE.CylinderGeometry(.24,.16,.15,10),'#b48754');
-  const rim=mesh('bowl-rim',()=>new THREE.TorusGeometry(.24,.029,4,10),'#ead2a4');
-  rim.rotation.x=Math.PI/2;rim.position.y=.083;
+  const bowlBody=new THREE.Mesh(r.geometry('camp-life:bowl',()=>campWoodBowl(.258,.174,'meal-bowl').translate(0,-.076,0)),
+    woodMaterial(r,'#bc925e',.80));
+  bowlBody.name='meal-turned-wood';
   const soup=mesh('soup',()=>new THREE.CircleGeometry(.214,10),'#cd9e59');
   soup.rotation.x=-Math.PI/2;soup.position.y=.082;
-  bowl.add(bowlBody,rim,soup);group.add(bowl);
+  bowl.add(bowlBody,soup);group.add(bowl);
   bowl.scale.setScalar(.76);
   const bread=new THREE.Group();bread.name='meal-black-bread';
   const loaf=mesh('bread',()=>new THREE.SphereGeometry(.22,8,5),'#75523a');

@@ -1,4 +1,5 @@
-import {woodCoordinates,woodMaterial} from './wood-grain.ts';
+import {woodMaterial} from './wood-grain.ts';
+import {campBoard,campRoundTimber} from './camp-timber.ts';
 import type {RarityVfxMode} from '../content/item-vfx.ts';
 import {createItemSurface} from './item-surface.ts';
 import * as THREE from 'three';
@@ -16,16 +17,20 @@ export function createWorkshopPresentation(r:Resources,models:Models){
   const surfaces=createItemSurface(r);
   const group=new THREE.Group(),hits=new InteractionRegistry();group.name='workshop';
   const wood=woodMaterial(r,'#855739'),endgrain=woodMaterial(r,'#d6b47a');
-  const seatGeometry=r.geometry('workshop-seat',()=>woodCoordinates(new THREE.CylinderGeometry(.52,.6,.7,9),'raw','y'));
-  const plank=r.geometry('workshop-plank',()=>woodCoordinates(new THREE.BoxGeometry(3.3,.22,.41),'board','x'));
-  const seat=()=>{const root=new THREE.Group();root.userData.ambientOccluder={width:1.2,height:.7,depth:1.2};const m=new THREE.Mesh(seatGeometry,[wood,endgrain,endgrain]);m.position.y=.35;m.castShadow=m.receiveShadow=true;root.add(m);return root;};
+  const seatGeometry=r.geometry('workshop-seat',()=>campRoundTimber(.52,.6,.7,'workshop-seat',{kind:'stump'}));
+  const seat=()=>{const root=new THREE.Group();root.userData.ambientOccluder={width:1.2,height:.7,depth:1.2};const m=new THREE.Mesh(seatGeometry,[wood,endgrain,endgrain]);m.name='workshop-stump-seat';m.position.y=.35;m.castShadow=m.receiveShadow=true;root.add(m);return root;};
   const bench=new THREE.Group();bench.name=WORKBENCH.id;bench.userData.ambientOccluder={width:3.3,height:1.3,depth:1.25};
   for(const x of [-1.15,1.15]){
     const support=models.staticClone('branches');
     const bounds=new THREE.Box3().setFromObject(support),size=bounds.getSize(new THREE.Vector3());
     support.scale.set(.72/size.x,1.1/size.y,1.25/size.z);support.position.set(x,0,0);bench.add(support);
   }
-  for(let i=0;i<3;i++){const m=new THREE.Mesh(plank,i===1?endgrain:wood);m.position.set(i===1?.05:0,1.16+(i%2)*.025,(i-1)*.43);m.rotation.y=(i-1)*.012;m.castShadow=m.receiveShadow=true;bench.add(m);}
+  for(let i=0;i<3;i++){
+    const seed=`workshop-plank:${i}`;
+    const g=r.geometry(seed,()=>campBoard([3.3,.22,.41],seed,{finish:i===1?'sawn':'weathered',fitted:true}));
+    const m=new THREE.Mesh(g,i===1?endgrain:wood);m.name='workbench-top-plank';
+    m.position.set(i===1?.05:0,1.16+(i%2)*.025,(i-1)*.43);m.rotation.y=(i-1)*.012;m.castShadow=m.receiveShadow=true;bench.add(m);
+  }
   bench.position.set(WORKBENCH.x,heightAt(WORKBENCH.x,WORKBENCH.z)-.08,WORKBENCH.z);group.add(bench);hits.register(bench,WORKBENCH.id);
   const assembly=createWorkshopAssemblyPresentation(r,bench);
   const stool=seat();stool.name=WORKBENCH_STOOL.id;stool.scale.set(.85,.85,.85);stool.position.set(WORKBENCH_STOOL.x,heightAt(WORKBENCH_STOOL.x,WORKBENCH_STOOL.z)-.06,WORKBENCH_STOOL.z);group.add(stool);hits.register(stool,WORKBENCH_STOOL.id);

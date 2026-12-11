@@ -1,76 +1,157 @@
 import * as THREE from 'three';
 import type {Resources} from './resources.ts';
-import {WOOD_GRAIN} from '../content/wood-grain.ts';
+import {WOOD_FINISHES,WOOD_GRAIN} from '../content/wood-grain.ts';
+import type {WoodFinish} from '../content/wood-grain.ts';
+import {woodToneHash} from '../content/wood-tones.ts';
 import {setWoodTone} from './wood-tones.ts';
 
 type Axis='x'|'y'|'z';
 type Surface='board'|'raw'|'round-board'|'end';
+type FinishAt=WoodFinish|((vertex:number,cut:boolean)=>WoodFinish);
 const axes:Axis[]=['x','y','z'];
-/** Attach coordinates BEFORE rotating, translating or merging parts. Does not change topology. */
-export function woodCoordinates<T extends THREE.BufferGeometry>(geometry:T,surface:Surface='board',axis?:Axis,toneSeed?:string|number):T {
+export const woodFinishNames=Object.keys(WOOD_FINISHES) as WoodFinish[];
+const finishCode=(finish:WoodFinish)=>woodFinishNames.indexOf(finish);
+const component=(attribute:THREE.BufferAttribute|THREE.InterleavedBufferAttribute,a:Axis,i:number)=>
+  a==='x'?attribute.getX(i):a==='y'?attribute.getY(i):attribute.getZ(i);
+
+/** Capture grain before transforming/merging. Explicit finish selectors cover
+ * torn ends, feet and other surfaces whose use cannot be inferred from normals. */
+export function woodCoordinates<T extends THREE.BufferGeometry>(
+  geometry:T,surface:Surface='board',axis?:Axis,toneSeed?:string|number,selectFinish?:FinishAt,
+):T {
   geometry.computeBoundingBox();
   const bounds=geometry.boundingBox!,size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
   const along=axis??axes.reduce((a,b)=>size[a]>=size[b]?a:b),across=axes.filter(a=>a!==along);
   const position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal'),uv=geometry.getAttribute('uv');
-  const data=new Float32Array(position.count*3);
-  const at=(attribute:THREE.BufferAttribute|THREE.InterleavedBufferAttribute,a:Axis,i:number)=>a==='x'?attribute.getX(i):a==='y'?attribute.getY(i):attribute.getZ(i);
-  const unit=(a:Axis,i:number)=>(at(position,a,i)-center[a])/Math.max(size[a],.0001)+.5;
-  const seed=Math.sin(size.x*12.9898+size.y*78.233+size.z*37.719)*43758.5453;
-  const shift=((seed-Math.floor(seed))-.5)*.06;
+  const data=new Float32Array(position.count*3),finishData=new Float32Array(position.count*2);
+  const unit=(a:Axis,i:number)=>(component(position,a,i)-center[a])/Math.max(size[a],.0001)+.5;
+  const seed=toneSeed??`${surface}:${along}:${size.toArray().join(',')}`,phase=woodToneHash(seed)/4294967296;
+  const round=surface==='raw'||surface==='round-board';
+  const grainShift=(phase-.5)*.08;
+  const sideFinish=surface==='raw'?'bark':surface==='round-board'?'worked':'sawn';
   for(let i=0;i<position.count;i++){
-    let u:number,v:number,kind:number;
-    if(surface==='end'){
-      u=unit(across[0],i);v=unit(across[1],i);kind=2;
-    }else if(Math.abs(at(normal,along,i))>.8){
-      u=unit(across[0],i);v=unit(across[1],i);kind=2;
-    }else if(surface==='raw'||surface==='round-board'){
-      // Cylinder UVs preserve the seam, unlike atan2 at its duplicated end vertices.
-      u=unit(along,i);v=uv?uv.getX(i):unit(across[0],i);kind=surface==='raw'?1:0;
-    }else{
-      const transverse=across.reduce((a,b)=>Math.abs(at(normal,a,i))<=Math.abs(at(normal,b,i))?a:b);
-      u=unit(along,i);v=unit(transverse,i);kind=0;
-    }
-    data.set([u*.91+.045+shift,v*.9+.05-shift,kind],i*3);
+    const end=surface==='end'||Math.abs(component(normal,along,i))>.8;
+    const u=end?unit(across[0],i):unit(along,i);
+    const transverse=across.reduce((a,b)=>Math.abs(component(normal,a,i))<=Math.abs(component(normal,b,i))?a:b);
+    // Cylinder seams are duplicated; allowing a full UV turn keeps coarse
+    // bark, knots and bump derivatives aligned across the seam.
+    const v=end?unit(across[1],i):round&&uv?uv.getX(i):unit(transverse,i);
+    const finish=typeof selectFinish==='function'?selectFinish(i,end):end?'cut':selectFinish??sideFinish;
+    data.set([u,v+(end||round?0:grainShift),end?2:surface==='raw'?1:round?-1:0],i*3);
+    finishData.set([finishCode(finish),phase],i*2);
   }
   geometry.setAttribute('woodCoord',new THREE.BufferAttribute(data,3));
-  return setWoodTone(geometry,toneSeed??`${surface}:${along}:${size.toArray().join(',')}`);
+  geometry.setAttribute('woodFinish',new THREE.BufferAttribute(finishData,2));
+  return setWoodTone(geometry,seed);
 }
 
-const fragmentFunctions=`
-float howWoodStripe(float value,float footprint){
-  float aa=max(.03,footprint*.8);
-  return 1.-smoothstep(.11-aa,.11+aa,abs(fract(value)-.5));
+const glslNumber=(value:number)=>value.toFixed(4);
+const finishGLSL=woodFinishNames.map((name,index)=>{
+  const {frequency,contrast,roughness,relief}=WOOD_FINISHES[name];
+  return 'if (finish < '+(index+.5)+' ) return vec4('+[frequency,contrast,roughness,relief].map(glslNumber).join(',')+');';
+}).join('\n  ');
+
+const fragmentFunctions=/* glsl */`
+vec4 howWoodStyle(float finish) {
+  ${finishGLSL}
+  return vec4(6.,.2,0.,0.);
 }
-float howWoodInk(vec2 coord,float kind,float footprint){
-  if(kind>1.5){
-    vec2 delta=(coord-vec2(.48,.52))*vec2(1.03,1.);
-    return .78*howWoodStripe(length(delta)*10.,footprint*10.);
-  }
-  float bend=.055*(coord.x-.5)*(coord.x-.5)+.018*sin(coord.x*6.283);
-  if(kind>.5) bend+=.022*sin(coord.x*20.+coord.y*15.);
-  float frequency=kind>.5?8.:6.;
-  return (kind>.5?.82:.73)*howWoodStripe((coord.y+bend)*frequency,footprint*frequency);
-}`;
+float howWoodBand(float phase, float width, float footprint) {
+  float edge = min(.35, max(.045, footprint*.65));
+  return 1. - smoothstep(width-edge,width+edge,abs(fract(phase)-.5));
+}
+vec3 howWoodReliefNormal(vec3 viewPosition, vec3 normal, vec2 derivative, float faceSign) {
+  vec3 dx = dFdx(viewPosition), dy = dFdy(viewPosition);
+  vec3 rx = cross(dy,normal), ry = cross(normal,dx);
+  float det = dot(dx,rx)*faceSign;
+  vec3 gradient = sign(det)*(derivative.x*rx + derivative.y*ry)/max(abs(det),1e-10);
+  gradient *= min(1.,${glslNumber(WOOD_GRAIN.maxNormalSlope)}/max(length(gradient),1e-5));
+  return normalize(normal-gradient);
+}
+`;
+
+const surfaceGLSL=/* glsl */`
+vec2 howWoodUV=vHowWood.xy;
+float howWoodType=vHowWoodFinish.x, howWoodSeed=vHowWoodFinish.y;
+vec4 howWoodParams=howWoodStyle(howWoodType);
+float howWoodRound=step(.5,abs(vHowWood.z))*(1.-step(1.5,vHowWood.z));
+float howWoodEnd=step(1.5,vHowWood.z);
+float howWoodAngle=howWoodUV.y*6.2831853;
+float howWoodX=howWoodUV.x*6.2831853;
+float howWoodOffset=(howWoodSeed+.13)*6.2831853;
+float howWoodDistance=1.-smoothstep(${glslNumber(WOOD_GRAIN.distanceFadeStart)},${glslNumber(WOOD_GRAIN.distanceFadeEnd)},length(vViewPosition));
+
+// Slow lengthwise drift and locally diverted grain around a branch knot.
+float howWoodBend=.037*sin(howWoodX*.69+howWoodOffset)+.018*sin(howWoodX*1.7+howWoodOffset);
+float howWoodRugged=smoothstep(2.5,4.,howWoodType)*(1.-step(6.5,howWoodType));
+float howWoodBroad=sin(howWoodAngle*3.+howWoodX*.69+howWoodOffset)
+  *sin(howWoodAngle*2.-howWoodX*.47-howWoodOffset*1.5);
+float howWoodKnotY=fract(howWoodSeed*1.71+.21);
+float howWoodAcross=mix(howWoodUV.y-howWoodKnotY,fract(howWoodUV.y-howWoodKnotY+.5)-.5,howWoodRound);
+float howWoodAlong=howWoodUV.x-(.25+.5*fract(howWoodSeed*2.47));
+vec2 howWoodKnotPoint=vec2(howWoodAlong/.19,howWoodAcross/.145);
+float howWoodKnotR=length(howWoodKnotPoint);
+float howWoodKnot=(1.-smoothstep(.2,1.3,howWoodKnotR))*(1.-howWoodEnd)
+  *mix(.34,.90,step(2.5,howWoodType))*(1.-step(5.5,howWoodType));
+float howWoodPhase=(howWoodUV.y+howWoodBend+howWoodBroad*(.012+.033*howWoodRugged)+howWoodAcross*howWoodKnot*.72)
+  *howWoodParams.x;
+float howWoodRing=length((howWoodUV-vec2(.48,.52)+vec2(.13,-.09)*(howWoodSeed-.5))*vec2(1.07,1.));
+howWoodPhase=mix(howWoodPhase,howWoodRing*howWoodParams.x+.16*sin(howWoodRing*29.),howWoodEnd);
+float howWoodFoot=fwidth(howWoodPhase);
+float howWoodResolved=(1.-smoothstep(.20,.68,howWoodFoot))*howWoodDistance;
+float howWoodGrain=howWoodBand(howWoodPhase,mix(.12,.18,howWoodRugged)+.028*howWoodBroad*(1.-howWoodEnd),howWoodFoot)*howWoodResolved;
+float howWoodScar=(1.-smoothstep(.08,.53,howWoodKnotR))*howWoodKnot*howWoodDistance*(1.-smoothstep(.4,1.5,fwidth(howWoodKnotR)));
+float howWoodPores=(.5+.5*sin(howWoodAngle*13.+howWoodX*1.9+howWoodOffset)
+  *sin(howWoodAngle*8.-howWoodX*2.4))*howWoodDistance;
+howWoodPores*=1.-smoothstep(.12,.38,fwidth(howWoodAngle*2.+howWoodX));
+float howWoodPath=howWoodUV.x-.5;
+float howWoodWalking=step(6.5,howWoodType)*exp(-8.*howWoodPath*howWoodPath);
+float howWoodAsh=step(5.5,howWoodType)*(1.-step(6.5,howWoodType));
+float howWoodBreak=howWoodBroad*(1.-howWoodEnd)*howWoodDistance*howWoodRugged;
+float howWoodHeight=howWoodParams.w*(-.77*howWoodGrain-.85*howWoodScar+.49*howWoodBreak+.16*howWoodPores)
+  *(1.-.62*howWoodWalking);
+float howWoodRoughness=howWoodParams.z+.055*howWoodGrain*step(.5,howWoodType)+.08*howWoodScar+.04*howWoodBreak-.13*howWoodWalking;
+diffuseColor.rgb*=vHowWoodTone;
+diffuseColor.rgb*=1.-howWoodParams.y*((.68+.11*howWoodBroad)*howWoodGrain+.37*howWoodScar)+.09*howWoodBreak+.04*howWoodWalking;
+diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.28,1.38,1.47),
+  howWoodAsh*howWoodDistance*smoothstep(.18,.72,howWoodBroad)*.52);
+if (howWoodDebug > 3.5) { diffuseColor.rgb=vec3(.43); howWoodHeight=0.; }
+`;
+
+export const woodSurfaceDebugModes=['beauty','albedo','roughness','normal','clay'] as const;
+export type WoodSurfaceDebug=(typeof woodSurfaceDebugModes)[number];
+const debug={value:0};
+/** The capture tool changes this shared render diagnostic between held frames. */
+export function setWoodSurfaceDebug(mode:WoodSurfaceDebug){debug.value=woodSurfaceDebugModes.indexOf(mode);}
+
 const caches=new WeakMap<Resources,Map<string,THREE.MeshStandardMaterial>>();
-/** Separate owner-cached materials: never patch a shared plain palette material. */
-export function woodMaterial(r:Resources,color:string,roughness=.82,vertexColors=false){
+/** Owner-cached materials. Finishes travel per face in the same draw and
+ * survive static batching, instancing, tint variants and placement. */
+export function woodMaterial(r:Resources,color:THREE.ColorRepresentation,roughness=.82,vertexColors=false){
   if(r.disposed)throw new Error('Resource owner destroyed');
   let cache=caches.get(r);if(!cache){cache=new Map();caches.set(r,cache);}
-  const key=`${color}:${roughness}:${vertexColors}`;const existing=cache.get(key);if(existing)return existing;
-  const material=r.own(new THREE.MeshStandardMaterial({color,roughness,vertexColors}));
+  const value=new THREE.Color(color);
+  const key=`${value.getHexString()}:${roughness}:${vertexColors}`;const existing=cache.get(key);if(existing)return existing;
+  const material=r.own(new THREE.MeshStandardMaterial({color:value,roughness,vertexColors}));
   material.name='procedural-wood';material.userData.proceduralWood=true;
   material.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute vec3 woodCoord; attribute vec3 woodTone; varying vec3 vHowWood; varying vec3 vHowWoodTone;\n'+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvHowWood=woodCoord;vHowWoodTone=woodTone.x>0.?woodTone:vec3(1.);');
-    shader.fragmentShader='varying vec3 vHowWood;varying vec3 vHowWoodTone;\n'+fragmentFunctions+'\n'+shader.fragmentShader;
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      diffuseColor.rgb*=vHowWoodTone;
-      float howFootprint=max(length(dFdx(vHowWood.xy)),length(dFdy(vHowWood.xy)));
-      float howDetail=(1.-smoothstep(${1/WOOD_GRAIN.fullDetailPixels},${1/WOOD_GRAIN.noDetailPixels},howFootprint))
-        *(1.-smoothstep(${WOOD_GRAIN.distanceFadeStart.toFixed(1)},${WOOD_GRAIN.distanceFadeEnd.toFixed(1)},length(vViewPosition)));
-      if(howDetail>0.)diffuseColor.rgb*=1.-${WOOD_GRAIN.strength}*howDetail*howWoodInk(vHowWood.xy,vHowWood.z,howFootprint);
-    `);
+    shader.uniforms.howWoodDebug=debug;
+    shader.vertexShader='attribute vec3 woodCoord; attribute vec3 woodTone; attribute vec2 woodFinish; varying vec3 vHowWood; varying vec3 vHowWoodTone; varying vec2 vHowWoodFinish;\n'+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvHowWood=woodCoord;vHowWoodFinish=woodFinish;vHowWoodTone=woodTone.x>0.?woodTone:vec3(1.);');
+    shader.fragmentShader='varying vec3 vHowWood; varying vec3 vHowWoodTone; varying vec2 vHowWoodFinish; uniform float howWoodDebug;\n'+fragmentFunctions+'\n'+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+surfaceGLSL);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      roughnessFactor=howWoodDebug>3.5?.85:clamp(roughnessFactor+howWoodRoughness,.46,.99);`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+      normal=howWoodReliefNormal(-vViewPosition,normal,vec2(dFdx(howWoodHeight),dFdy(howWoodHeight)),faceDirection);
+      if(howWoodDebug>3.5) diffuseColor.rgb=vec3(.43);`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <dithering_fragment>',`#include <dithering_fragment>
+      if(howWoodDebug>.5&&howWoodDebug<3.5) {
+        if(howWoodDebug<1.5) gl_FragColor.rgb=linearToOutputTexel(vec4(diffuseColor.rgb,1.)).rgb;
+        else if(howWoodDebug<2.5) gl_FragColor.rgb=vec3(roughnessFactor);
+        else gl_FragColor.rgb=normal*.5+.5;
+      }`);
   };
-  material.customProgramCacheKey=()=> 'how-wood-r3-stable-tone-v1';
+  material.customProgramCacheKey=()=> 'how-wood-surface-v4';
   cache.set(key,material);return material;
 }
