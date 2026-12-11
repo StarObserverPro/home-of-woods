@@ -435,7 +435,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     if(stride&&inspection==='wardrobe'){stride.seconds=0;stride.reset=true;stride.groundAt=undefined;}
     const footing:ActionFooting|undefined=special&&strideSample.groundAt?{
       kind:seated?'seated':climbLift!==null?'climb':tool.visible?'cut':sweeping?'sweep':groundCrouch?'crouch':'ground',
-      groundAt:strideSample.groundAt,lift:climbLift??0,seat:seated?seatStep:undefined,step:workStep,
+      groundAt:strideSample.groundAt,lift:climbLift??0,step:workStep,
+      seat:seated&&seatStep?{...seatStep,meal:holding}:undefined,
       groundReach:campWork?.sample.groundReach??logGroundReach,inspection:inspection!==null,
       trunk:campWork?.work.tree?{x:campWork.work.tree.x,z:campWork.work.tree.z,radius:treeTrunkRadius(campWork.work.tree)}:undefined,
     }:undefined;

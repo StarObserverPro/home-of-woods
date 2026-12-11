@@ -108,11 +108,7 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
     curtainPlaying=!!meal&&elapsed>=MEAL_PRESENTATION_SECONDS&&canCurtain&&elapsed<MEAL_PRESENTATION_SECONDS+curtainSeconds;
     const pose=mealPresentationAt(elapsed,reducedMotion);if(curtainPlaying)pose.lift=0;
     if(meal&&pose.done&&!curtainPlaying){meal=null;mealEvent=null;surfaces.release(bowl);}
-    // Release the meal grip into the seated pose over the last few frames,
-    // including the optional bowl flourish. Keep the transaction clock intact.
-    const remaining=MEAL_PRESENTATION_SECONDS+(canCurtain?curtainSeconds:0)-elapsed;
-    const release=meal&&fittedJ01&&!reducedMotion?THREE.MathUtils.smoothstep(remaining,0,.24):1;
-    const reach=THREE.MathUtils.smoothstep(seatAmount,.12,.65)*release;
+    const reach=THREE.MathUtils.smoothstep(seatAmount,.12,.65);
     const inHand=reach>.98&&(!fittedJ01||seatAmount>=.84);
     const held=meal?mealProps[meal]:null;
     bowl.visible=held===bowl&&inHand;bread.visible=held===bread&&inHand;flatbread.visible=held===flatbread&&inHand;

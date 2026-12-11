@@ -412,7 +412,9 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     const native=!!(stride&&sample)||walkTime!==null||idle&&Number.isFinite(idleTime);
     const free=native&&!pinHands?1:0;
     availableHands=freeHands?{l:THREE.MathUtils.clamp(freeHands.l,0,1),r:THREE.MathUtils.clamp(freeHands.r,0,1)}:{l:free,r:free};
-    const kind=native?'locomotion':footing?.seat?.rising?'rising':footing?.kind??'action';
+    // Release a meal grip only after its visible prop (including a bowl
+    // flourish) is gone, even if the character remains seated.
+    const kind=native?'locomotion':footing?.seat?.rising?'rising':footing?.seat?.meal?'meal':footing?.kind??'action';
     const previousBlend=transition;
     if(kind!==previousKind){
       const immediate=footing?.inspection||sample?.reset;

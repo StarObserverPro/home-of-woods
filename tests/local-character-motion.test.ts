@@ -213,7 +213,7 @@ test('the seated worker releases the bowl without snapping either wrist',async()
   try{
     state.player={...spot.stand,facing:spot.seat.facing,moving:false};
     actor.setReading(true,spot.seat);life.presentMeal('soup');
-    for(let frame=0;frame<=Math.ceil(MEAL_PRESENTATION_SECONDS*30)+2;frame++){
+    for(let frame=0;frame<=Math.ceil(MEAL_PRESENTATION_SECONDS*30)+12;frame++){
       state.time=10+frame/30;
       life.restorePose();actor.update(state,false,state.time);
       life.update(state,1/30,false,false,actor.seatAmount());actor.present(state.time,false,life.isMealPlaying());

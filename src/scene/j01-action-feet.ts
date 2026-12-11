@@ -12,7 +12,7 @@ export type ActionFooting={
   groundAt:(x:number,z:number)=>number;
   lift:number;
   trunk?:{x:number;z:number;radius:number};
-  seat?:ActionStep & {rising:boolean};
+  seat?:ActionStep & {rising:boolean;meal?:boolean};
   step?:ActionStep & {bench?:boolean};
   groundReach?:number;
   inspection?:boolean;
