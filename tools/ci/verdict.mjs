@@ -5,7 +5,7 @@ export function failures(needs) {
   if (needs.plan.result !== 'success') return ['plan: ' + needs.plan.result];
   const plan = needs.plan.outputs;
   const required = new Set(['plan', ...JSON.parse(plan.specialists)]);
-  if (plan.source === 'true') { required.add('route'); required.add('source'); }
+  if (plan.source === 'true') required.add('source');
   if (plan.has_browser === 'true') required.add('browser');
   const invalid = [];
   for (const job of required) {

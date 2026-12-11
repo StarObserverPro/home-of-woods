@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Execution host for portable checks
+        description: Hosted checks (auto uses Windows for source and Ubuntu for browsers)
         type: choice
         options: [auto, hosted-windows, hosted-linux]
       reviews:
@@ -35,7 +35,6 @@ jobs:
       source: ${{ steps.plan.outputs.source }}
       topics: ${{ steps.plan.outputs.topics }}
       browser: ${{ steps.plan.outputs.browser }}
-      hosted_browser: ${{ steps.plan.outputs.hosted_browser }}
       has_browser: ${{ steps.plan.outputs.has_browser }}
       specialists: ${{ steps.plan.outputs.specialists }}
       transport: ${{ steps.plan.outputs.transport }}
@@ -59,19 +58,11 @@ jobs:
           fi
           node tools/ci/plan.mjs
 
-  route:
-    needs: plan
-    if: needs.plan.outputs.source == 'true'
-    permissions:
-      actions: write
-    uses: ./.github/workflows/route-windows.yml
-    with:
-      preference: ${{ inputs.runner || 'auto' }}
-
   source:
     name: Source and production build
-    needs: [plan, route]
-    runs-on: ${{ fromJSON(needs.route.outputs.labels) }}
+    needs: plan
+    if: needs.plan.outputs.source == 'true'
+    runs-on: ${{ inputs.runner == 'hosted-linux' && 'ubuntu-24.04' || 'windows-2025' }}
     timeout-minutes: 25
     outputs:
       artifact: ${{ format('how-dist-{0}-{1}', github.run_id, github.run_attempt) }}
@@ -106,14 +97,14 @@ jobs:
 
   browser:
     name: Browser · ${{ matrix.key }}
-    needs: [plan, route, source]
+    needs: [plan, source]
     if: needs.plan.outputs.has_browser == 'true'
-    runs-on: ${{ fromJSON(needs.route.outputs.browser_labels) }}
+    runs-on: ${{ inputs.runner == 'hosted-windows' && 'windows-2025' || 'ubuntu-24.04' }}
     timeout-minutes: ${{ matrix.minutes }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.route.outputs.local == 'true' && needs.plan.outputs.browser || needs.plan.outputs.hosted_browser) }}
+        include: ${{ fromJSON(needs.plan.outputs.browser) }}
     defaults:
       run:
         working-directory: w
@@ -221,7 +212,7 @@ jobs:
   prototype:
     name: prototype
     if: always()
-    needs: [plan, route, source, browser, cabin-detail, camera, clay-forest, frame-budget, ground, rainier, tent-detail, woodworking]
+    needs: [plan, source, browser, cabin-detail, camera, clay-forest, frame-budget, ground, rainier, tent-detail, woodworking]
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:

@@ -81,10 +81,11 @@ test('each topic has an executable entry, resolves its test files and keeps a ma
 
 test('a selected failure, cancellation, missing or skipped job cannot produce a passing verdict', () => {
   const needs = { plan: { result: 'success', outputs: { source: 'true', has_browser: 'true', specialists: '["camera"]' } },
-    route: { result: 'success' }, source: { result: 'success' }, browser: { result: 'success' }, camera: { result: 'success' },
+    source: { result: 'success' }, browser: { result: 'success' }, camera: { result: 'success' },
     ground: { result: 'skipped' } };
   assert.deepEqual(failures(needs), []);
   for (const result of ['failure', 'cancelled', 'skipped']) {
+    assert.ok(failures({ ...needs, source: { result } }).length);
     assert.ok(failures({ ...needs, browser: { result } }).length);
   }
   const incomplete = { ...needs };
@@ -95,52 +96,20 @@ test('a selected failure, cancellation, missing or skipped job cannot produce a 
     source: { result: 'skipped' } }), []);
 });
 
-// Exercise the actual no-checkout github-script step. Model the GitHub client
-// and clock so an offline runner can be checked without dispatching a real job.
-const routeScript = workflow('route-windows.yml').split('          script: |\n')[1]
-  .split('\n      - name:')[0].split('\n').map(line => line.slice(12)).join('\n');
-async function simulateRoute({ outcome, preference = 'auto', fork = false, dispatchError } = {}) {
-  const actions = [], outputs = {};
-  const github = {
-    request: async () => { actions.push('dispatch'); if (dispatchError) throw dispatchError; return { data: { workflow_run_id: 17 } }; },
-    rest: { actions: {
-      getWorkflowRun: async () => ({ data: outcome ? { status: 'completed', conclusion: outcome } : { status: 'queued' } }),
-      cancelWorkflowRun: async ({ run_id }) => actions.push(['cancel', run_id]),
-    } },
-  };
-  const repository = { full_name: 'owner/project', default_branch: 'main' };
-  const pr = { author_association: fork ? 'CONTRIBUTOR' : 'OWNER', head: { repo: { full_name: fork ? 'fork/project' : repository.full_name } } };
-  const context = { repo: { owner: 'owner', repo: 'project' }, payload: { repository, pull_request: pr } };
-  const core = { setOutput: (key, value) => { outputs[key] = value; }, info() {}, warning() {},
-    summary: { addHeading() { return this; }, addRaw() { return this; }, async write() {} } };
-  let clock = 0;
-  const AsyncFunction = (async () => {}).constructor;
-  await new AsyncFunction('github', 'context', 'core', 'process', 'Date', 'setTimeout', routeScript)(
-    github, context, core, { env: { PREFERENCE: preference } }, { now: () => clock }, (fn, ms) => { clock += ms; fn(); });
-  return { labels: JSON.parse(outputs.labels), browser: JSON.parse(outputs.browser_labels), local: outputs.local, actions, clock };
-}
-
-test('idle Windows wins; busy/offline capacity times out and cancels only the probe', async () => {
-  const idle = await simulateRoute({ outcome: 'success' });
-  assert.deepEqual(idle.labels, ['self-hosted', 'Windows', 'X64']);
-  assert.deepEqual(idle.browser, idle.labels);
-  assert.equal(idle.local, 'true');
-  assert.deepEqual(idle.actions, ['dispatch']);
-  const queued = await simulateRoute();
-  assert.deepEqual(queued.labels, ['windows-2025']);
-  assert.deepEqual(queued.browser, ['ubuntu-24.04']);
-  assert.equal(queued.local, 'false');
-  assert.deepEqual(queued.actions, ['dispatch', ['cancel', 17]]);
-  assert.equal(queued.clock, 35000);
+test('the public CI uses hosted runners without dispatch or cancellation rights', () => {
+  const main = workflow('verify.yml');
+  assert.doesNotMatch(main, /self-hosted|actions:\s*write|needs\.route\b/);
+  assert.match(main, /runs-on: .*inputs\.runner == 'hosted-linux' && 'ubuntu-24\.04' \|\| 'windows-2025'/);
+  assert.match(main, /runs-on: .*inputs\.runner == 'hosted-windows' && 'windows-2025' \|\| 'ubuntu-24\.04'/);
 });
 
-test('untrusted and explicitly hosted runs never dispatch; an unavailable probe falls back', async () => {
-  for (const settings of [{ fork: true }, { preference: 'hosted-windows' }, { preference: 'hosted-linux' }]) {
-    const result = await simulateRoute(settings);
-    assert.deepEqual(result.actions, []);
-    assert.deepEqual(result.browser, [settings.preference === 'hosted-windows' ? 'windows-2025' : 'ubuntu-24.04']);
-    assert.deepEqual(result.labels, [settings.preference === 'hosted-linux' ? 'ubuntu-24.04' : 'windows-2025']);
-  }
-  assert.deepEqual((await simulateRoute({ dispatchError: { status: 404 } })).labels, ['windows-2025']);
-  assert.deepEqual((await simulateRoute({ outcome: 'failure' })).actions, ['dispatch']);
+test('core-only changes require successful source checks and no browser job', () => {
+  const needs = {
+    plan: { result: 'success', outputs: { source: 'true', has_browser: 'false', specialists: '[]' } },
+    source: { result: 'success' },
+    browser: { result: 'skipped' },
+  };
+  assert.deepEqual(failures(needs), []);
+  assert.deepEqual(failures({ plan: needs.plan }), ['source: missing']);
+  assert.deepEqual(failures({ ...needs, browser: { result: 'success' } }), ['browser: unexpected success']);
 });

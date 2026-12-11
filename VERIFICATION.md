@@ -108,10 +108,19 @@ node --experimental-strip-types --test --test-reporter=spec --test-concurrency=4
 | 执行位置 | 覆盖范围 |
 | --- | --- |
 | GitHub 托管 Ubuntu | 生成变更清单、选择执行主机、汇总结果。相机、木屋/帐篷细节、林地配对、帧预算、地表、Rainier、木作等 8 个专用流程按改动调用，继续使用各自的基线、构建和比较工具。 |
-| 常规源码与浏览器专题 | 主源码与构建，以及木屋室内、人物、溪水、东岸、狐狸、光照、导航、散石、共享阴影、帐篷、Timber 集成、木色 12 个专题。本地 Windows 按专题复用一次安装；托管浏览器拆开耗时场景并行，只有读取生产输出的场景下载本次构建。 |
-| 本机直接运行 | 在独立检出运行 `node tools/ci/plan.mjs <base> [额外专题]` 看计划，再按下文运行同一组源码和浏览器命令。本机桌面/手机视口属于该主机的浏览器测试。 |
+| 托管 Windows 与 Ubuntu | 默认用 Windows Server 2025 执行源码检查和生产构建，Ubuntu 24.04 并行执行命中的浏览器场景。木屋室内、人物、溪水、东岸、狐狸、光照、导航、散石、共享阴影、帐篷、Timber 集成、木色共 12 个常规专题按需下载同一次构建。 |
+| 本机直接运行 | 开 PR 前在可信的开发检出执行 `node tools/ci/local.mjs`。共用同一套分诊、源码和浏览器脚本。每个专题的浏览器场景依次运行，手机视口为本机模拟。 |
 
-自动选择会给本仓库可用的 `self-hosted / Windows / X64` 执行器发送一个无需检出的空闲探测。35 秒内有执行器应答就采用本地 Windows，繁忙、离线或探测不可用时，源码与构建转到 `windows-2025`，WebGL 浏览器转到原有参考环境 `ubuntu-24.04`。外部 PR 直接使用这两条托管路径。探测用 Actions 自带的仓库权限，独立于游戏代码。首次接入时默认分支需要包含 [探测工作流](.github/workflows/windows-availability.yml)，本机也需注册为本仓库可用的 runner。已经分派后主机断线，可从 **Prototype Check → Run workflow** 指定同一分支、原 base SHA、所需专题及 `hosted-windows`，在托管 Windows 复现全链；需要全链 Linux 时选 `hosted-linux`。
+本机预检从当前分支与 `origin/main` 的共同祖先开始，合并已提交、已暂存、未暂存和未被忽略的新文件。先更新远端跟踪分支，首次使用时按下文安装依赖。纯文档变更检查补丁格式。常规代码运行一次源码检查和构建，再运行命中的浏览器场景。8 个专用流程由 GitHub 执行，本机列出名称。工作目录有未提交修改时，预检结果描述当时的工作目录。
+
+```sh
+git fetch origin main
+node tools/ci/local.mjs
+```
+
+指定基线并追加专题可运行 `node tools/ci/local.mjs origin/main tent/material`。仅查看已提交差异的计划可用 `node tools/ci/plan.mjs <base>`。单独复跑帐篷材质时，先运行 `node tools/ci/source.mjs tent` 和 `npm run build`，再运行 `node tools/ci/browser.mjs tent material`。
+
+GitHub 直接使用托管执行器。本机预检由开发者或本地 Codex 发起。**Prototype Check → Run workflow** 的 `auto` 使用上表的默认分工，`hosted-windows` 与 `hosted-linux` 可指定常规检查的操作系统。主分支采用 PR 合入，检查名为 `prototype`。
 
 [专题与路径](tools/ci/reviews.json) 是自动分诊清单，[浏览器场景](tools/ci/portable-reviews.mjs) 记录实际运行参数。PR 描述可用独立一行 `CI-Review: tent/material, wood-tone` 追加验收；开 PR 和推送新提交时读取，也可在手动入口的 `reviews` 指定。自动命中的范围取并集。东岸继续区分纯表现的实际过桥冒烟与业务、混合或未知改动的 travel、haul、mobile 三组。完整源码、历史回放及发行验收仍按任务选用。
 
