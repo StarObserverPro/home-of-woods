@@ -24,7 +24,7 @@ export type StrideSample={
 
 const {clamp,lerp,smoothstep:ease}=THREE.MathUtils;
 const sides=['l','r'] as const;
-const up=new THREE.Vector3(0,1,0);
+const slope=J01_MOTION.slope;
 const footClearance=.0015;
 
 export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THREE.Group,
@@ -50,13 +50,14 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     wanted:new THREE.Vector3(),raw:new THREE.Vector3(),pole:new THREE.Vector3(),scale:new THREE.Vector3(),
     standing:new THREE.Vector3(),stanceOffset:new THREE.Vector3(),
     rotation:new THREE.Quaternion(),
-    start:new THREE.Vector3(),length:0,groundShift:0,load:0,contact:0,lift:0,socketRise:0,bendLimited:false,
+    start:new THREE.Vector3(),length:0,groundShift:0,load:0,contact:0,air:0,lift:0,socketRise:0,bendLimited:false,
   }));
   const poseBase=[hips,spine,...legs.flatMap(({thigh,knee,foot})=>[thigh,knee,foot])]
     .map(bone=>({bone,position:bone.position.clone(),rotation:bone.quaternion.clone()}));
   const point=new THREE.Vector3(),joint=new THREE.Vector3(),axis=new THREE.Vector3(),hip=new THREE.Vector3();
-  const normal=new THREE.Vector3(),sideways=new THREE.Vector3(),forward=new THREE.Vector3();
-  const tilt=new THREE.Quaternion(),rotation=new THREE.Quaternion(),chestBeforeTilt=new THREE.Quaternion();
+  const sideways=new THREE.Vector3(),forward=new THREE.Vector3(),travel=new THREE.Vector3();
+  const pitch=new THREE.Quaternion(),tilt=new THREE.Quaternion(),rotation=new THREE.Quaternion(),chestBeforeTilt=new THREE.Quaternion();
+  let onSlope=false;
   let phase=.13,amount=0,runAmount=0,heading=0,active=false;
   let wasMoving=false,poseAdjusted=false,speed=0,strideScale=1;
   let settle:{support:number;elapsed:number;duration:number;amount:number;phase:number;advance:number;hipY:number}|null=null;
@@ -81,7 +82,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
   }
 
   function limitKneePole(pole:THREE.Vector3,direction:THREE.Vector3){
-    forward.set(Math.sin(heading),0,Math.cos(heading));
+    forward.copy(travel);
     forward.addScaledVector(direction,-forward.dot(direction));
     if(forward.lengthSq()<1e-10)return false;
     forward.normalize();
@@ -103,6 +104,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     restoreSample();
     for(const action of actions)action.stop();
     root.rotation.y=initialYaw;
+    onSlope=false;
     active=false;
     phase=.13;
     amount=0;
@@ -132,13 +134,19 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     return clearance;
   }
 
-  function groundTilt(position:THREE.Vector3,terrain:Terrain,amount:number){
-    const {x,z}=position,probe=.12;
-    const sx=(terrain(x+probe,z)-terrain(x-probe,z))/(probe*2);
-    const sz=(terrain(x,z+probe)-terrain(x,z-probe))/(probe*2);
-    const scale=Math.min(1,.68/Math.max(.001,Math.hypot(sx,sz)));
-    normal.set(-sx*scale,1,-sz*scale).normalize();
-    return tilt.setFromUnitVectors(up,normal).slerp(rotation.identity(),1-amount);
+  function gradeAt({x,z}:THREE.Vector3,axis:THREE.Vector3,probe:number,terrain:Terrain){
+    const dx=axis.x*probe,dz=axis.z*probe;
+    return Math.atan((terrain(x+dx,z+dz)-terrain(x-dx,z-dz))/(2*probe));
+  }
+
+  function groundTilt(position:THREE.Vector3,terrain:Terrain,weight:number){
+    const along=gradeAt(position,travel,.12,terrain),across=gradeAt(position,sideways,.12,terrain);
+    onSlope||=Math.abs(along)+Math.abs(across)>.001;
+    // A heel strike or toe-off already rotates the boot. Blend in terrain
+    // alignment during support and leave the unloaded foot free to swing.
+    const toeUp=slope.pitchLimit*Math.tanh(along/slope.pitchLimit)*weight;
+    const roll=slope.rollLimit*Math.tanh(across/slope.rollLimit)*weight;
+    return tilt.setFromAxisAngle(travel,roll).multiply(pitch.setFromAxisAngle(sideways,-toeUp));
   }
 
   function standingTargets(terrain?:Terrain){
@@ -153,12 +161,10 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     if(level===0)return;
     // On a cross-slope a wide stance overflexes the uphill knee. Stagger the
     // boots as they move closer across the grade, preserving room for each toe.
-    forward.set(Math.sin(heading),0,Math.cos(heading));
-    sideways.set(Math.cos(heading),0,-Math.sin(heading));
     point.copy(a).sub(b);
     const narrower=(.112-point.dot(sideways))*.5*level;
-    const stagger=(.335-point.dot(forward))*.5*level;
-    left.stanceOffset.copy(sideways).multiplyScalar(narrower).addScaledVector(forward,stagger);
+    const stagger=(.335-point.dot(travel))*.5*level;
+    left.stanceOffset.copy(sideways).multiplyScalar(narrower).addScaledVector(travel,stagger);
     right.stanceOffset.copy(left.stanceOffset).negate();
     a.add(left.stanceOffset);
     b.add(right.stanceOffset);
@@ -168,8 +174,15 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     const progress=settle?settle.elapsed/settle.duration:0;
     const tracking=ease(amount,0,1)*(settle?1-ease(progress,0,.44):1);
     const forwardLean=settle?Math.sin(Math.PI*ease(progress,0,1))*lerp(.046,.076,runBlend)*settle.amount:0;
-    standingTargets(terrain);
-    let changed=forwardLean>.0001,weightedShift=0,totalLoad=0;
+    travel.set(Math.sin(heading),0,Math.cos(heading));
+    sideways.set(travel.z,0,-travel.x);
+    const along=terrain?gradeAt(player.position,travel,.30,terrain):0;
+    const across=terrain?gradeAt(player.position,sideways,.19,terrain):0;
+    const incline=clamp(along,-.56,.56),bank=clamp(across,-.56,.56);
+    const grade=Math.hypot(incline,bank);
+    onSlope=grade>.001;
+    if(settle||amount<1)standingTargets(terrain);
+    let changed=forwardLean>.0001||onSlope,weightedShift=0,totalLoad=0,commonRise=Infinity;
     for(const [index,leg] of legs.entries()){
       const {thigh,knee,foot,raw,wanted,pole,start}=leg;
       foot.getWorldPosition(raw);
@@ -181,7 +194,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
       axis.copy(raw).sub(start).normalize();
       pole.copy(joint).sub(start);
       pole.addScaledVector(axis,-pole.dot(axis));
-      if(pole.lengthSq()<1e-8)pole.set(Math.sin(heading),0,Math.cos(heading));
+      if(pole.lengthSq()<1e-8)pole.copy(travel);
       leg.bendLimited=limitKneePole(pole,axis);
       wanted.copy(raw);
       const authoredLift=Math.max(0,soleSpan(leg,raw,leg.rotation));
@@ -190,29 +203,36 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
       const w=profiles.walk.contacts?.[side]??[index*.5,profiles.walk.stance];
       const r=profiles.run.contacts?.[side]??[index*.5,profiles.run.stance];
       const origin=lerp(w[0],r[0],runBlend),duration=lerp(w[1],r[1],runBlend);
-      const age=(phase-origin+1.08)%1-.08;
+      const age=(phase-origin+1.18)%1-.18;
       leg.contact=ease(age,-.055,.085)*(1-ease(age,duration-.15,duration+.025));
+      // Use gait timing for toe-off and landing. A swinging toe can skim
+      // the ground again without becoming a second support.
+      leg.air=1-ease(age,-.17,.005)*(1-ease(age,duration-.13,duration+.055));
       let lift=authoredLift;
       if(settle){
         const primary=index===settle.support;
         const step=primary?ease(progress,.60,1):ease(progress,.06,.64);
         wanted.x=lerp(leg.last.x,leg.standing.x,step);
         wanted.z=lerp(leg.last.z,leg.standing.z,step);
-        const travel=Math.hypot(leg.last.x-leg.standing.x,leg.last.z-leg.standing.z);
-        const arc=(primary?clamp(travel*.19,0,.065):clamp(travel*.22,0,.105))*Math.sin(Math.PI*step)**2;
+        const distance=Math.hypot(leg.last.x-leg.standing.x,leg.last.z-leg.standing.z);
+        const arc=(primary?clamp(distance*.19,0,.065):clamp(distance*.22,0,.105))*Math.sin(Math.PI*step)**2;
         lift=Math.max(0,leg.lastClearance)*(1-ease(progress,0,primary?.29:.58))+arc;
       }else{
-        wanted.addScaledVector(leg.stanceOffset,1-ease(amount,0,1));
-        const direction=forward.set(Math.sin(heading),0,Math.cos(heading));
-        const reach=(wanted.x-player.position.x)*direction.x+(wanted.z-player.position.z)*direction.z;
-        wanted.addScaledVector(direction,(strideScale-1)*reach*tracking);
+        if(amount<1)wanted.addScaledVector(leg.stanceOffset,1-tracking);
+        const reach=(wanted.x-player.position.x)*travel.x+(wanted.z-player.position.z)*travel.z;
+        wanted.addScaledVector(travel,(strideScale-1)*reach*tracking);
       }
-      if(terrain)leg.rotation.premultiply(groundTilt(wanted,terrain,1-ease(authoredLift,.012,.16)));
+      if(terrain){
+        const loaded=lerp(1,leg.contact,tracking);
+        leg.rotation.premultiply(groundTilt(wanted,terrain,loaded*(1-ease(lift,.012,.14))));
+      }
       if(settle)leg.rotation.slerp(leg.lastRotation,1-ease(progress,0,.48));
       const difference=soleSpan(leg,wanted,leg.rotation,terrain);
       wanted.y+=lift+footClearance-difference;
       leg.load=1-.82*ease(lift,.014,.14);
       leg.groundShift=terrain?terrain(wanted.x,wanted.z)-player.position.y:0;
+      onSlope||=Math.abs(leg.groundShift)>.001;
+      commonRise=Math.min(commonRise,wanted.y-raw.y-leg.groundShift);
       weightedShift+=leg.groundShift*leg.load;
       totalLoad+=leg.load;
       changed||=wanted.distanceToSquared(raw)>1e-7;
@@ -221,7 +241,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     }
     // A level surface already has the captured support and swing baked into the clip.
     // Keep terminal extension and both flight intervals intact in steady locomotion.
-    if(!settle && amount>=1 && legs.every(leg=>Math.abs(leg.groundShift)<.0001 &&
+    if(!onSlope && !settle && amount>=1 && legs.every(leg=>Math.abs(leg.groundShift)<.0001 &&
       Math.abs(soleSpan(leg,leg.raw,leg.foot.getWorldQuaternion(rotation),terrain)-soleSpan(leg,leg.raw,rotation))<.0001)){
       if(legs.some(leg=>leg.bendLimited)){
         saveSample();
@@ -238,18 +258,18 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
 
     hips.getWorldPosition(hip);
     const base=hip.y;
-    // On a cross-slope, the uphill hip rises while the rib cage keeps its
-    // captured orientation. Read the grade in the actor's transverse direction.
-    sideways.set(Math.cos(heading),0,-Math.sin(heading));
-    if(terrain&&tracking>0){
-      const probe=.19,x=hip.x,z=hip.z;
-      const dx=sideways.x*probe,dz=sideways.z*probe;
-      const across=(terrain(x+dx,z+dz)-terrain(x-dx,z-dz))/(2*probe);
-      const roll=clamp(Math.atan(across)*.55,-.25,.25)*tracking;
+    // Roll only part of the way up the bank. The remaining difference
+    // between the two support heights belongs to the two legs. The spine
+    // counterbalances the roll and leans into an ascent independently.
+    const roll=bank*slope.pelvisRollShare;
+    const lean=incline*(incline>0?slope.uphillLean:slope.downhillLean)*lerp(.32,1,tracking);
+    if(roll||lean){
       spine.getWorldQuaternion(chestBeforeTilt);
-      tilt.setFromAxisAngle(forward.set(Math.sin(heading),0,Math.cos(heading)),roll);
+      tilt.setFromAxisAngle(travel,roll).multiply(pitch.setFromAxisAngle(sideways,incline*slope.pelvisPitchShare));
       hips.getWorldQuaternion(rotation).premultiply(tilt);
       hips.quaternion.copy(hips.parent!.getWorldQuaternion(tilt).invert().multiply(rotation));
+      tilt.setFromAxisAngle(travel,roll*slope.chestRollShare).multiply(pitch.setFromAxisAngle(sideways,lean));
+      chestBeforeTilt.premultiply(tilt);
       spine.quaternion.copy(spine.parent!.getWorldQuaternion(tilt).invert().multiply(chestBeforeTilt));
     }
     let supportShift=0,supportLoad=0;
@@ -260,15 +280,24 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
       supportShift+=leg.contact*(leg.wanted.y-leg.raw.y-leg.socketRise);
       supportLoad+=leg.contact;
     }
-    const legacyShift=.48*weightedShift/totalLoad;
-    const vertical=lerp(legacyShift,(supportShift+.07*legacyShift)/(supportLoad+.07),tracking);
+    // The front edge of a wide boot lifts both ankles when facing uphill.
+    // Carry this common offset into the standing pose instead of squatting.
+    const standShift=.48*weightedShift/totalLoad+Math.max(0,commonRise)*ease(grade,0,.22);
+    // Following the full rise of a loaded boot cancels almost all knee
+    // flexion. Keep the pelvis near the grade under the body, even as
+    // support changes sides. Constrain its final height by both leg lengths.
+    const length=(legs[0].length+legs[1].length)*.5;
+    const drop=length*Math.max(0,-incline)*slope.descentDrop;
+    const travelShift=slope.supportFollow*supportShift/Math.max(1,supportLoad)-drop;
+    const vertical=lerp(standShift,travelShift,tracking);
     for(const leg of legs){
       // Follow the loaded boot with the pelvis. The unloaded boot clears the
       // surface under it and is free to follow the body over lower ground.
-      const swing=Math.max(leg.wanted.y-leg.lift*.12,leg.raw.y+vertical+leg.socketRise);
-      if(!settle)leg.wanted.y=lerp(leg.wanted.y,swing,tracking*(1-leg.contact));
+      const swing=Math.max(leg.wanted.y-Math.max(0,leg.lift-.055),leg.raw.y+vertical+leg.socketRise);
+      if(!settle)leg.wanted.y=lerp(leg.wanted.y,swing,tracking*leg.air);
     }
-    const forwardX=forwardLean*Math.sin(heading),forwardZ=forwardLean*Math.cos(heading);
+    const shift=forwardLean-length*Math.abs(incline)*slope.hipSetback*tracking;
+    const forwardX=shift*travel.x,forwardZ=shift*travel.z;
     let weightX=0,weightZ=0;
     if(settle){
       const supportingFoot=legs[settle.support].wanted;
@@ -280,7 +309,9 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     for(const leg of legs){
       const horizontal=Math.hypot(leg.start.x+forwardX+weightX-leg.wanted.x,
         leg.start.z+forwardZ+weightZ-leg.wanted.z);
-      const reach=Math.sqrt(Math.max(0,leg.length**2-horizontal**2));
+      // Do not lock the knee exactly straight when the lower boot is at full reach.
+      const reserve=lerp(.004,.009,lerp(1,leg.contact,tracking))*ease(grade,0,.28);
+      const reach=Math.sqrt(Math.max(0,(leg.length*(1-reserve))**2-horizontal**2));
       maxHip=Math.min(maxHip,base+leg.wanted.y+reach-leg.start.y);
     }
     hip.x+=forwardX+weightX;
@@ -291,13 +322,29 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     for(const leg of legs){
       const {thigh,knee,foot,wanted,pole,rotation:footRotation}=leg;
       axis.copy(wanted).sub(thigh.getWorldPosition(joint)).normalize();
+      // Near full extension the recorded bend plane is ill-conditioned.
+      // Bias it forward before compressing the leg on a grade.
+      pole.lerp(travel,.66*ease(grade,0,.32));
       leg.bendLimited=limitKneePole(pole,axis)||leg.bendLimited;
       poseLimbAt(player,thigh,knee,foot,wanted,pole);
+      // Also constrain ankle motion relative to the solved shin. A world
+      // tilt limit alone cannot catch the shin folding under the body.
+      if(onSlope){
+        foot.getWorldQuaternion(rotation);
+        const angle=rotation.angleTo(footRotation);
+        if(angle>slope.ankleLimit){
+          const gap=soleSpan(leg,wanted,footRotation,terrain);
+          const weight=settle?ease(progress,0,.48):1;
+          footRotation.slerp(rotation,(1-slope.ankleLimit/angle)*weight);
+          wanted.y+=gap-soleSpan(leg,wanted,footRotation,terrain);
+          poseLimbAt(player,thigh,knee,foot,wanted,pole);
+        }
+      }
       foot.quaternion.copy(foot.parent!.getWorldQuaternion(rotation).invert().multiply(footRotation));
     }
     if(settle){
       const recoil=lerp(.024,.046,runBlend)*Math.sin(Math.PI*ease(progress,.45,1));
-      tilt.setFromAxisAngle(sideways.set(Math.cos(heading),0,-Math.sin(heading)),forwardLean*1.55-recoil);
+      tilt.setFromAxisAngle(sideways,forwardLean*1.55-recoil);
       spine.getWorldQuaternion(rotation).premultiply(tilt);
       spine.quaternion.copy(spine.parent!.getWorldQuaternion(tilt).invert().multiply(rotation));
     }
@@ -348,6 +395,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     walkAction.time=phase*walkDuration;
     runAction.time=phase*runDuration;
     mixer.update(0);
+    onSlope=false;
     if(sample.groundAt||settle)placeFeet(sample.groundAt,runBlend);
     if(moving){
       const stance=lerp(profiles.walk.stance,profiles.run.stance,runBlend);
@@ -363,7 +411,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
     if(settle&&settle.elapsed>=settle.duration)settle=null;
   }
 
-  return {present,reset,walkSpeed,runSpeed,get inMotion(){return amount>0||settle!==null;},stats:()=>({
+  return {present,reset,walkSpeed,runSpeed,get onSlope(){return onSlope;},get inMotion(){return amount>0||settle!==null;},stats:()=>({
     phase,weight:ease(amount,0,1),runWeight:ease(runAmount,0,1),terrainStrideScale:strideScale,
     walkStride:profiles.walk.stride*worldScale,runStride:profiles.run.stride*worldScale,
     kneeCorrections:legs.filter(leg=>leg.bendLimited).length,

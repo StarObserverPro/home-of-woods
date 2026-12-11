@@ -29,7 +29,17 @@ test('the real local worker and carried wood turn together without snapping to t
     const angle=modelDelta.angleTo(new THREE.Quaternion());
     assert.ok(angle>.05&&angle<.4,`a 90-degree input turns the visible body gradually, got ${angle}`);
     assert.ok(modelDelta.angleTo(woodDelta)<1e-6,'the carried prop follows the same visible turn');
-    for(let i=0;i<60;i++)actor.update({...frame,facing:Math.PI/2},1/60);
+    const log=bundle.children[0] as THREE.Mesh<THREE.CylinderGeometry>;
+    const {height,radiusTop,radiusBottom}=log.geometry.parameters;
+    for(let i=0;i<60;i++){
+      actor.update({...frame,facing:Math.PI/2},1/60);
+      for(const side of ['l','r'] as const){
+        const p=log.worldToLocal(actor.palm(side,new THREE.Vector3())!);
+        const radius=THREE.MathUtils.lerp(radiusBottom,radiusTop,.5+p.y/height);
+        assert.ok(Math.abs(p.y)<height/2&&Math.abs(Math.hypot(p.x,p.z)-radius)<.025,
+          'both palms stay at the lower log surface throughout the turn');
+      }
+    }
     assert.ok(Math.abs(actor.root.rotation.y-Math.PI/2)<1e-5,'the turn reaches the requested heading');
   }finally{actor.dispose();owner.dispose();}
 });

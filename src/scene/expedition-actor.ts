@@ -112,6 +112,9 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
     log.rotation.z = Math.PI / 2; log.position.set(0, 1.12 + i * .12, .53 + (i % 2) * .13); bundle.add(log);
   }
   bundle.scale.setScalar(1/CHARACTER.worldScale);bundle.visible=false;root.add(bundle);
+  const bundlePose:ExpeditionWorkPose={name:'carry-bundle',hands:{
+    l:{point:new THREE.Vector3(),weight:1},r:{point:new THREE.Vector3(),weight:1},
+  }};
   body.visible=!local;
   return {
     root, feet:footAnchors.update, footStats:footAnchors.stats,
@@ -168,8 +171,17 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
         motion=moving||gathering?1:Math.max(0,motion-dt/.16);
         footing?.place(view.groundAt,motion);
       }
-      hands.apply(work);
-      bundle.visible=view.carryingWood&&!gathering&&!work;first=false;
+      bundle.visible=view.carryingWood&&!gathering&&!work;
+      if(bundle.visible&&local){
+        // Legacy bundle views do not have individual work-item grip markers.
+        // Support the lower log with both palms in its smoothed turn frame.
+        for(const side of ['l','r'] as const){
+          const point=bundlePose.hands[side]!.point;
+          bundle.localToWorld(point.set(side==='l'?.30:-.30,1.06,.49));
+        }
+        hands.apply(bundlePose);
+      }else hands.apply(work);
+      first=false;
     },
     dispose(){hands.restore();wardrobe.dispose();travelWardrobe.dispose();local?.dispose();mixer.stopAllAction();mixer.uncacheRoot(body);root.removeFromParent();},
   };

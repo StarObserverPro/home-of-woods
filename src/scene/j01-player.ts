@@ -4,6 +4,7 @@ import type {WardrobeLook} from '../content/wardrobe-preview.ts';
 import type { InventoryState } from '../domain/inventory.ts';
 import type { Models } from './models.ts';
 import type { Resources } from './resources.ts';
+import {J01_MOTION} from '../content/character-motion.ts';
 import { poseHandAt,poseLimbAt } from './seated-pose.ts';
 import {createCharacterLiveliness} from './character-liveliness.ts';
 import {createJ01Stride} from './j01-stride.ts';
@@ -12,7 +13,7 @@ import {createJ01ActionFeet} from './j01-action-feet.ts';
 import type {ActionFooting} from './j01-action-feet.ts';
 import {repairJ01Skin} from './j01-skin-repair.ts';
 import {createJ01UpperBody} from './j01-upper-body.ts';
-import {createJ01Hands} from './j01-hands.ts';
+import {createJ01Hands,createJ01Palm} from './j01-hands.ts';
 import type {FreeHands} from './j01-hands.ts';
 
 const BONE_MAP = [
@@ -220,6 +221,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     hand.add(slot);
     contactBones.set('handslot'+side,slot);
   }
+  const palms={l:createJ01Palm(player,contactBones,'l'),r:createJ01Palm(player,contactBones,'r')};
   const playerSize=player.getWorldScale(new THREE.Vector3());
   const facing=player.getWorldQuaternion(new THREE.Quaternion());
   const turnBack=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI);
@@ -268,26 +270,63 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     show('beret',hat);show('hair-tucked',hat);show('hair',!hat);
   }
 
-  function hold(source:Map<string,THREE.Bone>,seated:boolean,footing:ActionFooting|undefined,free:FreeHands,seatAmount:number){
-    const targets=(['l','r'] as const).filter(side=>free[side]<1).map(side=>{
+  const lateralAxis=new THREE.Vector3(),lateralOrigin=new THREE.Vector3(),bend=new THREE.Quaternion();
+  function pitchJoint(bone:THREE.Bone,angle:number){
+    bend.setFromAxisAngle(lateralAxis,angle);
+    bone.getWorldQuaternion(q).premultiply(bend);
+    bone.quaternion.copy(bone.parent!.getWorldQuaternion(inverse).invert().multiply(q));
+  }
+  function transferWeight(footing:ActionFooting){
+    lateralAxis.set(1,0,0).applyQuaternion(player.getWorldQuaternion(q));
+    const spine=bones.get('spine_01')!;
+    if(footing.seat){
+      // Move the chest over the feet before extending the knees. A single
+      // reversible phase keeps the same pose when standing up is interrupted.
+      const phase=footing.seat.phase;
+      const transfer=THREE.MathUtils.smoothstep(phase,.08,.64)*(1-THREE.MathUtils.smoothstep(phase,.64,1));
+      pitchJoint(spine,J01_MOTION.work.seatLean*transfer);
+    }else if(footing.kind==='crouch'){
+      const depth=footing.groundReach;
+      if(depth){
+        const lowered=hipBone.getWorldPosition(p);lowered.y-=.44*depth;
+        hipBone.position.copy(hipBone.parent!.worldToLocal(lowered));
+      }
+      // The driver already folds its chest. Move part of that rotation to
+      // the hip hinge instead of folding the neck and backpack a second time.
+      const amount=depth??1-THREE.MathUtils.smoothstep(hipBone.getWorldPosition(p).y-player.getWorldPosition(lateralOrigin).y,.62,1.10);
+      const hinge=(depth===undefined?.38:.68)*amount;
+      pitchJoint(hipBone,hinge);
+      pitchJoint(spine,hinge*.45);
+      pitchJoint(bones.get('spine_02')!,-hinge*1.26);
+      pitchJoint(bones.get('neck_01')!,-hinge*(depth===undefined?1.52:.88));
+    }
+  }
+  function hold(source:Map<string,THREE.Bone>,seated:boolean,footing:ActionFooting|undefined,seatAmount:number){
+    const directed=seated||footing?.kind==='sweep'||footing?.kind==='cut';
+    const targets=(['l','r'] as const).map(side=>{
       const shoulder=contactBones.get('upperarm'+side)!.getWorldPosition(new THREE.Vector3());
-      const elbow=contactBones.get('lowerarm'+side)!.getWorldPosition(new THREE.Vector3());
-      const hand=contactBones.get('hand'+side)!.getWorldPosition(new THREE.Vector3());
       const slot=contactBones.get('handslot'+side)!;
-      const length=hand.distanceTo(slot.getWorldPosition(new THREE.Vector3()));
       const grip=source.get('handslot'+side)!.getWorldPosition(new THREE.Vector3());
-      const direction=source.get('hand'+side)!.getWorldPosition(new THREE.Vector3()).sub(grip).normalize();
-      const wrist=grip.clone().addScaledVector(direction,length);
-      return {side,shoulder,slot,grip,wrist,reach:shoulder.distanceTo(elbow)+elbow.distanceTo(hand)-.035};
+      if(!directed)return {side,shoulder,slot,grip,goal:grip,reach:palms[side].reach-J01_MOTION.work.armReserve};
+      // The book, bowl and handles prescribe the wrist direction. Measure
+      // reach to the wrist itself for both torso compensation and arm IK.
+      const elbow=contactBones.get('lowerarm'+side)!.getWorldPosition(new THREE.Vector3());
+      const wrist=contactBones.get('hand'+side)!.getWorldPosition(new THREE.Vector3());
+      const length=wrist.distanceTo(slot.getWorldPosition(p));
+      const goal=source.get('hand'+side)!.getWorldPosition(new THREE.Vector3()).sub(grip).setLength(length).add(grip);
+      return {side,shoulder,slot,grip,goal,reach:shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)-J01_MOTION.work.armReserve};
     });
-    if(!seated){
+    // Early in a step the work surface is still outside arm's reach.
+    // Engage torso compensation only as the second foot takes the load.
+    const brace=footing?.step?.bench?THREE.MathUtils.smoothstep(footing.step.phase,.60,1):1;
+    if(!seated&&footing?.groundReach===undefined){
       const shift=new THREE.Vector3(),delta=new THREE.Vector3();
-      for(let pass=0;pass<2;pass++)for(const {wrist,shoulder,reach} of targets){
-        delta.copy(wrist).sub(shoulder).sub(shift);
+      for(let pass=0;pass<2;pass++)for(const {goal,shoulder,reach} of targets){
+        delta.copy(goal).sub(shoulder).sub(shift);
         const excess=delta.length()-reach;
         if(excess>0)shift.addScaledVector(delta.normalize(),excess);
       }
-      shift.clampLength(0,.48);
+      shift.clampLength(0,.48).multiplyScalar(brace);
       if(shift.lengthSq()>1e-8){
         const feet=footing&&actionFeet?[]: (['l','r'] as const).map(side=>{
           const foot=bones.get('foot_'+side)!;
@@ -307,45 +346,62 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
       // Keep the actual garment on its seat while solving the original leg
       // lengths. Re-evaluate once because thigh weights also affect this skin.
       for(let pass=0;pass<2;pass++){
-        alignSeatSkin(seatAmount);
+        alignSeatSkin(THREE.MathUtils.smoothstep(seatAmount,.75,1));
         actionFeet?.place(footing,source);
       }
     }
-    if(footing&&(footing.kind==='crouch'||footing.kind==='ground'||footing.kind==='sweep'||footing.kind==='cut')){
+    if(footing&&footing.groundReach===undefined&&(footing.kind==='crouch'||footing.kind==='ground'||footing.kind==='sweep'||footing.kind==='cut')){
       const spine=bones.get('spine_01')!;
       const cutting=footing.kind==='cut';
-      const lateral=new THREE.Vector3(1,0,0).applyQuaternion(player.getWorldQuaternion(q));
       const origin=spine.getWorldPosition(new THREE.Vector3()),shoulder=new THREE.Vector3(),toward=new THREE.Vector3(),axis=new THREE.Vector3();
-      const distanceError=()=>Math.max(...targets.map(({side,wrist,reach})=>
-        contactBones.get('upperarm'+side)!.getWorldPosition(p).distanceTo(wrist)-reach));
-      const reachCost=()=>targets.reduce((total,{side,wrist,reach})=>total+
-        Math.max(0,contactBones.get('upperarm'+side)!.getWorldPosition(p).distanceTo(wrist)-reach)**2,0);
+      const reachCost=()=>targets.reduce((total,{side,goal,reach})=>total+
+        Math.max(0,contactBones.get('upperarm'+side)!.getWorldPosition(p).distanceTo(goal)-reach)**2,0);
       for(let pass=0;pass<(cutting?12:6);pass++){
-        const error=distanceError();
-        if(error<=.003)break;
-        if(cutting){
-          // The chopping torso is already twisted across the axe. Its actual
-          // shoulder-to-wrist directions define the remaining reach correction.
-          axis.set(0,0,0);
-          for(const {side,wrist,reach} of targets){
-            contactBones.get('upperarm'+side)!.getWorldPosition(shoulder);
-            toward.subVectors(wrist,shoulder);
-            const excess=Math.max(0,toward.length()-reach);
-            axis.addScaledVector(shoulder.sub(origin).cross(toward.normalize()),excess);
-          }
-          if(axis.lengthSq()<1e-10)break;
-          lateral.copy(axis).normalize();
+        const before=reachCost();
+        if(before<.003**2||brace===0)break;
+        // Sum both shoulder torques. A fixed pitch axis can overshoot and
+        // switch abruptly between two solutions while closing the distance.
+        axis.set(0,0,0);
+        for(const {side,goal,reach} of targets){
+          contactBones.get('upperarm'+side)!.getWorldPosition(shoulder);
+          toward.subVectors(goal,shoulder);
+          const excess=Math.max(0,toward.length()-reach);
+          axis.addScaledVector(shoulder.sub(origin).cross(toward.normalize()),excess);
         }
-        const before=cutting?reachCost():error;
+        if(axis.lengthSq()<1e-10)break;
+        const angle=Math.min(.10,axis.length()*2.6)*brace;
         const saved=spine.quaternion.clone();
-        const tilt=new THREE.Quaternion().setFromAxisAngle(lateral,Math.min(.10,error*.76));
+        const tilt=new THREE.Quaternion().setFromAxisAngle(axis.normalize(),angle);
         spine.getWorldQuaternion(q).premultiply(tilt);
         spine.quaternion.copy(spine.parent!.getWorldQuaternion(inverse).invert().multiply(q));
-        if((cutting?reachCost():distanceError())>=before){spine.quaternion.copy(saved);break;}
+        if(reachCost()>=before){spine.quaternion.copy(saved);break;}
       }
     }
-    for(const {side,slot,grip,wrist} of targets){
-      poseHandAt(player,contactBones,side,player.worldToLocal(wrist),player.worldToLocal(grip.clone()));
+    for(const {side,slot,grip,goal,reach} of targets){
+      const contact=grip.clone();
+      // While approaching a seat or bench let the arms reach progressively
+      // from the shoulders. The prop only owns the hands at contact.
+      const engage=seated?THREE.MathUtils.smoothstep(seatAmount,.36,.84):brace;
+      if(engage<1){
+        const shoulder=contactBones.get('upperarm'+side)!.getWorldPosition(p);
+        contact.set(side==='l'?.16:-.16,-.57,.21).applyQuaternion(player.getWorldQuaternion(q))
+          .add(shoulder).lerp(grip,engage);
+      }
+      if(directed){
+        const wrist=goal.clone().sub(grip).add(contact);
+        // While the prop is still hidden, keep some bend instead of locking
+        // the elbow to a target below the moving seat.
+        if(seated&&engage<1){
+          const shoulder=contactBones.get('upperarm'+side)!.getWorldPosition(p);
+          const delta=wrist.clone().sub(shoulder);
+          const limit=reach-.08*(1-engage);
+          if(delta.length()>limit){
+            const adjustment=delta.clone().setLength(limit).sub(delta).multiplyScalar(1-THREE.MathUtils.smoothstep(seatAmount,.68,.84));
+            wrist.add(adjustment);contact.add(adjustment);
+          }
+        }
+        poseHandAt(player,contactBones,side,player.worldToLocal(wrist),player.worldToLocal(contact));
+      }else palms[side].solve(contact);
       gripGap=Math.max(gripGap??0,slot.getWorldPosition(p).distanceTo(grip));
     }
   }
@@ -356,7 +412,9 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     const native=!!(stride&&sample)||walkTime!==null||idle&&Number.isFinite(idleTime);
     const free=native&&!pinHands?1:0;
     availableHands=freeHands?{l:THREE.MathUtils.clamp(freeHands.l,0,1),r:THREE.MathUtils.clamp(freeHands.r,0,1)}:{l:free,r:free};
-    const kind=native?'locomotion':footing?.seat?.rising?'rising':footing?.kind??'action';
+    // Release a meal grip only after its visible prop (including a bowl
+    // flourish) is gone, even if the character remains seated.
+    const kind=native?'locomotion':footing?.seat?.rising?'rising':footing?.seat?.meal?'meal':footing?.kind??'action';
     const previousBlend=transition;
     if(kind!==previousKind){
       const immediate=footing?.inspection||sample?.reset;
@@ -403,17 +461,8 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
         origin.getWorldQuaternion(q).multiply(offset);
         target.quaternion.copy(target.parent!.getWorldQuaternion(inverse).invert().multiply(q));
       }
-      if(footing?.groundReach){
-        const depth=footing.groundReach;
-        const lowered=hipBone.getWorldPosition(p);lowered.y-=.44*depth;
-        hipBone.position.copy(hipBone.parent!.worldToLocal(lowered));
-        const spine=bones.get('spine_01')!;
-        const lateral=new THREE.Vector3(1,0,0).applyQuaternion(player.getWorldQuaternion(q));
-        const lean=new THREE.Quaternion().setFromAxisAngle(lateral,.72*depth);
-        spine.getWorldQuaternion(q).premultiply(lean);
-        spine.quaternion.copy(spine.parent!.getWorldQuaternion(inverse).invert().multiply(q));
-      }
-      if(pinHands)hold(source,seated,footing,availableHands,seatAmount);
+      if(footing)transferWeight(footing);
+      if(pinHands)hold(source,seated,footing,seatAmount);
       else if(footing)actionFeet?.place(footing,source);
     }
     // handsFree also suppresses idle gestures during conversation. It must
@@ -439,13 +488,13 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
         // During acquisition the palms are still travelling to their contacts.
         if(gripGap!==null){
           const source=calibrations.get(driver)!.source;
-          gripGap=Math.max(...(['l','r'] as const).filter(side=>availableHands[side]<1).map(side=>contactBones.get('handslot'+side)!.getWorldPosition(p)
+          gripGap=Math.max(...(['l','r'] as const).map(side=>contactBones.get('handslot'+side)!.getWorldPosition(p)
             .distanceTo(source.get('handslot'+side)!.getWorldPosition(new THREE.Vector3()))));
         }
       }
     }
     const floor=footing?.groundAt??sample?.groundAt;
-    if(floor&&(!sample||sample.mode!=='idle'||stride?.inMotion||transition))actionFeet?.clearFloor(floor,seated?.03:.001);
+    if(floor&&(!sample||sample.mode!=='idle'||stride?.inMotion||stride?.onSlope||transition))actionFeet?.clearFloor(floor,seated?.03:.001);
     liveliness.update(time,reducedMotion,idle&&!seated&&!pinHands,handsFree&&!pinHands);
     root.updateWorldMatrix(true,true);
     if(seated&&footing?.seat){

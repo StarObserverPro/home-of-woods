@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createJ01Palm} from './j01-hands.ts';
 import {poseHandAt} from './seated-pose.ts';
 
 export type ExpeditionWorkHand = 'l'|'r';
@@ -32,6 +33,7 @@ export function createExpeditionHandPose(frame:THREE.Group, body:THREE.Object3D,
     const palm = bones.get(native ? `J01-hand-contact-${side}` : 'handslot'+side);
     if (palm) contact.set('handslot'+side,palm);
   }
+  const palms=native?{l:createJ01Palm(frame,contact,'l'),r:createJ01Palm(frame,contact,'r')}:null;
   const original = [...contact].filter(([name])=>!name.startsWith('handslot'))
     .map(([,bone])=>({bone,rotation:bone.quaternion.clone()}));
   const spine=bones.get(native?'spine_01':'spine');
@@ -52,10 +54,10 @@ export function createExpeditionHandPose(frame:THREE.Group, body:THREE.Object3D,
     for(const side of ['l','r'] as const){
       const target=pose.hands[side],palm=contact.get('handslot'+side),shoulder=contact.get('upperarm'+side);
       const elbow=contact.get('lowerarm'+side),hand=contact.get('hand'+side);
-      if(!target||target.weight<.65||!palm||!shoulder||!elbow||!hand)continue;
+      if(!target||target.weight<=0||!palm||!shoulder||!elbow||!hand)continue;
       shoulder.getWorldPosition(shoulderPosition);elbow.getWorldPosition(goal);hand.getWorldPosition(wrist);palm.getWorldPosition(palmPosition);
       const length=shoulderPosition.distanceTo(goal)+goal.distanceTo(wrist)+wrist.distanceTo(palmPosition);
-      const excess=(shoulderPosition.distanceTo(target.point)-length)*target.weight;
+      const excess=(shoulderPosition.distanceTo(target.point)-length)*THREE.MathUtils.smoothstep(target.weight,.4,1);
       if(excess>overreach){overreach=excess;preferredShoulder.copy(shoulderPosition);preferredContact.copy(target.point);}
     }
     if(overreach<=.008)return;
@@ -93,6 +95,12 @@ export function createExpeditionHandPose(frame:THREE.Group, body:THREE.Object3D,
       for (const side of ['l','r'] as const) {
         const target=pose.hands[side]??(side==='l'?brace:undefined), palm=contact.get('handslot'+side), hand=contact.get('hand'+side), shoulder=contact.get('upperarm'+side);
         if (!target || !palm || !hand || !shoulder || target.weight<=0) continue;
+        if(palms){
+          palms[side].solve(target.point,target.weight);
+          applied=true;
+          gaps[side]=palm.getWorldPosition(palmPosition).distanceTo(target.point);
+          continue;
+        }
         palm.getWorldPosition(palmPosition);
         const palmLength=hand.getWorldPosition(wrist).distanceTo(palmPosition);
         goal.copy(palmPosition).lerp(target.point,target.weight);
