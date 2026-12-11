@@ -401,6 +401,8 @@ Three、React、ReactDOM、Scheduler的完整MIT版权与许可文字随[公开�
 
 `src/scene/ground-detail-texture.ts` 为本项目新增确定性土石结构数据纹理生成器；固定 seed、世界尺度和通道含义在 `src/content/ground-surfaces.ts`。纹理为程序生成的线性物性场，配色复用既有地景调色，无外部图像输入。`ground-rocks.ts` 的破碎散石和七叶折脊草簇为现有 Three.js 基础几何的程序修整。材质、生成器与最终世界接线见 [本批范围](scopes/close-ground-surfaces.md)；运行时缓存由 `Resources` 释放。
 
+2026-12-11 的[路缘与林下覆盖](scopes/road-verge.md)复用同一张 256×256 地表数据纹理。B 通道存入成簇草斑，A 通道仍存枯叶轮廓。未引入外部素材、额外纹理对象或独立覆盖网格。
+
 
 ## 帐篷接地与木构细节（2026-12-07）
 

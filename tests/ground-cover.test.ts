@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groundCoverAt,groundCoverPatch,mainRouteFrameAt,routeFrameAt,sceneryRoadAt} from '../src/world/ground-cover.ts';
+import {groundCoverAt,groundCoverPatch,mainRouteFrameAt,roadEdgePadding,routeFrameAt,sceneryRoadAt} from '../src/world/ground-cover.ts';
 
 test('route coordinates preserve world-unit arc length, side and direction through a bend',()=>{
   const points=[{x:0,z:0},{x:10,z:0},{x:10,z:12}];
@@ -59,4 +59,22 @@ test('auxiliary road shoulders apply coverage once and gated continuations fade 
   assert.equal(cover.roadCoverage,road.roadCoverage);
   assert.ok(Math.abs(cover.grass-uncovered.grass*(1-road.roadCoverage))<1e-12,'Partial coverage must not be squared');
   assert.equal(sceneryRoadAt(181,89).roadCoverage,0,'The authored east gate ends in a faded road');
+});
+
+test('turf breaks into both sides independently, keeping the tread and distant ground intact',()=>{
+  for(const width of [1.6,1.9,2.4,2.6]){
+    let left=0,right=0;
+    for(let i=0;i<320;i++){
+      const z=-20+i/8;
+      const traffic=(x:number)=>groundCoverAt(x,z,{forest:0,roadDistance:Math.abs(x),roadHalfWidth:width}).roadCoverage;
+      assert.equal(traffic(0),1);
+      assert.equal(traffic(width+roadEdgePadding),0);
+      assert.equal(traffic(-width-roadEdgePadding),0);
+      const a=traffic(-width),b=traffic(width);
+      if(a>.5&&b<.5)left++;
+      if(a<.5&&b>.5)right++;
+      assert.equal(traffic(-width),a,'The result must not depend on traversal order');
+    }
+    assert.ok(left>0&&right>0,'Both banks have soil incursions and grass bites');
+  }
 });

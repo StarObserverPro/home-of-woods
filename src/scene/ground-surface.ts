@@ -33,7 +33,7 @@ type SurfaceOptions={
   /** World-unit route arc length, signed cross distance, and XZ tangent. */
   route?:string;
   roadCoverage?:string;
-  habitatAttribute?:boolean;
+  trailColor?:string;
   waterLevel?:number;waterSlope?:number;outerRiver?:boolean;
   /** Immutable local height tiles sampled from the same surface that seats each stone. */
   contactTexture?:THREE.Texture;
@@ -42,16 +42,17 @@ type SurfaceOptions={
 /** Surface response only. The shared terrain continues to own all contact heights. */
 export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Resources,options:SurfaceOptions={}){
   if(liveMaterials.has(material))return material;
-  const stoneOnly=options.kind==='stone',attributes=!!options.habitatAttribute&&!stoneOnly,contact=stoneOnly&&!!options.contactTexture;
+  const stoneOnly=options.kind==='stone',contact=stoneOnly&&!!options.contactTexture;
   const texture=retainGroundDetailTexture(owner),previous=material.onBeforeCompile,previousKey=material.customProgramCacheKey();
-  const habitat=attributes?'vSurfaceHabitat':options.weights??'vec3(0.)';
-  const cover=attributes?'vSurfaceCover':options.cover??'vec3(0.)';
-  const route=attributes?'vSurfaceRoute':options.route??'vec4(vSurfaceWorld.z,vSurfaceWorld.x,0.,1.)';
-  const road=attributes?'vSurfaceRoad':options.roadCoverage??'0.';
+  const habitat=options.weights??'vec3(0.)';
+  const cover=options.cover??'vec3(0.)';
+  const route=options.route??'vec4(vSurfaceWorld.z,vSurfaceWorld.x,0.,1.)';
+  const road=options.roadCoverage??'0.';
+  const trailColor=options.trailColor??'diffuseColor.rgb';
   const waterHeight=options.outerRiver
     ?`${number(WORLD.waterY)}+max(-180.-vSurfaceWorld.z,0.)*.035-max(vSurfaceWorld.z-180.,0.)*.012`
     :`${number(options.waterLevel??WORLD.waterY)}+vSurfaceWorld.z*${number(options.waterSlope??0)}`;
-  material.userData.groundSurface={version:5,kind:options.kind??'soil',seed:S.seed,textureFetches:stoneOnly?(contact?8:6):10,contact};
+  material.userData.groundSurface={version:7,kind:options.kind??'soil',seed:S.seed,textureFetches:stoneOnly?(contact?8:6):10,contact};
   liveMaterials.set(material,texture);
   if(contact)contactTextures.set(material,options.contactTexture!);
   material.addEventListener('dispose',()=>{contactTextures.delete(material);if(liveMaterials.delete(material))releaseGroundDetailTexture(owner,texture);});
@@ -61,8 +62,7 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
     if(contact)shader.uniforms.uRockContactHeight={value:options.contactTexture};
     const varyings='varying vec3 vSurfaceWorld;varying vec3 vSurfaceWorldNormal;';
     const contactVaryings=contact?'varying vec2 vRockContactUv;varying vec2 vRockContactBase;varying vec4 vRockContactTint;':'';
-    const habitatVaryings=attributes?'varying vec3 vSurfaceHabitat;varying vec3 vSurfaceCover;varying vec4 vSurfaceRoute;varying float vSurfaceRoad;':'';
-    shader.vertexShader=varyings+habitatVaryings+contactVaryings+(contact?'attribute vec4 rockContactBounds;attribute vec4 rockContactTile;attribute vec4 rockContactTint;':'')+(attributes?'attribute vec3 surfaceHabitat;attribute vec3 surfaceCover;attribute vec4 surfaceRoute;attribute float surfaceRoad;':'')+'\n'+shader.vertexShader;
+    shader.vertexShader=varyings+contactVaryings+(contact?'attribute vec4 rockContactBounds;attribute vec4 rockContactTile;attribute vec4 rockContactTint;':'')+'\n'+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
       vec4 surfacePosition=vec4(transformed,1.);
       #ifdef USE_INSTANCING
@@ -73,10 +73,9 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       ${contact?`vRockContactUv=(vSurfaceWorld.xz-rockContactBounds.xy)/rockContactBounds.zw*rockContactTile.zw+rockContactTile.xy;
       vRockContactBase=vec2((modelMatrix*instanceMatrix[3]).y,step(0.,rockContactTile.z));
       vRockContactTint=rockContactTint;`:''}
-      ${attributes?'vSurfaceHabitat=surfaceHabitat;vSurfaceCover=surfaceCover;vSurfaceRoute=surfaceRoute;vSurfaceRoad=surfaceRoad;':''}
       #include <project_vertex>`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
-      ${varyings}${habitatVaryings}${contactVaryings}
+      ${varyings}${contactVaryings}
       ${contact?'uniform sampler2D uRockContactHeight;':''}
       ${stoneOnly?'':groundCoverPatchGLSL}
       uniform sampler2D uGroundDetail;
@@ -86,6 +85,25 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       }
       ${stoneOnly?'':`vec4 surfaceFields(vec3 p,vec3 weights){
         return texture2D(uGroundDetail,p.zy)*weights.x+texture2D(uGroundDetail,p.xz)*weights.y+texture2D(uGroundDetail,p.xy)*weights.z;
+      }
+      // One screen pixel of coverage at a cut, independent of world scale.
+      float groundCut(float score){
+        return clamp(.5+score/max(fwidth(score),.0001),0.,1.);
+      }
+      vec2 gravelGrain(vec2 p,float deposit){
+        // Color only for fines below the modeled size. Keep the
+        // bounding radius inside its cell so the colored chips stay separate.
+        vec3 h=fract(floor(p).xyx*vec3(.1031,.11369,.13787));
+        h+=dot(h,h.yzx+19.19);
+        vec3 seed=fract((h.xxy+h.yzz)*h.zyx);
+        float size=mix(.09,.315,seed.x*seed.x);
+        vec2 q=(fract(p)-.5-(seed.yz-.5)*(.86-2.*size))/size;
+        vec2 axis=normalize(vec2(seed.y-.5,seed.z-.5)+vec2(.0001,0.));
+        q=vec2(dot(q,axis),dot(q,vec2(-axis.y,axis.x))*mix(1.18,1.85,seed.y));
+        float d=max(length(q),max(abs(q.x+.58*q.y)*1.15,abs(q.y-.37*q.x)*1.22));
+        float tone=fract(seed.y*23.71+seed.x*5.27);
+        float top=(1.-smoothstep(.46,1.,d))*step(mix(.85,.24,deposit),fract(seed.z*37.));
+        return vec2(top*mix(.48,1.,seed.x),top*(tone-.54));
       }`}
       vec3 surfaceBump(vec3 position,vec3 baseNormal,vec2 heightGradient){
         vec3 dx=dFdx(position),dy=dFdy(position);
@@ -113,7 +131,7 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       vec4 contactField=texture2D(uGroundDetail,vSurfaceWorld.xz/${number(S.coverSpan)}+vec2(.37,.19));
       float contactBand=vRockContactTint.w*mix(.42,1.45,smoothstep(.24,.76,contactField.r));
       float contactVisibility=1.-smoothstep(${CONTACT.detailFade.map(number).join(',')},footprint);
-      float contactWeight=(1.-smoothstep(.004,contactBand,contactHeight))*mix(.66,1.,contactField.b)
+      float contactWeight=(1.-smoothstep(.001,contactBand,contactHeight))*mix(.66,1.,contactField.b)
         *vRockContactBase.y*contactVisibility;
       if(uGroundDebug==8)contactWeight=0.;
       vec3 contactColor=vRockContactTint.rgb*(.92+.16*contactField.r)*(1.-moisture*${number(S.wetDarkening)});
@@ -125,68 +143,111 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       vec3 identity=vec3(.52,.57,.62);
     `:`
       vec3 surfaceWeights=clamp(${habitat},0.,1.);
-      float compacted=surfaceWeights.x,roadCoverage=clamp(${road},0.,1.);
+      float compacted=surfaceWeights.x,traffic=clamp(${road},0.,1.);
       vec3 coverWeights=clamp(${cover},0.,1.);
-      float rock=surfaceWeights.z*(1.-roadCoverage);
-      vec4 layerWeights=vec4(coverWeights,rock);
-      layerWeights/=max(1.,dot(layerWeights,vec4(1.)));
-      float grass=layerWeights.x,litter=layerWeights.y,scree=layerWeights.z;
-      rock=layerWeights.w;
-      float earth=1.-dot(layerWeights,vec4(1.));
       vec4 roadFrame=${route};
       vec2 routeTangent=roadFrame.zw/max(length(roadFrame.zw),.001);
       // Fixed world projections keep grains and organic silhouettes planted on
       // slopes. R earth and G rock share fetches, never their height structure.
       vec4 soilField=aggregateField;
-      vec4 coverField=surfaceFields(vSurfaceWorld/${number(S.coverSpan)}+vec3(.37,.43,.19),surfaceAxes);
+      vec3 coverDomain=vSurfaceWorld/${number(S.coverSpan)}+vec3(.37,.43,.19);
+      // The broad earth and turf channels offset the tile and group the
+      // fine cutouts into pockets. Reuse the broad rock projection's fetches.
+      coverDomain.xz+=(terrainField.rb-.5)*.32+(soilField.rb-.5)*.045;
+      vec4 coverField=surfaceFields(coverDomain,surfaceAxes);
       vec4 roadField=texture2D(uGroundDetail,vec2(roadFrame.x/${number(S.roadAlongSpan)},roadFrame.y/${number(S.roadAcrossSpan)})+vec2(.13,.41));
-      float carpetVigor=smoothstep(.06,.64,howCoverPatch(vSurfaceWorld.xz));
-      float grassBlade=smoothstep(mix(.19,.025,carpetVigor),mix(.50,.30,carpetVigor),coverField.b);
-      float leafBlade=smoothstep(.025,.36,coverField.a);
-      float pore=clamp(.5+(soilField.r-.5)*1.6,0.,1.);
-      // Broad pressed soil remains unoriented. Only sparse, interrupted impressions
-      // follow the route; the earth sample keeps them from becoming wood grain.
-      float imprintPresence=smoothstep(.36,.63,soilField.r);
-      float roadGroove=min(roadField.r-.52,0.)*imprintPresence;
-      float shoulder=1.-smoothstep(.62,.92,compacted);
-      float shoulderGrit=smoothstep(.61,.74,soilField.r)*shoulder;
-      float soilHeight=(soilField.r-.5)*${number(S.soilRelief)};
-      float pathHeight=(soilField.r-.5)*mix(${number(S.soilRelief*.65)},${number(S.compactedRelief)},compacted)
-        +roadGroove*${number(S.compactedRelief*.55)}+shoulderGrit*${number(S.soilRelief*.32)};
-      // Organic cover occludes the earth structure; it never recolors the same R relief green.
-      float soilVisible=earth*(1.-smoothstep(.22,.62,grass+litter));
-      float middleHeight=mix(soilHeight,pathHeight,roadCoverage)*soilVisible
-        +(smoothstep(.39,.79,soilField.r)-.45)*${number(S.screeRelief)}*scree
-        +(rockSmall-.5)*${number(S.stoneWeatheringRelief)}*rock;
-      float organicHeight=coverField.b*${number(S.grassRelief)}*mix(.16,1.,carpetVigor)*grass+coverField.a*${number(S.litterRelief)}*litter;
-      float broadHeight=(rockLarge-.5)*${number(S.stoneRelief)}*rock;
+      // Competing silhouettes, never a ramp from road RGB to green RGB.
+      // Large worn bays carry small cut-outs. The protected tread and the
+      // clear ground outside the reach both have exactly zero competition.
+      float detail=1.-smoothstep(${S.verge.detailFade.map(number).join(',')},footprint);
+      float contested=4.*traffic*(1.-traffic);
+      float turf=(coverField.b-.5)*1.27+(soilField.b-.5)*.54;
+      float soilBreak=(soilField.r-.5)*.73+(coverField.r-.5)*.34;
+      float edgeScore=traffic-.5+contested*(soilBreak-turf)*detail;
+      float roadCoverage=groundCut(edgeScore);
       float coverVisibility=1.-smoothstep(${S.coverFade.map(number).join(',')},footprint);
-      // Differentiate unfiltered signals first: a footprint must never enter a nested derivative.
-      vec2 heightGradient=vec2(dFdx(broadHeight),dFdy(broadHeight))
-        +vec2(dFdx(middleHeight),dFdy(middleHeight))*aggregateVisibility
-        +vec2(dFdx(organicHeight),dFdy(organicHeight))*coverVisibility;
-      float relief=broadHeight+middleHeight*aggregateVisibility+organicHeight*coverVisibility;
+      float leafBlade=groundCut(coverField.a-.19+.4*(terrainField.r-.5))*coverVisibility;
+      // Windblown groups can cross the outline on the wooded side only.
+      float leafSpill=leafBlade*groundCut(coverWeights.y+.34*coverField.r-.35-traffic*traffic*.84);
+      roadCoverage*=1.-leafSpill;
+      vec4 layerWeights=vec4(coverWeights,surfaceWeights.z);
+      layerWeights/=max(1.,dot(layerWeights,vec4(1.)));
+      float organic=layerWeights.x+layerWeights.y;
+      float greenShare=layerWeights.x/max(.0001,organic);
+      float colonyBias=(terrainField.r-.5)*1.28+(terrainField.b-.5)*.36;
+      float mossPatch=groundCut(greenShare-.5+colonyBias+turf*.56-soilBreak*.33);
+      greenShare=mix(greenShare,mossPatch,detail*min(1.,min(greenShare,1.-greenShare)*6.));
+      layerWeights.xy=organic*vec2(greenShare,1.-greenShare);
+      layerWeights=mix(layerWeights,vec4(0.,1.,0.,0.),leafSpill);
+      layerWeights*=1.-roadCoverage;
+      float grass=layerWeights.x,litter=layerWeights.y,scree=layerWeights.z,rock=layerWeights.w;
+      float earth=max(0.,1.-dot(layerWeights,vec4(1.)));
+      float pathShare=min(1.,roadCoverage/max(earth,.0001));
+      float carpetVigor=smoothstep(.06,.64,howCoverPatch(vSurfaceWorld.xz));
+      float meadowHue=clamp(.60*carpetVigor+.40*coverField.r,0.,1.);
+      float turfTip=groundCut(turf-.08-soilBreak*.30)*detail;
+      float frayed=groundCut(traffic*.55-.32+soilBreak*.75+turf*.33+colonyBias*.52)*detail;
+      float loose=groundCut(.335-compacted*.80+(terrainField.b-.5)*1.11+soilBreak*.69-turf*.25)*detail;
+      if(uGroundDebug==${GROUND_DEBUG_MODES.indexOf('verge')})surfaceDiagnostic=vec3(roadCoverage,grass,litter);
+      if(uGroundDebug==6)diffuseColor.rgb=mix(diffuseColor.rgb,${trailColor},roadCoverage);
+      float pore=clamp(.5+(soilField.r-.5)*1.6,0.,1.);
+      // Bare soil can carry relief. Vegetation and trail pixels use their
+      // actual mesh normals, even where earth and foliage weights overlap.
+      float shoulder=1.-smoothstep(.62,.92,compacted);
+      float deposit=smoothstep(.35,.72,soilField.r*.64+roadField.r*.36+shoulder*.09+loose*.20);
+      vec2 grains=vec2(0.);
+      float grainVisibility=1.-smoothstep(.012,.045,footprint);
+      if(roadCoverage>.001&&grainVisibility>0.){
+        vec2 coord=vSurfaceWorld.xz;
+        vec2 chips=gravelGrain(coord/.117,deposit);
+        vec2 fines=gravelGrain(mat2(.8,.6,-.6,.8)*coord/.054,deposit)*.58;
+        grains=(chips.x>fines.x?chips:fines)*pathShare*mix(.24,.91,deposit)*grainVisibility;
+      }
+      float soilHeight=(soilField.r-.5)*${number(S.soilRelief)};
+      float middleHeight=soilHeight*earth+(smoothstep(.39,.79,soilField.r)-.45)*${number(S.screeRelief)}*scree
+        +(rockSmall-.5)*${number(S.stoneWeatheringRelief)}*rock;
+      float broadHeight=(rockLarge-.5)*${number(S.stoneRelief)}*rock;
+      float bareMineral=1.-smoothstep(0.,.02,grass+litter+roadCoverage);
+      vec2 heightGradient=(vec2(dFdx(broadHeight),dFdy(broadHeight))
+        +vec2(dFdx(middleHeight),dFdy(middleHeight))*aggregateVisibility)*bareMineral;
+      float relief=(broadHeight+middleHeight*aggregateVisibility)*bareMineral;
       float downhill=clamp(.5+roadFrame.y*dot(surfaceWorldNormal.xz,vec2(-routeTangent.y,routeTangent.x))*1.6,0.,1.);
       float lowStone=(rock+scree)*(1.-smoothstep(surfaceWaterY+.18,surfaceWaterY+2.,vSurfaceWorld.y));
       float moisture=clamp(max(surfaceWeights.y*(.82+.18*pore)*(1.+roadCoverage*(1.-compacted)*downhill*.3),lowStone),0.,1.);
       float soilRoughness=mix(${range(S.drySoilRoughness)}.x,${range(S.drySoilRoughness)}.y,pore);
-      float pathRoughness=mix(${range(S.compactedRoughness)}.x,${range(S.compactedRoughness)}.y,clamp(.25+pore*.35+(1.-compacted)*.25+imprintPresence*.06,0.,1.));
       float weathering=clamp(.35+abs(rockSmall-.48)*1.8+rockLarge*.22,0.,1.);
       float stoneRoughness=mix(${range(S.dryStoneRoughness)}.x,${range(S.dryStoneRoughness)}.y,weathering);
-      float dryRoughness=earth*mix(soilRoughness,pathRoughness,roadCoverage)+grass*(.91-.03*grassBlade)
-        +litter*(.90-.08*leafBlade)+scree*.91+rock*stoneRoughness;
+      float dryRoughness=earth*mix(soilRoughness,${number(S.pathRoughness)}+.085*loose,pathShare)+grass*.88
+        +litter*.89+scree*.91+rock*stoneRoughness;
       float wetRoughness=earth*.68+grass*.82+litter*.73+scree*.46+rock*mix(${range(S.wetStoneRoughness)}.x,${range(S.wetStoneRoughness)}.y,weathering);
       float surfaceRoughness=mix(dryRoughness,wetRoughness,moisture);
-      vec3 earthColor=mix(${rgb(S.soilColor)},diffuseColor.rgb,roadCoverage*.88)
-        *(1.+(soilField.r-.5)*mix(.22,.11,roadCoverage)*aggregateVisibility
-          +roadGroove*.06*roadCoverage*aggregateVisibility+shoulderGrit*.09*roadCoverage*aggregateVisibility);
-      vec3 grassColor=mix(${rgb(S.grassColor)},diffuseColor.rgb,.25)*(.94+.12*grassBlade*coverVisibility);
-      vec3 litterColor=mix(${rgb(S.litterColors[0])},${rgb(S.litterColors[1])},.23+.64*leafBlade*coverVisibility);
+      vec3 looseEarth=mix(${rgb(S.verge.looseSoil)},${rgb(S.verge.humus)},coverWeights.y);
+      vec3 trail=mix(${trailColor},looseEarth,loose*.77);
+      float pressed=groundCut(soilField.b+.48*soilField.r-.86)*detail;
+      vec3 earthColor=mix(${rgb(S.soilColor)},trail,pathShare)
+        *(1.+(soilField.r-.5)*.18*aggregateVisibility+pressed*.105);
+      // Sun-bleached fines and darker, damp washes cross the worn center.
+      float grainTone=clamp(grains.y/max(grains.x,.001)+.55,0.,1.);
+      vec3 mineral=mix(${rgb(S.grit.slate)},${rgb(S.grit.quartz)},smoothstep(.15,.85,grainTone));
+      earthColor=mix(earthColor,${rgb(S.grit.earth)},deposit*pathShare*(.08+.14*shoulder));
+      earthColor=mix(earthColor,mineral,grains.x*.85);
+      vec3 meadowColor=mix(${rgb(S.meadow.cool)},${rgb(S.meadow.green)},smoothstep(.12,.65,meadowHue));
+      meadowColor=mix(meadowColor,${rgb(S.meadow.sun)},smoothstep(.57,.96,meadowHue)*.78);
+      // Shade follows the woodland habitat, even where moss won over leaves.
+      meadowColor=mix(meadowColor,${rgb(S.meadow.shade)},clamp(1.24*coverWeights.y+.45*moisture,0.,.92));
+      vec3 grassColor=mix(meadowColor,diffuseColor.rgb,.19);
+      grassColor=mix(grassColor,${rgb(S.verge.wornGrass)},frayed*.60*(1.-coverWeights.y));
+      // Only the surviving grass receives the dry, dusty tread color.
+      float grassWear=smoothstep(.44,.65,traffic)*detail*(1.-coverWeights.y*.60);
+      grassColor=mix(grassColor,${rgb(S.verge.troddenGrass)},grassWear*${number(S.verge.troddenGrassMix)});
+      grassColor*=.95+.16*turfTip;
+      vec3 litterColor=mix(${rgb(S.litterColors[0])},${rgb(S.litterColors[1])},.18+.76*leafBlade);
+      litterColor=mix(litterColor,${rgb(S.verge.moss)},turfTip*(1.-leafBlade)*.48);
       vec3 stoneColor=diffuseColor.rgb*(1.+(rockLarge-.5)*.40+(rockSmall-.5)*.24*aggregateVisibility);
       vec3 gravelColor=mix(${rgb(S.soilColor)},vec3(.31,.33,.28),.70)*(.86+.28*pore*aggregateVisibility);
       vec3 surfaceColor=(earthColor*earth+grassColor*grass+litterColor*litter+gravelColor*scree+stoneColor*rock)
         *(1.-moisture*${number(S.wetDarkening)});
-      vec3 identity=earth*mix(vec3(.40,.23,.10),vec3(.78,.24,.08),roadCoverage)
+      vec3 identity=earth*mix(vec3(.40,.23,.10),vec3(.78,.24,.08),pathShare)
         +grass*vec3(.12,.50,.06)+litter*vec3(.63,.43,.13)+scree*vec3(.28,.48,.62)+rock*vec3(.52,.57,.62);
     `;
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -194,9 +255,11 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       vec3 surfaceAxes=pow(abs(surfaceWorldNormal),vec3(4.));surfaceAxes/=max(dot(surfaceAxes,vec3(1.)),.0001);
       float footprint=max(length(dFdx(vSurfaceWorld)),length(dFdy(vSurfaceWorld)));
       float aggregateVisibility=1.-smoothstep(${S.aggregateFade.map(number).join(',')},footprint);
-      float rockLarge=surfaceStone(vSurfaceWorld/${number(S.patchSpan)},surfaceAxes);
-      ${stoneOnly?`float rockSmall=surfaceStone(vSurfaceWorld/${number(S.aggregateSpan)}+vec3(.17,.41,.29),surfaceAxes);`
-        :`vec4 aggregateField=surfaceFields(vSurfaceWorld/${number(S.aggregateSpan)}+vec3(.17,.41,.29),surfaceAxes);
+      ${stoneOnly?`float rockLarge=surfaceStone(vSurfaceWorld/${number(S.patchSpan)},surfaceAxes);
+      float rockSmall=surfaceStone(vSurfaceWorld/${number(S.aggregateSpan)}+vec3(.17,.41,.29),surfaceAxes);`
+        :`vec4 terrainField=surfaceFields(vSurfaceWorld/${number(S.patchSpan)},surfaceAxes);
+      float rockLarge=terrainField.g;
+      vec4 aggregateField=surfaceFields(vSurfaceWorld/${number(S.aggregateSpan)}+vec3(.17,.41,.29),surfaceAxes);
       float rockSmall=aggregateField.g;`}
       float surfaceWaterY=${waterHeight};
       ${response}
@@ -208,11 +271,14 @@ export function applyGroundSurface(material:THREE.MeshStandardMaterial,owner:Res
       if(uGroundDebug==3)surfaceDiagnostic=vec3(clamp(.5+relief*5.,0.,1.));
       if(uGroundDebug==4)surfaceDiagnostic=vec3(moisture);
       if(uGroundDebug==5)surfaceDiagnostic=identity;
+      if(uGroundDebug==${GROUND_DEBUG_MODES.indexOf('albedo')})surfaceDiagnostic=linearToOutputTexel(vec4(surfaceColor,1.)).rgb;
     `);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\nif((uGroundDebug>0&&uGroundDebug<6)||uGroundDebug==7)gl_FragColor=vec4(surfaceDiagnostic,1.);');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <dithering_fragment>',`#include <dithering_fragment>
+      if((uGroundDebug>0&&uGroundDebug<6)||uGroundDebug==7||uGroundDebug==${GROUND_DEBUG_MODES.indexOf('verge')}||uGroundDebug==${GROUND_DEBUG_MODES.indexOf('albedo')})
+        gl_FragColor=vec4(surfaceDiagnostic,1.);`);
   };
   const {contactTexture:_contactTexture,...signature}=options;
-  material.customProgramCacheKey=()=>`${previousKey}:ground-surfaces-v5:${JSON.stringify(signature)}:contact=${contact}:${JSON.stringify(S)}`;
+  material.customProgramCacheKey=()=>`${previousKey}:ground-surfaces-v7:${JSON.stringify(signature)}:contact=${contact}:${JSON.stringify(S)}`;
   material.needsUpdate=true;return material;
 }
 
