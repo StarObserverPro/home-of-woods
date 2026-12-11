@@ -109,10 +109,15 @@ test('uploaded J01 preserves 1798 original face vertices and blinks independentl
   const face=asset.scene.getObjectByName('J01_face_0') as THREE.SkinnedMesh;
   const atlas=asset.scene.getObjectByName('J01_blink-atlas_0') as THREE.Mesh;
   const geometry=face.geometry,open=resources.own(new THREE.Texture()),closed=resources.own(new THREE.Texture());
+  const headParts: {mesh:THREE.SkinnedMesh;part:string;source:THREE.BufferGeometry}[]=[];
   let importedMetallicDefaults=0;
   asset.scene.traverse(object=>{
     if(object instanceof THREE.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material]){
       if((material as THREE.MeshStandardMaterial).metalness===1)importedMetallicDefaults++;
+    }
+    if(object instanceof THREE.SkinnedMesh){
+      const part=object.userData.j01Part??object.parent?.userData.j01Part;
+      if(['beret','hair','hair-tucked'].includes(part))headParts.push({mesh:object,part,source:object.geometry});
     }
   });
   assert.ok(importedMetallicDefaults>0,'the fixture retains the uploaded GLB material defaults before mapping');
@@ -121,6 +126,32 @@ test('uploaded J01 preserves 1798 original face vertices and blinks independentl
   (face.material as THREE.MeshStandardMaterial).map=open;(atlas.material as THREE.MeshStandardMaterial).map=closed;
   assert.equal(geometry.getAttribute('position').count,1798);assert.equal(geometry.index!.count,2601*3);
   applyCharacterSurfaces(resources,asset.scene,'j01');
+  assert.deepEqual(new Set(headParts.map(({part})=>part)),new Set(['beret','hair','hair-tucked']));
+  const felt:THREE.MeshPhysicalMaterial[]=[];
+  for(const {mesh,part,source} of headParts){
+    const current=mesh.geometry,position=current.getAttribute('position'),original=source.getAttribute('position');
+    const material=mesh.material as THREE.MeshPhysicalMaterial;
+    assert.equal(position.count,original.count,part+' vertex budget');
+    assert.deepEqual(current.index!.array,source.index!.array,part+' exact triangles');
+    sameAttributes(current,source,['position','normal','color','uv1']);
+    assert.notDeepEqual(position.array,original.array,part+' fitted silhouette');
+    const normals=current.getAttribute('normal'),normal=new THREE.Vector3();
+    for(let i=0;i<normals.count;i++)
+      assert.ok(Math.abs(normal.fromBufferAttribute(normals,i).length()-1)<1e-5,part+' fitted normal');
+    if(part==='beret'){
+      felt.push(material);
+      assert.equal(current.getAttribute('uv1').count,position.count);
+      assert.equal(material.normalMap?.channel,1);
+    }else{
+      const colors=current.getAttribute('color');
+      assert.equal(colors.count,position.count);
+      assert.ok(material.vertexColors&&colors.getX(0)<.5);
+    }
+  }
+  assert.equal(felt.length,2);
+  assert.ok(felt[0].normalMap);
+  assert.equal(felt[0].normalMap,felt[1].normalMap,'band and crown reuse one felt normal map');
+  assert.notEqual(felt[0].normalScale.x,felt[1].normalScale.x,'band and crown respond at different strengths');
   let admittedMeshes=0;
   asset.scene.traverse(object=>{
     if(!(object instanceof THREE.Mesh))return;
