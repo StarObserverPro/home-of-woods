@@ -119,7 +119,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const plan = planFor(changes.files, { ...changes, event, extra });
   console.log(JSON.stringify({ head, base, missingBase: changes.missingBase, ...plan }, null, 2));
   if (env.GITHUB_OUTPUT) {
-    const outputs = { source: plan.source, browser: plan.browser, hosted_browser: hostedJobs(plan.browser), specialists: plan.specialists, transport: plan.transport,
+    const outputs = { source: plan.source, browser: hostedJobs(plan.browser), specialists: plan.specialists, transport: plan.transport,
       topics: plan.browser.map(group => group.topic), has_browser: !!plan.browser.length };
     for (const [key, value] of Object.entries(outputs)) appendFileSync(env.GITHUB_OUTPUT, key + '=' + JSON.stringify(value) + '\n');
   }
