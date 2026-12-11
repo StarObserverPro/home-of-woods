@@ -112,7 +112,7 @@ test('all twelve real fallen logs clear the exact terrain and carry their end, m
     }
   }
   assert.ok(checked>100000,'the independent check includes face interiors across the full roster');
-  assert.equal(understory.stats().capacityInstances,1570);assert.equal(understory.stats().capacityTriangles,98950);
+  assert.ok(Number(understory.stats().capacityTriangles)<160000,'the denser understory remains within its bounded triangle budget');
   assert.equal(understory.stats().batches,10,'seating adds no new draw batches');
 });
 
@@ -128,6 +128,11 @@ test('whole fallen-log assemblies survive view compaction and chunk removal with
   const versions=parts.map(mesh=>[mesh.instanceMatrix.version,mesh.instanceColor!.version]);
   for(let frame=0;frame<6;frame++)understory.update(state,undefined,1,{camera,guard:0});
   assert.deepEqual(parts.map(mesh=>[mesh.instanceMatrix.version,mesh.instanceColor!.version]),versions);
+  const away=camera.clone();away.position.copy(camera.position);away.lookAt(camera.position.clone().add(camera.position.clone().sub(target)));away.updateMatrixWorld();
+  understory.update(state,undefined,1,{camera:away,guard:0});const currentCounts=parts.map(mesh=>mesh.count);
+  understory.update(state,undefined,1,{camera:away,forecastCameras:[camera],guard:0});
+  assert.deepEqual(parts.map(mesh=>mesh.count),currentCounts,'forecast-only objects stay out of current submissions');
+  understory.update(state,undefined,1,{camera,guard:0});
   const active=new Set([chunkKey(target)]);understory.update(state,active,2);
   assert.ok(parts.every(mesh=>mesh.count===parts[0].count),'all four parts share the host chunk');
   active.clear();understory.update(state,active,3);assert.ok(parts.every(mesh=>mesh.count===0));

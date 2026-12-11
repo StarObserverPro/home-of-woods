@@ -10,6 +10,7 @@ import {random} from '../world/layout.ts';
 import {applyGroundSurface} from './ground-surface.ts';
 import {createRockContactAtlas} from './rock-contact.ts';
 import {addRockContactTints} from './rock-contact-surface.ts';
+import {createNearStoneView} from './near-stone-view.ts';
 import {placeFieldRock,rockContactSamples,embedRockContact} from './ground-rocks.ts';
 import type {Resources} from './resources.ts';
 
@@ -40,7 +41,7 @@ function touchesWalkingSurface(x:number,z:number,size:number){
 /** Deposition is tied to the shared toe/bar field, with a coarse tail near the wall. */
 export function createGorgeDebris(owner:Resources){
   const group=new THREE.Group();group.name='gorge-talus-and-gravel-bars';
-  const rng=random(D.seed),dummy=new THREE.Object3D(),records:{x:number;z:number;size:number;yaw:number;variant:number;walkingEdge:boolean}[]=[];
+  const rng=random(D.seed),dummy=new THREE.Object3D(),records:{id:string;x:number;z:number;size:number;yaw:number;variant:number;walkingEdge:boolean}[]=[];
   const bar=TERRAIN_RELIEF.gorge.gravelBar;
   for(let i=0;i<D.attempts&&records.length<D.limit;i++){
     const onBar=i<D.barAttempts;
@@ -60,26 +61,36 @@ export function createGorgeDebris(owner:Resources){
     if(y+size*.58<WORLD.waterY+.03||y>WORLD.waterY+8)continue;
     // Deposit clusters have gaps; stones may partly overlap at the base but not become a packed bead carpet.
     if(records.some(p=>Math.hypot(x-p.x,z-p.z)<(size+p.size)*.48))continue;
-    records.push({x,z,size,yaw,variant:records.length%3,walkingEdge});
+    records.push({id:'gorge-gravel-'+records.length,x,z,size,yaw,variant:records.length%3,walkingEdge});
   }
   const material=owner.own(new THREE.MeshStandardMaterial({color:'#9c9e8d',roughness:.9})),meshes:THREE.InstancedMesh[]=[];
-  const color=new THREE.Color();
+  const color=new THREE.Color(),view=createNearStoneView(owner),radii:number[][]=[],exposures:Float32Array[]=[];
   for(let variant=0;variant<3;variant++){
-    const stones=records.filter(p=>p.variant===variant);
     const geometry=owner.geometry(`gorge-deposit-${variant}`,()=>debrisGeometry(variant)),samples=rockContactSamples(geometry);
-    const mesh=owner.own(new THREE.InstancedMesh(geometry,material,stones.length));
-    stones.forEach((p,i)=>{placeFieldRock(dummy,p.x,p.z,p.size,p.yaw,heightAt);
-      if(p.walkingEdge){dummy.scale.y*=.50;dummy.position.y-=p.size*.08;dummy.updateMatrix();}
-      embedRockContact(dummy,samples,heightAt,D.maximumWalkableProtrusion,potentiallyWalkable);
-      mesh.setMatrixAt(i,dummy.matrix);
-      const tone=.5+.5*Math.sin(p.x*1.71+p.z*.83);
-      mesh.setColorAt(i,color.setRGB(.80+.20*tone,.81+.17*tone,.79+.18*tone));});
-    mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);meshes.push(mesh);
+    // Keep the blocks independent of the shallow gravel so the gravel can
+    // leave the main directional map without erasing the gorge silhouette.
+    for(const small of [false,true]){
+      const stones=records.filter(p=>p.variant===variant&&(p.size<=D.small[1])===small);
+      if(!stones.length)continue;
+      const mesh=owner.own(new THREE.InstancedMesh(geometry,material,stones.length));
+      mesh.name=`gorge-deposit-${variant}-${small?'gravel':'blocks'}`;
+      mesh.userData.rockIds=stones.map(p=>p.id);
+      const exposure=new Float32Array(stones.length);
+      stones.forEach((p,i)=>{placeFieldRock(dummy,p.x,p.z,p.size,p.yaw,heightAt);
+        if(p.walkingEdge){dummy.scale.y*=.50;dummy.position.y-=p.size*.08;dummy.updateMatrix();}
+        exposure[i]=embedRockContact(dummy,samples,heightAt,D.maximumWalkableProtrusion,potentiallyWalkable);
+        mesh.setMatrixAt(i,dummy.matrix);
+        const tone=.5+.5*Math.sin(p.x*1.71+p.z*.83);
+        mesh.setColorAt(i,color.setRGB(.80+.20*tone,.81+.17*tone,.79+.18*tone));});
+      mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);meshes.push(mesh);
+      radii.push(stones.map(p=>small?p.size:0));exposures.push(exposure);
+    }
   }
   const atlas=createRockContactAtlas(owner,meshes.map(mesh=>({mesh,heightAt})));
-  for(const mesh of meshes)addRockContactTints(mesh);
-  applyGroundSurface(material,owner,{kind:'stone',contactTexture:atlas.texture});
+  meshes.forEach((mesh,i)=>view.register(mesh,radii[i],exposures[i],atlas.getBinding(mesh),
+    addRockContactTints(mesh,undefined,source=>radii[i][source]>0?exposures[i][source]:undefined)));
+  applyGroundSurface(material,owner,{kind:'stone',contactTexture:atlas.texture,stoneSinkActor:view.sinkActor});
   group.userData={stones:records.length,placement:'shared-gorge-deposition',barStones:records.filter(p=>sampleGorgeLandform(p.x,p.z).bar>.3).length,largestRadius:Math.max(0,...records.map(p=>p.size)),
     maximumWalkableProtrusion:D.maximumWalkableProtrusion,contact:atlas.stats()};
-  return group;
+  return Object.assign(group,{updateView:view.updateView});
 }

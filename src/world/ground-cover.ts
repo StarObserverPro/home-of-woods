@@ -110,7 +110,7 @@ export function groundForestWeight(x:number,z:number){
 }
 export type GroundCoverInput={
   exposedRock?:number;scree?:number;soilPocket?:number;moisture?:number;
-  roadDistance?:number;roadHalfWidth?:number;roadCoverage?:number;forest?:number;
+  roadDistance?:number;roadHalfWidth?:number;roadCoverage?:number;forest?:number;canopy?:number;
 };
 /** Cover identity only: no terrain sampling, mutable trees or rendering dependency. */
 export function groundCoverAt(x:number,z:number,input:GroundCoverInput={}){
@@ -132,5 +132,13 @@ export function groundCoverAt(x:number,z:number,input:GroundCoverInput={}){
   const grassPotential=soil*((.62+.38*patch)*(1-forest)+.18*patch*forest);
   const grass=soil*((.10+.90*smooth(0,.56,patch))*(1-forest)+.18*patch*forest);
   const litter=soil*forest*(.62+.30*(1-patch));
-  return {grass,grassPotential,litter,scree:scree*(1-roadCoverage),roadCoverage,compaction,patch,forest};
+  // Long-lived, world-space habitat signals. The optional local crown mask and
+  // moisture let each map add its own ecology without changing the shared soil,
+  // road and carpet definitions used by its terrain material.
+  const shade=clamp(input.canopy??forest),moisture=clamp(input.moisture??(.22+forest*.35));
+  const openness=1-shade;
+  const fern=soil*shade*(.35+.65*moisture)*(.55+.45*patch);
+  const shrub=soil*(.35+.65*shade)*(.45+.55*moisture);
+  const sunGrass=grassPotential*(.18+.82*openness);
+  return {grass,grassPotential,litter,scree:scree*(1-roadCoverage),roadCoverage,compaction,patch,forest,shade,moisture,openness,fern,shrub,sunGrass};
 }

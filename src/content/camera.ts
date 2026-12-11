@@ -11,6 +11,8 @@ export const OVERLOOK = {
   maxQueuedYaw: Math.PI / 2,
   returnTargetSpeed: 30,
   distanceRate: 30,
+  /** Only an intentional pull back / panorama ascent reveals new terrain. */
+  revealRateScale: .9,
   targetEpsilon: .02,
   maxDelta: .1,
   forecastSeconds: [.1, .25, .5],

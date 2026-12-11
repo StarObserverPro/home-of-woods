@@ -20,6 +20,9 @@ import {createCampOcclusion} from './lighting/camp-occlusion.ts';
 import {createCampShadows} from './lighting/camp-shadows.ts';
 import {createCharacterContactShadows} from './lighting/character-contact-shadows.ts';
 import {createStreamedForest} from './streamed-forest.ts';
+import {FOREST_VIEW} from '../content/forest-detail.ts';
+import {createForestPasses} from './forest-passes.ts';
+import {createTerrainFootprint} from './forest-depth-layers.ts';
 import {createForestViewPlanner} from './forest-view-plan.ts';
 import {createForestCrownLod} from './forest-crown-lod.ts';
 import {createFrameWorkQueue} from './frame-work-queue.ts';
@@ -54,6 +57,7 @@ import {createMerchantWagon} from './merchant-wagon.ts';
 import type {PlacementDraft} from '../domain/furniture-placement.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
 import {createUnderstory} from './understory.js';
+import {createNearDetailShadows} from './lighting/near-detail-shadows.ts';
 import {treeVisual} from '../world/tree-appearance.ts';
 import {CAMP_REGENERATION_STRIPS} from '../content/camp-woodland.ts';
 import {canFellTree} from '../domain/forestry.ts';
@@ -210,7 +214,7 @@ async function buildScene(
   const environmentAudio=createEnvironmentAudio(),audioField=createEnvironmentAudioField(trees),audioForward=new THREE.Vector3();
   onFailure(environmentAudio.dispose);
   let audioPose:EnvironmentAudioPose|null=null;
-  const overlook=createAnchoredOverlook(),forecastCamera=camera.clone();
+  const overlook=createAnchoredOverlook(import.meta.env.DEV&&renderParams.get('revealRate')==='original'?1:OVERLOOK.revealRateScale),forecastCamera=camera.clone();
   const cameraHandoff=createCameraHandoff();
   const cameraForward=new THREE.Vector3();
   const forecastCameras=OVERLOOK.forecastSeconds.map(()=>camera.clone());
@@ -245,7 +249,7 @@ async function buildScene(
   if (entry) await entry.stage('valley');
   // Visual-only forest is replaceable without changing the playable world.
   const requestedForest=renderParams.get('farForest');
-  const forestMode=requestedForest==='trees'?'trees':requestedForest==='impostor'?'impostor':'mass';
+  const forestMode=requestedForest==='trees'?'trees':requestedForest==='impostor'?'impostor':requestedForest==='mass'?'mass':'stands';
   let forestAtlas:ImpostorAtlas|undefined,impostorLoadError:string|null=null;
   if(forestMode==='impostor'){
     try{forestAtlas=await loadImpostorAtlas('/assets/forest-impostors/rainier-conifer-cluster.json');}
@@ -311,21 +315,40 @@ async function buildScene(
   }));
   scene.add(forest.group);
   const understory=createUnderstory(r,trees,forest.selections);scene.add(understory.group);
+  const detailShadows=createNearDetailShadows(r,ground.material[0],[understory.group,scenery.group]);
+  const detailSun=new THREE.Vector3();
   const frameWork=createFrameWorkQueue();
-  const streaming=createStreamedForest(forest,trees,frameWork);
+  const streaming=createStreamedForest(forest,trees,frameWork,understory.chunkKeys);
   onFailure(() => { frameWork.dispose(); streaming.dispose(); });
   const runFrameWork = () => frameWork.run({
     budgetMs: mobile ? FRAME_WORK_BUDGET.compactMs : FRAME_WORK_BUDGET.desktopMs,
     maxSteps: FRAME_WORK_BUDGET.maxSteps,
   });
-  const forestViewPlanner=createForestViewPlanner(forest.sceneryBatches);
+  const forestPasses=createForestPasses(forest,models,r,frameWork,
+    !(import.meta.env.DEV&&auditParams.has('inspect')&&renderParams.get('forestProfiles')==='off'));
+  onFailure(forestPasses.dispose);
+  let restoreUnderstory=false;
+  river.setReflectionHooks({
+    before(){
+      restoreUnderstory=understory.group.visible;understory.group.visible=false;
+      detailShadows.beforeReflection();
+      forestPasses.reflectionHooks.before();
+    },
+    after(){
+      forestPasses.reflectionHooks.after();understory.group.visible=restoreUnderstory;
+      detailShadows.afterReflection();
+    },
+  });
+  const footprint=createTerrainFootprint(horizon.surfaceAt);
+  let navigationFocus=0;
+  const forestViewPlanner=createForestViewPlanner(forestPasses.batches);
   const forestCrownLod=createForestCrownLod(forest.sceneryBatches,
     !(import.meta.env.DEV&&auditParams.has('inspect')&&renderParams.get('forestCrownLod')==='near'));
   onFailure(() => forestCrownLod.dispose());
   let forestViewStats:ReturnType<typeof forestViewPlanner.plan>['stats']|null=null;
   let forestViewReady=true,frameViewRepairs=0;
-  const reflectionPlaneFor = (forecast: readonly THREE.Camera[]) => appearance.reflections &&
-    (river.reflectionVisibleFrom(camera) || forecast.some(next => river.reflectionVisibleFrom(next))) ? WORLD.waterY : undefined;
+  const viewport=()=>({width:host.clientWidth,height:host.clientHeight});
+  const reflectionPlaneFor = () => appearance.reflections&&river.reflectionVisibleFrom(camera,viewport())?WORLD.waterY:undefined;
   if (entry) await entry.stage('camp');
   const props = new Map<string, THREE.Object3D>();
   const tent=createTentExterior(r,{groundAt:tentLocalGround(heightAt,
@@ -652,8 +675,12 @@ async function buildScene(
   function drawOutdoorFrame(pose: OrbitPose = overlook.plan().current) {
     renderer.info.reset();renderer.info.autoReset=false;
     frameAudit?.beginDraw();
-    optics.render(scene,camera,{amount:cameraOwner==='navigation'?overlookAmount(pose):0,
-      focusDistance:camera.position.distanceTo(target),compact:host.clientWidth<600||host.clientHeight<500});
+    forestPasses.beginDraw();
+    try{
+      optics.render(scene,camera,{amount:cameraOwner==='navigation'?overlookAmount(pose):0,
+        focusDistance:cameraOwner==='navigation'&&navigationFocus?navigationFocus:camera.position.distanceTo(target),
+        compact:host.clientWidth<600||host.clientHeight<500});
+    }finally{forestPasses.endDraw();}
     weather.renderLens(renderer);
     frameAudit?.endDraw();
     outsideFrames++;
@@ -739,7 +766,7 @@ async function buildScene(
       entry.progress(1);
       if (renderer.extensions.has('KHR_parallel_shader_compile')) {
         entryShaderStats.parallel = true;
-        if (appearance.reflections && river.reflectionVisibleFrom(camera)) {
+        if (reflectionPlaneFor()!==undefined) {
           await entry.stage('reflectionShaders');
           await warmPrograms(river.reflectionTarget, entry.signal);
         }
@@ -994,7 +1021,7 @@ async function buildScene(
     presentMeal(kind:MealCommitted['kind'],event?:MealCommitted){broom.cancel();const seat=diningReadingSpot().seat;readingFocus=seat;life.presentMeal(kind,event);mealFraming=true;characters.setReading(true,seat);view.inspectScene('meal');yaw=DINING_SEAT.facing-.55;},
     presentBroom(event:BroomUseEvent){view.cancelMeal();readingMode=false;readingFocus=null;life.setReading(false);characters.setReading(false);view.inspectScene(null);return broom.present(event);},
     isBroomPlaying:()=>broom.isPlaying(),cancelBroom:()=>broom.cancel(),
-    resetPresentationHistory(){streaming.reset();view.cancelMeal();life.resetPresentationHistory();broom.resetPresentationHistory();},
+    resetPresentationHistory(){streaming.reset();forestPasses.reset();view.cancelMeal();life.resetPresentationHistory();broom.resetPresentationHistory();},
     isMealPlaying:()=>life.isMealPlaying(),
     cancelMeal(){if(!mealFraming)return;life.cancelMeal();mealFraming=false;if(!readingMode){readingFocus=null;characters.setReading(false);view.inspectScene(null);}},
     ringHousingBell(id:string){housing.ring(id);},
@@ -1123,18 +1150,7 @@ async function buildScene(
       frameAudit?.mark('actorsAndCamp');
       const previousNavigationPose=overlook.plan().current;
       navigationTarget(previousNavigationPose,followTarget);
-      if(overlook.plan().mode==='overlook'&&overlook.pending()&&!scenePreset&&!inspecting){
-        // Recheck new input before advancing, including the first high-view
-        // frame. Continuous drag can proceed whenever its next views are ready.
-        sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
-        const forecast = view.getCameraPlan().forecastCameras;
-        const upcoming=forestViewPlanner.plan({camera,state,forecastCameras:forecast,
-          shadowCamera:sun.shadow.camera,mirrorY:reflectionPlaneFor(forecast),guard:5,
-          viewport:{width:host.clientWidth,height:host.clientHeight}});
-        streaming.requestView(upcoming.wantedIDs);
-        // The solid horizon already exists: keep aerial turns at the requested rate.
-        overlook.setAdvanceScale(1);
-      }
+      // Commit one plan from the final camera. Forecasts never move this frame's eye.
       const wasReturning=overlook.plan().mode==='returning';
       overlook.update(presentationDt,followTarget);
       let cameraPlan=overlook.plan();
@@ -1239,7 +1255,7 @@ async function buildScene(
       frameAudit?.mark('cameraAndEnvironment');
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
       frameAudit?.mark('matrixWorld');
-      river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera);
+      river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera,viewport());
       const selected = state.selected
         ? ((state.selected===RIDGE_NEIGHBOUR.id?neighbour.point():null) ?? (state.selected===CREEK_BRIDGE.id?CREEK_BRIDGE.stand:null) ?? broom.point(state.selected) ?? housing.point(state.selected) ?? hauling.point(state.selected) ?? woodcraft.point(state.selected) ?? workshop.point(state.selected) ?? (state.selected===CAMP_VISITOR.id?CAMP_VISITOR:null) ?? gatheringRegistry.sources.get(state.selected) ?? treeById.get(state.selected) ??
           (state.selected === "cabin"
@@ -1272,19 +1288,24 @@ async function buildScene(
       // Shadow cameras are normally refreshed by Three during the draw. The
       // visibility plan must consume this frame's sun and target instead.
       sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
-      const forecast = view.getCameraPlan().forecastCameras, mirrorY = reflectionPlaneFor(forecast);
+      const forecast = (cameraPlan.pending||followTargetPending||state.player.moving)?view.getCameraPlan().forecastCameras:[], mirrorY = reflectionPlaneFor();
       const forestView=forestViewPlanner.plan({camera,state,forecastCameras:forecast,
-        shadowCamera:sun.shadow.camera,mirrorY,guard:5,
-        viewport:{width:host.clientWidth,height:host.clientHeight}});
-      streaming.requestView(forestView.wantedIDs);
-      frameViewRepairs=streaming.ensureCurrentView(forestView.currentIDs);
+        shadowCamera:sun.shadow.camera,mirrorY,mirrorBounds:river.reflectionBounds(),terrainOccluded:river.terrainOccluded,
+        forecastGuard:FOREST_VIEW.forecastGuard,viewport:viewport()});
+      const subject=state.selected?(forest.selections.get(state.selected)??props.get(state.selected)):undefined;
+      navigationFocus=cameraOwner==='navigation'?footprint.update(camera,target,subject,presentationDt):0;
+      const colorIDs=forestPasses.update(forestView,state,presentationDt,mobile);
+      scenery.updateView(camera,host.clientHeight,state.player);
+      streaming.submitColor(colorIDs);
+      frameViewRepairs=streaming.ensureCurrentView(colorIDs);
       const crownLodChanged=forestCrownLod.update(forestView);
-      forestViewReady=streaming.isViewReady(forestView.wantedIDs);
+      forestViewReady=streaming.isViewReady(colorIDs);
       // Keep readiness in diagnostics; do not stall the camera for fine scenic trees.
       overlook.setAdvanceScale(1);
       forestViewStats=forestView.stats;
       understory.update(state,streaming.activeChunks,streaming.residencyRevision,
-        {camera,forecastCameras:forecast,shadowCamera:sun.shadow.camera,mirrorY});
+        {camera,viewport:viewport(),shadowCamera:sun.shadow.camera});
+      detailShadows.update(state.player,detailSun.subVectors(sun.position,sun.target.position).normalize());
       frameAudit?.mark('forestViewAndUnderstory');
       localOcclusion.update(state,dt,camera,sky.night);
       localOcclusion.updateCamera(camera,host.clientHeight);
@@ -1311,7 +1332,7 @@ async function buildScene(
       const {cookingSteam,grillFood}=campExteriors.stats();
       return {
         life:life.stats(),broom:broom.stats(),housing:housing.stats(),woodcraft:woodcraft.stats(),workshop:workshop.stats(),understory:understory.stats(),treeShapes:trees.reduce((counts,t)=>{const name=treeVisual(t).name;counts[name]=(counts[name]??0)+1;return counts;},{} as Record<string,number>),appearance:{...appearance},scenePreset,camp:camp.stats(),terrain:ground.geometry.userData,shaderErrors,
-        cookingSteam,grillFood,rocks:scenery.rocks(),
+        cookingSteam,grillFood,rocks:scenery.rocks(),roadStones:scenery.road.stats(),detailShadows:detailShadows.stats(),
         resources: r.stats(),
         entryWarmup:{...entryShaderStats,models:models.loadStats()},
         navigationFeedback:navigationFeedback.stats(),
@@ -1338,7 +1359,8 @@ async function buildScene(
         hauling:hauling.stats(),
         streaming:streaming.stats(),
         frameWork:frameWork.stats(),
-        forestView:{...forestViewStats,crownLod:forestCrownLod.stats(),ready:forestViewReady,frameRepairs:frameViewRepairs},
+        forestView:{...forestViewStats,footprint:cameraOwner==='navigation'?footprint.stats():null,
+          passes:forestPasses.stats(),crownLod:forestCrownLod.stats(),ready:forestViewReady,frameRepairs:frameViewRepairs},
         regeneration:{totalTreeSites:trees.length,small:smallTrees.length,applications:applicationTrees.length,
           standing:applicationTrees.filter(tree=>lastState?.forestry.slots[tree.id]?.status==='standing').length,strips:regenerationStrips},
         gatheringHits: gathering.hits.size,
@@ -1391,7 +1413,7 @@ async function buildScene(
       broom.dispose();
       life.dispose();
       forestry.dispose();
-      forestCrownLod.dispose();streaming.dispose();bridge.dispose();
+      river.setReflectionHooks();forestPasses.dispose();forestCrownLod.dispose();streaming.dispose();bridge.dispose();
       characters.dispose();
       neighbour.dispose();
       villagers.dispose();

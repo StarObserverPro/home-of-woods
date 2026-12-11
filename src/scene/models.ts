@@ -17,6 +17,7 @@ import {barkUV,createBarkSurface,configureForestBark} from './bark-surface.ts';
 import {treeVisual} from '../world/tree-appearance.ts';
 import {usesActionTree} from '../world/tree-dimensions.ts';
 import {makeCampTreeShape} from './camp-tree-shape.ts';
+import {dressCampCrowns} from './camp-crown-volume.ts';
 import type { EntryWarmup } from '../app/entry-warmup.ts';
 import {loadLocalCharacter} from './local-character-model.ts';
 import {applyCharacterSurfaces} from './character-surfaces.ts';
@@ -37,7 +38,8 @@ export class Models {
   sourceForTree(tree:Tree,distant=false){
     const visual=treeVisual(tree),key=`${visual.key}-${distant}`;let source=this.shapeTemplates.get(key);
     if (!source) {
-      source = tree.woodland ? makeCampTreeShape(tree.woodland,visual.seed,distant) : makeTree(visual.species,visual.seed,distant?1:2);
+      source = tree.woodland ? makeCampTreeShape(tree.woodland,visual.seed,distant) :
+        dressCampCrowns(makeTree(visual.species,visual.seed,distant?1:2),visual.species,visual.seed);
       source.traverse(o => {
         if (!(o instanceof THREE.Mesh)) return;
         this.r.own(o.geometry);

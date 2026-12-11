@@ -52,7 +52,7 @@ export function createCampShadows({resources,renderer,sun,scene,models,forest,gr
   let clock=Infinity,bindClock=Infinity,sourceKey='',lifecycleKey='',disposed=false;
   function bindTree(root:THREE.Object3D){
     root.traverse(object=>{
-      if(!(object instanceof THREE.Mesh))return;
+      if(!(object instanceof THREE.Mesh)||object.userData.forestColorOnly)return;
       shadows.configureTreeDepth(object,object.geometry.hasAttribute('shadowSolidWeight')?'solid-weight':
         /crown|tier|leaf/i.test(object.name)?'crown':'tree-solid');
     });

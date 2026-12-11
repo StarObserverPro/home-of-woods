@@ -200,7 +200,8 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
       const bands=overlookFocusBands(lastFocus);
       uniforms.focusBand.value.set(bands.nearFull,bands.nearSharp,bands.farSharp,bands.farFull);
       uniforms.nearClip.value=camera.near;uniforms.farClip.value=camera.far;uniforms.amount.value=lastAmount;
-      uniforms.radiusPx.value.set(frame.compact?O.compactNearRadiusPx:O.nearRadiusPx,frame.compact?O.compactFarRadiusPx:O.farRadiusPx);
+      uniforms.radiusPx.value.set(frame.compact?O.compactNearRadiusPx:O.nearRadiusPx,frame.compact?O.compactFarRadiusPx:O.farRadiusPx)
+        .multiplyScalar(renderer.getPixelRatio());
       uniforms.debugMode.value=debugMode==='depth'?1:debugMode==='coc'?2:0;
       const previousTarget=renderer.getRenderTarget(),previousAutoClear=renderer.autoClear,previousScissorTest=renderer.getScissorTest();
       renderer.getViewport(savedViewport);renderer.getScissor(savedScissor);

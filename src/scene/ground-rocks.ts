@@ -33,13 +33,17 @@ export function rockContactSamples(geometry:THREE.BufferGeometry){
   return [...unique.values()];
 }
 
-/** Only small surface relief may overlap walkable ground without its own collider. */
+/** Cap walkable relief and return the highest exposed point above the local
+ * ground after seating. All samples share the same downward correction. */
 export function embedRockContact(object:THREE.Object3D,samples:readonly THREE.Vector3[],heightAt:(x:number,z:number)=>number,
   maximumProtrusion:number,eligible:(x:number,z:number)=>boolean=()=>true){
-  let excess=0;const point=new THREE.Vector3();
+  let excess=0,highest=0;const point=new THREE.Vector3();
   for(const sample of samples){
     point.copy(sample).applyMatrix4(object.matrix);
-    if(eligible(point.x,point.z))excess=Math.max(excess,point.y-heightAt(point.x,point.z)-maximumProtrusion);
+    const height=point.y-heightAt(point.x,point.z);
+    highest=Math.max(highest,height);
+    if(eligible(point.x,point.z))excess=Math.max(excess,height-maximumProtrusion);
   }
   if(excess>0){object.position.y-=excess;object.updateMatrix();}
+  return Math.max(0,highest-excess);
 }

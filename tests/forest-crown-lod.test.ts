@@ -100,7 +100,7 @@ test('whole-batch hysteresis preserves exact instances, does not churn on idle f
   assert.equal(controller.stats().batches,0);assert.equal(controller.stats().geometryCapacityTriangles,0);assert.equal(controller.update(demand(batch.mesh,0)),false);
 });
 
-test('the union of actual, forecast and reflected tree sizes controls the batch while shadow-only demand keeps exact wood',t=>{
+test('only the direct view controls crown detail while reflection and shadow remain independent',t=>{
   const geometry=new THREE.SphereGeometry(1,8,6),coarse=geometry.clone();coarse.translate(1,0,0);
   const material=new THREE.MeshStandardMaterial(),mesh=new THREE.InstancedMesh(geometry,material,1);
   geometry.computeBoundingSphere();coarse.computeBoundingSphere();
@@ -111,10 +111,12 @@ test('the union of actual, forecast and reflected tree sizes controls the batch 
   const y=heightAt(tree.x,tree.z);view.position.set(0,y,50);view.lookAt(0,y,-10);view.updateMatrixWorld();
   const baseline=planner.plan({camera:view,viewport,guard:0}),future=view.clone();future.position.z=0;future.lookAt(0,y,-10);future.updateMatrixWorld();
   const forecast=planner.plan({camera:view,forecastCameras:[future],viewport,guard:0});
-  assert.ok(forecast.crownDemand.get(mesh)!.maxProjectedPixels>baseline.crownDemand.get(mesh)!.maxProjectedPixels);
+  assert.equal(forecast.crownDemand.get(mesh)!.maxProjectedPixels,baseline.crownDemand.get(mesh)!.maxProjectedPixels);
+  assert.ok(planner.plan({camera:future,viewport,guard:0}).crownDemand.get(mesh)!.maxProjectedPixels>baseline.crownDemand.get(mesh)!.maxProjectedPixels);
   view.position.set(0,0,0);view.lookAt(0,-y,-10);view.updateMatrixWorld();
   const reflected=planner.plan({camera:view,mirrorY:0,viewport,guard:0});assert.ok(reflected.currentIDs.has(tree.id));
-  assert.ok(reflected.crownDemand.get(mesh)!.maxProjectedPixels>0,'the reflection alone retains detail demand');
+  assert.ok(reflected.reflectionIDs.has(tree.id));assert.ok(!reflected.directIDs.has(tree.id));
+  assert.equal(reflected.crownDemand.get(mesh)!.maxProjectedPixels,0,'the mirror uses its own profile');
   const shadow=new THREE.OrthographicCamera(-5,5,5,-5,.1,100);shadow.position.set(0,y+30,-10);shadow.lookAt(0,y,-10);shadow.updateMatrixWorld();
   view.position.set(0,y,0);view.lookAt(0,y,1);view.updateMatrixWorld();
   const shadowOnly=planner.plan({camera:view,shadowCamera:shadow,viewport,guard:0});

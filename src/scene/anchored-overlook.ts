@@ -18,19 +18,20 @@ const defaults=():OrbitPose=>({yaw:CAMERA.yaw,elevation:CAMERA.elevation,zoom:CA
 const elevated=(pose:OrbitPose)=>pose.distance>=OVERLOOK.distance&&pose.zoom<OVERLOOK.enterZoom;
 type RigStep={current:OrbitPose;desired:OrbitPose;mode:OverlookMode;anchor:CameraPoint|null};
 
-function advance(rig:RigStep,step:number,followTarget:CameraPoint,advanceScale:number){
+function advance(rig:RigStep,step:number,followTarget:CameraPoint,advanceScale:number,revealRate:number){
   const {current,desired}=rig;
   const returning=rig.mode==='returning';
   const yawScale=rig.mode==='overlook'?advanceScale:1;
   const yawDelta=angle(desired.yaw-current.yaw),yawStep=OVERLOOK.yawRate*step*yawScale;
   if(yawStep>0)current.yaw=Math.abs(yawDelta)<=yawStep?desired.yaw:angle(current.yaw+clamp(yawDelta,-yawStep,yawStep));
   // Readiness throttles aerial turns and expansion. Return/reset can recover.
-  const elevationScale=returning||desired.elevation<=current.elevation?1:advanceScale;
-  const zoomScale=returning||desired.zoom>=current.zoom?1:advanceScale;
+  const opening=advanceScale*revealRate;
+  const elevationScale=returning||desired.elevation<=current.elevation?1:rig.mode==='overlook'?opening:advanceScale;
+  const zoomScale=returning||desired.zoom>=current.zoom?1:opening;
   current.elevation=approach(current.elevation,desired.elevation,OVERLOOK.elevationRate*step*elevationScale);
   const logZoomDelta=Math.log(desired.zoom/current.zoom),zoomStep=OVERLOOK.logZoomRate*step*zoomScale;
   current.zoom=Math.abs(logZoomDelta)<=zoomStep?desired.zoom:current.zoom*Math.exp(clamp(logZoomDelta,-zoomStep,zoomStep));
-  const distanceScale=returning||desired.distance<=current.distance?1:advanceScale;
+  const distanceScale=returning||desired.distance<=current.distance||desired.distance<=CAMERA.distance?1:opening;
   current.distance=approach(current.distance,desired.distance,OVERLOOK.distanceRate*step*distanceScale);
   if(rig.mode==='overlook'&&!elevated(desired)&&Math.abs(current.distance-desired.distance)<1e-8)rig.mode='returning';
   if(rig.mode==='returning'&&rig.anchor){
@@ -45,7 +46,7 @@ function advance(rig:RigStep,step:number,followTarget:CameraPoint,advanceScale:n
 }
 
 /** A bounded orbit, never a free camera. It owns no world or renderer state. */
-export function createAnchoredOverlook(){
+export function createAnchoredOverlook(revealRate:number=OVERLOOK.revealRateScale){
   const current=defaults(),desired=defaults();
   let mode:OverlookMode='follow',anchor:CameraPoint|null=null,borrower:CameraBorrower=null;
   let returnTarget:CameraPoint={x:0,y:0,z:0};
@@ -53,7 +54,7 @@ export function createAnchoredOverlook(){
   // The same scale crosses into the ordinary navigation lens beyond 110,
   // so reversing a wheel/pinch gesture can come all the way back in again.
   let manualFollow:{zoom:number;radius:number}|null={zoom:CAMERA.zoom,radius:CAMERA.distance};
-  let advanceScale=1;
+  let advanceScale=1,manualExpansion=false;
   const beginOverlook=(observedTarget:CameraPoint)=>{
     // Pitch is ordinary looking, never a request to fly out or suspend walking.
     // Only a deliberate zoom into the panorama anchors the observation center.
@@ -75,11 +76,11 @@ export function createAnchoredOverlook(){
       // Following a nearby actor can resume immediately. An aerial return
       // remains a separate, explicitly requested operation.
       anchor=null;mode='follow';returnTarget=subjectFocus(observedTarget,pose);
-      manualFollow={zoom:pose.zoom,radius:pose.distance};
+      manualFollow={zoom:pose.zoom,radius:pose.distance};manualExpansion=false;
     },
     releaseFocus(pose:OrbitPose,observedTarget:CameraPoint){
       if(borrower)return;
-      manualFollow=null;
+      manualFollow=null;manualExpansion=false;
       Object.assign(current,pose);Object.assign(desired,pose,{distance:OVERLOOK.distance*navigationDollyScale(pose.zoom)});
       anchor=subjectFocus(observedTarget,pose);mode='overlook';
     },
@@ -93,6 +94,7 @@ export function createAnchoredOverlook(){
     },
     zoomBy(factor:number,observedTarget:CameraPoint){
       if(borrower||!Number.isFinite(factor)||factor<=0||factor===1)return;
+      manualExpansion=factor<1;
       if(manualFollow){
         manualFollow.radius=clamp(manualFollow.radius/factor,OVERLOOK.minManualDistance,
           OVERLOOK.distance*manualFollow.zoom/CAMERA.minZoom);
@@ -119,6 +121,7 @@ export function createAnchoredOverlook(){
       return groundReady();
     },
     reset(){
+      manualExpansion=false;
       manualFollow={zoom:CAMERA.zoom,radius:CAMERA.distance};
       Object.assign(desired,defaults());
       if(anchor)mode='returning';
@@ -131,7 +134,7 @@ export function createAnchoredOverlook(){
       returnTarget=subjectFocus(followTarget,current);
       if(borrower)return;
       const step=clamp(Number.isFinite(dt)?dt:0,0,OVERLOOK.maxDelta);
-      const next={current,desired,mode,anchor};advance(next,step,returnTarget,advanceScale);
+      const next={current,desired,mode,anchor};advance(next,step,returnTarget,advanceScale,manualExpansion?revealRate:1);
       mode=next.mode;anchor=next.anchor;
     },
     forecast(seconds:number,observedTarget:CameraPoint,followFor:(pose:OrbitPose)=>CameraPoint){
@@ -141,7 +144,7 @@ export function createAnchoredOverlook(){
       while(!borrower&&remaining>1e-8){
         const previousFrame={elevation:next.current.elevation,distance:next.current.distance};
         const step=Math.min(1/60,remaining),follow=followFor(next.current),focus=subjectFocus(follow,next.current),wasReturning=next.mode==='returning';
-        advance(next,step,focus,1);
+        advance(next,step,focus,1,manualExpansion?revealRate:1);
         if(wasReturning&&next.mode==='follow')target=copyPoint(follow);
         if(next.anchor)target=opticalTarget(next.anchor,next.current);
         else{
@@ -156,7 +159,7 @@ export function createAnchoredOverlook(){
     pending,
     plan(){
       return {
-        mode,borrower,advanceScale,manualFollow:!!manualFollow,groundReady:groundReady(),pending:pending(),
+        mode,borrower,advanceScale,revealRate,manualFollow:!!manualFollow,groundReady:groundReady(),pending:pending(),
         current:{...current},desired:{...desired},
         anchor:anchor?copyPoint(anchor):null,
         destination:anchor?copyPoint(mode==='returning'?returnTarget:anchor):null,

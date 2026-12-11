@@ -26,6 +26,18 @@ test('living carpet, litter, road coverage and deposits retain their own semanti
   assert.equal(groundCoverPatch(12,18),groundCoverPatch(12,18));
 });
 
+test('shade and moisture select understory while road and rock remove the same habitat',()=>{
+  const base={forest:.8,roadCoverage:0,moisture:.8};
+  const closed=groundCoverAt(12,18,{...base,canopy:.9}),open=groundCoverAt(12,18,{...base,canopy:.1});
+  const dry=groundCoverAt(12,18,{...base,canopy:.9,moisture:.05});
+  assert.ok(closed.fern>open.fern&&closed.fern>dry.fern);
+  assert.ok(open.sunGrass>closed.sunGrass);
+  const road=groundCoverAt(12,18,{...base,canopy:.9,roadCoverage:1});
+  const rock=groundCoverAt(12,18,{...base,canopy:.9,soilPocket:0});
+  assert.equal(road.fern+road.shrub+road.sunGrass,0);
+  assert.equal(rock.fern+rock.shrub+rock.sunGrass,0);
+});
+
 test('the shared colony field opens broad sparse soil pockets between dense turf',()=>{
   let sparse=0,dense=0,joined=0,total=0;
   for(let z=-100;z<=100;z+=2)for(let x=-100;x<=100;x+=2){

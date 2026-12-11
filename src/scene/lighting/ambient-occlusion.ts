@@ -133,9 +133,11 @@ export function createAmbientOcclusion(resources:Resources){
           float howPreset=${C.distantUnderside}*(1.-smoothstep(-.3,.65,howWN.y));
           float howOccluded=max(max(howBroad,howDetail*howNear),max(howCanopyAO(vHowAOPosition),howPreset));
           float howContact=howCharacterContact(vHowAOPosition,howWN);
+          #ifdef HOW_NEAR_DETAIL
+            howContact=max(howContact,howNearShade.r);
+          #endif
           float howAmbient=max(${C.minimumAmbient},1.-howOccluded*mix(1.,.72,howAONight));
-          // The small sole contacts are the only layered term: retain an anchor in dense canopy,
-          // limit it to remaining indirect light, and never cross the existing ambient floor.
+          // Overlapping near contacts share one term and the same ambient floor.
           howAmbient=max(${C.minimumAmbient},howAmbient*(1.-howContact*mix(1.,.72,howAONight)));
           reflectedLight.indirectDiffuse*=howAmbient;
           reflectedLight.indirectSpecular*=sqrt(howAmbient);

@@ -9,6 +9,7 @@ import {rockContactSamples} from './ground-rocks.ts';
 import {applyGroundSurface} from './ground-surface.ts';
 import {createRockContactAtlas} from './rock-contact.ts';
 import {addRockContactTints} from './rock-contact-surface.ts';
+import {createNearStoneView} from './near-stone-view.ts';
 import type {RockContactCoverSampler} from './rock-contact-surface.ts';
 import type {RockKind, RockQuality} from './rock-geometry.ts';
 import type {Resources} from './resources.ts';
@@ -117,7 +118,7 @@ export function seatTerrainRock(target: THREE.Object3D, geometry: THREE.BufferGe
     capped: p.maxExposure !== undefined, colliderRadius: p.colliderRadius ?? null};
 }
 
-/** Shared immutable batches. Quality is chosen by physical size/region, never by a popping per-frame switch. */
+/** Shape quality belongs to the fixed roster, independent of near-detail visibility. */
 export function createTerrainRockBatches(r: Resources, placements: readonly RockPlacement[], sample: HeightSampler,
   {name = 'terrain-aware-rocks', distant = false, debug = rockDebugMode(), seed = ROCK_SCATTER.seed, outerRiver = false,
     palette = ROCK_SCATTER.palette, contactCover, waterLevel, waterSlope, horizon = false}: {
@@ -132,7 +133,7 @@ export function createTerrainRockBatches(r: Resources, placements: readonly Rock
     batches.get(key)!.items.push(p);
   }
   const materials = new Map<RockKind, THREE.Material>(), dummy = new THREE.Object3D(), color = new THREE.Color();
-  const meshes:THREE.InstancedMesh[]=[];
+  const meshes:THREE.InstancedMesh[]=[],detailRadii:number[][]=[],exposures:Float32Array[]=[],view=createNearStoneView(r);
   const grounding: ReturnType<typeof seatTerrainRock>[] = [];
   const roles: Record<string, number> = {}, byKind: Record<string, number> = {};
   let triangles = 0;
@@ -147,21 +148,31 @@ export function createTerrainRockBatches(r: Resources, placements: readonly Rock
     }
     const mesh = r.own(new THREE.InstancedMesh(geometry, materials.get(batch.kind)!, batch.items.length));
     mesh.name = `${name}:${key}`;
+    const radii:number[]=[],exposure=new Float32Array(batch.items.length);
     batch.items.forEach((p, i) => {
-      grounding.push(seatTerrainRock(dummy, geometry, p, sample)); mesh.setMatrixAt(i, dummy.matrix);
+      const seated=seatTerrainRock(dummy,geometry,p,sample);
+      grounding.push(seated);mesh.setMatrixAt(i,dummy.matrix);
+      // Woodland scatter also labels its decorative stones as boulders.
+      // A genuine collision radius or a bank silhouette always takes priority.
+      const small=!distant&&!horizon&&!outerRiver&&p.colliderRadius===undefined
+        &&(p.role!=='bank'||batch.quality==='far')&&p.radius<=.46&&seated.maxExposure<=ROCK_SCATTER.insetHeight;
+      radii.push(small?p.radius:0);
+      exposure[i]=Math.max(0,seated.maxExposure);
       mesh.setColorAt(i, color.setScalar(debug === 'final' || debug === 'wireframe' ? p.tint : 1));
       roles[p.role] = (roles[p.role] ?? 0) + 1; byKind[p.kind] = (byKind[p.kind] ?? 0) + 1;
     });
     mesh.userData.rockIds = batch.items.map(p => p.id);
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingBox(); mesh.computeBoundingSphere();
     triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3 * mesh.count;
-    group.add(mesh);meshes.push(mesh);
+    group.add(mesh);meshes.push(mesh);detailRadii.push(radii);exposures.push(exposure);
   }
   const surfaced=debug==='final'||debug==='wireframe';
   const contact=surfaced&&!distant&&meshes.length?createRockContactAtlas(r,meshes.map(mesh=>({mesh,heightAt:sample}))):null;
-  if(contact)for(const mesh of meshes)addRockContactTints(mesh,contactCover);
+  meshes.forEach((mesh,i)=>view.register(mesh,detailRadii[i],exposures[i],contact?.getBinding(mesh),
+    contact?addRockContactTints(mesh,contactCover,source=>detailRadii[i][source]>0?exposures[i][source]:undefined):undefined));
   if(surfaced)for(const material of materials.values())if(material instanceof THREE.MeshStandardMaterial)
-    applyGroundSurface(material,r,{kind:'stone',outerRiver,waterLevel,waterSlope,contactTexture:contact?.texture});
+    applyGroundSurface(material,r,{kind:'stone',outerRiver,waterLevel,waterSlope,contactTexture:contact?.texture,
+      stoneSinkActor:detailRadii.some(radii=>radii.some(radius=>radius>0))?view.sinkActor:undefined});
   const stats = {seed, instances: placements.length, batches: batches.size, triangles, byKind, roles, debugMode: debug,
     contact:contact?.stats()??null,
     maxInsetExposure: Math.max(0, ...grounding.filter(p => p.capped).map(p => p.maxExposure)),
@@ -169,7 +180,7 @@ export function createTerrainRockBatches(r: Resources, placements: readonly Rock
     maximumFootprintOverrun: Math.max(0, ...grounding.filter(p => p.colliderRadius !== null).map(p => p.footprint - p.colliderRadius!)),
   };
   group.userData.rocks = stats;
-  return {group, stats: () => stats, placements, grounding};
+  return {group, stats: () => stats, placements, grounding,updateView:view.updateView};
 }
 
 export function createCampRocks(r: Resources, trees: readonly Tree[] = []) {

@@ -33,7 +33,8 @@ export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree
   material.customProgramCacheKey=()=> `${groundKey}:continuous-horizon-ground-r3`;
   paintSceneryTrails(material);
   const apron=new THREE.Mesh(geometry,material);apron.name='continuous-exterior-apron';apron.receiveShadow=true;
-  const sample=createTerrainSampler([ground,geometry]),forest=createOuterForest(r,sample,trees,{mode:visual,atlas});
+  const sample=createTerrainSampler([ground,geometry]),params=new URLSearchParams(globalThis.location?.search);
+  const forest=createOuterForest(r,sample,trees,{mode:visual,atlas,coverageDebug:params.has('inspect')&&params.get('standDebug')==='coverage'});
   const rocks=createRocks(r,sample),portals=portalProps(r,sample);
   group.add(apron,forest,rocks,portals);
   // Creek owns presentation of every segment and shares its reflection/lighting uniforms.
@@ -41,9 +42,17 @@ export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree
   let disposed=false;
   return {group,groundGeometry:geometry,riverExtensions,canopySeeds:forest.userData.canopySeeds as CanopySeed[],surfaceAt:sample,
     stats(){
-      const measure=(root:THREE.Object3D)=>{let meshes=0,triangles=0;root.traverse(object=>{if(object instanceof THREE.Mesh){meshes++;triangles+=(object.geometry.index?.count??object.geometry.getAttribute('position').count)/3*(object instanceof THREE.InstancedMesh?object.count:1);}});return {meshes,triangles};};
+      const measure=(root:THREE.Object3D)=>{let meshes=0,triangles=0;root.traverse(object=>{if(object instanceof THREE.Mesh){meshes++;triangles+=object.userData.stand?.richTriangles??(object.geometry.index?.count??object.geometry.getAttribute('position').count)/3*(object instanceof THREE.InstancedMesh?object.count:1);}});return {meshes,triangles};};
       const {meshes,triangles}=measure(group),components={apron:measure(apron),forest:measure(forest),rocks:measure(rocks),portals:measure(portals)};
       const {canopySeeds:_,...forestSummary}=forest.userData;
+      if(forestSummary.stands){
+        const lod={changes:0,detailedSubmissions:0,cheapSubmissions:0};
+        for(const mesh of forest.children){
+          const s=mesh.userData.stand?.lod;if(!s)continue;
+          lod.changes+=s.changes;lod.detailedSubmissions+=s.detailedSubmissions;lod.cheapSubmissions+=s.cheapSubmissions;
+        }
+        forestSummary.stands={...forestSummary.stands,lod};
+      }
       return {meshes,triangles,components,forest:forestSummary,seam:{...geometry.userData},riverExtensions:riverExtensions.length,disposed};
     },
     dispose(){if(disposed)return;disposed=true;group.removeFromParent();group.clear();},

@@ -76,26 +76,47 @@ export function clayFernRachis(){
  const geometry=g.finish();geometry.userData.clayPlant={part:'fern-rachis',closed:true};return geometry;
 }
 
-/** Six plump blades share a planted root; 72 triangles replace the old 70. */
+/** Each folded leaf rises from its own small triangle of roots. Two sections
+ * carry the crease around the bend and taper into a single curved tip. */
 export function clayGrassTuft(){
- const g=new ClayGeometry(),dark=new T.Color('#657b44'),light=new T.Color('#9fae6b');
- for(let blade=0;blade<6;blade++){
-  const angle=blade*2.399,height=.29+(blade%3)*.045,lean=.14+(blade%3)*.04;
-  const direction=new T.Vector3(Math.cos(angle),0,Math.sin(angle));
-  const side=new T.Vector3(-Math.sin(angle),0,Math.cos(angle));
-  const normal=direction.clone().multiplyScalar(-1).add(new T.Vector3(0,.34,0)).normalize();
-  const width=.033+(blade%3)*.005;
-  const at=(t,s,lift)=>direction.clone().multiplyScalar(lean*t*t).addScaledVector(side,width*s)
-   .add(new T.Vector3(0,height*(t-.10*t*t),0)).addScaledVector(normal,lift);
-  const rim=[[0,0],[.29,.92],[.72,.63],[1,0],[.71,-.62],[.28,-.87]];
-  const ids=rim.map(([t,s])=>g.point(at(t,s,0),dark.clone().lerp(light,t*.80)));
-  const top=g.point(at(.50,0,.012),dark.clone().lerp(light,.45));
-  const bottom=g.point(at(.50,0,-.009),dark.clone().lerp(light,.31));
-  for(let i=0;i<ids.length;i++){
-   const next=(i+1)%ids.length;g.triangle(top,ids[i],ids[next]);g.triangle(bottom,ids[next],ids[i]);
+ const g=new ClayGeometry(),dark=new T.Color('#586a32'),light=new T.Color('#b3c86c');
+ const heights=[.37,.54,.44,.61,.32,.48,.56,.40],shadowBlades=[];
+ for(let blade=0;blade<heights.length;blade++){
+  const angle=blade*2.399,height=heights[blade],lean=[.16,.12,.20,.13,.17,.14,.10,.19][blade];
+  const direction=new T.Vector3(Math.cos(angle),0,Math.sin(angle)),side=new T.Vector3(-direction.z,0,direction.x);
+  const base=direction.clone().multiplyScalar([.115,.05,.071,.01,.094,.102,.056,.038][blade]);
+  const width=.018+(blade%3)*.005,drift=.032*Math.sin(blade*3.9);
+  const root=dark.clone().offsetHSL((blade%3-1)*.018,0,(blade%2)*.024);
+  const top=light.clone().offsetHSL((blade%3-1)*.022,0,(blade%2)*.036);
+  const section=(h,forward,lateral,span,brightness)=>{
+   const center=base.clone().addScaledVector(direction,forward).addScaledVector(side,lateral);center.y=h;
+   return [[-1,-.35],[1,-.35],[.09,1]].map(([a,b])=>g.point(
+    center.clone().addScaledVector(side,span*a).addScaledVector(direction,span*.36*b),
+    root.clone().lerp(top,brightness).multiplyScalar(b===1?1.07:.96)));
+  };
+  const foot=section(0,0,0,width*.78,0),fold=section(height*.58,lean*.19,drift*.25,width,.48);
+  const end=base.clone().addScaledVector(direction,lean).addScaledVector(side,drift);end.y=height;
+  const tip=g.point(end,top);
+  // The ground projector shares these centre lines with the folded leaves.
+  shadowBlades.push({base,fold:base.clone().addScaledVector(direction,lean*.19).addScaledVector(side,drift*.25).setY(height*.58),tip:end,width});
+  g.triangle(foot[2],foot[1],foot[0]);
+  for(let i=0;i<3;i++){
+   const j=(i+1)%3;
+   g.triangle(foot[i],foot[j],fold[j]);g.triangle(foot[i],fold[j],fold[i]);
+   g.triangle(fold[i],fold[j],tip);
   }
  }
- const geometry=g.finish();geometry.userData.clayPlant={part:'grass',blades:6,closed:true,rootHeight:0};return geometry;
+ const geometry=g.finish();
+ geometry.userData.clayPlant={part:'grass',blades:heights.length,closed:true,rootHeight:0};
+ geometry.userData.shadowBlades=shadowBlades;
+ return geometry;
+}
+
+/** Stable patch-level tint: sun yellow-green, deep green and muted grey-green. */
+export function clayGrassColorAt(x,z,patch=0.5){
+ const palette=[[1.26,1.01,.61],[.91,1.08,.76],[.70,.86,.71],[.68,.88,1.02],[1.11,1.09,.77]];
+ const n=Math.floor((.5+.5*Math.sin(x*.24+z*.36+Math.sin(x*.63-z*.17)))*palette.length)%palette.length;
+ return new T.Color().setRGB(...palette[n]).multiplyScalar(.91+patch*.12);
 }
 
 /** Authored growth postures share their topology and buried root ring. */

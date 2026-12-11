@@ -40,8 +40,8 @@ test('input floods and long frames cannot outrun the authored angular and logari
   rig.update(5,home);
   const after=rig.plan().current;
   close(after.yaw-before.yaw,OVERLOOK.yawRate*OVERLOOK.maxDelta);
-  close(after.elevation-before.elevation,OVERLOOK.elevationRate*OVERLOOK.maxDelta);
-  close(Math.log(before.zoom/after.zoom),OVERLOOK.logZoomRate*OVERLOOK.maxDelta);
+  close(after.elevation-before.elevation,OVERLOOK.elevationRate*OVERLOOK.revealRateScale*OVERLOOK.maxDelta);
+  close(Math.log(before.zoom/after.zoom),OVERLOOK.logZoomRate*OVERLOOK.revealRateScale*OVERLOOK.maxDelta);
   assert.ok(Math.abs(rig.plan().desired.yaw-before.yaw)<=OVERLOOK.maxQueuedYaw+1e-8);
   const a=createAnchoredOverlook(),b=createAnchoredOverlook();
   for(const r of [a,b]){r.rotate(.5);r.elevate(.8,home);r.zoomBy(.65,home);}
@@ -57,7 +57,7 @@ test('readiness gates expansion while contraction and reset remain available',()
   close(rig.plan().current.elevation,CAMERA.elevation);
   close(rig.plan().current.zoom,CAMERA.zoom);
   rig.setAdvanceScale(.25);rig.update(.1,home);
-  close(rig.plan().current.elevation,CAMERA.elevation+OVERLOOK.elevationRate*.1*.25);
+  close(rig.plan().current.elevation,CAMERA.elevation+OVERLOOK.elevationRate*OVERLOOK.revealRateScale*.1*.25);
   rig.setAdvanceScale(1);settle(rig);
   rig.setAdvanceScale(0);rig.reset();settle(rig);
   assert.equal(rig.groundReady(),true);

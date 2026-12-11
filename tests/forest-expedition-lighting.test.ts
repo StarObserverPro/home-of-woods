@@ -4,8 +4,37 @@ import * as THREE from 'three';
 import {Resources} from '../src/scene/resources.ts';
 import {createExpeditionLayout,expeditionHeightAt} from '../src/world/forest-expedition.ts';
 import {createExpeditionVegetation} from '../src/scene/expedition-vegetation.ts';
+import {createExpeditionCrownView} from '../src/scene/expedition-crown-view.ts';
 import type {ExpeditionCrownVolume} from '../src/scene/expedition-vegetation.ts';
 import {createForestExpeditionLighting,forestCanopyInputs,forestLightingBounds} from '../src/scene/lighting/forest-expedition-lighting.ts';
+
+test('each expedition restores the same crown transforms and actor fade after turning away',()=>{
+  for(const id of ['upper','mixed','lower'] as const){
+    const layout=createExpeditionLayout(id),owner=new Resources();
+    const vegetation=createExpeditionVegetation(owner,{heightAt:(x,z)=>expeditionHeightAt(id,x,z)});
+    try{
+      const group=vegetation.batchTrees(layout.trees.slice(0,45),'mid');
+      const volumes=group.userData.crownVolumes as ExpeditionCrownVolume[];
+      const physical=structuredClone(volumes),view=createExpeditionCrownView(group);
+      const camera=new THREE.PerspectiveCamera(52,1.4,.1,145);
+      const crowns=group.children.filter(m=>m.name==='crown') as THREE.InstancedMesh[];
+      for(const c of crowns)c.castShadow=false;
+      const center=new THREE.Vector3(...volumes.at(-1)!.center);
+      vegetation.setCrownOpacity(group,volumes.at(-1)!.id,.17);
+      camera.position.copy(center).add(new THREE.Vector3(0,1,15));
+      camera.lookAt(center);view.update(camera);
+      const snapshot=()=>crowns.flatMap(m=>Array.from({length:m.count},(_,i)=>[
+        ...m.instanceMatrix.array.slice(i*16,(i+1)*16),m.geometry.getAttribute('canopyFade').getX(i)]));
+      const start=snapshot();
+      assert.ok(start.length>0&&start.length<volumes.length);
+      assert.ok(start.some(row=>row.at(-1)===Math.fround(.17)));
+      camera.rotateY(Math.PI);view.update(camera);assert.notDeepEqual(snapshot(),start);
+      camera.lookAt(center);view.update(camera);assert.deepEqual(snapshot(),start);
+      view.update(camera);assert.equal(view.stats().writes+view.stats().fadeWrites,0);
+      assert.deepEqual(volumes,physical);
+    }finally{vegetation.dispose();owner.dispose();}
+  }
+});
 
 test('actual crown geometry supplies bounded lighting volumes independent of the camera reveal',()=>{
   for(const id of ['upper','mixed','lower'] as const){
