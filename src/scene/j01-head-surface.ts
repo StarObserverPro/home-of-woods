@@ -32,10 +32,16 @@ function fitBeret(x: number, y: number, z: number, out: THREE.Vector3) {
   const drape = smoothstep(z, .02, .145);
   // This small island is the hat's stem. Seat it in the crown along +Y.
   const stem = y > 1.041 && Math.hypot(x + .016, z - .023) < .005;
+  // Roll around the band, letting the felt hang lower on the +Z side.
+  const height = y - .965 - crown * (.015 + .005 * drape) - (stem ? .0045 : 0) + beretCrownRelief(x, y, z);
+  const side = (.967 - .084 * shoulder) * (z - .004 - shoulder * (.11 * (z - .004) + .004 * drape));
+  const roll = .079 + .046 * shoulder;
+  // Leave clearance over both temples while pulling in the free edge.
+  const ease = smoothstep(Math.abs(z - .004), .046, .10) * smoothstep(y, .957, .993);
   return out.set(
-    x - shoulder * (.061 * (x + .009) + .003),
-    y - crown * (.015 + .005 * drape) - (stem ? .0045 : 0) + beretCrownRelief(x, y, z),
-    z - shoulder * (.11 * (z - .004) + .004 * drape),
+    -.004 + (.985 - .06 * shoulder) * (x + .009 - shoulder * (.061 * (x + .009) + .003)),
+    .965 + .006 * ease * drape + height * Math.cos(roll) - side * Math.sin(roll),
+    .004 + side * Math.cos(roll) + height * Math.sin(roll) + .043 * (z - .004) * ease - .015 * smoothstep(z, .102, .147),
   );
 }
 
@@ -47,11 +53,11 @@ function fitHair(tucked: boolean, x: number, y: number, z: number, out: THREE.Ve
   const fringe = smoothstep(x, .045, .112) * smoothstep(y, .906, .947) * (1 - smoothstep(y, .965, 1.01));
   const sweep = smoothstep(z, -.059, .091);
   const nape = (1 - smoothstep(x, -.109, -.047)) * (1 - smoothstep(y, .897, .943));
-  const underBand = tucked ? smoothstep(y, .968, .995) : 0;
+  const underBand = tucked ? smoothstep(y + .12 * z, .957, .992) : 0;
   return out.set(
     x - (.046 * (x + .008) + .003) * crown - .003 * fringe - .004 * nape - .065 * (x + .008) * underBand,
-    y - (.015 + .004 * sweep) * crown + (.002 + .002 * sweep) * fringe - .003 * (nape + underBand),
-    z + .007 * crown + (z - .004) * (.083 * temple + .024 * nape - .11 * underBand),
+    y - (.015 + .004 * sweep) * crown + (.002 + .002 * sweep) * fringe - .003 * nape - (.009 + .12 * z) * underBand,
+    z + .007 * crown + (z - .004) * (.083 * temple + .024 * nape - .22 * underBand),
   );
 }
 
