@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {CAMERA} from '../src/content/world.ts';
 import {OVERLOOK} from '../src/content/camera.ts';
-import {navigationOpticsProjection,navigationDollyScale,navigationZoomForProjection,overlookAmount,overlookFocusBands,overlookCoC,overlookBufferSize,perspectiveViewDistance} from '../src/scene/overlook-optics-rules.ts';
+import {navigationOpticsProjection,navigationDollyScale,navigationZoomForProjection,overlookAmount,overlookFocusBands,overlookCoC,overlookBufferSize,perspectiveViewDistance,actorLensWeights,closeLensCoC,cameraMotionLengthPx,cameraMotionExposureScale} from '../src/scene/overlook-optics-rules.ts';
 import {createAnchoredOverlook} from '../src/scene/anchored-overlook.ts';
 import {applyNavigationOptics} from '../src/scene/overlook-optics.ts';
 import {positionNavigationCamera,updateNavigationForecast} from '../src/scene/camera-forecast.ts';
@@ -21,7 +21,7 @@ test('ordinary level and pitched close views retain their lens, while panoramas 
       for(const elevation of [-Math.PI/18,.3,Math.PI*35/180]){
         const raised=navigationOpticsProjection({...ordinary,elevation},aspect,mobile);
         close(raised.verticalFov,lens.verticalFov);
-        assert.equal(raised.amount,0,'ordinary pitching cannot turn on a panorama lens or depth blur');
+        assert.equal(raised.amount,0,'ordinary pitching cannot change the panorama projection weight');
       }
     }
   }
@@ -148,4 +148,28 @@ test('depth reconstruction is perspective-correct and reduced buffers remain bou
   assert.equal(s.blurWidth,196);assert.equal(s.blurHeight,423);
   assert.equal(s.estimatedBytes,391*845*12+196*423*8);
   assert.deepEqual(overlookBufferSize(0,0,false),{width:1,height:1,blurWidth:1,blurHeight:1,estimatedBytes:20});
+});
+
+test('actual camera-to-actor range continuously exchanges close chroma for off-axis astigmatism',()=>{
+  assert.deepEqual(actorLensWeights(14),{close:1,astigmatism:0,panorama:0});
+  let previous=actorLensWeights(14);
+  for(let d=15;d<=220;d++){
+    const w=actorLensWeights(d);
+    assert.ok(w.close<=previous.close&&w.astigmatism>=previous.astigmatism&&w.panorama>=previous.panorama);
+    close(w.close+w.astigmatism,1);previous=w;
+  }
+  assert.deepEqual(previous,{close:0,astigmatism:1,panorama:1});
+});
+test('close focus preserves work plane, softens distant mountains with a bounded reciprocal-depth curve',()=>{
+  for(const z of [10,14,20])assert.equal(closeLensCoC(z,14),0);
+  assert.ok(closeLensCoC(60,14)>closeLensCoC(35,14));
+  assert.equal(closeLensCoC(300,14),1);
+  assert.ok(closeLensCoC(3,14)<0);assert.equal(closeLensCoC(300,14,true),0);
+});
+test('exposure is based on pixel speed rather than frame displacement, with deadzone and cap',()=>{
+  assert.equal(cameraMotionLengthPx(36),0);assert.ok(cameraMotionLengthPx(80)<.3);
+  close(cameraMotionLengthPx(240),1);close(cameraMotionLengthPx(480),2);
+  close(cameraMotionLengthPx(1200),3.2);close(cameraMotionLengthPx(1200,true),2.56);
+  for(const dt of [1/30,1/60,1/120])close(240*dt*cameraMotionExposureScale(dt),1);
+  assert.equal(cameraMotionExposureScale(.2),0);assert.equal(cameraMotionExposureScale(0),0);
 });

@@ -88,3 +88,28 @@ export function overlookBufferSize(width:number,height:number,compact:boolean){
 export function perspectiveViewDistance(depth:number,near:number,far:number){
   return near*far/(far-(far-near)*clamp(depth,0,1));
 }
+
+/** Optical weights use actual eye-to-actor distance, independent of subject depth. */
+export function actorLensWeights(distance:number){
+  if(!Number.isFinite(distance)||distance<=0)return {close:0,astigmatism:0,panorama:0};
+  const outside=smooth(O.closeLensStart,O.closeLensEnd,distance);
+  return {close:1-outside,astigmatism:outside,panorama:smooth(O.panoramaStart,O.panoramaEnd,distance)};
+}
+
+/** Signed artistic reciprocal-depth CoC; keep the actor and nearby work plane clear. */
+export function closeLensCoC(depth:number,focus:number,sky=false){
+  if(sky||!Number.isFinite(depth)||!Number.isFinite(focus)||depth<=0||focus<=0)return 0;
+  const defocus=1-focus/depth;
+  return smooth(.38,.80,defocus)-smooth(.65,1.8,-defocus);
+}
+
+/** Full exposure length, not radius, in actual render pixels. */
+export function cameraMotionLengthPx(speedPxPerSecond:number,compact=false){
+  if(!Number.isFinite(speedPxPerSecond)||speedPxPerSecond<=0)return 0;
+  return Math.min(O.motionMaxLengthPx*(compact ? .8 : 1),speedPxPerSecond*O.motionExposureSeconds)
+    *smooth(O.motionDeadzonePxPerSecond,O.motionFullPxPerSecond,speedPxPerSecond);
+}
+export function cameraMotionExposureScale(seconds:number){
+  return Number.isFinite(seconds)&&seconds>=.002&&seconds<=O.motionMaxFrameSeconds
+    ? O.motionExposureSeconds/seconds:0;
+}
