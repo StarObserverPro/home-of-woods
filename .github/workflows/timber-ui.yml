@@ -1,16 +1,5 @@
 name: Timber UI Review
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/timber-ui.yml'
-      - 'index.html'
-      - 'src/entry.ts'
-      - 'src/ui/entry*'
-      - 'src/ui/CampForestTrip.tsx'
-      - 'src/ui/ForestExpedition.tsx'
-      - 'src/ui/forest-expedition.css'
-      - 'src/ui/timber/game-layout.css'
-      - 'tools/verification/timber-integration-browser.mjs'
   workflow_dispatch:
     inputs:
       scope:

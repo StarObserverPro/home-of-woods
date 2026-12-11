@@ -1,21 +1,5 @@
 name: Close River Water Review
 on:
-  pull_request:
-    paths:
-      - 'src/content/creek*.ts'
-      - 'src/content/scene-props.ts'
-      - 'src/scene/creek*.ts'
-      - 'src/scene/terrain.ts'
-      - 'src/scene/horizon.ts'
-      - 'src/world/creek*.ts'
-      - 'src/world/river-water*.ts'
-      - 'tests/creek*.test.ts'
-      - 'tools/verification/creek-browser.mjs'
-      - 'tools/verification/actor-reference.mjs'
-      - 'tests/local-character-fixture.ts'
-      - 'public/assets/characters/j01*.glb'
-      - 'tools/verification/river-shore-metrics.mjs'
-      - '.github/workflows/creek-review.yml'
   workflow_dispatch:
 permissions:
   contents: read

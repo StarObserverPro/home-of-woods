@@ -1,17 +1,6 @@
 name: Cabin Close Detail
 on:
-  pull_request:
-    paths:
-      - 'src/scene/cabin/**'
-      - 'src/scene/cabin-*.ts'
-      - 'src/content/cabin*.ts'
-      - 'src/content/scene-props.ts'
-      - 'src/scene/create-scene.ts'
-      - 'src/app/runtime.ts'
-      - 'public/assets/m0/cabin.glb'
-      - 'tests/cabin*.test.ts'
-      - 'tools/verification/cabin-detail-browser.mjs'
-      - '.github/workflows/cabin-detail.yml'
+  workflow_call:
   workflow_dispatch:
     inputs:
       baseline_ref:

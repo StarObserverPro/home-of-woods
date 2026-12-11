@@ -1,22 +1,7 @@
 name: Camera Controls
 
 on:
-  pull_request:
-    paths:
-      - 'src/scene/*camera*'
-      - 'src/scene/create-scene.ts'
-      - 'src/scene/anchored-overlook.ts'
-      - 'src/scene/forest-expedition-scene.ts'
-      - 'src/content/camera.ts'
-      - 'src/content/world.ts'
-      - 'src/app/runtime.ts'
-      - 'src/app/forest-expedition-runtime.ts'
-      - 'tests/*camera*'
-      - 'tests/anchored-overlook.test.ts'
-      - 'tests/overlook-optics.test.ts'
-      - 'tools/verification/camera-controls-browser.mjs'
-      - 'tools/verification/forest-camera-review.mjs'
-      - '.github/workflows/camera-controls.yml'
+  workflow_call:
   workflow_dispatch:
 
 jobs:

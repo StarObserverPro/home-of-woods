@@ -1,37 +1,6 @@
 name: Rainier Forest and Optics Review
 on:
-  pull_request:
-    paths:
-      - 'src/app/runtime.ts'
-      - 'src/content/atmosphere.ts'
-      - 'src/content/overlook-optics.ts'
-      - 'src/content/rainier-ecology.ts'
-      - 'src/content/world.ts'
-      - 'src/scene/atmosphere*'
-      - 'src/scene/overlook-optics*'
-      - 'src/scene/impostors/**'
-      - 'src/scene/create-scene.ts'
-      - 'src/scene/creek.ts'
-      - 'src/scene/anchored-overlook.ts'
-      - 'src/scene/camera-forecast.ts'
-      - 'src/scene/environment.ts'
-      - 'src/scene/horizon.ts'
-      - 'src/scene/outer-forest*'
-      - 'src/scene/weather-presentation.ts'
-      - 'src/world/tree-appearance.ts'
-      - 'src/world/horizon.js'
-      - 'tests/atmosphere-lite.test.ts'
-      - 'tests/impostor-atlas.test.ts'
-      - 'tests/overlook-optics.test.ts'
-      - 'tests/anchored-overlook.test.ts'
-      - 'tests/panorama-framing.test.ts'
-      - 'tests/valley-horizon.test.ts'
-      - 'tools/impostors/**'
-      - 'tools/verification/overlook-optics-probe.mjs'
-      - 'tools/verification/rainier-optics-review.mjs'
-      - 'public/assets/forest-impostors/**'
-      - 'package*.json'
-      - '.github/workflows/rainier-optics-review.yml'
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read

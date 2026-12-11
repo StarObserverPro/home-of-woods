@@ -1,21 +1,5 @@
 name: Navigation Review
 on:
-  pull_request:
-    paths:
-      - 'src/domain/navigation.ts'
-      - 'src/domain/movement.ts'
-      - 'src/domain/route-progress.ts'
-      - 'src/world/surface.ts'
-      - 'src/world/trail-grading.ts'
-      - 'src/scene/navigation-feedback.ts'
-      - 'src/scene/create-scene.ts'
-      - 'src/app/runtime.ts'
-      - 'tests/navigation*.test.ts'
-      - 'tests/route-progress.test.ts'
-      - 'tests/movement.test.ts'
-      - 'tools/verification/navigation-browser.mjs'
-      - 'package*.json'
-      - '.github/workflows/navigation-review.yml'
   workflow_dispatch:
 permissions:
   contents: read

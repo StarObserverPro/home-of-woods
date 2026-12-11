@@ -1,15 +1,6 @@
 name: Tent Ground Contact and Joinery
 on:
-  pull_request:
-    paths:
-      - 'src/content/tent*.ts'
-      - 'src/content/scene-props.ts'
-      - 'src/scene/tent/**'
-      - 'src/scene/camp-exteriors.ts'
-      - 'src/scene/create-scene.ts'
-      - 'tests/tent*.test.ts'
-      - 'tools/verification/tent-detail-browser.mjs'
-      - '.github/workflows/tent-detail-review.yml'
+  workflow_call:
   workflow_dispatch:
     inputs:
       baseline_ref:

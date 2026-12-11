@@ -6,17 +6,7 @@ on:
       - 'sandbox/woodworking/**'
       - 'src/ui/timber/**'
       - '.github/workflows/woodworking-stage-review.yml'
-  pull_request:
-    paths:
-      - 'sandbox/woodworking/**'
-      - 'src/ui/timber/**'
-      - 'src/domain/inventory.ts'
-      - 'src/domain/transport-location.ts'
-      - 'src/domain/owned-items.ts'
-      - 'src/domain/blueprint-rarity.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/woodworking-stage-review.yml'
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
