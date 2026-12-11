@@ -3,6 +3,27 @@ import * as THREE from 'three';
 export type J01HeadPart = 'beret' | 'hair' | 'hair-tucked';
 const { smoothstep } = THREE.MathUtils;
 
+// A long bend crosses the crown and a shorter fold lifts the opposite side.
+// Both fade into the shoulder of the felt before reaching the hat band.
+function beretCrownRelief(x: number, y: number, z: number) {
+  const front = x + .016, side = z - .023;
+  const along = .76 * front + .65 * side;
+  const across = .76 * side - .65 * front;
+  const bend = across + .006 - 6.6 * (along + .008) ** 2;
+  const longFold = (1 - smoothstep(Math.abs(along - .013), .025, .082)) * (
+    .012 * (1 - smoothstep(Math.abs(bend + .017), .001, .036)) -
+    .0075 * (1 - smoothstep(Math.abs(bend - .012), .001, .023))
+  );
+  const backBend = front + .48 * side + .039 + 4.6 * (side + .025) ** 2;
+  const shortFold = (1 - smoothstep(Math.abs(side + .039), .019, .057)) * (
+    .005 * (1 - smoothstep(Math.abs(backBend + .012), .002, .026)) -
+    .0045 * (1 - smoothstep(Math.abs(backBend - .008), .001, .019))
+  );
+  const sag = .005 * (1 - smoothstep(Math.hypot(.88 * (front - .014), side - .011), .009, .077));
+  const edge = 1 - smoothstep(Math.hypot(.92 * front, .96 * side), .054, .111);
+  return smoothstep(y, .990, 1.028) * edge * (longFold + shortFold - sag);
+}
+
 // The published J01 faces +X in bind space. Both cap primitives use the
 // same profile so that the crown still seats on the original band.
 function fitBeret(x: number, y: number, z: number, out: THREE.Vector3) {
@@ -13,7 +34,7 @@ function fitBeret(x: number, y: number, z: number, out: THREE.Vector3) {
   const stem = y > 1.041 && Math.hypot(x + .016, z - .023) < .005;
   return out.set(
     x - shoulder * (.061 * (x + .009) + .003),
-    y - crown * (.015 + .005 * drape) - (stem ? .0045 : 0),
+    y - crown * (.015 + .005 * drape) - (stem ? .0045 : 0) + beretCrownRelief(x, y, z),
     z - shoulder * (.11 * (z - .004) + .004 * drape),
   );
 }
