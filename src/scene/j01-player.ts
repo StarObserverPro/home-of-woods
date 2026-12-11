@@ -445,7 +445,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
       }
     }
     const floor=footing?.groundAt??sample?.groundAt;
-    if(floor&&(!sample||sample.mode!=='idle'||stride?.inMotion||transition))actionFeet?.clearFloor(floor,seated?.03:.001);
+    if(floor&&(!sample||sample.mode!=='idle'||stride?.inMotion||stride?.onSlope||transition))actionFeet?.clearFloor(floor,seated?.03:.001);
     liveliness.update(time,reducedMotion,idle&&!seated&&!pinHands,handsFree&&!pinHands);
     root.updateWorldMatrix(true,true);
     if(seated&&footing?.seat){
