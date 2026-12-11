@@ -33,7 +33,7 @@ import { createJ01Player } from './j01-player.ts';
 import type {FreeHands} from './j01-hands.ts';
 import {createRangerFooting} from './ranger-footing.ts';
 import type {StrideSample} from './j01-stride.ts';
-import type {ActionFooting,ActionStep} from './j01-action-feet.ts';
+import type {ActionFooting} from './j01-action-feet.ts';
 import {createCharacterLiveliness} from './character-liveliness.ts';
 import {isCarried} from '../domain/transport-location.ts';
 import { createFootContactAnchors } from './lighting/foot-contact-anchors.ts';
@@ -119,7 +119,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   let readingSeat:SeatContact|null=null;
   let seatPhase=0,seatWeight=0;
   let seatStep:ActionFooting['seat'];
-  let workStep:ActionStep|undefined;
+  let workStep:ActionFooting['step'];
   let retreatPhase=0,retreatX=0,retreatZ=0;
   const rangerStopSeconds=.18;
   let rangerStoppedAt:number|null=null;
@@ -329,7 +329,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
           if(job.kind==='craft'||target?.id===WORKBENCH.id||target?.hostId===WORKBENCH.id){
             const edge=Math.min(.65,job.durationSeconds*.28);
             const approach=ramp(elapsed,0,edge)*(1-ramp(elapsed,job.durationSeconds-edge,job.durationSeconds));
-            workStep={phase:approach,slide:approach,dx:WORKBENCH.x-state.player.x,dz:WORKBENCH.z+1.16-state.player.z};
+            workStep={bench:true,phase:approach,slide:approach,dx:WORKBENCH.x-state.player.x,dz:WORKBENCH.z+1.16-state.player.z};
             const px=THREE.MathUtils.lerp(state.player.x,WORKBENCH.x,approach);
             const pz=THREE.MathUtils.lerp(state.player.z,WORKBENCH.z+1.16,approach);
             player.position.set(px,travelHeightAt(px,pz,access),pz);
@@ -437,6 +437,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       kind:seated?'seated':climbLift!==null?'climb':tool.visible?'cut':sweeping?'sweep':groundCrouch?'crouch':'ground',
       groundAt:strideSample.groundAt,lift:climbLift??0,seat:seated?seatStep:undefined,step:workStep,
       groundReach:campWork?.sample.groundReach??logGroundReach,inspection:inspection!==null,
+      trunk:campWork?.work.tree?{x:campWork.work.tree.x,z:campWork.work.tree.z,radius:treeTrunkRadius(campWork.work.tree)}:undefined,
     }:undefined;
     let freeHands:FreeHands|undefined;
     if(campWork){
