@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { changedFiles, selectEastBankChecks } from '../verification/east-bank-plan.mjs';
 import { portable } from './portable-reviews.mjs';
@@ -8,6 +7,14 @@ import { portable } from './portable-reviews.mjs';
 export const reviews = JSON.parse(readFileSync(new URL('./reviews.json', import.meta.url)));
 const documentation = file => file === '.github/pull_request_template.md' ||
   (file.endsWith('.md') && (!file.includes('/') || file.startsWith('docs/')));
+
+// Actions path filters also match dotfiles. This registry uses only *, ** and
+// **/; single stars stay inside a segment and double stars can cross folders.
+const wildcards = { '*': '[^/]*', '**': '.*', '**/': '(?:.*/)?' };
+const matchers = Object.fromEntries(Object.entries(reviews).map(([topic, rule]) => [
+  topic, rule.paths.map(pattern => new RegExp('^' + pattern.split(/(\*\*\/|\*\*|\*)/)
+    .map(part => wildcards[part] ?? RegExp.escape(part)).join('') + '$', 'su')),
+]));
 
 // During migration a change confined to the two automatic event declarations
 // moves scheduling into this plan. Changes to commands, manual inputs or
@@ -42,7 +49,7 @@ export function planFor(files, { event = 'pull_request', extra = '', triggerOnly
   if (event === 'pull_request' || event === 'workflow_dispatch') {
     for (const [topic, rule] of Object.entries(reviews)) {
       const workflow = '.github/workflows/' + rule.workflow;
-      const hit = files.find(file => rule.paths.some(pattern => posix.matchesGlob(file, pattern)) ||
+      const hit = files.find(file => matchers[topic].some(pattern => pattern.test(file)) ||
         (file === workflow && !triggerOnly.includes(file) && rule.paths.length));
       if (hit || (missingBase && rule.paths.length)) include(topic, null, hit ?? 'comparison unavailable');
     }
@@ -53,14 +60,23 @@ export function planFor(files, { event = 'pull_request', extra = '', triggerOnly
     include(topic, name, 'requested');
   }
   const browser = [...selected].map(([topic, cases]) => {
+    // The travel case already performs the real smoke crossing.
+    if (topic === 'east-bank' && cases.has('travel')) cases.delete('smoke');
     const names = [...cases];
     const evidence = !['navigation', 'east-bank'].includes(topic) || reasons[topic].includes('requested');
-    return { topic, cases: names, evidence, dist: names.some(name => portable[topic].cases[name].dist),
+    return { topic, key: topic, cases: names, evidence, dist: names.some(name => portable[topic].cases[name].dist),
       minutes: 12 + names.reduce((n, name) => n + portable[topic].cases[name].minutes, 0) };
   });
   const docsOnly = files.length > 0 && files.every(documentation) && !missingBase;
   const source = !docsOnly || browser.length > 0 || specialists.size > 0;
   return { source, docsOnly, browser, specialists: [...specialists], reasons, transport: browser.some(group => group.dist) };
+}
+
+export function hostedJobs(browser) {
+  return browser.flatMap(group => group.cases.map(name => {
+    const check = portable[group.topic].cases[name];
+    return { ...group, key: group.topic + '-' + name, cases: [name], dist: check.dist, minutes: 12 + check.minutes };
+  }));
 }
 
 export function readChanges(base, head) {
@@ -103,7 +119,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const plan = planFor(changes.files, { ...changes, event, extra });
   console.log(JSON.stringify({ head, base, missingBase: changes.missingBase, ...plan }, null, 2));
   if (env.GITHUB_OUTPUT) {
-    const outputs = { source: plan.source, browser: plan.browser, specialists: plan.specialists, transport: plan.transport,
+    const outputs = { source: plan.source, browser: plan.browser, hosted_browser: hostedJobs(plan.browser), specialists: plan.specialists, transport: plan.transport,
       topics: plan.browser.map(group => group.topic), has_browser: !!plan.browser.length };
     for (const [key, value] of Object.entries(outputs)) appendFileSync(env.GITHUB_OUTPUT, key + '=' + JSON.stringify(value) + '\n');
   }

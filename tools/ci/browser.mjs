@@ -13,16 +13,19 @@ const available = portable[topic].cases;
 const cases = requested.length ? [...new Set(requested)] : Object.keys(available);
 if (cases.some(name => !Object.hasOwn(available, name))) throw Error('Unknown case for ' + topic);
 const folder = process.env.HOW_CI_EVIDENCE || mkdtempSync(path.join(os.tmpdir(), 'how-ci-'));
-const executable = process.env.HOW_BROWSER_EXECUTABLE || chromium.executablePath();
+// Most original reviews let Playwright select its paired headless shell. A
+// full Chrome executable is only required by the two legacy clothing probes.
+const executable = process.env.HOW_BROWSER_EXECUTABLE;
 console.log('Browser evidence: ' + folder);
 const summary = [];
 for (const name of cases) {
   const rule = available[name];
   const out = path.join(path.resolve(folder), topic, name);
   mkdirSync(out, { recursive: true });
-  const env = { ...process.env, ...rule.env, [rule.output]: out, HOW_BROWSER_EXECUTABLE: executable,
-    CHROMIUM_EXECUTABLE: executable, BROWSER_PATH: executable,
+  const env = { ...process.env, ...rule.env, [rule.output]: out,
     J01_SURFACE_ASSET: path.resolve('public/assets/characters/j01.glb') };
+  if (executable) Object.assign(env, { CHROMIUM_EXECUTABLE: executable, BROWSER_PATH: executable });
+  else if (topic === 'character' && ['surfaces', 'materials'].includes(name)) env.HOW_BROWSER_EXECUTABLE = chromium.executablePath();
   const start = Date.now();
   const run = (...args) => {
     const budget = Math.max(1, rule.minutes * 60000 - (Date.now() - start));

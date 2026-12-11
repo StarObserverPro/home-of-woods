@@ -8,6 +8,10 @@ on:
     outputs:
       labels:
         value: ${{ jobs.route.outputs.labels }}
+      browser_labels:
+        value: ${{ jobs.route.outputs.browser_labels }}
+      local:
+        value: ${{ jobs.route.outputs.local }}
 permissions:
   actions: write
 jobs:
@@ -16,6 +20,8 @@ jobs:
     timeout-minutes: 3
     outputs:
       labels: ${{ steps.choose.outputs.labels }}
+      browser_labels: ${{ steps.choose.outputs.browser_labels }}
+      local: ${{ steps.choose.outputs.local }}
     steps:
       # No checkout or repository code in this job. Its only write operations
       # dispatch and cancel a code-free availability check on the default branch.
@@ -27,11 +33,14 @@ jobs:
           script: |
             const hosted = ['windows-2025'];
             const local = ['self-hosted', 'Windows', 'X64'];
-            const select = async (labels, reason) => {
+            const cloudBrowser = ['ubuntu-24.04'];
+            const select = async (labels, reason, browser = labels) => {
               core.setOutput('labels', JSON.stringify(labels));
+              core.setOutput('browser_labels', JSON.stringify(browser));
+              core.setOutput('local', String(labels === local));
               core.info(reason);
               await core.summary.addHeading('Verification runner', 3)
-                .addRaw(labels.join(', ') + ' — ' + reason).write();
+                .addRaw('Source: ' + labels.join(', ') + ' / Browser: ' + browser.join(', ') + ' — ' + reason).write();
             };
             if (process.env.PREFERENCE === 'hosted-linux') return select(['ubuntu-24.04'], 'explicit hosted Linux');
             if (process.env.PREFERENCE === 'hosted-windows') return select(hosted, 'explicit hosted Windows');
@@ -39,7 +48,7 @@ jobs:
             if ((pr && (pr.head.repo?.full_name !== context.payload.repository.full_name ||
                         !['OWNER', 'MEMBER', 'COLLABORATOR'].includes(pr.author_association))) ||
                 context.actor === 'dependabot[bot]' || pr?.user?.login === 'dependabot[bot]') {
-              return select(hosted, 'external contribution uses a hosted worker');
+              return select(hosted, 'external contribution uses hosted workers', cloudBrowser);
             }
             const repo = context.repo;
             const options = { ...repo, headers: { 'X-GitHub-Api-Version': '2026-03-10' }, request: { timeout: 6000 } };
@@ -59,13 +68,13 @@ jobs:
                 if (run?.status === 'completed') {
                   finished = true;
                   if (run.conclusion === 'success') return select(local, 'local Windows answered probe ' + id);
-                  return select(hosted, 'probe ' + id + ' ended with ' + run.conclusion);
+                  return select(hosted, 'probe ' + id + ' ended with ' + run.conclusion, cloudBrowser);
                 }
                 await new Promise(resolve => setTimeout(resolve, 2500));
               }
-              return select(hosted, 'local Windows did not answer probe ' + id + ' within 35 seconds');
+              return select(hosted, 'local Windows did not answer probe ' + id + ' within 35 seconds', cloudBrowser);
             } catch (error) {
-              return select(hosted, 'availability could not be verified (' + (error.status || error.message) + ')');
+              return select(hosted, 'availability could not be verified (' + (error.status || error.message) + ')', cloudBrowser);
             } finally {
               if (Number.isSafeInteger(id) && !finished) {
                 try { await github.rest.actions.cancelWorkflowRun({ ...options, run_id: id }); }

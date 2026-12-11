@@ -108,14 +108,14 @@ node --experimental-strip-types --test --test-reporter=spec --test-concurrency=4
 | 执行位置 | 覆盖范围 |
 | --- | --- |
 | GitHub 托管 Ubuntu | 生成变更清单、选择执行主机、汇总结果。相机、木屋/帐篷细节、林地配对、帧预算、地表、Rainier、木作等 8 个专用流程按改动调用，继续使用各自的基线、构建和比较工具。 |
-| 本地 Windows，或 GitHub 托管 Windows | 主源码与构建，以及木屋室内、人物、溪水、东岸、狐狸、光照、导航、散石、共享阴影、帐篷、Timber 集成、木色 12 个专题。浏览器每个专题复用一次安装，只有读取生产输出的专题下载本次构建。 |
+| 常规源码与浏览器专题 | 主源码与构建，以及木屋室内、人物、溪水、东岸、狐狸、光照、导航、散石、共享阴影、帐篷、Timber 集成、木色 12 个专题。本地 Windows 按专题复用一次安装；托管浏览器拆开耗时场景并行，只有读取生产输出的场景下载本次构建。 |
 | 本机直接运行 | 在独立检出运行 `node tools/ci/plan.mjs <base> [额外专题]` 看计划，再按下文运行同一组源码和浏览器命令。本机桌面/手机视口属于该主机的浏览器测试。 |
 
-自动选择会给本仓库可用的 `self-hosted / Windows / X64` 执行器发送一个无需检出的空闲探测。35 秒内有执行器应答就采用本地 Windows，繁忙、离线、探测不可用时转到 `windows-2025`。外部 PR 直接走托管。探测用 Actions 自带的仓库权限，独立于游戏代码。首次接入时默认分支需要包含 [探测工作流](.github/workflows/windows-availability.yml)，本机也需注册为本仓库可用的 runner。已经分派后主机断线，可从 **Prototype Check → Run workflow** 指定同一分支、原 base SHA、所需专题及 `hosted-windows`；需要 Linux 复现时选 `hosted-linux`。
+自动选择会给本仓库可用的 `self-hosted / Windows / X64` 执行器发送一个无需检出的空闲探测。35 秒内有执行器应答就采用本地 Windows，繁忙、离线或探测不可用时，源码与构建转到 `windows-2025`，WebGL 浏览器转到原有参考环境 `ubuntu-24.04`。外部 PR 直接使用这两条托管路径。探测用 Actions 自带的仓库权限，独立于游戏代码。首次接入时默认分支需要包含 [探测工作流](.github/workflows/windows-availability.yml)，本机也需注册为本仓库可用的 runner。已经分派后主机断线，可从 **Prototype Check → Run workflow** 指定同一分支、原 base SHA、所需专题及 `hosted-windows`，在托管 Windows 复现全链；需要全链 Linux 时选 `hosted-linux`。
 
 [专题与路径](tools/ci/reviews.json) 是自动分诊清单，[浏览器场景](tools/ci/portable-reviews.mjs) 记录实际运行参数。PR 描述可用独立一行 `CI-Review: tent/material, wood-tone` 追加验收；开 PR 和推送新提交时读取，也可在手动入口的 `reviews` 指定。自动命中的范围取并集。东岸继续区分纯表现的实际过桥冒烟与业务、混合或未知改动的 travel、haul、mobile 三组。完整源码、历史回放及发行验收仍按任务选用。
 
-源检查和分诊结果写入 Actions 摘要。生产包只在有下游消费时保留 3 天，同次运行重试沿用原包。视觉专题默认保留原图与测量 7 天；导航和东岸的常规功能检查只留日志，显式追加专题时留图。失败的浏览器诊断保留 3 天；需要连续录像时在手动入口勾选 `recordings`。8 个专用流程仍按其对照消费者保留原有证据。
+源检查和分诊结果写入 Actions 摘要。生产包只在有下游消费时保留 3 天，同次运行重试沿用原包。视觉专题默认保留原图与测量 7 天；导航和东岸的常规功能检查只留日志，显式追加专题时留图。失败的浏览器诊断保留 3 天；需要支持录制的场景保留连续录像时，在手动入口勾选 `recordings`。8 个专用流程仍按其对照消费者保留原有证据。
 
 `npm run verify:evidence` 是可选的历史审计：脚本在固定旧提交 `5911ac2fdf3ca25615a8292180207ef3ead9f758` 的隔离工作树中核对原回执，需要该段 Git 历史，不校验当前 main 的运行效果。`npm run freeze:runtime` 仍写旧 `HOW-CHARACTERS-1` 冻结格式与历史目录，不用于本轮预清理或新功能的默认交付。当前代码与历史材料的归属遵循 [文档治理](docs/DOCUMENTATION_GOVERNANCE.md)。
 

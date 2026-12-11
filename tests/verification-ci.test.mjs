@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { planFor, reviews, ticketReviews, withoutAutomaticEvents } from '../tools/ci/plan.mjs';
+import { hostedJobs, planFor, reviews, ticketReviews, withoutAutomaticEvents } from '../tools/ci/plan.mjs';
 import { portable } from '../tools/ci/portable-reviews.mjs';
 import { sourceFiles } from '../tools/ci/source.mjs';
 import { failures } from '../tools/ci/verdict.mjs';
@@ -29,12 +29,19 @@ test('a ticket only adds cases and a repeated request executes once', () => {
   const plan = planFor(['tools/verification/tent-review.mjs'], { extra });
   assert.deepEqual(cases(plan, 'tent'), ['material', 'desktop', 'phone']);
   assert.deepEqual(cases(plan, 'wood-tone'), ['game']);
+  const cloud = hostedJobs(plan.browser);
+  assert.deepEqual(cloud.map(job => job.cases[0]), ['material', 'desktop', 'phone', 'game']);
+  assert.equal(new Set(cloud.map(job => job.key)).size, cloud.length);
+  assert.equal(cloud.at(-1).dist, false);
+  assert.ok(topics(planFor(['sandbox/woodworking/.npmrc'])).includes('woodworking'));
 });
 
 test('east-bank smoke keeps the real crossing; mixed or missing ownership restores all business checks', () => {
   const first = planFor(['src/scene/environment-audio-synth.ts']);
   assert.deepEqual(cases(first, 'east-bank'), ['smoke']);
   assert.equal(first.transport, false);
+  assert.deepEqual(cases(planFor(['src/scene/environment-audio-synth.ts'], { extra: 'east-bank' }), 'east-bank'),
+    ['travel', 'haul', 'mobile']);
   const mixed = planFor(['src/scene/environment-audio-synth.ts', 'src/domain/carrying.ts']);
   assert.deepEqual(cases(mixed, 'east-bank'), ['travel', 'haul', 'mobile']);
   const unknown = planFor([], { missingBase: true });
@@ -110,15 +117,19 @@ async function simulateRoute({ outcome, preference = 'auto', fork = false, dispa
   const AsyncFunction = (async () => {}).constructor;
   await new AsyncFunction('github', 'context', 'core', 'process', 'Date', 'setTimeout', routeScript)(
     github, context, core, { env: { PREFERENCE: preference } }, { now: () => clock }, (fn, ms) => { clock += ms; fn(); });
-  return { labels: JSON.parse(outputs.labels), actions, clock };
+  return { labels: JSON.parse(outputs.labels), browser: JSON.parse(outputs.browser_labels), local: outputs.local, actions, clock };
 }
 
 test('idle Windows wins; busy/offline capacity times out and cancels only the probe', async () => {
   const idle = await simulateRoute({ outcome: 'success' });
   assert.deepEqual(idle.labels, ['self-hosted', 'Windows', 'X64']);
+  assert.deepEqual(idle.browser, idle.labels);
+  assert.equal(idle.local, 'true');
   assert.deepEqual(idle.actions, ['dispatch']);
   const queued = await simulateRoute();
   assert.deepEqual(queued.labels, ['windows-2025']);
+  assert.deepEqual(queued.browser, ['ubuntu-24.04']);
+  assert.equal(queued.local, 'false');
   assert.deepEqual(queued.actions, ['dispatch', ['cancel', 17]]);
   assert.equal(queued.clock, 35000);
 });
@@ -127,6 +138,7 @@ test('untrusted and explicitly hosted runs never dispatch; an unavailable probe 
   for (const settings of [{ fork: true }, { preference: 'hosted-windows' }, { preference: 'hosted-linux' }]) {
     const result = await simulateRoute(settings);
     assert.deepEqual(result.actions, []);
+    assert.deepEqual(result.browser, [settings.preference === 'hosted-windows' ? 'windows-2025' : 'ubuntu-24.04']);
     assert.deepEqual(result.labels, [settings.preference === 'hosted-linux' ? 'ubuntu-24.04' : 'windows-2025']);
   }
   assert.deepEqual((await simulateRoute({ dispatchError: { status: 404 } })).labels, ['windows-2025']);
