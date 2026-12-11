@@ -20,6 +20,11 @@ export const J01_MOTION = {
     descentDrop: .115, hipSetback: .085,
     supportFollow: .28,
   },
+  work: {
+    // J01 in world units & radians. Boots pivot around the toe when the shin folds.
+    shinLimit: .58, heelLimit: .44, bracePitch: .34, pelvisBank: .32,
+    crouchSetback: .28, seatLean: .39, armReserve: .022,
+  },
   upperBody: {
     // Degrees, fitted against the actual shirt and body through the gait cycle.
     armSpace: {idle: 14, walk: 16, run: 16, blend: 3, swayRetention: .35},

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {poseLimbAt} from './seated-pose.ts';
 import {J01_MOTION} from '../content/character-motion.ts';
 
 /** Per-hand freedom: zero belongs to contact, one is a fully free hand. */
@@ -125,4 +126,27 @@ export function createJ01Hands(actor:THREE.Object3D,bones:ReadonlyMap<string,THR
       applied:hand.applied,freedom:hand.freedom,swingBefore:hand.swingBefore,swingAfter:hand.swingAfter,
     }]))}),
   };
+}
+
+/** Solve to the visible palm, with the fitted wrist as part of the lower link.
+ * A driver wrist points along a different socket. Copying that direction onto
+ * J01 bends the wrist sharply, and a moving grip can even reverse the elbow. */
+export function createJ01Palm(frame:THREE.Object3D,contacts:ReadonlyMap<string,THREE.Bone>,side:'l'|'r'){
+  const upper=contacts.get('upperarm'+side)!,lower=contacts.get('lowerarm'+side)!;
+  const wrist=contacts.get('hand'+side)!,slot=contacts.get('handslot'+side)!;
+  const chain=[upper,lower,wrist].map(bone=>({bone,rest:bone.quaternion.clone(),before:new THREE.Quaternion()}));
+  const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+  const reach=upper.getWorldPosition(a).distanceTo(lower.getWorldPosition(b))+b.distanceTo(slot.getWorldPosition(c));
+  const pole=new THREE.Vector3(),orientation=new THREE.Quaternion();
+  function solve(goal:THREE.Vector3,weight=1){
+    if(weight<=0)return;
+    for(const {bone,rest,before} of chain){
+      if(weight<1)before.copy(bone.quaternion);
+      bone.quaternion.copy(rest);
+    }
+    pole.set(side==='l'?.75:-.75,-.62,-.44).applyQuaternion(frame.getWorldQuaternion(orientation));
+    poseLimbAt(frame,upper,lower,slot,goal,pole);
+    if(weight<1)for(const {bone,before} of chain)bone.quaternion.slerp(before,1-weight);
+  }
+  return {reach,solve};
 }
