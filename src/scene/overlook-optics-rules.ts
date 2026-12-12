@@ -82,6 +82,19 @@ export function canopyDefocus(distance:number,actorDistance:number,relativeDepth
     *(1-.8*smooth(O.canopyFalloff,O.canopyEnd,distance))*(.67+.33*smooth(.59,1.62,relativeDepth));
 }
 
+/** The optical axis of the current, terrain-adjusted camera drives both
+ * directions of travel. A level telephoto view keeps the original lens. */
+export function tiltShiftAmount(actorDistance:number,sinPitch:number){
+  if(!Number.isFinite(actorDistance)||!Number.isFinite(sinPitch))return 0;
+  return smooth(O.tiltStart,O.tiltFull,actorDistance)*smooth(O.tiltStartSin,O.tiltFullSin,sinPitch);
+}
+
+/** In eye space a positive view depth d is -Z. The plane through the subject
+ * satisfies d + slope*y = intercept. The shader divides by d before gating. */
+export function tiltPlaneIntercept(subjectDepth:number,subjectViewY:number){
+  return subjectDepth+O.tiltSlope*subjectViewY;
+}
+
 export function overlookBufferSize(width:number,height:number,compact:boolean){
   const w=Math.max(1,Math.round(Number.isFinite(width)?width:1));
   const h=Math.max(1,Math.round(Number.isFinite(height)?height:1));

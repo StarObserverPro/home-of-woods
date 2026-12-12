@@ -699,6 +699,7 @@ async function buildScene(
       optics.render(scene,camera,{amount:cameraOwner==='navigation'?overlookAmount(pose):0,
         focusDistance:cameraOwner==='navigation'&&navigationFocus?navigationFocus:camera.position.distanceTo(target),compact:host.clientWidth<600||host.clientHeight<500,
         subject:headWorld,actorDistance:useActorLens||wideReview?camera.position.distanceTo(headWorld):undefined,nearFocusDistance:focusDepth,
+        tiltSubjectY:cameraOwner==='navigation'||wideReview?headWorld.y:undefined,
         motion:useActorLens&&!reducedMotion,historyKey:cameraOwner});
     }finally{forestPasses.endDraw();}
     weather.renderLens(renderer);
