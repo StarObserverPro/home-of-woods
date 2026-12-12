@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {heightAt} from '../world/surface.ts';
-import {MERCHANT_SCENE,merchantVisitAt} from '../content/merchant.ts';
+import {caravanPose} from './caravan-route.ts';
 import type {Resources} from './resources.ts';
 
 export function createMerchantWagon(r:Resources,wagon:THREE.Group) {
@@ -24,13 +24,18 @@ export function createMerchantWagon(r:Resources,wagon:THREE.Group) {
     m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m;
   };
   const belly=new THREE.Mesh(r.geometry('merchant-donkey-body',()=>new THREE.SphereGeometry(.54,8,5)),fur);
-  belly.scale.set(1,.82,1.65);belly.position.y=1.35;donkey.add(belly);
+  belly.name='donkey-body';belly.scale.set(1,.82,1.65);belly.position.y=1.35;donkey.add(belly);
   const bellyBand=new THREE.Mesh(r.geometry('merchant-donkey-belly-band',()=>new THREE.CylinderGeometry(1,1,.15,10).rotateX(Math.PI/2)),harness);
   bellyBand.scale.set(.55,.454,1);bellyBand.position.set(0,1.35,.10);donkey.add(bellyBand);
-  for(const x of [-.36,.36])for(const z of [-.55,.55]){
-    const leg=barrel(donkey,.105,.13,.94,furDark,x,.56,z);
-    leg.rotation.x=z>0?-.06:.06;
-    box(donkey,.24,.17,.31,dark,x,.14,z+.02);
+  const legs:{leg:THREE.Mesh;hoof:THREE.Mesh;z:number;phase:number}[]=[];
+  // The belly tapers near each shoulder. Anchor the upper ends inside
+  // the solid, then solve each leg from that socket to its own hoof.
+  const hip=belly.position.y,ankle=.105,legLength=hip-ankle;
+  for(const x of [-.245,.245])for(const z of [-.485,.485]){
+    const leg=barrel(donkey,.135,.085,legLength,furDark,x,(hip+ankle)*.5,z);
+    const hoof=box(donkey,.21,.17,.28,dark,x,.085,z+.02);
+    leg.name='donkey-leg';hoof.name='donkey-hoof';
+    legs.push({leg,hoof,z,phase:(x<0?0:.5)+(z<0?0:.25)});
   }
   const neck=barrel(donkey,.25,.32,.9,fur,.0,1.76,.68);
   neck.rotation.x=-.31;
@@ -45,24 +50,33 @@ export function createMerchantWagon(r:Resources,wagon:THREE.Group) {
     eye.position.set(side*.25,.08,.37);head.add(eye);
   }
   barrel(donkey,.065,.025,.72,furDark,0,1.24,-.92).rotation.x=.4;
-  root.rotation.y=.78;
   root.visible=false;
-  const path=new THREE.Vector2(MERCHANT_SCENE.entryOffset.x,MERCHANT_SCENE.entryOffset.z);
-  let previously=0;
   return {
     group:root,
     update(time:number,reducedMotion=false){
-      const presence=merchantVisitAt(time);root.visible=presence.active;
-      if(!presence.active)return;
-      const t=presence.travel;
-      const ease=t*t*(3-2*t);
-      const x=MERCHANT_SCENE.wagon.x+path.x*(1-ease),z=MERCHANT_SCENE.wagon.z+path.y*(1-ease);
+      const pose=caravanPose(time);root.visible=!!pose;
+      if(!pose)return;
+      const {x,z,rolled,yaw}=pose;
       root.position.set(x,heightAt(x,z),z);
-      const moving=t<1&&!reducedMotion;
-      const change=Math.abs(t-previously);
-      if(moving&&change>0)for(const wheel of wheels)wheel.rotation.x+=.8*change*15;
-      head.rotation.y=presence.parked&&!reducedMotion?.055*Math.sin(time*.6):0;
-      previously=t;
+      root.rotation.y=yaw;
+      // Absolute travel keeps rolling deterministic after a clock jump.
+      for(const wheel of wheels)wheel.rotation.x=reducedMotion?0:(rolled-yaw*wheel.position.x)/wheel.position.y;
+      const amount=reducedMotion?0:pose.weight;
+      const distance=rolled-yaw*1.7;
+      const sin=Math.sin(yaw),cos=Math.cos(yaw);
+      for(const part of legs){
+        const t=(distance/1.12+part.phase)%1;
+        const offset=amount*(t<.5?.28-1.12*t:-.28*Math.cos((t-.5)*Math.PI*2));
+        const along=donkey.position.z+part.z+.02+offset,side=part.hoof.position.x;
+        const surface=heightAt(x+side*cos+along*sin,z-side*sin+along*cos)-root.position.y;
+        const lift=surface+(t>.5?.12*amount*Math.sin((t-.5)*Math.PI*2)**2:0);
+        part.hoof.position.setY(.085+lift).setZ(part.z+.02+offset);
+        part.leg.position.setY((hip+ankle+lift)*.5).setZ(part.z+offset*.5);
+        part.leg.rotation.x=-Math.atan2(offset,legLength-lift);
+        part.leg.scale.y=Math.hypot(offset,legLength-lift)/legLength;
+      }
+      head.position.y=2.08+amount*.036*Math.sin(distance*4*Math.PI/1.12);
+      head.rotation.y=pose.parked&&!reducedMotion?.055*Math.sin(time*.6):0;
     },
     dispose(){root.removeFromParent();root.clear();},
   };

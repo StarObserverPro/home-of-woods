@@ -1292,7 +1292,7 @@ async function buildScene(
       frameAudit?.mark('matrixWorld');
       river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera,viewport());
       const selected = state.selected
-        ? ((state.selected===RIDGE_NEIGHBOUR.id?neighbour.point():null) ?? (state.selected===CREEK_BRIDGE.id?CREEK_BRIDGE.stand:null) ?? broom.point(state.selected) ?? housing.point(state.selected) ?? hauling.point(state.selected) ?? woodcraft.point(state.selected) ?? workshop.point(state.selected) ?? (state.selected===CAMP_VISITOR.id?CAMP_VISITOR:null) ?? gatheringRegistry.sources.get(state.selected) ?? treeById.get(state.selected) ??
+        ? ((state.selected===RIDGE_NEIGHBOUR.id?neighbour.point():null) ?? (state.selected===CREEK_BRIDGE.id?CREEK_BRIDGE.stand:null) ?? broom.point(state.selected) ?? housing.point(state.selected) ?? hauling.point(state.selected) ?? woodcraft.point(state.selected) ?? workshop.point(state.selected) ?? (state.selected===CAMP_VISITOR.id&&characters.visitor.visible?characters.visitor.position:null) ?? gatheringRegistry.sources.get(state.selected) ?? treeById.get(state.selected) ??
           (state.selected === "cabin"
             ? CABIN
             : state.selected === "tent"
@@ -1344,7 +1344,7 @@ async function buildScene(
       frameAudit?.mark('forestViewAndUnderstory');
       localOcclusion.update(state,dt,camera,sky.night);
       localOcclusion.updateCamera(camera,host.clientHeight);
-      characterContacts.update([...characters.footContacts(),...villagers.footContacts()]);
+      characterContacts.update([...characters.footContacts(),...neighbour.footContacts(),...villagers.footContacts()]);
       localOcclusion.setCharacterContacts(characterContacts.contacts());
       if(airScannedRevision!==streaming.residencyRevision||crownLodChanged){
         outdoorShadows.bindTree(forest.group);localOcclusion.bind(forest.group);atmosphere.bind(forest.group);

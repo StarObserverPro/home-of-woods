@@ -51,8 +51,9 @@ function walkRoute(from:Point,to:Point,fixture:ReturnType<typeof camp>){
   assert.ok(path.length>0,`a route exists from ${JSON.stringify(from)} to ${JSON.stringify(to)}`);
   let position={...from},steps=0;
   for(const waypoint of path){
+    const stepBudget=Math.ceil(distance(position,waypoint)/(NPC_VISIT.walkingSpeed*dt))+1;
     for(let attempts=0;distance(position,waypoint)>1e-6;attempts++){
-      assert.ok(attempts<1000,`walk reaches waypoint ${JSON.stringify(waypoint)}`);
+      assert.ok(attempts<stepBudget,`walk reaches waypoint ${JSON.stringify(waypoint)}`);
       const remaining=distance(position,waypoint),step=Math.min(remaining,NPC_VISIT.walkingSpeed*dt);
       const next=move(position,(waypoint.x-position.x)/remaining*step,(waypoint.z-position.z)/remaining*step,blockers,access);
       assert.ok(distance(position,next)>1e-8,'each walk step makes progress');
@@ -114,7 +115,8 @@ test('a placed piece of furniture can block an activity without a fake performan
   const fixture=camp(),state=createNpcVisitState();
   let time=NPC_VISIT.firstDelay;
   tickNpcVisit(state,{...fixture.env(time),dt:0});
-  while(state.active?.phase==='arriving'&&time<60){time+=dt;tickNpcVisit(state,fixture.env(time));}
+  const arrivalDeadline=time+40/NPC_VISIT.walkingSpeed;
+  while(state.active?.phase==='arriving'&&time<arrivalDeadline){time+=dt;tickNpcVisit(state,fixture.env(time));}
   assert.equal(state.active?.phase,'waiting');
   const target=activities[0];
   fixture.world.inventory.instances=[{instanceId:'npc-route-test-seat',definitionId:SEAT_DEFINITION,

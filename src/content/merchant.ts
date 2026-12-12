@@ -1,3 +1,4 @@
+import {CAMP_VISITOR} from './characters.ts';
 import {calendarAt} from '../domain/local-clock.ts';
 import {VISUAL_DAY_SECONDS} from './scene-props.ts';
 import {CRAFT_BLUEPRINTS,CAMP_EXTERIOR_BLUEPRINTS} from './workshop.ts';
@@ -6,14 +7,14 @@ import {EXPEDITION_FRESH_FRUIT,EXPEDITION_FRESH_FUNGI} from './expedition-resour
 /** Temporary caravan rhythm; the separate calendar-design task owns the final cadence. */
 export const MERCHANT_VISIT = {
   firstDay: 1, intervalDays: 14, stayDays: 2,
-  arrivalSeconds: 12, departureSeconds: 12,
+  arrivalSeconds: 12, departureSeconds: 26,
 } as const;
 export const MERCHANT_CAPACITY = { cargoUnits: 100, buyBudget: 800, creditLimit: 200 } as const;
 /** Merchant stops beside the road; the covered cargo hold intentionally has no visible inventory. */
 export const MERCHANT_SCENE = {
-  parked: { x: -40, z: -1 },
-  wagon: { x: -43.6, z: -3.2 },
-  entryOffset: { x: -15, z: -14 },
+  parked: { x: CAMP_VISITOR.x, z: CAMP_VISITOR.z },
+  wagon: { x: CAMP_VISITOR.x-1.55, z: CAMP_VISITOR.z-4.15 },
+  approachLength: 11.8, turnLength: 6.35, exitLength: 7.4,
 } as const;
 
 export type MerchantCategory = 'food'|'material'|'blueprint'|'consumable'|'gift';
@@ -24,17 +25,19 @@ export type MerchantListing = {
 };
 
 export function merchantVisitAt(time: number) {
-  const day = calendarAt(time).day;
+  const {day,hour} = calendarAt(time);
   const elapsedDays = day - MERCHANT_VISIT.firstDay;
   const index = elapsedDays < 0 ? -1 : Math.floor(elapsedDays / MERCHANT_VISIT.intervalDays);
-  const active = index >= 0 && elapsedDays % MERCHANT_VISIT.intervalDays < MERCHANT_VISIT.stayDays;
-  const within = active ? time - index*MERCHANT_VISIT.intervalDays*VISUAL_DAY_SECONDS : 0;
-  const remaining = MERCHANT_VISIT.stayDays*VISUAL_DAY_SECONDS - within;
-  const travel = !active ? 0 : within < MERCHANT_VISIT.arrivalSeconds ?
-    Math.max(0, Math.min(1, within/MERCHANT_VISIT.arrivalSeconds)) :
-    remaining < MERCHANT_VISIT.departureSeconds ?
-    Math.max(0, Math.min(1, remaining/MERCHANT_VISIT.departureSeconds)) : 1;
-  return {active,index,travel,parked:active&&travel>=1,day};
+  // The world starts at 14:00, but calendar days end at midnight. Count
+  // arrival from the session origin and departure from the actual last day.
+  const within = time - index*MERCHANT_VISIT.intervalDays*VISUAL_DAY_SECONDS;
+  const remaining = (MERCHANT_VISIT.stayDays - elapsedDays%MERCHANT_VISIT.intervalDays
+    - hour/24)*VISUAL_DAY_SECONDS;
+  const active = index >= 0 && within>=0 && elapsedDays%MERCHANT_VISIT.intervalDays < MERCHANT_VISIT.stayDays;
+  const departing = active && remaining < MERCHANT_VISIT.departureSeconds;
+  const travel = !active ? 0 : departing ? Math.max(0,remaining/MERCHANT_VISIT.departureSeconds) :
+    Math.min(1,within/MERCHANT_VISIT.arrivalSeconds);
+  return {active,index,travel,parked:active&&travel>=1,departing,day};
 }
 
 const fixed: readonly MerchantListing[] = [
