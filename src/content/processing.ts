@@ -1,3 +1,4 @@
+import {LOG_MILLING} from './wood-milling.ts';
 export type ProcessingMaterial = { itemId: string; quantity: number | null };
 export type ProcessingDefinition = {
   processingId: string; name: string; status: 'planned' | 'configured';
@@ -10,4 +11,7 @@ export const MUSHROOM_DRYING = { processingId: 'dry-mushrooms', name: '晾制蘑
 export const PROCESSING: readonly ProcessingDefinition[] = [
   { processingId: 'sort-branches', name: '整理枝料', status: 'planned', inputs: [{ itemId: 'branch', quantity: null }], outputs: [{ itemId: 'small-wood', quantity: null }], station: '工作台', durationSeconds: null },
   MUSHROOM_DRYING,
+  { processingId:'mill-log', name:'原木开料', status:'configured', station:'营地原木架', durationSeconds:0,
+    inputs:[{itemId:'wood',quantity:1}],
+    outputs:[{itemId:'branch',quantity:LOG_MILLING.pieces},{itemId:'scrap-fuel',quantity:LOG_MILLING.fuel}] },
 ];

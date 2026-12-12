@@ -121,7 +121,7 @@ export function weatherSnapshot(host: GameState) {
     const location = transportLocation(stack);
     const exposure = location?.kind === 'ground' ? !weatherSheltered(location) : location?.kind === 'carried' ? !weatherSheltered(host.player) : false;
     const condition = readWoodCondition(stack);
-    return { id: `stock-${index}`, name: stack.itemId === 'wood' ? '原木' : stack.itemId === 'branch' ? '枝杈' : '碎柴',
+    return { id: `stock-${index}`, name: stack.itemId === 'wood' ? '原木' : stack.itemId === 'branch' ? '中小料' : '碎柴',
       exposure: exposure ? 'open' as const : 'sheltered' as const, ...condition, quantity: stack.quantity,
       available: isAvailableMaterial(stack) && !stack.wood?.reserved, fineWorkMultiplier: fineWorkMultiplier(condition.moisture) };
   });

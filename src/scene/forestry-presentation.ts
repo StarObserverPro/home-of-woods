@@ -4,7 +4,9 @@ import {woodMaterial} from './wood-grain.ts';
 import {campRoundTimber} from './camp-timber.ts';
 import * as THREE from 'three';
 import {createTree} from './actions/tree.js';
-import {CUT} from './actions/motion.js';
+import {CUT,ramp} from './actions/motion.js';
+import {createSorting,crownGone} from './forestry-sort.ts';
+import {crosscutBeat,endOffset,onStem,trimBeat,trimProgress} from './forestry-trim.ts';
 import type {Models} from './models.ts';
 import {FORESTRY} from '../content/forestry.ts';
 import type {GameState} from '../domain/state.ts';
@@ -19,12 +21,12 @@ type ForestryPresentationOptions={
   selections:Map<string,THREE.Object3D>;
   bindTreeSurface?:(root:THREE.Object3D)=>void;
 };
-// The domain has already settled the tree; this short rest only makes its landing legible.
-const FALLEN_HOLD_SECONDS=1.8;
 const fallingLength = (tree:Tree) => (tree.woodland ? campTreeDimensions(tree.woodland).height : tree.kind==='pine'?6.6:6.4)*tree.scale;
 /** Presentation only: consumes committed world state; no timers, rewards or gameplay writes. */
 export function createForestryPresentation({models,resources:r,forestGroup,trees,selections,bindTreeSurface}:ForestryPresentationOptions){
   let disposed=false;
+  const sortingGroup=new THREE.Group();sortingGroup.name='forestry-ground-work';forestGroup.add(sortingGroup);
+  const sorting=createSorting(r,sortingGroup);
   const dynamic=new Map<string,ReturnType<typeof createTree>>();
   const treeById=new Map(trees.map(t=>[t.id,t])),stumps=new Map<string,THREE.Group>();
   const baseRotations=new Map<string,THREE.Quaternion>();
@@ -49,13 +51,21 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
     for(const [id,parts] of dynamic)if(!selections.has(id)){parts.dispose();dynamic.delete(id);}
     for(const [id,stump] of stumps)if(!selections.has(id)){stump.removeFromParent();stumps.delete(id);}
 
+    const action=state.forestry.active,lot=action?.phase==='sorting'?action:null;
+    const site=lot&&selections.has(lot.treeId)?treeById.get(lot.treeId):undefined;
+    const lifeAtSite=site?state.forestry.slots[site.id]:undefined;
+    const progress=lifeAtSite?trimProgress(state.time,lifeAtSite):0;
+    const pose=reducedMotion?(progress<.5?0:1):progress;
+    sorting.prune(id=>selections.has(id)&&state.forestry.slots[id]?.status==='stump');
+    sorting.pieces(site,lifeAtSite,pose,state.inventory);
     let impactTree:Tree|undefined,impactAge=Infinity;
     for(const [id,object] of selections){
       const tree=treeById.get(id)!,life=state.forestry.slots[id];
       const status=life?.status??'standing',factor=treeScaleFactor(life,state.time);
       const ground=heightAt(tree.x,tree.z);
-      const landingAge=life?.felledAt!=null?state.time-(life.felledAt+FORESTRY.fallSeconds):Infinity;
-      const resting=status==='stump'&&landingAge>=0&&landingAge<FALLEN_HOLD_SECONDS;
+      const landingAge=life?.felledAt!=null?state.time-(life.felledAt+FORESTRY.impactSeconds):Infinity;
+      const resting=status==='stump'&&tree===site&&pose<crownGone;
+      if(status==='stump')sorting.ground(tree,life,tree===site?pose:1);
       if(resting&&landingAge<.58&&landingAge<impactAge){impactTree=tree;impactAge=landingAge;}
       object.visible=status!=='stump'||resting;object.userData.forestrySelectable=status!=='falling'&&status!=='stump';
       object.position.set(tree.x,ground,tree.z);object.quaternion.copy(baseRotations.get(id)!);object.scale.setScalar(tree.scale*factor);
@@ -68,13 +78,17 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
           parts.setGround((x,z)=>{const wx=tree.x+tree.scale*(x*Math.cos(yaw)+z*Math.sin(yaw)),wz=tree.z+tree.scale*(-x*Math.sin(yaw)+z*Math.cos(yaw));return (heightAt(wx,wz)-ground)/tree.scale;});
           bindTreeSurface?.(parts.root);
         }
-        const elapsed=climbing?state.time-gather!.startedAt!:status==='chopping'?Math.min(2.14,(state.time-state.forestry.active!.startedAt)/FORESTRY.chopSeconds*2.14):CUT.fallStart+(state.time-life.felledAt!)/FORESTRY.fallSeconds*(CUT.impact-CUT.fallStart);
-        parts.root.visible=true;parts.update(elapsed,climbing?'climb':'fell',reducedMotion,false);parts.upper.visible=status!=='stump'||resting;
+        const elapsed=climbing?state.time-gather!.startedAt!:status==='chopping'?Math.min(2.14,(state.time-state.forestry.active!.startedAt)/FORESTRY.chopSeconds*2.14):CUT.fallStart+(state.time-life.felledAt!)/FORESTRY.impactSeconds*(CUT.impact-CUT.fallStart);
+        // Remove the canopy in place as the first cut releases the branches.
+        const width=resting?1-.97*ramp(pose,trimBeat,crownGone):1;
+        parts.crown.scale.set(width,1,width);
+        if(status!=='stump'||resting||parts.upper.visible)parts.update(elapsed,climbing?'climb':'fell',reducedMotion,false);
+        parts.upper.visible=status!=='stump'||resting;
         object.visible=false;object.userData.forestrySelectable=false;parts.root.userData.forestryRole=status==='stump'?'stump':'tree';if(status!=='falling')pickTargets.push(parts.root);
         continue;
       }else if(dynamic.has(id)){dynamic.get(id)!.dispose();dynamic.delete(id);delete object.userData.actionTree;}
       if((status==='falling'||resting)&&life?.felledAt!==null&&life?.felledAt!==undefined){
-        const p=THREE.MathUtils.clamp((state.time-life.felledAt)/FORESTRY.fallSeconds,0,1),dir=life.fallDirection;
+        const p=THREE.MathUtils.clamp((state.time-life.felledAt)/FORESTRY.impactSeconds,0,1),dir=life.fallDirection;
         const length=fallingLength(tree);
         const targetRise=heightAt(tree.x+dir.x*length,tree.z+dir.z*length)-ground+1.1*tree.scale;
         const finalAngle=THREE.MathUtils.clamp(Math.atan2(length,targetRise),1.05,Math.PI/2+.08);
@@ -92,15 +106,15 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
         const stump=getStump(tree);stump.visible=true;stump.updateWorldMatrix(true,true);if(status==='stump')pickTargets.push(stump);
       }else if(stumps.has(id))stumps.get(id)!.visible=false;
     }
-    const action=state.forestry.active;
     chips.visible=false;chips.position.set(0,0,0);chipTree=null;
     if(action&&!reducedMotion){
       const tree=treeById.get(action.treeId)!,life=state.forestry.slots[action.treeId],cycle=FORESTRY.chopSeconds/FORESTRY.hits;
       const elapsed=state.time-action.startedAt,stroke=Math.min(FORESTRY.hits-1,Math.floor(elapsed/cycle-.58));
-      const age=elapsed-(stroke+.58)*cycle;
+      const age=lot?(progress-(progress>=crosscutBeat?crosscutBeat:trimBeat))*FORESTRY.sortSeconds:elapsed-(stroke+.58)*cycle;
       if(stroke>=0&&age>=0&&age<.48){
         const dir=life.fallDirection,radius=tree.regeneration?treeTrunkRadius(tree):treeFootRadius(tree);
-        const bx=tree.x-dir.x*radius,bz=tree.z-dir.z*radius,by=heightAt(tree.x,tree.z)+(tree.regeneration?CUT.height*tree.scale:1.2);
+        const {x:bx,z:bz}=onStem(tree,dir,lot?endOffset(tree)+.28:-radius);
+        const by=lot?heightAt(bx,bz)+2*radius:heightAt(tree.x,tree.z)+(tree.regeneration?CUT.height*tree.scale:1.2);
         chipOrigin.set(bx,by,bz);chipTree=tree.id;
         for(let i=0;i<18;i++){
           const vx=-dir.x*1.8+Math.sin(i*2.4)*2.1,vz=-dir.z*1.8+Math.cos(i*1.8)*2;
@@ -126,11 +140,12 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
     }
   }
   return{
-    update,
+    update,sortingGroup,
     alignContact(impact:{treeId:string;point:THREE.Vector3}|null){if(impact&&chips.visible&&chipTree===impact.treeId)chips.position.copy(impact.point).sub(chipOrigin);},
     getPickTargets:()=>pickTargets,
     dispose(){
       if(disposed)return;disposed=true;chips.removeFromParent();chips.dispose();
+      sorting.dispose();sortingGroup.removeFromParent();
       dynamic.forEach(o=>o.dispose());dynamic.clear();
       stumps.forEach(o=>o.removeFromParent());stumps.clear();pickTargets.length=0;baseRotations.clear();treeById.clear();
       // Geometry and materials belong to the scene's Resources owner, not this adapter.

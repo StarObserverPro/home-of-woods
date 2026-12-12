@@ -57,4 +57,10 @@ export const CARRY_PROFILES = {
   cart: {...base, name:'小推车', status:'planned', weightLimit:150, bulkLimit:80, comfortBulk:40, tare:10, effortFactor:.15, handling:.85},
 } as const satisfies Record<string, CarryProfile>;
 export const CARRY_RULES = {minSpeed:1/3, pickupReach:2.4, storageReach:4.2} as const;
-export const CARRY_VISUALS = ['backpack', 'wood-bundle', 'shoulder-log'] as const;
+export const CARRY_VISUALS = ['backpack', 'wood-bundle', 'drag-log'] as const;
+
+/** Unscaled seconds shared by automatic trips and the camp transfer presenter. */
+export const LOG_MOVE_SECONDS = {raise:1.16,lower:.92,rack:1.68} as const;
+
+/** A short skid lifts the nose of one long log. It frees no space for a second load. */
+export const LOG_DRAG = {levelSpeed:.63,uphill:.70,braking:.32,lightHandlingSeconds:.42} as const;

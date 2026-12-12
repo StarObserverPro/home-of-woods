@@ -13,3 +13,13 @@ export function validateHarvest(raw:unknown):HarvestOrigin {
 export function pendingHarvest(inventory:InventoryState,regionId:RegionId){
   return inventory.stacks.reduce((sum,stack)=>sum+(stack.harvest&&validateHarvest(stack.harvest).regionId===regionId?stack.quantity:0),0);
 }
+
+/** Limbs and offcuts travel with the lot, but only structural logs incur a regional obligation. */
+export function harvestBatchId(stack:Record<string,unknown>):string|null {
+  if(stack.harvest)return validateHarvest(stack.harvest).batchId;
+  return typeof stack.cutBatch==='string'?stack.cutBatch:null;
+}
+export function harvestTreeId(stack:Record<string,unknown>):string|null {
+  if(stack.harvest)return validateHarvest(stack.harvest).treeId;
+  return typeof stack.cutTree==='string'?stack.cutTree:null;
+}

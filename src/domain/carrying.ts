@@ -1,6 +1,9 @@
+import {woodcraftItem,woodShape} from './woodcraft.ts';
+import {harvestBatchId,harvestTreeId} from './harvest.ts';
+import type {TimberTrip} from './timber-trip.ts';
 import type {RegionalHost} from '../world/regions.ts';
 import {travelAccess} from '../world/regions.ts';
-import {CARRY_ITEMS,CARRY_PROFILES,CARRY_RULES} from '../content/carrying.ts';
+import {CARRY_ITEMS,CARRY_PROFILES,CARRY_RULES,LOG_DRAG} from '../content/carrying.ts';
 import {heavyLaborAllowed} from './food.ts';
 import type {FoodState} from './food.ts';
 import type {CarryMethod,CarryProfile} from '../content/carrying.ts';
@@ -11,10 +14,10 @@ import type {ItemCatalog} from './item-catalog.ts';
 import type {CarrySize} from '../content/carrying.ts';
 import {inventoryTransaction,stackIdentity,stackKey,recognizedStack} from './inventory.ts';
 import type {InventoryState,InventoryStack,StackIdentity} from './inventory.ts';
-import {carryMethod,isCarried,isStored,transportLocation} from './transport-location.ts';
+import {carryMethod,isCarried,isStored,isAvailableMaterial,transportLocation} from './transport-location.ts';
 import type {TransportLocation} from './transport-location.ts';
 import {canInteract} from './gathering.ts';
-import {canStand,findPath} from './navigation.ts';
+import {canStand,canWalkSegment,findPath} from './navigation.ts';
 import type {Collider} from '../world/layout.ts';
 
 const ramp=(n:number,soft:number,hard:number)=>Math.max(0,Math.min(1,(n-soft)/(hard-soft)));
@@ -41,7 +44,14 @@ export function carryingLoad(stacks:readonly InventoryStack[], profile:CarryProf
   return {weight,bulk,effort,speed,reason,weightLimit:profile.weightLimit,bulkLimit:profile.bulkLimit};
 }
 export const carriedStacks=(inventory:InventoryState)=>inventory.stacks.filter(isCarried);
-export function currentLoad(inventory:InventoryState){return carryingLoad(carriedStacks(inventory),CARRY_PROFILES[carryMethod(inventory.carryMode)]);}
+export const draggingLog=(inventory:InventoryState)=>inventory.stacks.some(s=>s.itemId==='wood'&&isCarried(s));
+/** Signed grade along the step. A downhill skid still needs braking. */
+export function currentLoad(inventory:InventoryState,grade=0){
+  const load=carryingLoad(carriedStacks(inventory),CARRY_PROFILES[carryMethod(inventory.carryMode)]);
+  if(load.reason||!draggingLog(inventory))return load;
+  const resistance=Math.abs(grade)*(grade>0?LOG_DRAG.uphill:LOG_DRAG.braking);
+  return {...load,speed:Math.max(CARRY_RULES.minSpeed,LOG_DRAG.levelSpeed-resistance)};
+}
 export function carryAdditionReason(inventory:InventoryState,item:StackIdentity,quantity:number){
   if(!Number.isSafeInteger(quantity)||quantity<=0)return '搬运数量无效。';
   return carryingLoad([...carriedStacks(inventory),{...item,quantity}],CARRY_PROFILES[carryMethod(inventory.carryMode)]).reason;
@@ -52,6 +62,8 @@ export function atLocation(item:StackIdentity,location?:TransportLocation):Stack
   else {
     // Delivery completes either kind of timber obligation.
     delete result.harvest;
+    delete result.cutBatch;
+    delete result.cutTree;
     delete result.expeditionHarvest;
   }
   if(item.woodCondition)result.woodCondition=structuredClone(item.woodCondition);
@@ -68,8 +80,23 @@ export const groundId=(stack:StackIdentity)=>`haul:${stackKey(stack)}`;
 export const groundStacks=(inventory:InventoryState)=>inventory.stacks.filter(s=>transportLocation(s)?.kind==='ground');
 export function groundItem(inventory:InventoryState,id:string|null){return id?groundStacks(inventory).find(s=>groundId(s)===id):undefined;}
 export const storageNear=(point:Point)=>Math.hypot(point.x-CAMP_PROPS.logs.x,point.z-CAMP_PROPS.logs.z)<=CARRY_RULES.storageReach;
-export type CarryHost=RegionalHost&{inventory:InventoryState;player:Point;selected:string|null;route:Point[];food?:FoodState;time?:number};
+export type CarryHost=RegionalHost&{inventory:InventoryState;player:Point&{facing?:number};selected:string|null;route:Point[];food?:FoodState;time?:number;forestry?:{active:{id:string}|null}};
 export type CarryIntent={kind:'take'|'withdraw'|'drop';key:string;quantity?:number|'max'}|{kind:'store';key?:string}|{kind:'method';method:CarryMethod};
+/** Put a log beside the player's boots with both ends supported on reachable ground. */
+function dropPoint(host:CarryHost,item:InventoryStack,blockers:Collider[]){
+  const {x,z,facing=0}=host.player;
+  if(item.itemId==='wood'){
+    const access=travelAccess(host),half=woodShape(item).length/2;
+    const offsets=[{x:0,z:.9},{x:0,z:-.9},{x:half+.65,z:0},{x:-half-.65,z:0}];
+    const ahead=(p:Point)=>p.x*Math.sin(facing)+p.z*Math.cos(facing);
+    for(const offset of offsets.sort((a,b)=>ahead(a)-ahead(b))){
+      const p={x:x+offset.x,z:z+offset.z};
+      if(canInteract(host.player,p,blockers,access)&&
+         canWalkSegment({x:p.x-half,z:p.z},{x:p.x+half,z:p.z},blockers,access))return p;
+    }
+  }
+  return {x,z};
+}
 /** No mutations until every delta, capacity and distance check has succeeded. */
 export function changeCarrying(host:CarryHost,intent:CarryIntent,blockers:Collider[]):string{
   const inventory=host.inventory;
@@ -88,6 +115,7 @@ export function changeCarrying(host:CarryHost,intent:CarryIntent,blockers:Collid
   }
   const item=inventory.stacks.find(s=>stackKey(s)===intent.key);
   if(!item||!recognizedStack(item)||item.wood?.reserved)return '这份材料已经变化或暂不能搬动。';
+  if(host.forestry?.active&&harvestBatchId(item)===host.forestry.active.id)return '等这一批木料分好堆再搬。';
   let quantity=intent.quantity==='max'?item.quantity:intent.quantity??1;
   if(intent.quantity==='max'&&intent.kind!=='drop'){
     let low=0,high=item.quantity;
@@ -101,7 +129,7 @@ export function changeCarrying(host:CarryHost,intent:CarryIntent,blockers:Collid
   if(intent.kind==='drop'){
     if(!isCarried(item))return '只能放下随身材料。';
     if(!canStand(host.player,blockers,undefined,travelAccess(host)))return '这里不能放下材料，请先走到空地。';
-    location={kind:'ground',x:host.player.x,z:host.player.z};
+    location={kind:'ground',...dropPoint(host,item,blockers)};
   }else{
     if(intent.kind==='withdraw'){
       if(!isStored(item))return '这份材料不在营地。';
@@ -116,29 +144,80 @@ export function changeCarrying(host:CarryHost,intent:CarryIntent,blockers:Collid
   }
   host.inventory=inventoryTransaction(inventory,[{...item,delta:-quantity},{...atLocation(item,location),delta:quantity}]);
   if(host.selected?.startsWith('haul:')&&!groundItem(host.inventory,host.selected))host.selected=null;
+  if(item.itemId==='wood'&&intent.kind!=='drop')return '已拿起牵绳，原木在身后拖行。';
   return intent.kind==='drop'?'材料已放在脚边，稍后可以回来拿。':`已拿起 ${quantity} 份${ITEM_CATALOG.items.get(item.itemId)!.name}。`;
 }
+/** Recheck the line of reach on arrival. A near but occluded pile is not a free pickup. */
+export function approachLoad(state:CarryHost,target:Point,blockers:Collider[],unloading:boolean,log=false){
+  const rack=CAMP_PROPS.logs;
+  const access=travelAccess(state);
+  const clear=unloading?blockers.filter(c=>c.id!==rack.id):blockers;
+  const inReach=unloading?storageNear(state.player):Math.hypot(state.player.x-target.x,state.player.z-target.z)<=CARRY_RULES.pickupReach;
+  const reachable=inReach&&canInteract(state.player,target,clear,access);
+  // The stack is laid along X. Stand beside it, not on the cut ends.
+  const onLog=(p:Point)=>log&&Math.abs(p.z-target.z)<.6&&Math.abs(p.x-target.x)<1.65;
+  if(reachable&&!onLog(state.player))return 'ready';
+  const angle=Math.atan2(state.player.z-target.z,state.player.x-target.x);
+  const radius=unloading?rack.radius+.95:1.12;
+  const stands=unloading?[{x:rack.x-1.15,z:rack.z+radius},{x:rack.x+1.15,z:rack.z-radius}]:[];
+  if(log){
+    const side=state.player.z>=target.z?radius:-radius;
+    stands.push({x:target.x,z:target.z+side},{x:target.x,z:target.z-side});
+  }
+  for(const offset of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6]){
+    const a=angle+offset*Math.PI/6;
+    stands.push({x:target.x+radius*Math.cos(a),z:target.z+radius*Math.sin(a)});
+  }
+  if(!unloading&&!log)stands.push({x:target.x,z:target.z});
+  for(const p of stands){
+    if(onLog(p)||!canStand(p,blockers,undefined,access)||!canInteract(p,target,clear,access))continue;
+    const route=findPath(state.player,p,blockers,access);
+    if(route.length){state.route=route;return 'walking';}
+  }
+  return reachable?'ready':'blocked';
+}
+
 export function approachGround(host:CarryHost,id:string,blockers:Collider[]){
   const item=groundItem(host.inventory,id),p=item&&transportLocation(item);
-  if(p?.kind!=='ground')return '这堆材料已经移走。';
-  host.selected=id;
-  if(Math.hypot(p.x-host.player.x,p.z-host.player.z)<=CARRY_RULES.pickupReach&&canInteract(host.player,p,blockers,travelAccess(host)))return '已走近，选择拿取的数量。';
-  const candidates=[p,...Array.from({length:12},(_,i)=>({x:p.x+1.8*Math.cos(i*Math.PI/6),z:p.z+1.8*Math.sin(i*Math.PI/6)}))];
-  for(const candidate of candidates){
-    if(!canStand(candidate,blockers,undefined,travelAccess(host))||!canInteract(candidate,p,blockers,travelAccess(host)))continue;
-    const route=findPath(host.player,candidate,blockers,travelAccess(host));if(route.length){host.route=route;return '正在走近地上的材料。';}
-  }
-  return '这堆材料暂时没有可达的拿取位置。';
+  if(!item||p?.kind!=='ground')return '这堆材料已经移走。';
+  if(host.forestry?.active&&harvestBatchId(item)===host.forestry.active.id)return '等这一批木料分好堆再搬。';
+  host.selected=id;host.route=[];
+  const step=approachLoad(host,p,blockers,false,item.itemId==='wood');
+  if(step==='ready')return '已走近，选择拿取的数量。';
+  return step==='walking'?'正在走近地上的材料。':'这堆材料暂时没有可达的拿取位置。';
 }
-export function carryingSnapshot(host:CarryHost){
+type TimberCounts={wood:number;branch:number;scrap:number};
+type TimberLot=TimberCounts & {batchId:string;treeId:string;distance:number};
+const counts=():TimberCounts=>({wood:0,branch:0,scrap:0});
+/** The rack and each unsettled harvest are views over the same stacks. */
+export function timberStocks(host:CarryHost){
+  const stock=counts(),byBatch=new Map<string,TimberLot>();
+  for(const stack of host.inventory.stacks){
+    const key=stack.itemId==='wood'?'wood':stack.itemId==='branch'||stack.itemId==='small-wood'?'branch':stack.itemId==='scrap-fuel'?'scrap':null;
+    if(!key)continue;
+    const location=transportLocation(stack);
+    if(!location){stock[key]+=stack.quantity;continue;}
+    const batchId=harvestBatchId(stack),treeId=harvestTreeId(stack);
+    if(!batchId||!treeId||batchId===host.forestry?.active?.id)continue;
+    const lot=byBatch.get(batchId)??{...counts(),batchId,treeId,distance:Infinity};
+    lot[key]+=stack.quantity;
+    lot.distance=Math.min(lot.distance,location.kind==='ground'?Math.hypot(location.x-host.player.x,location.z-host.player.z):0);
+    byBatch.set(batchId,lot);
+  }
+  return {stock,lots:[...byBatch.values()].sort((a,b)=>a.distance-b.distance)};
+}
+export function carryingSnapshot(host:CarryHost,trip:TimberTrip|null=null){
+  const {stock,lots}=timberStocks(host);
+  const lot=trip&&lots.find(item=>item.batchId===trip.batchId);
+  const haul=trip?{batchId:trip.batchId,label:trip.label,phase:trip.phase,remaining:lot?lot.wood+lot.branch+lot.scrap:0}:null;
   const load=currentLoad(host.inventory),items=carriedStacks(host.inventory);
-  const describe=(s:InventoryStack)=>({key:stackKey(s),itemId:s.itemId,name:ITEM_CATALOG.items.get(s.itemId)?.name??s.itemId,quantity:s.quantity});
-  const ground=groundStacks(host.inventory).map(s=>{
+  const describe=(s:InventoryStack)=>({key:stackKey(s),movableWood:woodcraftItem(s.itemId)&&isAvailableMaterial(s)&&!s.wood?.reserved,batchId:harvestBatchId(s),itemId:s.itemId,name:ITEM_CATALOG.items.get(s.itemId)?.name??s.itemId,quantity:s.quantity});
+  const ground=groundStacks(host.inventory).filter(s=>!host.forestry?.active||harvestBatchId(s)!==host.forestry.active.id).map(s=>{
     const p=transportLocation(s)! as {kind:'ground';x:number;z:number};
     const distance=Math.hypot(host.player.x-p.x,host.player.z-p.z);
     return {...describe(s),id:groundId(s),distance,near:distance<=CARRY_RULES.pickupReach,takeReason:s.itemId==='wood'&&host.food&&host.time!==undefined&&!heavyLaborAllowed(host.food,host.time)?'昨天没有吃饱，今天只适合搬轻料。':carryAdditionReason(host.inventory,s,1)};
   }).sort((a,b)=>a.distance-b.distance);
-  const visual=items.some(s=>s.itemId==='wood')?'shoulder-log':items.some(s=>s.itemId==='branch')?'wood-bundle':items.length?'backpack':null;
-  return {...load,method:carryMethod(host.inventory.carryMode),items:items.map(describe),ground,storageNear:storageNear(host.player),visual};
+  const visual=items.some(s=>s.itemId==='wood')?'drag-log':items.some(s=>['branch','small-wood','scrap-fuel'].includes(s.itemId))?'wood-bundle':items.length?'backpack':null;
+  return {...load,stock,lots,haul,method:carryMethod(host.inventory.carryMode),items:items.map(describe),ground,storageNear:storageNear(host.player),visual};
 }
 export type CarryingSnapshot=ReturnType<typeof carryingSnapshot>;

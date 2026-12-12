@@ -1,10 +1,10 @@
 import {pendingHarvest} from './harvest.ts';
+import {draggingLog} from './carrying.ts';
 import {regionAt,regionName,regionOpen} from '../world/regions.ts';
 import {WORLD_STREAMING} from '../content/regions.ts';
 import type {RegionalHost} from '../world/regions.ts';
 import {travelAccess} from '../world/regions.ts';
-import {awardGround} from './carrying.ts';
-import {WEATHER_RULES} from '../content/weather.ts';
+import {crownYield, fellInventory, pilesReachable} from './felling-products.ts';
 import {heavyLaborAllowed} from './food.ts';
 import type {FoodState} from './food.ts';
 import {LOG_HARVEST_LENGTH_MM} from '../content/wood-uses.ts';
@@ -25,7 +25,7 @@ export type TreeLife={
   felledAt:number|null; regrowAt:number|null; bornAt:number|null; maturesAt:number|null;
   fallDirection:Point; actionId:string|null;
 };
-export type ChopAction={id:string;treeId:string;individualId:string;year:number;cost:number;yield:number;reward:{itemId:string;qualityId:string;wood?:WoodBatch};startedAt:number;committedAt:number|null;phase:'chopping'|'falling'};
+export type ChopAction={id:string;treeId:string;individualId:string;year:number;cost:number;yield:number;reward:{itemId:string;qualityId:string;wood?:WoodBatch};startedAt:number;committedAt:number|null;phase:'chopping'|'falling'|'sorting'};
 export type ForestryState={
   ledger:{year:number;base:number;used:number;reserved:number};
   slots:Record<string,TreeLife>; active:ChopAction|null; nextAction:number; completedActions:string[];
@@ -33,8 +33,8 @@ export type ForestryState={
 export type ForestryHost=RegionalHost&{time:number;player:Point&{facing:number;moving:boolean};route:Point[];selected:string|null;forestry:ForestryState;inventory:InventoryState;food?:FoodState};
 export type ForestrySnapshot={
   wood:number;points:{year:number;available:number;used:number;reserved:number};
-  active:{treeId:string;phase:'chopping'|'falling';progress:number;hits:number;totalHits:number}|null;
-  selectedTree:{id:string;individualId:string;status:TreeStatus;statusLabel:string;distance:number;near:boolean;canChop:boolean;canApproach:boolean;cost:number;yield:number;reason:string;progress:number}|null;
+  active:{treeId:string;phase:ChopAction['phase'];stepLabel:string;progress:number;hits:number;totalHits:number}|null;
+  selectedTree:{id:string;individualId:string;status:TreeStatus;statusLabel:string;distance:number;near:boolean;canChop:boolean;canApproach:boolean;cost:number;yield:number;branches:number;scraps:number;batchId:string|null;reason:string;progress:number}|null;
 };
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 export const canFellTree = (tree: Tree|undefined): tree is Tree => tree?.role === 'managed' && !tree.retained;
@@ -68,6 +68,7 @@ export function chopReason(host:ForestryHost,tree:Tree|undefined):string{
   if(tree.role!=='managed')return '远景林木暂不开放经营。';
   const life=host.forestry.slots[tree.id];
   if(!life)return '这棵树没有有效的个体记录。';
+  if(host.forestry.active?.phase==='sorting')return '正在去枝、截段和归堆。';
   if(life.status==='stump')return '树位保留，等待原位补生。';
   if(life.status==='sapling')return '幼树尚未成材，请让它继续生长。';
   if(host.forestry.active)return host.forestry.active.phase==='falling'?'树正在倒下，请稍候。':'正在挥斧，可取消或移动离开。';
@@ -75,6 +76,7 @@ export function chopReason(host:ForestryHost,tree:Tree|undefined):string{
   const region=tree.regionId??regionAt(tree.x,tree.z)??'home-woodland',pending=pendingHarvest(host.inventory,region);
   if(!regionOpen(region,travelAccess(host)))return '先修好跨溪木桥，再到东岸采伐。';
   if(pending)return `${regionName(region)}还有 ${pending} 根原木未入库，先把这一批搬回营地。`;
+  if(draggingLog(host.inventory))return '先放下原木，腾出双手再挥斧。';
   if(host.food&&!heavyLaborAllowed(host.food,host.time))return '昨天没有吃饱，今天先采集、散步或做些轻活吧。';
   if(Math.hypot(host.player.x-tree.x,host.player.z-tree.z)>chopRange(tree))return '先走近树干，再开始砍伐。';
   if(availablePoints(host.forestry)<volumePoints(tree))return '本年度可用体量点数不足。';
@@ -83,14 +85,20 @@ export function chopReason(host:ForestryHost,tree:Tree|undefined):string{
 export function startChop(host:ForestryHost,tree:Tree|undefined,blockers?:Collider[]):{ok:boolean;message:string}{
   const reason=chopReason(host,tree);if(reason||!tree)return{ok:false,message:reason};
   const state=host.forestry,life=state.slots[tree.id],cost=volumePoints(tree);
-  if(blockers&&!fellingSpaceIsClear(tree,host.player,blockers,travelAccess(host)))
+  const dx=tree.x-host.player.x,dz=tree.z-host.player.z,length=Math.hypot(dx,dz);
+  if(length<.001)return {ok:false,message:'到树干旁站稳，再选倒向。'};
+  const direction={x:dx/length,z:dz/length},access=travelAccess(host);
+  if(blockers&&!fellingSpaceIsClear(tree,host.player,blockers,access))
     return {ok:false,message:'这个倒向靠近障碍或水岸，请换一侧站稳再砍。'};
+  if(blockers&&!pilesReachable(tree,host.player,direction,blockers,access))
+    return {ok:false,message:'这个倒向没有通往料堆的路，请换一侧再砍。'};
   const id=`chop-${state.nextAction++}-${life.individualId}`;
-  const dx=tree.x-host.player.x,dz=tree.z-host.player.z,length=Math.hypot(dx,dz)||1;
   const diameter = tree.regeneration ? 2 * treeTrunkRadius(tree) * 1000 / CAMP_WOODLAND_DIMENSIONS.worldUnitsPerMetre
     : (tree.kind==='pine'?500:560)*tree.scale;
-  state.active={id,treeId:tree.id,individualId:life.individualId,year:state.ledger.year,cost,yield:cost,reward:{itemId:FORESTRY.harvestItemId,qualityId:FORESTRY.harvestQualityId,wood:woodBatch({lengthMm:LOG_HARVEST_LENGTH_MM,thicknessMm:Math.round(diameter),straightness:'straight'})},startedAt:host.time,committedAt:null,phase:'chopping'};
-  state.ledger.reserved+=cost;life.status='chopping';life.actionId=id;life.fallDirection={x:dx/length,z:dz/length};
+  // Dress oversized butt sections to a common working diameter. Smaller poles keep their full size.
+  const thicknessMm=cost>1?Math.min(Math.round(diameter),FORESTRY.dressedDiameterMm):Math.round(diameter);
+  state.active={id,treeId:tree.id,individualId:life.individualId,year:state.ledger.year,cost,yield:cost,reward:{itemId:FORESTRY.harvestItemId,qualityId:FORESTRY.harvestQualityId,wood:woodBatch({lengthMm:LOG_HARVEST_LENGTH_MM,thicknessMm,straightness:'straight'})},startedAt:host.time,committedAt:null,phase:'chopping'};
+  state.ledger.reserved+=cost;life.status='chopping';life.actionId=id;life.fallDirection=direction;
   host.route=[];host.player.moving=false;host.player.facing=Math.atan2(dx,dz);
   return{ok:true,message:'握稳斧头，沿着同一处切口挥斧。'};
 }
@@ -107,20 +115,26 @@ export function advanceForestry(host:ForestryHost,trees:ReadonlyMap<string,Tree>
   let message:string|null=null;
   if(a?.phase==='chopping'&&host.time>=a.startedAt+FORESTRY.chopSeconds){
     const tree=trees.get(a.treeId),life=state.slots[a.treeId];
-    const valid=canFellTree(tree)&&life?.status==='chopping'&&life.individualId===a.individualId&&life.actionId===a.id&&state.ledger.year===a.year&&state.ledger.reserved>=a.cost&&Math.hypot(host.player.x-tree.x,host.player.z-tree.z)<=chopRange(tree);
+    const valid=canFellTree(tree)&&!draggingLog(host.inventory)&&life?.status==='chopping'&&life.individualId===a.individualId&&life.actionId===a.id&&state.ledger.year===a.year&&state.ledger.reserved>=a.cost&&Math.hypot(host.player.x-tree.x,host.player.z-tree.z)<=chopRange(tree);
     if(!valid)return cancelChop(host,'目标或距离已经变化，采伐已取消并释放预留。').message;
     if(!state.completedActions.includes(a.id)){
       // Validate inventory first. No point/tree changes survive a failed award.
-      const inventory = awardGround(host.inventory,{...a.reward,woodCondition:{moisture:WEATHER_RULES.freshMoisture,snow:0},harvest:{batchId:a.id,treeId:tree!.id,regionId:tree!.regionId??regionAt(tree!.x,tree!.z)??'home-woodland'}},a.yield,host.player);
-      host.inventory = inventory;
+      host.inventory=fellInventory(host.inventory,tree,a,life.fallDirection);
       state.ledger.reserved-=a.cost;state.ledger.used+=a.cost;state.completedActions.push(a.id);
       life.status='falling';life.felledAt=a.startedAt+FORESTRY.chopSeconds;life.regrowAt=life.felledAt+FORESTRY.fallSeconds+FORESTRY.regrowDelay;
     }
     a.phase='falling';a.committedAt=life.felledAt;
-    message=`切口已断开，${a.yield} 根原木留在脚边，搬回营地后才能存放。`;
+    message='树干倒下了，先让开树梢。';
   }
-  if(a?.phase==='falling'&&host.time>=(a.committedAt??host.time)+FORESTRY.fallSeconds){
-    const life=state.slots[a.treeId];if(life?.individualId===a.individualId)life.status='stump';state.active=null;
+  if(a?.phase==='falling'&&host.time>=a.committedAt!+FORESTRY.impactSeconds){
+    const life=state.slots[a.treeId];
+    if(life?.individualId===a.individualId)life.status='stump';
+    a.phase='sorting';
+    message='去掉细枝，把树干截成段。';
+  }
+  if(a?.phase==='sorting'&&host.time>=a.committedAt!+FORESTRY.fallSeconds){
+    state.active=null;
+    message='原木、中小料和碎柴已分堆。细枝叶留在林地里。';
   }
   for(const life of Object.values(state.slots)){
     const tree=trees.get(life.slotId);
@@ -135,14 +149,20 @@ export function advanceForestry(host:ForestryHost,trees:ReadonlyMap<string,Tree>
 }
 export function forestrySnapshot(host:ForestryHost,trees:ReadonlyMap<string,Tree>,catalog:ItemCatalog=ITEM_CATALOG):ForestrySnapshot{
   const s=host.forestry,a=s.active,t=host.selected?trees.get(host.selected):undefined,life=t?s.slots[t.id]:undefined;
-  const progress=a?clamp((host.time-(a.phase==='chopping'?a.startedAt:a.committedAt??host.time))/(a.phase==='chopping'?FORESTRY.chopSeconds:FORESTRY.fallSeconds)):0;
+  const elapsed=a?host.time-(a.committedAt??a.startedAt):0;
+  const progress=!a?0:clamp(a.phase==='chopping'?elapsed/FORESTRY.chopSeconds:
+    a.phase==='falling'?elapsed/FORESTRY.impactSeconds:(elapsed-FORESTRY.impactSeconds)/FORESTRY.sortSeconds);
+  const hits=a?.phase==='chopping'?Math.min(FORESTRY.hits,Math.floor(progress*FORESTRY.hits+.42)):FORESTRY.hits;
+  const stepLabel=a?.phase==='chopping'?`挥斧 ${hits}/${FORESTRY.hits}`:
+    a?.phase==='falling'?'树干正在倒下，留出距离':progress<.42?'去枝':progress<.65?'截段':'分料归堆';
   const statusLabel:Record<TreeStatus,string>={standing:'成熟树',chopping:'正在挥斧',falling:'正在倒下',stump:'树桩 · 等待补生',sapling:'幼树 · 生长中'};
   const reason=chopReason(host,t);
   const cost=canFellTree(t)?volumePoints(t):0;
-  const label=!t||!life?'':t.role==='landmark'?'永久保护地标':
+  const crown=canFellTree(t)?crownYield(t,cost):{branches:0,scraps:0};
+  const label=!t||!life?'':a?.treeId===t.id&&a.phase==='sorting'?'正在分料':t.role==='landmark'?'永久保护地标':
     life.status==='standing'?(t.retained?'保留木 · 采集林':t.regeneration?'小径木 · 可申请采伐':statusLabel.standing):statusLabel[life.status];
-  return{wood:inventoryTypeCount(host.inventory,'wood.log',catalog),points:{year:s.ledger.year,available:availablePoints(s),used:s.ledger.used,reserved:s.ledger.reserved},active:a?{treeId:a.treeId,phase:a.phase,progress,hits:a.phase==='falling'?FORESTRY.hits:Math.min(FORESTRY.hits,Math.floor(progress*FORESTRY.hits+.42)),totalHits:FORESTRY.hits}:null,
-    selectedTree:t&&life?{id:t.id,individualId:life.individualId,status:life.status,statusLabel:label,distance:Math.hypot(host.player.x-t.x,host.player.z-t.z),near:Math.hypot(host.player.x-t.x,host.player.z-t.z)<=chopRange(t),canChop:!reason,canApproach:!a&&canFellTree(t)&&life.status==='standing',cost,yield:cost,reason,progress:a?.treeId===t.id?progress:0}:null};
+  return{wood:inventoryTypeCount(host.inventory,'wood.log',catalog),points:{year:s.ledger.year,available:availablePoints(s),used:s.ledger.used,reserved:s.ledger.reserved},active:a?{treeId:a.treeId,phase:a.phase,stepLabel,progress,hits,totalHits:FORESTRY.hits}:null,
+    selectedTree:t&&life?{id:t.id,individualId:life.individualId,status:life.status,statusLabel:label,distance:Math.hypot(host.player.x-t.x,host.player.z-t.z),near:Math.hypot(host.player.x-t.x,host.player.z-t.z)<=chopRange(t),canChop:!reason,canApproach:!a&&canFellTree(t)&&life.status==='standing',cost,yield:cost,...crown,batchId:life.actionId,reason,progress:a?.treeId===t.id?progress:0}:null};
 }
 export function forestryColliders(base:Collider[],trees:ReadonlyMap<string,Tree>,state:ForestryState,now:number):Collider[]{
   return base.map(c=>{

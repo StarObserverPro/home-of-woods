@@ -16,6 +16,7 @@ import type {ExpeditionPick, ExpeditionSceneView, ExpeditionTerrainPrep} from '.
 import type {ExpeditionAppearance} from '../scene/expedition-actor.ts';
 import type {ExpeditionWorkTransfer} from '../scene/expedition-work-view.ts';
 import {createLoop} from './runtime-loop.ts';
+import {timberSides} from './timber-approach.ts';
 
 export type ExpeditionAppView = {
   domain: ForestExpeditionSnapshot; layout: ExpeditionLayout; selected: ExpeditionPick | null; habitat: string;
@@ -157,7 +158,8 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     const map=layouts[state.activeMapId];
     const reach=expeditionWorkGroundDistance(batch.item),grip=scene.groundWorkContact(batch,state.player);
     const span=batch.item==='wood'?Math.min(2,(batch.wood?.lengthMm??2600)/2000):0;
-    for(const direction of [facing,facing+Math.PI,facing+Math.PI/2,facing-Math.PI/2]){
+    const directions=batch.item==='wood'?timberSides(batch.groundYaw??0,facing):[facing,facing+Math.PI,facing+Math.PI/2,facing-Math.PI/2];
+    for(const direction of directions){
       const dx=state.player.x+Math.sin(direction)*reach-grip.x,dz=state.player.z+Math.cos(direction)*reach-grip.z;
       const fit=Math.min(1,EXPEDITION_WORK_GROUND_REACH/Math.max(.01,Math.hypot(dx,dz)));
       const point={x:state.player.x+dx*fit,z:state.player.z+dz*fit};
@@ -197,10 +199,14 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     if(visual&&groundPoint&&!state.action){
       const grip=scene.groundWorkContact(visual,groundPoint),reach=expeditionWorkGroundDistance(visual.item);
       const dx=state.player.x-grip.x,dz=state.player.z-grip.z,distance=Math.hypot(dx,dz);
-      const stand={x:grip.x+(distance>.01?dx/distance:0)*reach,z:grip.z+(distance>.01?dz/distance:1)*reach};
+      const stands=visual.item==='wood'?timberSides(visual.groundYaw??0,Math.atan2(dx,dz))
+        .map(angle=>({x:grip.x+Math.sin(angle)*reach,z:grip.z+Math.cos(angle)*reach})):
+        [{x:grip.x+(distance>.01?dx/distance:0)*reach,z:grip.z+(distance>.01?dz/distance:1)*reach}];
       const map=layouts[state.activeMapId];
-      if(!expeditionSupplySurfaceAt(map.supply,stand,0)&&expeditionCanStand(map,stand.x,stand.z)&&
-        expeditionSegmentWalkable(map,stand,groundPoint,.20))return atWorkStand(stand,perform);
+      for(const stand of stands){
+        if(!expeditionSupplySurfaceAt(map.supply,stand,0)&&expeditionCanStand(map,stand.x,stand.z)&&
+          expeditionSegmentWalkable(map,stand,groundPoint,.20))return atWorkStand(stand,perform);
+      }
     }
     return station&&!state.action?atWorkStand(expeditionSupplyWorkStand(layouts[state.activeMapId].supply,station),perform):perform();
   }

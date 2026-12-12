@@ -1,5 +1,6 @@
 import {validateWood} from './inventory.ts';
-import {initialTreeLife} from './forestry.ts';
+import {canFellTree, initialTreeLife, volumePoints} from './forestry.ts';
+import {FORESTRY} from '../content/forestry.ts';
 import type { ForestryState } from './forestry.ts';
 import type { SaveContext } from './save-context.ts';
 import { actionSequence, fields, finite, id, integer, object, point, requireValue, timestamp, uniqueStrings } from './save-validation.ts';
@@ -56,20 +57,24 @@ export function validateSavedForestry(raw: unknown, context: SaveContext, time: 
     const a = object(f.active, 'forestry.active');
     fields(a, ['id', 'treeId', 'individualId', 'year', 'cost', 'yield', 'reward', 'startedAt', 'committedAt', 'phase'], 'forestry.active');
     const treeId = id(a.treeId, 'forestry.active.treeId'), life = object(slots[treeId], 'forestry.active.tree');
-    requireValue(context.trees.get(treeId)?.role === 'managed' && a.individualId === life.individualId && a.id === life.actionId, 'forestry.active', '动作与树木冲突');
+    const tree=context.trees.get(treeId);
+    requireValue(canFellTree(tree) && a.individualId === life.individualId && a.id === life.actionId, 'forestry.active', '动作与树木冲突');
     actionSequence(id(a.id, 'forestry.active.id'), 'chop', next, 'forestry.active.id');
     requireValue(a.id === `chop-${String(a.id).split('-')[1]}-${String(a.individualId)}` && a.year === year, 'forestry.active', '动作个体或年度冲突');
-    const cost = integer(a.cost, 'forestry.active.cost', 1); requireValue(integer(a.yield, 'forestry.active.yield', 1) === cost, 'forestry.active', '当前规则的产出与体量冲突');
+    const cost = integer(a.cost, 'forestry.active.cost', 1); requireValue(integer(a.yield, 'forestry.active.yield', 1) === cost && cost===volumePoints(tree), 'forestry.active', '当前规则的产出与体量冲突');
     timestamp(a.startedAt, 'forestry.active.startedAt', time); requireValue(a.startedAt !== null, 'forestry.active', '缺少开始时间');
     const reward = object(a.reward, 'forestry.active.reward'); fields(reward, ['itemId', 'qualityId', ...(Object.hasOwn(reward,'wood')?['wood']:[])], 'forestry.active.reward');
     if(Object.hasOwn(reward,'wood'))validateWood(reward.wood);
     id(reward.itemId, 'forestry.active.reward.itemId'); id(reward.qualityId, 'forestry.active.reward.qualityId');
-    requireValue(working.length === 1 && working[0] === treeId && life.status === a.phase, 'forestry.active', '动作阶段冲突');
+    if(a.phase==='sorting'){
+      requireValue(working.length===0 && life.status==='stump' && time+1e-7 >= (life.felledAt as number)+FORESTRY.impactSeconds,
+        'forestry.active','分料时树干尚未落地');
+    }else requireValue(working.length === 1 && working[0] === treeId && life.status === a.phase, 'forestry.active', '动作阶段冲突');
     if (a.phase === 'chopping') {
       requireValue(a.committedAt === null && !completed.includes(a.id as string) && reserved === cost, 'forestry.active', '未结算动作与预留冲突');
       requireValue(context.registry.items.get(reward.itemId as string)?.resourceLine === 'structure-wood' && context.registry.catalog.qualities.has(reward.qualityId as string), 'forestry.active', '无法恢复待结算产物');
     } else {
-      requireValue(a.phase === 'falling' && completed.includes(a.id as string) && reserved === 0 && used >= cost && a.committedAt === life.felledAt, 'forestry.active', '已结算动作不一致');
+      requireValue((a.phase === 'falling' || a.phase === 'sorting') && completed.includes(a.id as string) && reserved === 0 && used >= cost && a.committedAt === life.felledAt, 'forestry.active', '已结算动作不一致');
     }
   }
   return structuredClone({...f,slots}) as unknown as ForestryState;

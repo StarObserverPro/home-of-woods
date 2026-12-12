@@ -6,7 +6,9 @@ import {WORKBENCH,WORKBENCH_STOOL} from '../content/workshop.ts';
 import {WOODCRAFT} from '../content/woodcraft.ts';
 import {CREEK_BRIDGE} from '../content/regions.ts';
 import {ALTAR_LAYOUT} from '../content/altar.ts';
-import {ownedIcon} from './art-icons.ts';
+import {ownedIcon,itemIcon} from './art-icons.ts';
+import {PendingLoads,WoodCounts} from './WoodHaul.tsx';
+import {WoodMilling} from './WoodMilling.tsx';
 import type {ArtIconName} from './art-icons.ts';
 import {GameIcon} from './GameIcon.tsx';
 import {itemRarity} from '../domain/item-properties.ts';
@@ -31,7 +33,8 @@ export function TargetHeading({snapshot,name,tag,page,onPage,onClose,owned,tree}
   const id=snapshot.selected!;
   const neighbour=id===RIDGE_NEIGHBOUR.id,merchant=id===CAMP_VISITOR.id;
   const upgrades=id!==CREEK_BRIDGE.id&&!!(snapshot.workshop.upgradeOptions.length||snapshot.workshop.upgrade);
-  const symbol=owned?ownedIcon(owned.definitionId,itemRarity(owned).id):symbols[id]??
+  const ground=snapshot.carrying.ground.find(item=>item.id===id);
+  const symbol=ground?itemIcon(ground.itemId):owned?ownedIcon(owned.definitionId,itemRarity(owned).id):symbols[id]??
     (tree?'forest-leaf':snapshot.gathering.selectedTarget?'gather':'inventory');
   const neighbourState=snapshot.neighbour;
   const subtitle=neighbour?neighbourState.status+(neighbourState.clockReason?' · 暂不能加速':''):merchant?'':tree||snapshot.gathering.selectedTarget?'':tag;
@@ -55,17 +58,22 @@ export function TargetHeading({snapshot,name,tag,page,onPage,onClose,owned,tree}
   </>;
 }
 
-export function LogRack({carrying,onStore,onWarehouse,onWood}:{
-  carrying:boolean;onStore:()=>void;onWarehouse:()=>void;onWood:()=>void;
+export function LogRack({snapshot,onStore,onWarehouse,onWood,onStart,onMill}:{
+  snapshot:Snapshot;onStore:()=>void;onWarehouse:()=>void;onWood:()=>void;
+  onStart:(batchId:string)=>void;onMill:(key:string,revision:number)=>void;
 }){
-  return <section className="scene-stack" aria-label="原木架">
-    {carrying&&<div className="scene-summary" data-ui-grid="row">
-      <p>把随身材料都存进营地仓库。</p>
-      <SceneAction icon="small-pack" onClick={onStore}>全部存入</SceneAction>
+  const view=snapshot.carrying;
+  return <section className="scene-stack haul-rack" aria-label="原木架">
+    <WoodCounts counts={view.stock} label="营地已入库"/>
+    {view.items.length>0&&<div className="scene-summary" data-ui-grid="row">
+      <p>{view.visual==='drag-log'?'解开牵绳，把原木滚上架。':'把随身材料分开码好，存进仓库。'}</p>
+      <SceneAction icon="log-rack" onClick={onStore}>全部存入</SceneAction>
     </div>}
     <div className="scene-pair" data-ui-grid="row">
-      <SceneAction icon="inventory" emphasis={carrying?'quiet':'normal'} onClick={onWarehouse}>打开仓库</SceneAction>
+      <SceneAction icon="inventory" emphasis={view.items.length?'quiet':'normal'} onClick={onWarehouse}>打开仓库</SceneAction>
       <SceneAction icon="wood-log" emphasis="quiet" onClick={onWood}>去木料堆</SceneAction>
     </div>
+    <WoodMilling view={snapshot.woodMilling} onMill={onMill}/>
+    <PendingLoads view={view} onStart={onStart}/>
   </section>;
 }

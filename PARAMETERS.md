@@ -11,6 +11,7 @@
 | 水体、阴影与帧预算 | [scene-props.ts](src/content/scene-props.ts)、[creek-surface.ts](src/content/creek-surface.ts)、[shadows.ts](src/content/shadows.ts)、[frame-budget.ts](src/content/frame-budget.ts)；模块预算和实际整帧提交分别统计 |
 | 角色、衣装与资源 | [characters.ts](src/content/characters.ts)、[assets.ts](src/content/assets.ts)、[衣装合同](docs/PLAYER_WARDROBE.md)；生产、普通开发和当前玩家验收统一使用正式 J01。尺寸、站姿与有效缩放由实际角色 owner 测量，见[当前人物合同](docs/scopes/online-worker-integration.md#current-player-contract) |
 | 时间、天气与林业 | [environment.ts](src/content/environment.ts)、[weather.ts](src/content/weather.ts)、[forestry.ts](src/content/forestry.ts)；行为与状态更新由 domain/app 的原所有者执行 |
+| 伐后分料、牵运与开料 | [分堆位置与时间](src/content/forestry.ts)、[搬运负重与坡度](src/content/carrying.ts)、[开料与毛坯](src/content/wood-milling.ts)。操作见[从树到木架](docs/CARRYING.md) |
 | 区域与东岸运输 | [regions.ts](src/content/regions.ts)、[地图扩展](docs/WORLD_EXPANSION.md)；布局、配方和各区规则按所属 content 定义 |
 | 存档与恢复 | [世界存档合同](docs/WORLD_SAVE.md)、[save-controller.ts](src/app/save-controller.ts)、[world-save-store.ts](src/app/world-save-store.ts)；完整现有世界存档已接入，旧“仅同会话保留”属于早期切片 |
 

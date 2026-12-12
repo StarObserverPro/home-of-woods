@@ -1,13 +1,10 @@
 import {HOUSING,HOUSING_BLUEPRINTS,housingBlueprint,isHousingItem,isHousingFurniture} from '../content/housing.ts';
-import {craftProfile} from '../content/parametric-crafting.ts';
+import {craftMaterialCosts} from './craft-inputs.ts';
 import {WORKBENCH} from '../content/workshop.ts';
 import type {GameState} from './state.ts';
 import type {Collider} from '../world/layout.ts';
 import {beginWorkshop,craftMaterialDebits} from './workshop.ts';
 import {knowsBlueprint} from './blueprint-copies.ts';
-import {ITEM_CATALOG} from './item-catalog.ts';
-import {recognizedStack} from './inventory.ts';
-import {isAvailableMaterial} from './transport-location.ts';
 import {mountIndependentItem,unmountIndependentItem} from './item-attachments.ts';
 import {interactionAccess} from './interaction-access.ts';
 import {furnitureGeometry,furnitureRadius} from './furniture-placement.ts';
@@ -144,10 +141,7 @@ export function housingSnapshot(host:GameState){
   const near=workbenchNear(host);
   const plans=HOUSING_BLUEPRINTS.map(plan=>{
     const learned=knowsBlueprint(host.inventory,host.workshop.blueprints,plan.id);
-    const costs=craftProfile(plan.id)!.inputs.map(input=>({
-      name:input.typeIds.includes('wood.branch')?'枝杈':'原木',quantity:input.quantity,
-      available:host.inventory.stacks.filter(stack=>recognizedStack(stack)&&isAvailableMaterial(stack)&&!stack.wood?.reserved&&input.typeIds.includes(ITEM_CATALOG.items.get(stack.itemId)?.typeId??'')).reduce((sum,stack)=>sum+stack.quantity,0),
-    }));
+    const costs=craftMaterialCosts(host,plan.id);
     const reason=busy(host)?'先完成或取消当前动作。':!near?'先走近工作台。':!learned?'先展开并学会图纸。':!craftMaterialDebits(host,plan.id)?'制作材料不足。':'';
     return {id:plan.id,name:plan.name,learned,canCraft:!reason,reason,costs};
   });

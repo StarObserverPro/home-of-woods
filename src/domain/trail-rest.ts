@@ -25,7 +25,7 @@ export function trailDepartureReason(state:GameState):string {
   if (state.expedition?.active) return '已在林地途中。';
   if (workshopBusy(state) || state.forestry.active || gatheringBusy(state.gathering) ||
       ritualBusy(state) || state.food.cooking) return '先完成手头的活，再进林地。';
-  if (state.inventory.stacks.some(stack => isCarried(stack) && stack.harvest)) return '先把手里的原木送到营地原木架。';
+  if (state.inventory.stacks.some(stack => isCarried(stack) && (stack.itemId==='wood' || stack.cutBatch))) return '先把手里的木料送到营地原木架。';
   return '';
 }
 

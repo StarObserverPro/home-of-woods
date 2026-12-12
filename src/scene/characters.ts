@@ -19,6 +19,7 @@ import {applySeatedLegPose,SEATED_SKIN_CLEARANCE} from './seated-pose.ts';
 import type {SeatContact} from './seated-pose.ts';
 import {calendarAt} from '../domain/local-clock.ts';
 import { FORESTRY } from '../content/forestry.ts';
+import {trimPath,trimPose,trimProgress} from './forestry-trim.ts';
 import {WORKBENCH} from '../content/workshop.ts';
 import {findUpgradeProfile} from '../content/upgrades.ts';
 import type { GameState } from '../domain/state.ts';
@@ -74,7 +75,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const gatheringTorso={hips:procedural.bones.hips,chest:procedural.bones.chest,head:procedural.bones.head};
   const localPlayer=createJ01Player(r,models,player,[body,procedural.body]);
   const campGather=createCampGatherActor(r,models,player,procedural.body,localPlayer?.root);
-  const campLog=createCampLogCarry(r,player,body,procedural.body,localPlayer?.root);
+  const campLog=createCampLogCarry(r,player,body,procedural.body,localPlayer?.root,blockers);
   const rangerFooting=localPlayer?null:createRangerFooting(player,body);
   const playerLiveliness=createCharacterLiveliness(body,{id:'player',frame:player});
   const localFeet=localPlayer&&createFootContactAnchors(localPlayer.root,{idPrefix:'player',toePrefix:'ball'});
@@ -118,6 +119,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   let trailPose:import('./trail-rest-presentation.ts').TrailCupPose|undefined;
   let workStep:ActionFooting['step'];
   let retreatPhase=0,retreatX=0,retreatZ=0;
+  let trimming:{id:string;path:ReturnType<typeof trimPath>;last:Point}|null=null;
   const rangerStopSeconds=.18;
   let rangerStoppedAt:number|null=null;
   let climbLift:number|null=null,groundCrouch=false;
@@ -229,10 +231,20 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   function update(state:GameState,reducedMotion=false,ambientTime=state.time,logGround:CampLogGroundPose|null=null){
     if(disposed)return;
     if(!logGround?.stand)logWalk=null;
+    const sorting=state.forestry.active?.phase==='sorting'?state.forestry.active:null;
+    if(!sorting||reducedMotion)trimming=null;
+    else if(trimming?.id!==sorting.id){
+      const path=trimPath(byId.get(sorting.treeId)!,state.forestry.slots[sorting.treeId],state.player,blockers,travelAccess(state));
+      trimming={id:sorting.id,path,last:{x:state.player.x,z:state.player.z}};
+    }
     const running=sampleLocomotion(state.player,ambientTime);
     const access=travelAccess(state);
     strideSample.groundAt=(x,z)=>travelHeightAt(x,z,access);
     updatePlayerBase(state,state.player,travelHeightAt(state.player.x,state.player.z,travelAccess(state)),reducedMotion);
+    if(!logHandsBlocked&&!reading&&!inspection){
+      campLog.guide(state.inventory,state.player,strideSample.groundAt,access);
+      player.rotation.y=campLog.heading(state.player.facing);
+    }
     const visit=caravanPose(state.time);
     if(!visit&&visitor.visible)merchant.reset();
     visitor.visible=!!visit;
@@ -271,6 +283,21 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       const cycle=FORESTRY.chopSeconds/FORESTRY.hits,phase=((state.time-a.startedAt)/cycle)%1;
       cut('horizontal',models.trunkContact(tree,root),phase,a.id,reducedMotion);
       if(stop?.found&&stop.point)impact={treeId:tree.id,point:stop.point.clone()};
+    }else if(sorting&&trimming?.path){
+      const work=trimPose(trimming.path,trimProgress(state.time,state.forestry.slots[sorting.treeId]),state.player.facing);
+      player.position.set(work.x,travelHeightAt(work.x,work.z,access),work.z);
+      player.rotation.y=work.facing;
+      if(work.phase!==null){
+        cut('vertical',work.blade,work.phase,sorting.id+'-trim',false);
+        if(stop?.found&&stop.point)impact={treeId:sorting.treeId,point:stop.point.clone()};
+      }else{
+        cutKey='';stop=null;lastContact=Infinity;grip=null;tool.visible=false;
+        strideSample.distance=Math.hypot(work.x-trimming.last.x,work.z-trimming.last.z);
+        movementTime+=strideSample.distance*1.6/MOVEMENT.speed;
+        setMode('walk');actions.walk.time=movementTime%sourceClips.walk.duration;
+        sampleBasePose(ambientTime);localWalkTime=movementTime;
+      }
+      trimming.last=work;
     }else{
       cutKey='';stop=null;lastContact=Infinity;grip=null;tool.visible=false;
       const gather=state.gathering.action;
@@ -378,12 +405,14 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     }
     if(logGround&&!state.player.moving&&!procedural.root.visible&&!tool.visible&&!reading){
       const point=logGround.point,heading=Math.atan2(point.x-state.player.x,point.z-state.player.z);
-      const stop=logGround.stand??{x:point.x-Math.sin(heading)*.55,z:point.z-Math.cos(heading)*.55};
+      const stop=logGround.stand??{x:point.x-Math.sin(heading)*.66,z:point.z-Math.cos(heading)*.66};
       const standing=logGround.stand?logPosition(state.player,stop,logGround.blend,access):
         move(state.player,(stop.x-state.player.x)*logGround.blend,(stop.z-state.player.z)*logGround.blend,blockers,access);
       player.position.set(standing.x,travelHeightAt(standing.x,standing.z,access),standing.z);
-      const workAngle=logGround.stand?Math.atan2(point.x-standing.x,point.z-standing.z):heading;
-      player.rotation.y=state.player.facing+Math.atan2(Math.sin(workAngle-state.player.facing),Math.cos(workAngle-state.player.facing))*logGround.blend;
+      // Turn toward the fixed working side. The approach path can cross
+      // the axis of the log and would otherwise flip the turn by half a circle.
+      const workAngle=logGround.stand?Math.atan2(point.x-stop.x,point.z-stop.z):heading;
+      player.rotation.y+=Math.atan2(Math.sin(workAngle-player.rotation.y),Math.cos(workAngle-player.rotation.y))*logGround.blend;
       if(logWalk&&logGround.crouch<.01){
         const distance=Math.hypot(standing.x-logWalk.last.x,standing.z-logWalk.last.z);
         if(distance>.002){
@@ -402,8 +431,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     if(falling){
       const elapsed=state.time-falling.committedAt!,dir=state.forestry.slots[falling.treeId].fallDirection;
       retreatX=-dir.x*.7;retreatZ=-dir.z*.7;
-      retreatPhase=ramp(elapsed,0,.64)*(1-ramp(elapsed,.89,FORESTRY.fallSeconds));
-    }else retreatPhase=Math.max(0,retreatPhase-strideSample.seconds/.46);
+      retreatPhase=ramp(elapsed,0,.64)*(1-ramp(elapsed,.89,FORESTRY.impactSeconds));
+    }else retreatPhase=sorting?0:Math.max(0,retreatPhase-strideSample.seconds/.46);
     if(retreatPhase>0&&!procedural.root.visible&&!tool.visible&&!reading){
       const x=state.player.x+retreatX*retreatPhase,z=state.player.z+retreatZ*retreatPhase;
       if(canStand({x,z},blockers,undefined,access)){
@@ -471,7 +500,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       reviewSeconds=seconds;
     },
     resetLocomotion(){
-      lastMoveSample=null;movementTime=locomotionSpeed=0;
+      campLog.reset();lastMoveSample=null;movementTime=locomotionSpeed=0;
       seatPhase=seatWeight=retreatPhase=0;seatStep=undefined;trailPose=undefined;setPackStowed(false);
       if(rangerStoppedAt!==null){mixer.stopAllAction();actions[mode].reset().play();rangerStoppedAt=null;}
       localPlayer?.resetMotion();
