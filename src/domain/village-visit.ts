@@ -18,8 +18,10 @@ export function villageRoute(points:readonly Point[]){
   return {segments,length:segments.reduce((sum,segment)=>sum+segment.length,0)};
 }
 
+export const VILLAGE_STAY_SECONDS=12;
+
 export function villagePose(route:ReturnType<typeof villageRoute>,elapsed:number,speed:number){
-  const travel=route.length/speed,stay=12;
+  const travel=route.length/speed,stay=VILLAGE_STAY_SECONDS;
   if(!route.length||elapsed<0||elapsed>=2*travel+stay)return null;
   const returning=elapsed>=travel+stay;
   const moving=elapsed<travel||returning;

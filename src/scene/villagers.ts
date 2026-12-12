@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import {CHARACTER,VILLAGER_MODELS} from '../content/characters.ts';
+import {PASSERS_BY} from '../content/camp-visitors.ts';
 import {NPC_VISIT} from '../content/npc-visit.ts';
 import {HOME} from '../content/world.ts';
 import {canStand,findPath} from '../domain/navigation.ts';
-import {scheduledVillager,villagePose,villageRoute} from '../domain/village-visit.ts';
+import {scheduledVillager,villagePose,villageRoute,VILLAGE_STAY_SECONDS} from '../domain/village-visit.ts';
 import type { GameState } from '../domain/state.ts';
 import type { Collider } from '../world/layout.ts';
 import {travelAccess} from '../world/regions.ts';
@@ -12,8 +13,8 @@ import {createFootContactAnchors} from './lighting/foot-contact-anchors.ts';
 import {createCharacterLiveliness} from './character-liveliness.ts';
 import type { Models } from './models.ts';
 
-const CAMP_STOPS=[{x:-30,z:3},{x:-33,z:3},{x:-35,z:6}];
-const SCALE=1.5*CHARACTER.worldScale;
+const CAMP_STOPS=VILLAGER_MODELS.map(id=>PASSERS_BY[id].stop);
+const turn=(a:number,b:number,t:number)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*THREE.MathUtils.smoothstep(t,0,.7);
 
 export function createVillagers(models:Models,colliders:()=>Collider[]){
   const group=new THREE.Group();
@@ -23,20 +24,25 @@ export function createVillagers(models:Models,colliders:()=>Collider[]){
     if(!template||!clip)return null;
     const walk=Number(template.userData.np120WalkDuration);
     const idle=Number(template.userData.np120IdleTime);
-    const stride=Number(template.userData.np120Stride)*SCALE;
+    const profile=PASSERS_BY[id],scale=profile.scale*CHARACTER.worldScale;
+    const stride=Number(template.userData.np120Stride)*scale;
     if(!(walk>0&&stride>0&&idle>=walk&&idle<clip.duration))return null;
     const pivot=new THREE.Group(),actor=models.clone(id);
     pivot.name=id;
-    pivot.scale.setScalar(SCALE);
+    pivot.scale.setScalar(scale);
     actor.rotation.y=-Math.PI/2;
     pivot.add(actor);
     const liveliness=createCharacterLiveliness(actor,{id,frame:pivot});
     const feet=createFootContactAnchors(pivot,{idPrefix:id,toePrefix:'ball'});
     const mixer=new THREE.AnimationMixer(actor);
     const action=mixer.clipAction(clip).play();
+    // One clip holds both the stride and the standing key. Share its
+    // tracks and blend to the standing pose before turning at the stop.
+    const rest=mixer.clipAction(new THREE.AnimationClip('Rest',clip.duration,clip.tracks)).play();
+    rest.time=idle;
     pivot.visible=false;
     group.add(pivot);
-    return {id,pivot,actor,mixer,action,feet,idle,walk,stride,liveliness};
+    return {id,pivot,actor,mixer,action,rest,feet,walk,stride,profile,speed:stride/walk*profile.pace,liveliness};
   };
   // Future local visitor skins may arrive after entry. Instantiate only the
   // scheduled visitor; hidden candidates need neither mixers nor skeletons.
@@ -61,13 +67,14 @@ export function createVillagers(models:Models,colliders:()=>Collider[]){
       if(day!==visit.day){
         day=visit.day;
         path=null;
-        for(const stop of CAMP_STOPS){
+        for(const stop of [next.profile.stop,...CAMP_STOPS.filter(p=>p!==next.profile.stop)]){
           if(!canStand(stop,blockers,undefined,access))continue;
           const points=findPath(NPC_VISIT.entry,stop,blockers,access);
           if(points.length){path=villageRoute([NPC_VISIT.entry,...points]);break;}
         }
       }
-      const pose=path&&villagePose(path,visit.elapsed,next.stride/next.walk);
+      if(!path){hide();return;}
+      const pose=villagePose(path,visit.elapsed,next.speed);
       if(!pose||!canStand(pose,blockers,undefined,access)){hide();return;}
       if(active&&active!==next)hide();
       active=next;
@@ -75,14 +82,20 @@ export function createVillagers(models:Models,colliders:()=>Collider[]){
       next.liveliness.beforeAnimation();
       next.pivot.visible=true;
       next.pivot.position.set(pose.x,travelHeightAt(pose.x,pose.z,access),pose.z);
-      next.pivot.rotation.y=pose.facing;
-      next.action.time=moving&&!reducedMotion?(pose.walked/next.stride%1)*next.walk:next.idle;
+      const atStop=visit.elapsed-path.length/next.speed;
+      const look=next.profile.look;
+      const interest=Math.atan2(look.x-pose.x,look.z-pose.z);
+      next.pivot.rotation.y=moving?pose.facing:reducedMotion?interest:
+        turn(turn(pose.facing,interest,atStop),pose.facing+Math.PI,atStop-VILLAGE_STAY_SECONDS+.7);
+      const weight=moving&&!reducedMotion?THREE.MathUtils.smoothstep(Math.abs(path.length-pose.walked),0,.2):0;
+      next.action.setEffectiveWeight(weight);next.rest.setEffectiveWeight(1-weight);
+      next.action.time=(pose.walked/next.stride%1)*next.walk;
       next.mixer.update(0);
       next.liveliness.update(seconds,reducedMotion,!moving);
     },
     footContacts:()=>active?.feet.update()??[],
     stats:()=>({available:VILLAGER_MODELS.filter(id=>models.templates.has(id)&&models.animations.get(id)?.length),instantiated:roster.size,
-      model:active?.id??null,moving,position:active?.pivot.position.toArray()??null,liveliness:active?.liveliness.stats()??null}),
+      model:active?.id??null,moving,speed:moving?active?.speed:0,scale:active?.pivot.scale.x??null,position:active?.pivot.position.toArray()??null,liveliness:active?.liveliness.stats()??null}),
     dispose(){
       hide();
       for(const entry of roster.values()){

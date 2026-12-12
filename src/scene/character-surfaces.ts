@@ -347,7 +347,18 @@ export function applyCharacterSurfaces(resources: Resources, root: THREE.Object3
     const materials = source.map(material => {
       if (!(material instanceof THREE.MeshStandardMaterial)) return material;
       const kind = characterSurfaceKind(object, material, family);
-      if (!kind) return material;
+      if (!kind) {
+        // These mixed NP120 face/clothes atlases omit metallicFactor. glTF's
+        // default of 1 turns the whole villager into a dark mirror in shade.
+        if (family === 'np120' && root.userData.np120WalkDuration > 0 && material.map &&
+            material.metalness === 1 && !material.metalnessMap) {
+          const matte = resources.own(material.clone());
+          matte.metalness = 0;
+          changed = true;
+          return matte;
+        }
+        return material;
+      }
       changed = true; summary.kinds[kind] = (summary.kinds[kind] ?? 0) + 1;
       return variant(resources, material, kind, family, head);
     });

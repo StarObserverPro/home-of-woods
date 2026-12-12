@@ -8,7 +8,7 @@ import {createCharacters} from '../src/scene/characters.ts';
 import {createStarterState} from '../src/domain/state.ts';
 import {tickNpcVisit} from '../src/domain/npc-visit.ts';
 import {NPC_VISIT} from '../src/content/npc-visit.ts';
-import {CHARACTER} from '../src/content/characters.ts';
+import {SHORT_VISITORS} from '../src/content/camp-visitors.ts';
 import {RIDGE_NEIGHBOUR} from '../src/content/npcs/ridge-neighbour/profile.ts';
 import {travelHeightAt} from '../src/world/traversal.ts';
 import {travelAccess} from '../src/world/regions.ts';
@@ -37,7 +37,8 @@ test('the real neighbour rig and wardrobe load without changing the existing mer
     assert.notEqual(neighbourSkin.skeleton,merchantSkin.skeleton);
     assert.notEqual(neighbourSkin.skeleton.bones[0],merchantSkin.skeleton.bones[0]);
     assert.equal(neighbourSkin.material,sourceMaterial,'base skin material stays shared and unmodified');
-    assert.equal(view.group.scale.x,CHARACTER.worldScale);
+    assert.ok(view.group.scale.x<actors.player.scale.x);
+    assert.deepEqual(view.group.scale.toArray(),Array(3).fill(SHORT_VISITORS.neighbour.scale));
     for(const name of ['wardrobe:headwear:cap:head','wardrobe:top:canvas-vest:chest','wardrobe:bottom:patched-trousers:lowerlegl','wardrobe:footwear:boots:footl','wardrobe:back:pack:chest']){
       const part=view.group.getObjectByName(name);assert.ok(part?.visible,name);assert.ok(part.parent instanceof THREE.Bone,name);
     }
