@@ -85,7 +85,7 @@ import {createEnvironmentAudioField} from './environment-audio-field.ts';
 import type {EnvironmentAudioPose,EnvironmentAudioReviewOptions} from './environment-audio-field.ts';
 import {renderEnvironmentAudioSample} from './environment-audio-synth.ts';
 import {createWeatherPresentation} from './weather-presentation.ts';
-import {weatherSnapshot} from '../domain/weather.ts';
+import {weatherConditions} from '../domain/weather.ts';
 import {createHorizon} from './horizon.ts';
 import {createCreek} from './creek.ts';
 import type {CreekDebugMode} from './creek-surface.ts';
@@ -278,7 +278,7 @@ async function buildScene(
   let tentPlayer:TentPlayer|null=null;
   const activeInterior=()=>tentPlayer?tentRoom:cabinPlayer?cabinRoom:null;
   const inside=()=>!!tentPlayer||!!cabinPlayer;
-  function updateEnvironmentAudio(state:GameState,activeCamera:THREE.Camera){
+  function updateEnvironmentAudio(state:GameState,activeCamera:THREE.Camera,wind:number){
     const space=tentPlayer?'tent':cabinPlayer?'cabin':'outdoor';
     const pose=tentPlayer??cabinPlayer??state.player;
     const yaw=space==='cabin'?CABIN_EXTERIOR.yaw:0,c=Math.cos(yaw),s=Math.sin(yaw);
@@ -289,7 +289,7 @@ async function buildScene(
     activeCamera.getWorldDirection(audioForward);
     // Interior coordinates share the building's authored doorway frame.
     const forward={x:c*audioForward.x+s*audioForward.z,z:-s*audioForward.x+c*audioForward.z};
-    audioPose={listener:{x,y:floor+1.6,z},forward,space,time:state.time};
+    audioPose={listener:{x,y:floor+1.6,z},forward,space,time:state.time,wind};
     if(environmentAudio.isEnabled())environmentAudio.update(audioField.sample(audioPose,state.forestry.slots));
   }
   let cabinTime=0, lastCabinLightAt=0, outsideFrames=0;
@@ -436,7 +436,7 @@ async function buildScene(
     pointer = new THREE.Vector2(),
     treeById = new Map(trees.map((t) => [t.id, t]));
   const weather=createWeatherPresentation(r,scene,props);
-  weather.bind(ground,'ground');weather.bind(forest.group,'tree');
+  weather.bind(ground,'ground');weather.bind(understory.group,'ground');weather.bind(forest.group,'tree');
   weather.bind(bridge.group);weather.bind(gathering.group);
   weather.bind(horizon.group);weather.bind(scenery.group);weather.bind(camp.group);
   props.forEach(root=>weather.bind(root));
@@ -925,7 +925,7 @@ async function buildScene(
       overlook.setBorrower('tent');cameraOwner='tent';followTargetPending=false;
       tentTime=0;lastTentLightAt=state.time;
       tentRoom.resetCamera();
-      const conditions=weatherSnapshot(state);
+      const conditions=weatherConditions(state);
       const hour=Number.isFinite(auditHour)&&auditHour>=0&&auditHour<=24?auditHour:sceneAppearanceAt(state.time).hour;
       tentRoom.setLighting(sampleSkyLight(cabinSky,hour,conditions.cloud,conditions.rain),hour);
       tentRoom.setCanvasVariant((state.workshop.upgrades['tent:canvas']?.level??0)>0?'sage':'warm');
@@ -1052,20 +1052,20 @@ async function buildScene(
       if (destroyed) return;
       presentationDirty=false;
       lastState=state;
+      const conditions=weatherConditions(state);
       if(tentPlayer&&tentRoom){
         optics.suspend();
         tentTime+=Math.max(0,Math.min(dt,.1));
         if(Math.abs(state.time-lastTentLightAt)>=6){
-          const conditions=weatherSnapshot(state);
           const hour=Number.isFinite(auditHour)&&auditHour>=0&&auditHour<=24?auditHour:sceneAppearanceAt(state.time).hour;
           tentRoom.setLighting(sampleSkyLight(cabinSky,hour,conditions.cloud,conditions.rain),hour);
           lastTentLightAt=state.time;
         }
         characters.updateInCabin(state,tentPlayer,TENT_ROOM.floorY,reducedMotion,tentTime);
         tentRoom.bindActor(player);
-        tentRoom.update(tentTime,dt,reducedMotion);
+        tentRoom.update(tentTime,dt,reducedMotion,conditions.wind);
         tentRoom.occlusion.updateCamera(tentRoom.camera,host.clientHeight);
-        updateEnvironmentAudio(state,tentRoom.camera);
+        updateEnvironmentAudio(state,tentRoom.camera,conditions.wind);
         renderer.toneMappingExposure=tentRoom.exposure;
         renderer.info.reset();renderer.info.autoReset=false;
         renderer.render(tentRoom.scene,tentRoom.camera);
@@ -1075,15 +1075,14 @@ async function buildScene(
         optics.suspend();
         cabinTime+=Math.max(0,Math.min(dt,.1));
         if(Math.abs(state.time-lastCabinLightAt)>=6){
-          const conditions=weatherSnapshot(state);
           const hour=Number.isFinite(auditHour)&&auditHour>=0&&auditHour<=24?auditHour:sceneAppearanceAt(state.time).hour;
-          cabinRoom.setLighting(sampleSkyLight(cabinSky,hour,conditions?.cloud??.12,conditions?.rain??0),hour);
+          cabinRoom.setLighting(sampleSkyLight(cabinSky,hour,conditions.cloud,conditions.rain),hour);
           lastCabinLightAt=state.time;
         }
         characters.updateInCabin(state,cabinPlayer,CABIN_ROOM.floorY,reducedMotion,cabinTime);
         cabinRoom.bindActor(player);
         cabinRoom.update(state.workshop.upgrades.cabin?.level??0);
-        updateEnvironmentAudio(state,cabinRoom.camera);
+        updateEnvironmentAudio(state,cabinRoom.camera,conditions.wind);
         renderer.toneMappingExposure=cabinRoom.exposure;
         renderer.info.reset();renderer.info.autoReset=false;
         renderer.render(cabinRoom.scene,cabinRoom.camera);
@@ -1099,7 +1098,7 @@ async function buildScene(
       if((sceneOverrides.hour!==undefined||Number.isFinite(auditHour))&&sceneOverrides.fire===undefined)appearance.fire=daylightAt(appearance.hour).night>.5;
       // A real cooking job lights the hearth even when the daily decorative fire is off.
       if(state.food.cooking&&sceneOverrides.fire===undefined)appearance.fire=true;
-      weather.setWeather(weatherSnapshot(state),dt);
+      weather.setWeather(conditions,dt);
       environment.setWeather(weather.profile);
       const sky=environment.setHour(appearance.hour);
       hemi.color.copy(light.skyColor);hemi.groundColor.copy(light.groundColor);hemi.intensity=light.ambientIntensity;
@@ -1143,7 +1142,7 @@ async function buildScene(
       campExteriors.update(state.workshop,state.food.cooking,state.time,reducedMotion);
       if(previewTentStructure)tent.setStructure({ropes:true,poles:true});
       tent.update({time:Number.isFinite(fixedTentWind)?fixedTentWind:ambientTime,delta:dt,reducedMotion,
-        windStrength:.35+weather.profile.rain*.35+weather.profile.snowfall*.15,windDirection:{x:.8,z:.3}});
+        windStrength:weather.profile.wind,windDirection:{x:.8,z:.3}});
       const action=state.gathering.action,ritual=state.ritual,craft=state.workshop.job;
       const sweeping=broom.action();
       characters.present(ambientTime,reducedMotion,!!sweeping||life.isMealPlaying());
@@ -1262,7 +1261,7 @@ async function buildScene(
       if(!scenePreset&&!inspecting)cameraClearance.update(camera,target,presentationDt,cut);
       cameraTreeReveal.update(revealCenter.set(x,y+1.2,z),!scenePreset&&!inspecting);
       camera.updateProjectionMatrix();
-      updateEnvironmentAudio(state,camera);
+      updateEnvironmentAudio(state,camera,conditions.wind);
       environment.update(ambientTime,dt,camera.position,reducedMotion);
       frameAudit?.mark('cameraAndEnvironment');
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);

@@ -1,4 +1,5 @@
-export const WORLD_SAVE_DATABASE = 'home-of-woods-save-v2';
+// Fresh namespace for the seeded weather format. Do not open or overwrite earlier playtest worlds.
+export const WORLD_SAVE_DATABASE = 'home-of-woods-save-v3';
 const STORE = 'world';
 export type SaveRecords = { primary: string | null; backup: string | null };
 export interface WorldSaveStore {
