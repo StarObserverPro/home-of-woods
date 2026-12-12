@@ -23,9 +23,9 @@ export function CarryingControls({view,warehouse,woodcraft,message,onChange,onHo
     <TransferQuantity value={amount} onChange={setAmount}/>{place==='pack'?<ItemBrowser items={view.items.map(item=>({...item,id:item.key,icon:itemIcon(item.itemId)}))} label="随身材料" canDragItem={item=>woodcraftItem(item.itemId)} onItemPointerDown={onDragStart?(event,item)=>onDragStart(event,{kind:'material',key:item.key,name:item.name}):undefined} renderDetail={item=><>
       <ItemHeading name={item.name} icon={item.icon} subtitle={`×${item.quantity}`}/><div className="wood-actions">
       <MenuAction onClick={()=>view.storageNear?onChange({kind:'store',key:item.key}):onHome()}>{view.storageNear?'存入营地':'走近仓库'}</MenuAction>
-      <MenuAction secondary onClick={()=>onChange({kind:'drop',key:item.key,quantity:transferAmount(amount,item.quantity)})}>放下所选数量</MenuAction>
+      <MenuAction secondary onClick={()=>onChange({kind:'drop',key:item.key,quantity:transferAmount(amount,item.quantity)})}>放下</MenuAction>
       {woodcraftItem(item.itemId)&&<MenuAction disabled={woodcraft.count>=WOODCRAFT.maxPieces} onClick={()=>woodcraft.near&&woodcraft.ready?onThrow(item.key):onWood()}>投放木料</MenuAction>}
-      </div></>}/>:<ItemBrowser items={view.ground.map(item=>({...item,icon:itemIcon(item.itemId)}))} label="地上材料" renderDetail={item=><><ItemHeading name={item.name} icon={item.icon} subtitle={`距离 ${item.distance.toFixed(1)}`}/><MenuAction disabled={item.near&&!!item.takeReason} onClick={()=>item.near?onChange({kind:'take',key:item.key,quantity:transferAmount(amount,item.quantity)}):onApproach(item.id)}>{item.near?'拿起所选数量':'走近'}</MenuAction>{item.takeReason&&<p className="wood-reason">{item.takeReason}</p>}</>}/>}
+      </div></>}/>:<ItemBrowser items={view.ground.map(item=>({...item,icon:itemIcon(item.itemId)}))} label="地上材料" renderDetail={item=><><ItemHeading name={item.name} icon={item.icon} subtitle={`距离 ${item.distance.toFixed(1)}`}/><div className="wood-actions"><MenuAction label={item.near?'拿起所选数量':undefined} disabled={item.near&&!!item.takeReason} onClick={()=>item.near?onChange({kind:'take',key:item.key,quantity:transferAmount(amount,item.quantity)}):onApproach(item.id)}>{item.near?'拿起':'走近'}</MenuAction></div>{item.takeReason&&<p className="wood-reason">{item.takeReason}</p>}</>}/>}
   </section>;
 }
 

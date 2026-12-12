@@ -17,7 +17,7 @@
 
 | 模块 | 规则与实现说明 |
 | --- | --- |
-| 世界与存档 | [WORLD_SAVE](WORLD_SAVE.md)、[地图与东岸](WORLD_EXPANSION.md)、[有限林业](forestry-r4.md) |
+| 世界与存档 | [WORLD_SAVE](WORLD_SAVE.md)、[自然天气](scopes/seasonal-weather.md)、[地图与东岸](WORLD_EXPANSION.md)、[有限林业](forestry-r4.md) |
 | 采集、林地与运输 | [营地采集](GATHERING_GUIDE.md)、[新增采集物准入](GATHERABLE_INTAKE.md)、[三片林地](FOREST_EXPEDITIONS.md)、[林产与加工经济](FOREST_PRODUCE_ECONOMY.md)、[搬运](CARRYING.md) |
 | 库存、物品与宿主 | [物品字段演进](ITEM_DATA_EVOLUTION.md)、[道具去向与宿主](ITEM_DESTINATIONS.md)、[行类道具与动态前置](ITEM_BEHAVIORS.md) |
 | 营地与家居 | [营地交互](CAMP_INTERACTIONS.md)、[营地生活合同](CAMP_LIFE_INTEGRATION.md)、[营地外观升级](CAMP_EXTERIORS.md)、[工坊](WORKSHOP.md)、[参数家具](PARAMETRIC_CRAFTING.md) |

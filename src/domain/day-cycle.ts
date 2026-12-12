@@ -111,7 +111,7 @@ export function sleepUntilSunrise(host:GameState,blockers?:Collider[]):string{
   host.dayCycle={...host.dayCycle,nightsSlept:host.dayCycle.nightsSlept+1,wokeAt:wake};
   host.player={...exit,facing:0,moving:false};
   host.selected=null;host.route=[];
-  return '夜色退去，清晨的阳光照在帐篷门前。新的一天开始了。';
+  return '一觉睡到了清晨。';
 }
 export function dayCycleSnapshot(host:GameState){
   const day=calendarAt(host.time),reason=sleepReason(host);

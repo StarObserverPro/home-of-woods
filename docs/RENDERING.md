@@ -54,7 +54,7 @@
 
 光照/阴影共享规则见 [SHADOW_RULES](SHADOW_RULES.md)：生成和调度共用，室外环境、人物、室内按类别配置；场景与资源所有权独立。正式外出林地已从主游戏小径接入并消费共享室外规则；旧沙盒的历史状态、木作入场快照和室内专题边界以该文档为准。
 
-天气与湿度已获准回接。domain/weather 消费唯一游戏时间，runtime 在正常推进、睡觉和恢复后结算。scene/weather-presentation 复用原相机、Resources 和渲染循环，降水位置与密度阈值采用独立稳定随机数，强度在完整空间范围内增减粒子。四处水坑、地表洇湿、覆雪、屋顶遮蔽与局部镜头雨滴由原场景更新；储木架新增遮雨棚，立柱几何与导航碰撞共用配置。天气与湿度继续由原世界存档写入者保存。实际结果见 [天气回接记录](scopes/running-selection-weather.md)。
+[营地自然天气](scopes/seasonal-weather.md)由 `domain/seasonal-weather` 按天气种子与游戏日历生成。`domain/weather` 在正常推进、睡眠和恢复时结算地表与木料。场景只读取当前天气和地表数值，无需每帧枚举库存。雨雪沿用现有批次和独立密度阈值，风向位移以地面落点为基准，风力同时影响帐篷与可选环境声。天光、地表洇湿、积水、覆雪、屋顶遮蔽和局部镜头雨滴共用原场景与渲染循环。
 
 跑动由 app/runtime 的会话输入决定，domain/movement 封顶点地寻路最后一步。当前玩家按实际位移采样正式 J01 匹配动作包的走、跑动作与步频，来源及绑定合同见 [当前人物合同](scopes/online-worker-integration.md#current-player-contract)；2026-11-06 的 Walking_A / Running_A 属于当时 KayKit 接入记录。跑动输入在菜单、暂停、失焦及隐藏时复位。道具拖动由原 Pointer Events 钩子发送原实例身份，scene 普通拾取与拖动物品拾取共用遮挡命中，app/item-transfers 松手复核后调用原摆放／收回事务。天气与湿度有独立沙盒入口和存储，当前主体入口见 [本轮记录](scopes/running-selection-weather.md)。
 
@@ -137,7 +137,7 @@ Service 为纯本地规则模块，不设首版在线经济、账号或微服务
 
 TreeSlot 与 TreeIndividual 分开；实体 ID 不取自实例绘制索引。可用 worldSeed + slotId + generation 派生个体 seed，并保存身份/结果及布局版本，版本迁移不能静默重抽已存在个体。
 
-存档统一包含 schemaVersion、布局版本和所有玩法切片，当前数据库为 `home-of-woods-save-v2`，版本与备份合同见 [WORLD_SAVE](WORLD_SAVE.md)。写入前做全状态校验；失败保留上一份有效数据，损坏/未知版本先保留原字节再报告，不擅自覆盖新档。库存与额度不得分别恢复。
+存档统一包含 schemaVersion、布局版本和所有玩法切片，当前数据库为 `home-of-woods-save-v3`，版本与备份合同见 [WORLD_SAVE](WORLD_SAVE.md)。写入前做全状态校验；失败保留上一份有效数据，损坏/未知版本先保留原字节再报告，不擅自覆盖新档。库存与额度不得分别恢复。
 
 物产细分、品质、目录未知项与加工结果字段见 [物品扩展契约](ITEM_DATA_EVOLUTION.md)。库存 schemaVersion 与运行时 revision 分开，原木归统一库存。`domain/inventory-persistence` 由 `domain/world-save` 调用，保留有效未知附加属性，并按明确白名单处理核心格式；旧 `app/inventory-session` 适配器已移除。完整世界由 `app/save-controller` 协调，经 `app/world-save-store` 的单笔 IndexedDB 事务写入主档和备份，包含版本和 SHA-256 摘要。实际晾晒和烹饪由 `domain/food` 结算，不由库存查询服务执行；当前格式与接受范围见 [世界存档](WORLD_SAVE.md)。
 
@@ -247,7 +247,7 @@ Marble 2 可用于空间建立与交互试验。接入时将可玩地表、碰�
 
 ## 角色、接触与骨架所有权
 
-`scene/characters` 是唯一角色表现适配器，消费 app 的 GameState.time；不建立 RAF、不提交库存或采伐结果。玩家按空闲/行走/采集/采伐切换原包动作，营地访客从 Idle 基姿只叠加头与手臂轨道。SkeletonUtils.clone 为每个实体复制独立骨架；模型缓存共享几何/材质/纹理，Resources 同时拥有纹理与独立 skeleton，销毁时释放 boneTexture。迟到加载由终端 owner 立即释放。
+`scene/characters` 驱动主角和行商，`scene/neighbour` 读取阿榆的到访进度，`scene/villagers` 按日历挑选本地路人。三者共用主循环，各自在脚下的真实地面取样。行商和阿榆按[营地人物分工](NPC_VISITORS.md)使用同一套短腿步态，停步后招手只影响手臂和头。接触阴影最多接收主角、行商、阿榆和一位路人的八只脚，隐藏人物退出采样。SkeletonUtils.clone 为每个实体复制独立骨架；模型缓存共享几何/材质/纹理，Resources 同时拥有纹理与独立 skeleton，销毁时释放 boneTexture。迟到加载由终端 owner 立即释放。
 
 主营地和林地的正式 J01 共用 [坡地步态](../src/scene/j01-stride.ts)。角色沿前进和横向分别取坡，双脚用各自的鞋底支撑点求高。骨盆只跟随一部分承重脚的升降，横坡两侧靠髋、膝屈伸适应高差。上坡时躯干前倾，下坡时骨盆下降，胸廓抵消大部分侧倾。换脚按动作包的接触相位过渡，摆动脚保留越过地面的余量。两段腿骨保持原长，解完腿后检查脚相对小腿的附加转角，必要时修正鞋底高度再解一次。最终用可见靴底检查穿地。平地匀速仍采样原动作，作业、落座和移动判定沿用各自逻辑。
 

@@ -1,13 +1,44 @@
 @layer how-timber {
-  .game-shell[data-how-ui] .neighbour-controls {display:grid;gap:var(--how-space-3);}
-  .game-shell[data-how-ui] .neighbour-controls>p {margin:0;}
-  .game-shell[data-how-ui] .neighbour-conversation {display:grid;gap:var(--how-space-3);max-height:220px;overflow:auto;overflow-wrap:anywhere;padding:var(--how-space-3);background:var(--how-recess);}
-  .game-shell[data-how-ui] .neighbour-conversation p {display:grid;grid-template-columns:36px minmax(0,1fr);gap:var(--how-space-2);margin:0;}
-  .game-shell[data-how-ui] .neighbour-player-line {color:var(--how-muted);}
-  .game-shell[data-how-ui] .neighbour-input {display:grid;gap:var(--how-space-2);}
-  .game-shell[data-how-ui] .neighbour-input>div {display:flex;gap:var(--how-space-2);}
-  .game-shell[data-how-ui] .neighbour-input input {flex:1;min-width:0;min-height:var(--how-target);padding:var(--how-space-2) var(--how-space-3);font:inherit;}
-  .game-shell[data-how-ui] .neighbour-controls .tree-actions {gap:var(--how-space-2);margin:0;}
-  .game-shell[data-how-ui] .neighbour-farewell {padding-top:var(--how-space-2);}
-  .game-shell[data-how-ui] .neighbour-notice {pointer-events:auto;min-height:var(--how-target);text-align:left;padding:var(--how-space-2) var(--how-space-3);}
+  .game-shell[data-how-ui] .neighbour-notice {
+    display:flex;align-items:center;gap:var(--how-gap);width:fit-content;max-width:100%;
+    padding:var(--how-space-1) var(--how-space-1) var(--how-space-1) var(--how-section-gap);
+  }
+  .game-shell[data-how-ui] .neighbour-notice span {overflow-wrap:anywhere;}
+  .game-shell[data-how-ui] .neighbour-controls,
+  .game-shell[data-how-ui] .neighbour-talk,
+  .game-shell[data-how-ui] .neighbour-choices,
+  .game-shell[data-how-ui] .neighbour-invites {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--how-gap);}
+  .game-shell[data-how-ui] .neighbour-controls {gap:var(--how-section-gap);align-items:start;}
+  .game-shell[data-how-ui] .neighbour-controls>.scene-action {justify-self:end;}
+  .game-shell[data-how-ui] .neighbour-conversation {
+    display:grid;align-content:start;gap:var(--how-gap);max-height:clamp(100px,26dvh,208px);
+    background:color-mix(in srgb,var(--how-recess) 68%,transparent);
+    padding:var(--how-gap) var(--how-section-gap);border-radius:var(--how-gap);
+    overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;user-select:text;
+    scrollbar-width:thin;scrollbar-color:var(--how-wood-light) transparent;
+  }
+  .game-shell[data-how-ui] .neighbour-conversation p {
+    display:flex;align-items:baseline;gap:var(--how-gap);margin:0;
+    font:16px/1.65 "Noto Serif CJK SC","Songti SC",serif;text-wrap:pretty;
+  }
+  .game-shell[data-how-ui] .neighbour-conversation strong {
+    flex:0 0 auto;font:600 13px/20px system-ui,sans-serif;color:var(--how-accent);
+  }
+  .game-shell[data-how-ui] .neighbour-conversation .neighbour-player-line {
+    justify-content:flex-end;color:var(--how-muted);
+    font-family:inherit;font-size:14px;line-height:1.6;
+  }
+  .game-shell[data-how-ui] .neighbour-player-line strong {order:1;color:var(--how-muted);}
+  .game-shell[data-how-ui] .neighbour-input {display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:var(--how-gap);}
+  .game-shell[data-how-ui] .neighbour-choices .scene-summary:not(:has(button)) {grid-template-columns:1fr;}
+  .game-shell[data-how-ui] .neighbour-input input {font-size:16px;width:100%;}
+  .game-shell[data-how-ui] .neighbour-input input::placeholder {color:var(--how-muted);}
+  .game-shell[data-how-ui] .neighbour-invites {margin-block:var(--how-space-1);}
+  .game-shell[data-how-ui] .neighbour-invites h3 {font-size:14px;margin:0;font-weight:500;color:var(--how-accent);}
+  .game-shell[data-how-ui] .neighbour-invites p {margin:0;}
+  @media(min-width:700px) and (max-height:520px){
+    .game-shell[data-how-ui] .target-card:has(.neighbour-choices) {--how-scene-width:700px;}
+    .game-shell[data-how-ui] .neighbour-controls:has(.neighbour-choices) {grid-template-columns:1fr 1fr;gap:var(--how-space-4);}
+    .game-shell[data-how-ui] .neighbour-conversation {max-height:132px;}
+  }
 }

@@ -1,3 +1,4 @@
+import {SHORT_VISITORS} from './camp-visitors.ts';
 import {VISUAL_DAY_SECONDS} from './scene-props.ts';
 
 /** Tuning for one neighbour. Calendar seconds and motion seconds are deliberately separate. */
@@ -12,7 +13,7 @@ export const NPC_VISIT = {
   greetingWait:12,
   betweenActivities:10,
   retryArrivalAfter:60,
-  walkingSpeed:2.4,
+  walkingSpeed:SHORT_VISITORS.neighbour.walkingSpeed,
   interactionReach:4.2,
   routeBlockedRetrySeconds:2,
   entry:{x:-22,z:-30},
