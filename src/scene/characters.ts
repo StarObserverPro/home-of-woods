@@ -491,7 +491,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       if(mode==='walk')localWalkTime=time;
       present(ambientTime,reducedMotion,false);
     },
-    seatAmount:()=>seatWeight,
+    seatAmount:()=>seatWeight,seated:()=>seatPhase>0,
     setReading(value:boolean,seat?:SeatContact){reading=value;if(value)readingSeat=seat??diningReadingSpot().seat;},
     setInspection(value:CharacterInspection){inspection=value;reviewSeconds=null;cutKey='';stop=null;},
     setWardrobe(value:Partial<WardrobeLook>){previewLook=resolveWardrobe(value,previewLook);lastLookKey='';},

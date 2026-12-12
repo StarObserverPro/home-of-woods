@@ -2,6 +2,7 @@
 // Vertical silhouettes of the actual indexed stands + middle-distance camp
 // profiles. This measures occupied plan area, not stem counts or rendered
 // screen pixels. No camera occlusion, shadows, terrain depth or LOD selection.
+import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
@@ -100,7 +101,9 @@ const summary=[[75,120],[120,150],[150,180],[180,240],[240,320],[320,400],[400,8
 });
 const maxLodDeltaPoints=round(Math.max(...bands.filter(b=>b.hi<=240).map(b=>100*Math.abs(b.rich-b.cheap)/b.samples)));
 const seeds=stands.userData.canopySeeds;
+// Hash all three layers at full resolution before any eligibility filters.
+const maskSha256=createHash('sha256').update(mask).digest('hex');
 console.log(JSON.stringify({worldSeed:WORLD_SEED,outerSeed:stands.userData.stands.seed,
   staticCanopySeeds:seeds.length,coincidentSeeds:seeds.length-new Set(seeds.map(p=>p.x+':'+p.z)).size,
-  summary,maxLodDeltaPoints,bands},null,2));
+  maskSha256,summary,maxLodDeltaPoints,bands},null,2));
 models.clear();r.dispose();terrain.dispose();apron.dispose();

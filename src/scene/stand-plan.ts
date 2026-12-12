@@ -1,17 +1,18 @@
 import {RAINIER_CAMP,RAINIER_TREE_ARCHETYPES} from '../content/rainier-ecology.ts';
+import {bakeStandSky} from './stand-light.ts';
 import {createStandField,STAND_RADIUS} from './outer-stand-field.ts';
 import type {StandPoint,StandSpecies} from './outer-stand-field.ts';
 
 // Only accepted roots travel in the build asset. Ground contact for the
 // individual tips still comes from the live rendered terrain triangles.
 const columns=['i','j','x','y','z','extent','habitat','closure','groveRadius','treeHeight',
-  'treeWidth','angle','tone','wet','groveTone','opening','age'] as const;
+  'treeWidth','angle','tone','wet','groveTone','opening','age','sky'] as const;
 const kinds=Object.keys(RAINIER_TREE_ARCHETYPES) as StandSpecies[];
 export type CrownSite=Pick<StandPoint,typeof columns[number]|'kind'>;
 export type StandRoster=readonly {x:number;z:number;role?:string}[];
 export type StandPlan={leaders:CrownSite[];groups:CrownSite[];fringe:CrownSite[]};
 export const fringeSubdivisions=2.38;
-const header=7,stride=columns.length+1,format=0x48535701;
+const header=7,stride=columns.length+1,format=0x48535702;
 
 export function planStands(sample:(x:number,z:number)=>number,roster:StandRoster):StandPlan {
   const field=createStandField(sample,roster);
@@ -36,7 +37,9 @@ export function planStands(sample:(x:number,z:number)=>number,roster:StandRoster
     const p=field.point(i,j,fringeSubdivisions);
     if(p.fringeTree)fringe.push(accept(p));
   }
-  return {leaders,groups,fringe};
+  const plan={leaders,groups,fringe};
+  bakeStandSky(plan);
+  return plan;
 }
 
 // Trees can change generation or be felled. Only the reserved footprints

@@ -26,7 +26,7 @@ export function createOuterStands(r:Resources,sample:(x:number,z:number)=>number
     if(!t){t={i:a,j:b,data:new StandMeshData(),bands:createStandBands()};t.data.debug=coverageDebug;tiles.set(key,t);}
     return t;
   }
-  let trees=0,cohortCrowns=0,meshes=0,solidTriangles=0,cheapTriangles=0,capacityTriangles=0,bytes=0,canopyArea=0,groves=0,groveTips=0;
+  let trees=0,cohortCrowns=0,meshes=0,solidTriangles=0,cheapTriangles=0,capacityTriangles=0,bytes=0,canopyArea=0,groves=0,groveTips=0,reliefGroups=0,reliefTriangles=0;
   const species:Record<string,number>={},sectors:Record<string,{area:number;trees:number}>={};
   for(const p of plan.leaders){
     const tile=tileFor(p.i,p.j);
@@ -64,7 +64,7 @@ export function createOuterStands(r:Resources,sample:(x:number,z:number)=>number
     group.add(mesh);meshes++;
     for(const attribute of Object.values(geometry.attributes))bytes+=attribute.array.byteLength;
     bytes+=geometry.index!.array.byteLength;solidTriangles+=maximum/3;cheapTriangles+=min/3;capacityTriangles+=geometry.index!.count/3;
-    canopyArea+=data.canopyArea;groves+=data.groves;groveTips+=data.groveTips;
+    canopyArea+=data.canopyArea;groves+=data.groves;groveTips+=data.groveTips;reliefGroups+=data.reliefGroups;reliefTriangles+=data.reliefTriangles;
     const center=geometry.boundingSphere!.center;
     const name=Math.abs(center.x)>Math.abs(center.z)?center.x>0?'east':'west':center.z>0?'south':'north';
     const sector=sectors[name]??={area:0,trees:0};sector.area+=Math.round(data.canopyArea);sector.trees+=data.anchors;
@@ -74,7 +74,7 @@ export function createOuterStands(r:Resources,sample:(x:number,z:number)=>number
     placement:'rendered-terrain',representation:'scenery-only',stands:{seed:RAINIER_CAMP.seed,fieldSamples:(2*STAND_RADIUS+1)**2,
       source:baked?'prebaked':'generated',buildMs:Math.round((performance.now()-start)*100)/100,
       minXZ:-1580,maxXZ:1580,tiles:meshes,grossCanopyArea:Math.round(canopyArea),groves,groveTips,
-      sectors,treeAnchors:trees,cohortCrowns,richTriangles:solidTriangles,cheapTriangles,indexTriangleCapacity:capacityTriangles,
+      reliefGroups,reliefTriangles,sectors,treeAnchors:trees,cohortCrowns,richTriangles:solidTriangles,cheapTriangles,indexTriangleCapacity:capacityTriangles,
       geometryBytes:bytes,textureBytes:0,templateBytes:0,instanceBufferBytes:0,overlayDebug:coverageDebug,
       castsShadow:false,staticCrownSeeds:canopySeeds.length,materials:1},
     impostor:{requested:false,status:'disabled',atlasLoaded:false,cards:0,triangles:0,textureBytes:0}};

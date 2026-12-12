@@ -24,8 +24,23 @@ uniform float nearClip,farClip,amount;
 uniform vec4 focusBand;
 uniform vec2 radiusPx,edgeRange;
 uniform float closeAmount,nearFocus;
+uniform vec4 canopyBand;
+uniform mat4 worldFromClip;
+uniform vec2 subjectXZ;
+uniform float canopyPx;
 #include <packing>
 float viewDepth(float raw){return -perspectiveDepthToViewZ(raw,nearClip,farClip);}
+float canopyDefocus(vec2 uv,float raw){
+  if(canopyPx<=.0001||amount<=.0001||raw>=.9999999)return 0.;
+  vec4 h=worldFromClip*vec4(uv*2.-1.,raw*2.-1.,1.);
+  float span=length(h.xz/max(h.w,.000001)-subjectXZ);
+  float ridge=smoothstep(canopyBand.z,canopyBand.w,span);
+  float layer=smoothstep(canopyBand.x,canopyBand.y,span);
+  // A headland in front of the eye keeps more local contrast than the
+  // opposite slope at the same distance from camp.
+  float viewWeight=.67+.33*smoothstep(.59,1.62,viewDepth(raw)/max(nearFocus,1.));
+  return amount*layer*(1.-.80*ridge)*viewWeight;
+}
 float coc(float distance,float raw){
   if(raw>=.9999999)return 0.;
   float foreground=1.-smoothstep(focusBand.x,focusBand.y,distance);
@@ -130,6 +145,9 @@ void main(){
   nearCandidate(nearMagnitude,nearCoverage,search*vec2(-.53,-.53));
   }
   float radius=max(nearMagnitude*radiusPx.x,max(signedBlur,0.)*radiusPx.y);
+  // Use the existing bilateral gather. Do not dilate a distant crown over
+  // the edge of an in-focus tree or classify it as foreground bokeh.
+  radius=max(radius,canopyDefocus(vUv,raw)*canopyPx);
   float astig=astigRadius(vUv,raw);
   vec2 motion=motionVector(vUv,raw,distance);
   mat2 shape=kernel(vUv,radius,astig,motion,signedBlur);
@@ -168,12 +186,13 @@ void upsample(inout vec3 sum,inout float total,inout float nearCoverage,vec2 pix
 void main(){
   float raw=texture2D(tDepth,vUv).x,distance=viewDepth(raw);
   float signedBlur=coc(distance,raw);
+  float canopy=canopyDefocus(vUv,raw);
   vec3 sharp=texture2D(tColor,vUv).rgb;
   if(debugMode==1){
     float value=log2(1.+distance)/log2(1.+farClip);
     gl_FragColor=vec4(raw>=.9999999?vec3(0.):vec3(value),1.);
   }else if(debugMode==2){
-    gl_FragColor=vec4(max(-signedBlur,0.)*vec3(.08,.35,1.)+max(signedBlur,0.)*vec3(1.,.25,.035),1.);
+    gl_FragColor=vec4(max(-signedBlur,0.)*vec3(.08,.35,1.)+max(signedBlur,0.)*vec3(1.,.25,.035)+canopy*vec3(.05,.76,.26),1.);
   }else{
     if(chromaPx>.001){
       vec2 offset=opticalOffset(vUv);
@@ -189,6 +208,7 @@ void main(){
     vec3 blurred=total>.00001?sum/total:sharp;
     // A broad focused zone retains the exact full-resolution source.
     float opticalWeight=smoothstep(0.,.4,max(abs(signedBlur),nearCoverage));
+    opticalWeight=max(opticalWeight,.80*canopy);
     float movingWeight=smoothstep(.25,1.5,length(motionVector(vUv,raw,distance))*.5);
     float astigWeight=.65*smoothstep(.2,1.2,astigRadius(vUv,raw));
     gl_FragColor=vec4(mix(sharp,blurred,max(opticalWeight,max(movingWeight,astigWeight))),1.);
@@ -199,7 +219,7 @@ void main(){
 `;
 
 export type OverlookFrame={amount:number;focusDistance:number;compact?:boolean;
-  actorDistance?:number;nearFocusDistance?:number;motion?:boolean;historyKey?:string};
+  subject?:{x:number;z:number};actorDistance?:number;nearFocusDistance?:number;motion?:boolean;historyKey?:string};
 
 /**
  * One full-resolution HDR scene/depth capture, one half-resolution bilateral
@@ -221,6 +241,8 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
   const drawingSize=new THREE.Vector2(),savedViewport=new THREE.Vector4(),savedScissor=new THREE.Vector4();
   const uniforms={
     tColor:{value:null as THREE.Texture|null},tDepth:{value:null as THREE.Texture|null},tBlur:{value:null as THREE.Texture|null},
+    canopyBand:{value:new THREE.Vector4(O.canopyStart,O.canopyFull,O.canopyFalloff,O.canopyEnd)},
+    worldFromClip:{value:inverseVP},subjectXZ:{value:new THREE.Vector2()},canopyPx:{value:0},
     nearClip:{value:.1},farClip:{value:3200},amount:{value:0},focusBand:{value:new THREE.Vector4()},
     radiusPx:{value:new THREE.Vector2()},edgeRange:{value:new THREE.Vector2(O.edgeRelativeStart,O.edgeRelativeEnd)},
     closeAmount:{value:0},nearFocus:{value:14},astigmatismPx:{value:0},chromaPx:{value:0},motionScale:{value:0},motionMax:{value:O.motionMaxLengthPx as number},
@@ -258,7 +280,16 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
     uniforms.blurSize.value.set(size.blurWidth,size.blurHeight);
   };
 
+  // A trip keeps the valley state but never samples its screen buffers.
+  // The next active frame allocates at the then-current viewport size.
+  function releaseTargets(){
+    capture?.dispose();blur?.dispose();capture=null;blur=null;
+    uniforms.tColor.value=uniforms.tDepth.value=uniforms.tBlur.value=null;
+    active=false;resetMotion();
+  }
+
   return {
+    releaseTargets,
     setEnabled(value:boolean){if(enabled!==value)resetMotion();enabled=value;if(value&&debugMode==='off')debugMode='final';if(!value)active=false;},
     setMode(value:OverlookOpticsMode){if(value!==debugMode)resetMotion();debugMode=value;enabled=value!=='off';},
     resetMotion,
@@ -282,8 +313,8 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
       const changed=!currentVP.equals(previousVP);
       lastMotionScale=stableHistory&&changed&&frame.motion&&historyAt!==null
         ? cameraMotionExposureScale((now-historyAt)/1000):0;
+      if(panorama>.0001||lastMotionScale>0)inverseVP.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
       if(lastMotionScale>0){
-        inverseVP.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
         uniforms.previousFromCurrentClip.value.multiplyMatrices(previousVP,inverseVP);
       }
       previousVP.copy(currentVP);historyAt=now;historyKey=key;historyWidth=drawingSize.x;historyHeight=drawingSize.y;
@@ -301,6 +332,8 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
       uniforms.motionMax.value=O.motionMaxLengthPx*compactScale;
       uniforms.opticalCenter.value.set(.5-.5*camera.projectionMatrix.elements[8],.5-.5*camera.projectionMatrix.elements[9]);
       const pixelRatio=renderer.getPixelRatio();
+      uniforms.subjectXZ.value.set(frame.subject?.x??0,frame.subject?.z??0);
+      uniforms.canopyPx.value=frame.subject?(frame.compact?O.compactCanopyRadiusPx:O.canopyRadiusPx)*pixelRatio:0;
       uniforms.radiusPx.value.set(
         THREE.MathUtils.lerp((frame.compact?O.compactNearRadiusPx:O.nearRadiusPx)*pixelRatio,O.closeNearRadiusPx*compactScale,lastWeights.close),
         THREE.MathUtils.lerp((frame.compact?O.compactFarRadiusPx:O.farRadiusPx)*pixelRatio,O.closeFarRadiusPx*compactScale,lastWeights.close));
@@ -324,15 +357,14 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
     stats(){return {enabled,mode:debugMode,active,supported,frames,amount:lastAmount,focusDistance:lastFocus,
       lensWeights:lastWeights,chromaticSeparationPx:lastChroma,astigmatismRadiusPx:lastAstig,motionExposureScale:lastMotionScale,
       motionMaxLengthPx:uniforms.motionMax.value,nearFocusDistance:uniforms.nearFocus.value,
-      focusBand:overlookFocusBands(lastFocus),targets:capture?2:0,sceneResolution:capture?[size.width,size.height]:null,
+      canopyRadiusPx:active?uniforms.canopyPx.value*uniforms.amount.value:0,focusBand:overlookFocusBands(lastFocus),targets:capture?2:0,sceneResolution:capture?[size.width,size.height]:null,
       blurResolution:blur?[size.blurWidth,size.blurHeight]:null,estimatedBytes:capture?size.estimatedBytes:0,
       sceneFormat:'RGBA16F + depth24',blurFormat:'RGBA16F (RGB + signed CoC)',samples:0,
       extraFullscreenPasses:active?(debugMode==='final'?2:1):0,blurTaps:9,nearCoCDepthTaps:8,
       depthPrepass:false,disposed};},
     dispose(){
       if(disposed)return;disposed=true;active=false;
-      capture?.dispose();blur?.dispose();capture=null;blur=null;
-      uniforms.tColor.value=uniforms.tDepth.value=uniforms.tBlur.value=null;
+      releaseTargets();
       geometry.dispose();gatherMaterial.dispose();compositeMaterial.dispose();passScene.clear();
     },
   };

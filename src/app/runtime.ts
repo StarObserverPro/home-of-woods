@@ -4,7 +4,12 @@ import type {GroundDebugMode} from '../content/ground-surfaces.ts';
 import {groundSurfaceStats,setGroundDebugMode} from '../scene/ground-surface.ts';
 import { campWithExpedition, nearCampForestTrail, nearExpeditionExit, openCampExpedition, campExpeditionContext } from '../domain/camp-expedition.ts';
 import type { ForestExpeditionState } from '../domain/forest-expedition.ts';
-import { isCarried } from '../domain/transport-location.ts';
+import {TRAIL_RESTS} from '../content/trail-rest.ts';
+import type {TrailRestId} from '../content/trail-rest.ts';
+import {trailDepartureReason,trailRestColliders} from '../domain/trail-rest.ts';
+import {commitForestDeparture,createTrailRestSession} from './trail-rest-session.ts';
+import type {TrailChoice,TrailRestView} from './trail-rest-session.ts';
+import type {ExpeditionTerrainPrep} from '../scene/forest-expedition-scene.ts';
 import {travelAccess,regionAt,blessingAt} from '../world/regions.ts';
 import {createNpcSession} from './npc-session.ts';
 import type {NeighbourView} from './npc-session.ts';
@@ -124,6 +129,8 @@ export type Snapshot = {
   broom:ReturnType<typeof broomSnapshot>;
   itemOracle:ReturnType<typeof itemOracleSnapshot>;
   life:{mealPlaying:boolean;broomPlaying:boolean};
+  trailRest:TrailRestView|null;
+  forestActive:boolean;
   placement:PlacementDraft|null;
   zone: string;
   x: number;
@@ -206,7 +213,8 @@ export async function createRuntime(
   const resetMovementInput=()=>{keys.clear();stick.x=stick.z=0;runToggle=false;manualMovement=false;};
   const woodcraft=createWoodcraftSession(state,m=>{message=m;});
   if(state.selected===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===state.selected))woodcraft.activate();
-  const activeColliders=()=>[...((state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0?[{id:CAMP_PROPS.dryer.id,x:CAMP_PROPS.dryer.x,z:CAMP_PROPS.dryer.z,radius:.95}]:[]),{id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2},...forestryColliders(colliders,treeById,state.forestry,state.time),...workstationColliders(),...furnitureColliders(state),...seatingColliders()];
+  const trailLogs=trailRestColliders();
+  const activeColliders=()=>[...((state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0?[{id:CAMP_PROPS.dryer.id,x:CAMP_PROPS.dryer.x,z:CAMP_PROPS.dryer.z,radius:.95}]:[]),{id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2},...forestryColliders(colliders,treeById,state.forestry,state.time),...workstationColliders(),...furnitureColliders(state),...seatingColliders(),...trailLogs];
   const neighbour=createNpcSession(state,activeColliders,value=>{message=value;});
   const cabinSnapshot=()=>({inside:!!cabin,atDoor:!indoors()&&atCabinEntrance(state.player),crossing:crossing?.space==='cabin',lampOn:view.cabinLampOn()});
   const tentSnapshot=()=>({inside:!!tent,atDoor:!indoors()&&atTentEntrance(state.player),crossing:crossing?.space==='tent',doorOpen:tentDoorOpen});
@@ -218,6 +226,7 @@ export async function createRuntime(
     if(exit){state.player={...state.player,...exit,moving:false};state.route=[];message='已经走到帐篷出口，可以继续探索。';}
   }
   const navigate = (p: Point) => {
+    trail.cancelApproach();
     tentApproach=false;
     woodcraft.cancelDrop();view.setWoodcraftDrop(false);view.inspectScene(null);
     const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
@@ -230,7 +239,9 @@ export async function createRuntime(
     message = plan.status==='reachable' ? '沿地面的箭头前往目的地。' : plan.reason;
     view.setNavigationFeedback(navigationPreview,navigationNotice);
   };
+  let trail:ReturnType<typeof createTrailRestSession>;
   const view = await createScene(host, trees, (event) => {
+    if(!trail||entryLocked||trail.locked())return;
     if(event.kind==='preview-move'){
       const p=event.point;
       if(!p||inputBlocked()||menuOpen||indoors()||placement||woodcraft.isDropping()||state.route.length||state.player.moving){
@@ -242,7 +253,7 @@ export async function createRuntime(
       view.setNavigationFeedback(navigationPreview,navigationNotice);publishSnapshot();return;
     }
     const propSelection=inspectionOpen&&event.kind==='select'&&(Object.values(CAMP_PROPS).some(p=>p.id===event.id)||event.id===ALTAR_LAYOUT.oracle.id);
-    if (entryLocked || (manualPause || inspectionOpen)&&!propSelection || interfaceOpen || contextLost || destroyed || crossing || inForest()) return;
+    if ((manualPause || inspectionOpen)&&!propSelection || interfaceOpen || contextLost || destroyed || crossing || inForest()) return;
     navigationPreview=null;navigationNotice=null;clickDestination=null;routeProgress.reset();
     view.setNavigationFeedback(null,null);
     if(cabin){
@@ -261,11 +272,14 @@ export async function createRuntime(
       }
       return;
     }
+    trail.cancelApproach();
     if(event.kind==='tent-door'){requestTentEntry();return;}
     if(event.kind==='cabin-door'||event.kind==='cabin-lamp')return;
     if(event.kind==='wood-drop'){woodcraft.drop(event);view.setWoodcraftDrop(woodcraft.isDropping());publishSnapshot();return;}
     if(placement){if(event.kind==='move'){const point={x:event.x,z:event.z};placement={...placement,point,reason:placementReason(state,placement.instanceId,point,activeColliders())};view.setPlacement(placement);publishSnapshot();}return;}
     if (event.kind === "select") {
+      const rest=TRAIL_RESTS.find(site=>event.id==='trail-rest.'+site.id);
+      if(rest){requestTrailRest(rest.id);return;}
       tentApproach=false;
       if(event.id!==RIDGE_NEIGHBOUR.id)neighbour.closeConversation();
       const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
@@ -284,6 +298,74 @@ export async function createRuntime(
   });
   view.setRarityVfxMode(initialRarityVfxMode);
   view.setWhimsyMode(initialWhimsyMode);
+
+  trail=createTrailRestSession(state,activeColliders,view,async()=>
+    (await import('../scene/forest-expedition-scene.ts')).createExpeditionTerrainPrep);
+  let pendingTerrain:ExpeditionTerrainPrep|undefined;
+  function takeForestTerrain(){
+    const prepared=pendingTerrain;
+    pendingTerrain=undefined;
+    return prepared;
+  }
+  function requestTrailRest(id:TrailRestId){
+    if(blocked())return;
+    if(placement||woodcraft.isDropping()||view.isMealPlaying()||view.isBroomPlaying()){
+      message='先完成手头的活，再去歇脚。';publishSnapshot();return;
+    }
+    const reason=trail.request(id);
+    if(reason){message=reason;publishSnapshot();return;}
+    resetMovementInput();
+    neighbour.closeConversation();
+    tentApproach=false;woodcraft.cancelRequest();view.setWoodcraftDrop(false);view.inspectScene(null);
+    navigationPreview=null;navigationNotice=null;routeProgress.reset();
+    clickDestination=state.route.at(-1)??null;
+    message='去'+trail.snapshot()!.name+'。';
+    view.setNavigationFeedback(null,null);
+    publishSnapshot();
+  }
+  function chooseTrailRoute(choice:TrailChoice){
+    if(!inputBlocked()&&trail.choose(choice))publishSnapshot();
+  }
+  async function commitForest(id?:TrailRestId,terrain?:ExpeditionTerrainPrep){
+    const reason=trailDepartureReason(state);
+    if(reason){terrain?.dispose();message=reason;publishSnapshot();return false;}
+    trail.cancelApproach();
+    forestTransition=true;
+    state.player.moving=false;state.route=[];state.selected=null;accumulator=0;
+    syncPause();
+    try {
+      const result=await commitForestDeparture(state,async candidate=>await persistence.saveNow(candidate)&&!destroyed,id,terrain);
+      if(!result.ok){message=result.reason;return false;}
+      if(destroyed){result.terrain?.dispose();return false;}
+      pendingTerrain=result.terrain;
+      return true;
+    } finally {forestTransition=false;if(!destroyed)syncPause();}
+  }
+  function advanceTrailRest(dt:number){
+    const phase=trail.phase();
+    if(!phase||inputBlocked()||pageExited||indoors()||menuOpen||placement||woodcraft.isDropping())return;
+    const departure=trail.advance(dt);
+    if(phase==='approach'&&trail.locked()){
+      navigationPreview=null;navigationNotice=null;clickDestination=null;
+      view.setNavigationFeedback(null,null);
+      resetMovementInput();
+    }
+    if(!departure){
+      if(trail.phase()!==phase)publishSnapshot();
+      return;
+    }
+    if(departure.choice==='forest'){
+      void commitForest(departure.id,departure.terrain);
+      return;
+    }
+    if(departure.choice==='camp'){
+      state.route=departure.route;
+      clickDestination=state.route.at(-1)??null;
+      routeProgress.reset();
+      message='沿小路走回营地。';
+    }else message='歇好了。';
+    publishSnapshot();
+  }
 
   function switchCabinSpace(entering:boolean){
     // World coordinates are always legal camp coordinates, including in a save
@@ -488,6 +570,7 @@ export async function createRuntime(
   }
 
   function resetRoomVisits(){
+    trail.reset();takeForestTerrain()?.dispose();
     crossing=null;
     cabin=null;
     tent=null;tentApproach=false;
@@ -540,6 +623,7 @@ export async function createRuntime(
       if(state.route!==trackedRoute){routeProgress.reset();trackedRoute=state.route;}
       const manual=!!(sx||sz);
       if(manual){
+        trail.cancelApproach();
         // Walking intent owns cancellation even while the camera is returning.
         // Otherwise an action can keep framing (or finish) before the first step.
         if(!indoors()){
@@ -638,7 +722,8 @@ export async function createRuntime(
     if(!state.route.length)routeProgress.reset();
     if(indoors()){navigationNotice=null;clickDestination=null;routeProgress.reset();}
     view.setNavigationFeedback(navigationPreview,navigationNotice);
-    view.render(state, dt, dt, grantPreparation);
+    view.render(state, dt, dt, grantPreparation&&!trail.locked());
+    advanceTrailRest(dt);
     if (lastSampleAt!==null && dt > 0) {
       frameTimes.push(now-lastSampleAt);
       if (frameTimes.length > 360) frameTimes.shift();
@@ -708,6 +793,7 @@ export async function createRuntime(
       broom:broomSnapshot(state,activeColliders()),
       itemOracle:itemOracleSnapshot(state),
       life:{mealPlaying:view.isMealPlaying(),broomPlaying:view.isBroomPlaying()},
+      trailRest:{...trail.snapshot(),presentation:sceneStats.trailRest},forestActive:!!state.expedition?.active,
       placement:placement?structuredClone(placement):null,
       save: persistence.status(),
       appearance:view.getAppearance(),
@@ -752,6 +838,7 @@ export async function createRuntime(
       broom:broomSnapshot(state,activeColliders()),
       itemOracle:itemOracleSnapshot(state),
       life:{mealPlaying:view.isMealPlaying(),broomPlaying:view.isBroomPlaying()},
+      trailRest:trail.snapshot(),forestActive:!!state.expedition?.active,
       placement:placement?structuredClone(placement):null,
       save: persistence.status(),
       appearance:view.getAppearance(),
@@ -762,8 +849,13 @@ export async function createRuntime(
     manualPause||inspectionOpen,
     view.hasPendingPresentation(),
   );
+  let valleyParked=false;
   const syncFrameMode=()=>{
     const mode=desiredFrameMode();
+    if(!state.expedition?.active)valleyParked=false;
+    else if(!valleyParked&&!entryLocked&&!destroyed&&!contextLost){
+      valleyParked=true;view.parkValley();
+    }
     view.setEnvironmentAudioBlocked(mode!=='simulation'||interfaceOpen||pageExited);
     loop.setMode(mode);
   };
@@ -784,6 +876,10 @@ export async function createRuntime(
   const keyDown = (e: KeyboardEvent) => {
     if (entryLocked || inForest() || e.defaultPrevented || interfaceOpen || editable(e.target) ||
       (menuOpen && e.code!=="Escape" && !(e.code==='KeyE'&&['cabin','tent'].includes(state.selected??'')))) return;
+    if(trail.locked()&&!manualPause){
+      if(e.code==='Escape'){e.preventDefault();chooseTrailRoute('leave');}
+      return;
+    }
     if(inspectionOpen){
       if(e.code==='Escape'){e.preventDefault();inspectionOpen=false;view.inspectCharacter(null);view.inspectScene(null);syncPause();view.render(state,0);}
       return;
@@ -823,6 +919,8 @@ export async function createRuntime(
         return;
       }
       if(tent){if(nearTentExit(tent.player))requestTentExit();return;}
+      const rest=!state.selected&&trail.nearby();
+      if(rest){requestTrailRest(rest.id);return;}
       if(state.selected==='cabin'||!state.selected&&atCabinEntrance(state.player)){requestCabinEntry();return;}
       if(state.selected==='tent'||!state.selected&&atTentEntrance(state.player)){requestTentEntry();return;}
       if (state.selected && registry.sources.has(state.selected)) { const result=startPlayerGather(state,state.selected,registry,activeColliders());message=result.message;publishSnapshot(); }
@@ -874,7 +972,7 @@ export async function createRuntime(
   window.addEventListener('pageshow',resumePage);
   view.canvas.addEventListener("webglcontextlost", lost);
   view.canvas.addEventListener("webglcontextrestored", restored);
-  const blocked=()=>inputBlocked()||indoors();
+  const blocked=()=>inputBlocked()||indoors()||trail.locked();
   const prepareDiningSeat=()=>{
     const access=safeDiningReadingSpot(state,activeColliders());
     if(access.code==='ready')return true;
@@ -887,7 +985,7 @@ export async function createRuntime(
     if(result.ok&&result.committed){state.route=[];state.player.moving=false;view.presentMeal(result.committed.kind,result.committed);}
     view.render(state,0);publishSnapshot();
   };
-  const transferBlocked=()=>destroyed||manualPause||inspectionOpen||contextLost||document.hidden||indoors()||!!crossing||!!placement||workshopBusy(state)||!!state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state);
+  const transferBlocked=()=>trail.locked()||inForest()||destroyed||manualPause||inspectionOpen||contextLost||document.hidden||indoors()||!!crossing||!!placement||workshopBusy(state)||!!state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state);
   const itemTransfers=createItemTransfers(state,woodcraft,view,activeColliders,transferBlocked);
   const clearPlacement=()=>{placement=null;view.setPlacement(null);};
   syncFrameMode();
@@ -1207,7 +1305,8 @@ export async function createRuntime(
       }
     },
     select(id: string | null) {
-      if(destroyed||indoors()||crossing)return;
+      if(destroyed||indoors()||crossing||inForest()||trail.locked())return;
+      trail.cancelApproach();
       if(id!==RIDGE_NEIGHBOUR.id)neighbour.closeConversation();
       tentApproach=false;
       clearPlacement();
@@ -1267,6 +1366,7 @@ export async function createRuntime(
       if(source){cancelPlayerAction(state);state.selected=source.sourceId;state.route=[];publishSnapshot();}
     },
     getState:()=>state,
+    requestTrailRest,chooseTrailRoute,takeForestTerrain,
     async enterForest() {
       if(blocked())return false;
       if(!nearCampForestTrail(state.player)) {
@@ -1275,23 +1375,10 @@ export async function createRuntime(
         publishSnapshot();
         return false;
       }
-      if(placement||woodcraft.isDropping()||workshopBusy(state)||state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state)||state.food.cooking) {
+      if(placement||woodcraft.isDropping()||view.isMealPlaying()||view.isBroomPlaying()){
         message='先完成手头的活，再进林地。';publishSnapshot();return false;
       }
-      if(state.inventory.stacks.some(stack=>isCarried(stack)&&stack.harvest)) {
-        message='先把手里的原木送到营地原木架。';publishSnapshot();return false;
-      }
-      forestTransition=true;
-      state.player.moving=false;state.route=[];state.selected=null;accumulator=0;
-      syncPause();
-      try {
-        const candidate=campWithExpedition(state,openCampExpedition(state),true);
-        if(!await persistence.saveNow(candidate)) {
-          message='林地行程没能保存，先留在营地。';return false;
-        }
-        Object.assign(state,candidate);
-        return true;
-      } catch {message='林地暂时打不开，先留在营地。';return false;} finally {forestTransition=false;syncPause();}
+      return commitForest();
     },
     readForestTrip() {return openCampExpedition(state);},
     forestContext() {return campExpeditionContext(state.inventory);},
@@ -1307,9 +1394,11 @@ export async function createRuntime(
         const candidate=campWithExpedition(state,forest,false);
         if(!await persistence.saveNow(candidate))return false;
         Object.assign(state,candidate);
+        takeForestTerrain()?.dispose();
         view.resetPlayerMotion();
         advanceWeather(state);
-        message='已回到营地。带回的林产还在手上，可以到原木架存放。';
+        const rest=trail.nearby();
+        message=rest?'已回到'+rest.name+'。':'已回到营地。带回的林产还在手上，可以到原木架存放。';
         manualPause=false;menuOpen=false;accumulator=0;
         return true;
       } finally {forestTransition=false;syncPause();}
@@ -1367,7 +1456,7 @@ export async function createRuntime(
       if(value){navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);resetMovementInput();view.clearCameraInput();publishSnapshot();}
     },
     setInterfaceOpen(value: boolean) {
-      if(destroyed||inForest()||value&&(indoors()||crossing))return;
+      if(destroyed||inForest()||value&&(indoors()||crossing||trail.locked()))return;
       if(value&&inspectionOpen){inspectionOpen=false;view.inspectCharacter(null);view.inspectScene(null);}
       if(value){woodcraft.cancelRequest();view.setWoodcraftDrop(false);clearPlacement();}
       interfaceOpen=value;syncPause();
@@ -1392,12 +1481,12 @@ export async function createRuntime(
       publishSnapshot();
     },
     setStick(x: number, z: number) {
-      if(menuOpen||inputBlocked())return;
+      if(menuOpen||inputBlocked()||trail.locked())return;
       stick.x = x;
       stick.z = z;
     },
     setRunning(value:boolean) {
-      if(inputBlocked()||menuOpen||placement||woodcraft.isDropping())return;
+      if(inputBlocked()||trail.locked()||menuOpen||placement||woodcraft.isDropping())return;
       runToggle=value;
       publishSnapshot();
     },
@@ -1420,6 +1509,7 @@ export async function createRuntime(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      trail.reset();takeForestTerrain()?.dispose();
       view.setEnvironmentAudioBlocked(true);
       if(import.meta.env.DEV&&inspectionWindow.__HOW_ADVANCE_SIMULATION__===advanceInspection)delete inspectionWindow.__HOW_ADVANCE_SIMULATION__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_CAPTURE_HOLD__===captureInspection)delete inspectionWindow.__HOW_CAPTURE_HOLD__;

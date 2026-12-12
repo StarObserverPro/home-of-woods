@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {RAINIER_TREE_ARCHETYPES} from '../content/rainier-ecology.ts';
 import {CAMP_TREE_SPECIES} from '../content/camp-woodland.ts';
 import {crownPigment,shadeCrown} from './crown-pigment.ts';
-import {standRandom} from './outer-stand-field.ts';
+import {standIndividual,standRandom} from './outer-stand-field.ts';
 import type {StandSpecies} from './outer-stand-field.ts';
 import type {CrownSite as StandPoint} from './stand-plan.ts';
 
@@ -19,15 +19,16 @@ const groveDiagnostic=new THREE.Color('#f4b24b'),treeDiagnostic=new THREE.Color(
 function cohortColor(p:StandPoint){
   // Keep regional pigment coherent across several crowns, with smaller changes
   // between neighbours. The shade curve is the one applied to camp boughs.
-  const warm=THREE.MathUtils.clamp(.5+1.23*(p.groveTone-.5)+.38*(p.tone-.5)-.1*p.wet,0,1);
+  const light=THREE.MathUtils.smoothstep(p.sky,.53,.97)-.5;
+  const warm=THREE.MathUtils.clamp(.46+1.21*(p.groveTone-.5)+.17*(p.tone-.5)+.25*light,0,1);
   return crownPigment(leafColors[p.kind],warm,RAINIER_TREE_ARCHETYPES[p.kind].conifer)
-    .multiplyScalar(.77+.27*p.tone+.13*p.opening);
+    .multiplyScalar(.99+.38*light+.24*(.5-p.age)+.09*(.5-p.wet)+.12*(p.tone-.5)+.12*(p.opening-.5));
 }
 /** Each spatial batch shares its solid multi-crown groups between both index slices. */
 export class StandMeshData{
   positions:number[]=[];normals:number[]=[];colors:number[]=[];
   detailed:number[]=[];shared:number[]=[];cheap:number[]=[];
-  canopyArea=0;anchors=0;meanHeight=0;heightSquared=0;habitat=0;groves=0;groveTips=0;debug=false;
+  canopyArea=0;anchors=0;meanHeight=0;heightSquared=0;habitat=0;groves=0;groveTips=0;reliefGroups=0;reliefTriangles=0;debug=false;
   species:Record<string,number>={};
   vertex(p:Vertex){
     const i=this.positions.length/3;
@@ -56,12 +57,16 @@ function addCrown(mesh:StandMeshData,p:StandPoint,fringe:boolean){
   const blend=THREE.MathUtils.smoothstep(Math.hypot(p.x,p.z),86,200);
   const h=p.treeHeight*(fringe?(.60+.31*p.habitat)*(.86+.28*standRandom(p.i,p.j,211)):1);
   const r=p.treeWidth*(fringe?(1.06+.39*p.habitat)*(.75+.25*blend):.85+.15*blend);
-  const extra=p.extent<315+90*p.tone,edge=p.extent<151+74*p.age;
+  const phase=Math.fround(standIndividual(p.i,p.j,fringe));
+  const extra=p.extent<315+90*p.tone,edge=p.extent<151+74*phase;
   const base=cohortColor(p),trunk=trunkColors[p.kind];
   const dark=shadeCrown(base.clone(),.08),mid=shadeCrown(base.clone(),.52),light=shadeCrown(base.clone(),.96);
   const lean=r*(.06+.19*p.tone),lx=lean*Math.cos(p.angle),lz=lean*Math.sin(p.angle);
+  const lift=(phase-.5)*.33+.14*(p.age-.48);
   function vertex(x:number,y:number,z:number,nx:number,ny:number,nz:number,color:Color){
-    return mesh.vertex({x:p.x+x+lx*y*y,y:p.y+h*y,z:p.z+z+lz*y*y,nx,ny,nz,color});
+    // Offset the lower whorls without moving the planted footprint or apex.
+    const rise=broad||y<=0||y>=1?y:y+lift*4*y*(1-y);
+    return mesh.vertex({x:p.x+x+lx*y*y,y:p.y+h*rise,z:p.z+z+lz*y*y,nx,ny,nz,color});
   }
   if(fringe||p.extent<380||(p.extent<480&&p.closure<.35)){
     const foot:number[]=[],thickness=Math.min(r*(pine?.14:.12),h*.036);
@@ -85,7 +90,7 @@ function addCrown(mesh:StandMeshData,p:StandPoint,fringe:boolean){
     for(let k=0;k<sides;k++){
       const u=a+tau*k/sides,x=Math.cos(u),z=Math.sin(u);
       const sweep=Math.cos(2*u+a+p.tone*5);
-      const depth=width*r*(1+.12*sweep+.077*Math.sin(3*u+p.age*4));
+      const depth=width*r*(1+.12*sweep+.077*Math.sin(3*u+phase*4));
       const dip=sweep*(cedar?.047:.031)+.016*Math.sin(3*u-a);
       rim.push(vertex(cx+x*depth,level-dip,cz+z*depth*.93,.914*x,.405,.914*z,
         belly>0?mid:dip>.01?dark:base));
@@ -110,7 +115,7 @@ function addCrown(mesh:StandMeshData,p:StandPoint,fringe:boolean){
     if(extra)spray(mesh.detailed,4.54,level+.025,.87,.60,4,.42);
   }else if(pine){
     // A raised crown has an exposed bole and fans on alternating sides.
-    const split=.42+.11*p.age;
+    const split=.42+.11*phase;
     spray(mesh.shared,0,split,split+.22,.69,4,.38,edge?.057:0);
     spray(mesh.shared,2.65,split+.13,split+.36,.74,4,.31,edge?.057:0);
     spray(mesh.shared,1.37,.73,1,.52,edge?5:4,.02);
@@ -118,7 +123,7 @@ function addCrown(mesh:StandMeshData,p:StandPoint,fringe:boolean){
     if(edge)spray(mesh.detailed,1.15,split+.06,.73,.51,4,.44);
   }else{
     const skirt=(cedar?.16:.22)+.065*p.tone;
-    const tip=.48+.08*p.age;
+    const tip=.48+.08*phase;
     spray(mesh.shared,0,skirt,tip+.14,1,edge?8:4);
     spray(mesh.shared,1.26,tip,1,cedar?.67:.60,edge?5:4,.055);
     if(extra)spray(mesh.detailed,.59,skirt+.15,tip+.25,.84,edge?6:4,-.06);
@@ -143,7 +148,8 @@ export function addStandGrove(mesh:StandMeshData,p:StandPoint,radius:number,samp
   // A compact stand cannot support a cluster of full-height emergents: ease
   // height towards the patch width, without cutting the peaks at a plane.
   const potential=p.treeHeight*(.58+.40*seed(2707)+.08*p.habitat);
-  const h=potential/Math.hypot(1,potential/(radius*1.36)),angle=p.angle,c=Math.cos(angle),s=Math.sin(angle);
+  const ceiling=radius*(1+.79*p.age);
+  const h=potential/Math.hypot(1,potential/ceiling),angle=p.angle,c=Math.cos(angle),s=Math.sin(angle);
   const base=cohortColor(p),tone=shadeCrown(base.clone(),.07),wood=trunkColors[p.kind];
   const indices=mesh.shared;
   function position(a:number,r:number){
@@ -167,6 +173,26 @@ export function addStandGrove(mesh:StandMeshData,p:StandPoint,radius:number,samp
   const lit=shadeCrown(base.clone(),1);
   const centerHeight=h*(.81+.38*seed(2711));
   const center=node(1,.082,centerHeight,.97,lit);
+  // Beyond reachable land, reduce the under-canopy to a single shaded
+  // height patch. Keep every notch of the original footprint. Stagger the
+  // representation by group, so neither a camera move nor a tile boundary
+  // changes the outline. Each lobed perimeter carries its own baked shade.
+  const relief=p.extent>360+132*seed(3557);
+  if(relief){
+    const rim:number[]=[];
+    for(let i=0;i<tips;i++){
+      const a=i*tau/tips,mid=(i+.42+.16*seed(2789+i))*tau/tips,tint=seed(2731+i);
+      const at=position(a,.66+.17*tint),out=position(mid,.87+.13*tint);
+      rim.push(node(a,.66+.17*tint,h*(.14+.19*tint),.43,tone),
+        node(mid,.87+.13*tint,h*(.27+.35*seed(2753+i)),.74,
+          shadeCrown(base.clone(),.32+.32*tint)));
+      const next=position((i+1)%tips*tau/tips,.66+.17*seed(2731+(i+1)%tips));
+      for(const v of [at,next])mesh.canopyArea+=.5*Math.abs((v.x-p.x)*(out.z-p.z)-(v.z-p.z)*(out.x-p.x));
+    }
+    for(let i=0;i<rim.length;i++)indices.push(rim[i],center,rim[(i+1)%rim.length]);
+    mesh.groves++;mesh.groveTips+=tips+1;mesh.reliefGroups++;mesh.reliefTriangles+=rim.length;
+    return {x:p.x,z:p.z,radius:Math.sqrt(major*minor)*.82,height:h*.83};
+  }
   const crownRing:number[]=[];
   const rounded=p.extent<147+115*seed(2783);
   const saddle:number[]=[],notch:number[]=[],shoulder:number[]=[],peak:number[]=[],heights:number[]=[];

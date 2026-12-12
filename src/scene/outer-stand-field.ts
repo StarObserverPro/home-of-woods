@@ -3,10 +3,12 @@ import type {RainierTreeKind} from '../content/rainier-ecology.ts';
 import {riverX, riverY, routeDistance} from '../world/horizon.js';
 import {regionAt} from '../world/regions.ts';
 import {sampleGorgeLandform} from '../world/gorge-landform.ts';
+import {standGrowth} from './stand-succession.ts';
 
 export const STAND_RADIUS = 38;
 const HALF_EXTENT = 1580;
 const seed = RAINIER_CAMP.seed;
+const fringeSalt=1500;
 export type StandPoint = ReturnType<ReturnType<typeof createStandField>['point']>;
 export type StandSpecies = RainierTreeKind;
 type HeightSampler = (x:number,z:number)=>number;
@@ -18,6 +20,13 @@ export function standRandom(i:number,j:number,salt=0){
   h=Math.imul(h^(h>>>16),0x7feb352d);
   h=Math.imul(h^(h>>>15),0x846ca68b);
   return ((h^(h>>>16))>>>0)/4294967296;
+}
+
+// Shape and spacing keep their individual seed even when the baked age
+// varies across an entire stand. This also reproduces the branch phase
+// from a packed site without an extra attribute in the bake.
+export function standIndividual(i:number,j:number,fringe:boolean){
+  return standRandom(i,j,2137+(fringe?fringeSalt:0));
 }
 
 const clamp=(x:number)=>Math.min(1,Math.max(0,x));
@@ -64,7 +73,7 @@ export function createStandField(sample:HeightSampler,existing:readonly {x:numbe
     return true;
   }
   function point(i:number,j:number,subdivision=1){
-    const salt=subdivision===1?0:1500;
+    const salt=subdivision===1?0:fringeSalt;
     // A small cross-axis bend breaks long lines without moving a tile border
     // or drawing another random stream when the camera changes.
     const u=(i+(standRandom(i,j,31+salt)-.5)*.92)/subdivision+.26*Math.sin(.61*j/subdivision);
@@ -79,7 +88,7 @@ export function createStandField(sample:HeightSampler,existing:readonly {x:numbe
     const dx=(sample(x+2,z)-sample(x-2,z))*.25,dz=(sample(x,z+2)-sample(x,z-2))*.25;
     const signedBank=x-riverX(z),bank=Math.abs(signedBank);
     const route=extent<=270?routeDistance(x,z):Infinity;
-    const rock=extent<=150?sampleGorgeLandform(x,z).exposedRock:0,slope=Math.hypot(dx,dz);
+    const land=extent<=150?sampleGorgeLandform(x,z):undefined,rock=land?.exposedRock??0,slope=Math.hypot(dx,dz);
     const wet=1-smooth(22,110,bank);
     const density=rainierDensityAt({x,z,height:y,bankDistance:bank,slope});
     const habitat=density*(1-rock)*(.97+.08*clamp((dz-dx)*.8+.5))+.025*wet;
@@ -89,16 +98,18 @@ export function createStandField(sample:HeightSampler,existing:readonly {x:numbe
     const opening=gladeEdge(x,z);
     const hardOpen=campClearing||slope>1.15||rock>.60||!Number.isFinite(y)||(bank<70&&y<riverY(z)+2.6)||bank<18||route<5.8||
       (extent<=150&&(!!regionAt(x,z)||!clearsRoster(x,z)));
-    // Warm, productive stands share the same wetness, slope and density
-    // samples as their crown sizes. Keep individual age variation within them.
-    const groveTone=clamp(.29+.39*habitat+.14*wet+.18*Math.sin(.051*x+.029*z)+.13*Math.sin(.018*z-.025*x));
+    // Keep species choice, horizontal spread and exclusions independent of
+    // vertical succession. A changing height must never relocate a crown.
+    const spread=clamp(.29+.39*habitat+.14*wet+.18*Math.sin(.051*x+.029*z)+.13*Math.sin(.018*z-.025*x));
     const speciesSample=standRandom(i,j,83+salt);
-    const kind=groveTone>.71&&bank<125&&speciesSample>.74?(wet>.38?'poplar':'oak'):
+    const kind=spread>.71&&bank<125&&speciesSample>.74?(wet>.38?'poplar':'oak'):
       chooseRainierTreeKind(y,bank,speciesSample);
     const scale=rainierTreeScale(kind,x,z,y);
-    const age=standRandom(i,j,2137+salt),maturity=.68+.40*groveTone+.39*age;
-    const treeHeight=(kind==='oak'?7.8:kind==='poplar'?10.2:9.2)*scale.height*maturity;
-    const treeWidth=(kind==='oak'?3.6:kind==='poplar'?2.3:2.92)*scale.width*(.80+.32*groveTone+.28*age);
+    const individual=standIndividual(i,j,salt===fringeSalt);
+    const growth=standGrowth({x,z,y,dx,dz,bankWetness:wet,soilPocket:land?.soilPocket??1,
+      drainage:land?.drainage??0,opening,habitat,individual,kind},sample,standRandom);
+    const treeHeight=(kind==='oak'?7.8:kind==='poplar'?10.2:9.2)*scale.height*growth.stature;
+    const treeWidth=(kind==='oak'?3.6:kind==='poplar'?2.3:2.92)*scale.width*(.80+.32*spread+.28*individual);
     const canopyMask=hardOpen?-1:Math.min(opening-.22,(habitat-.10)*3.8,(bank-19)/20,(route-8)/12);
     const closure=smooth(0,.70,canopyMask),groveEligible=canopyMask>.035&&opening>=.38;
     const distance=Math.hypot(x,z),tone=standRandom(i,j,113+salt);
@@ -111,7 +122,7 @@ export function createStandField(sample:HeightSampler,existing:readonly {x:numbe
     const range=Math.pow(x**4+z**4,.25);
     const groveRadius=(7.0+Math.max(0,range-100)*.031)*(1+.41*habitat)*(.88+.20*tone);
     return {i,j,x,z,y,dx,dz,extent,signedBank,habitat,canopyMask,closure,groveEligible,groveRadius,
-      showTree,fringeTree,kind,treeHeight,treeWidth,angle:standRandom(i,j,109+salt)*Math.PI*2,tone,wet,groveTone,opening,age};
+      showTree,fringeTree,kind,treeHeight,treeWidth,angle:standRandom(i,j,109+salt)*Math.PI*2,tone,wet:growth.wet,groveTone:growth.groveTone,opening,age:growth.age,sky:1};
   }
   // An emergent on a group's shoulder must be rooted on its own terrain.
   // A displaced root can fail the same bank/road/roster checks as any other.

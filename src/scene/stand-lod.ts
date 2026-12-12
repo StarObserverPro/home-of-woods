@@ -81,10 +81,12 @@ export function standMaterial(){
       vec3 standFace=cross(dFdx(vViewPosition),dFdy(vViewPosition));
       float standLen2=dot(standFace,standFace);
       if(standLen2>1.e-14){
-        normal=normalize(mix(normal,standFace*inversesqrt(standLen2),.38));
+        float farStand=smoothstep(94.,354.,length(vViewPosition));
+        normal=normalize(mix(normal,standFace*inversesqrt(standLen2),mix(.36,.075,farStand)));
+        normal=normalize(mix(normal,mat3(viewMatrix)*vec3(0.,1.,0.),.18*farStand));
         nonPerturbedNormal=normal;
       }`);
   };
-  material.customProgramCacheKey=()=>'how-stand-facets-1';
+  material.customProgramCacheKey=()=>'how-stand-facets-2';
   return material;
 }

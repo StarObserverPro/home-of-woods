@@ -75,6 +75,13 @@ export function overlookCoC(viewDepth:number,focusDistance:number,amount=1,sky=f
     *clamp(Number.isFinite(amount)?amount:0,0,1);
 }
 
+/** Horizontal world distance to the subject, not screen height or focus depth. */
+export function canopyDefocus(distance:number,actorDistance:number,relativeDepth=1){
+  if(!Number.isFinite(distance))return 0;
+  return actorLensWeights(actorDistance).panorama*smooth(O.canopyStart,O.canopyFull,distance)
+    *(1-.8*smooth(O.canopyFalloff,O.canopyEnd,distance))*(.67+.33*smooth(.59,1.62,relativeDepth));
+}
+
 export function overlookBufferSize(width:number,height:number,compact:boolean){
   const w=Math.max(1,Math.round(Number.isFinite(width)?width:1));
   const h=Math.max(1,Math.round(Number.isFinite(height)?height:1));
