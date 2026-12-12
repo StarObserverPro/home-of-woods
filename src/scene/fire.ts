@@ -70,7 +70,7 @@ export function createFlames(r:Resources){
       if(!reduced)visualTime=time;
       group.visible=burning;
       flow.fireTime.value=visualTime;flow.heat.value=pulse;flow.gust.value=drift;
-      flow.ceiling.value=cover==='pot'?.23:cover==='grill'?.53:cover==='smoker'?.42:1;
+      flow.ceiling.value=cover==='pot'?.185:cover==='grill'?.53:cover==='smoker'?.42:1;
       halo.position.y=-(1-flow.ceiling.value)*.78;
       haloMaterial.uniforms.strength.value=(.04+night*.085)*(.82+pulse*.35);
     },

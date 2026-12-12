@@ -10,6 +10,8 @@ export const HEARTH_RECIPES = [
     inputs:[['food-oats','燕麦',1],['nut-rations','坚果储粮',1]]},
   {id:'smoked-caps',name:'香料熏菌',icon:'菇',method:'smoker',verb:'熏',status:'熏菌中',form:'grilled-mushrooms',seconds:12,
     inputs:[['mushroom','普通鲜蘑菇',2],['food-spice','干香料',1]]},
+  {id:'salted-rice',name:'盐菌米粥',icon:'粥',method:'pot',verb:'煨',status:'煨粥中',form:'soup',seconds:9,
+    inputs:[['salted-caps','盐渍菌',1],['food-rice','米',1]]},
 ] as const;
 export type HearthRecipe = typeof HEARTH_RECIPES[number];
 export type HearthRecipeId = HearthRecipe['id'];

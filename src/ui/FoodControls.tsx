@@ -1,3 +1,4 @@
+import type {PreserveId} from '../content/preserves.ts';
 import {hearthRecipe} from '../content/hearth-recipes.ts';
 import type {HearthRecipeId} from '../content/hearth-recipes.ts';
 import {ItemBrowser,ItemHeading,MaterialCounts,MenuAction} from './ItemBrowser.tsx';
@@ -28,10 +29,11 @@ const fireFoodTabs=[
   {id:'cook',name:'烹煮',icon:'soup-pot'},
   {id:'grill',name:'烤食',icon:'grill'},
 ] as const;
-export function FoodControls({selected,view,workshop,access,disabled,mealPlaying=false,vessels,onApproach,onDry,onPrepare,onServe,onCook,onCookPorridge,onGrill,onGrillMushrooms,onWaitForCooking,onEat,onEatPorridge,onBread,onEatFlatbread,onEatGrilledMushrooms,onUnpack,onRead}:{
+export function FoodControls({selected,view,workshop,access,disabled,mealPlaying=false,vessels,onApproach,onDry,onPreserve,onResumePreserving,onDrinkCulture,onPrepare,onServe,onCook,onCookPorridge,onGrill,onGrillMushrooms,onWaitForCooking,onEat,onEatPorridge,onBread,onEatFlatbread,onEatGrilledMushrooms,onUnpack,onRead}:{
   selected:string|null;view:FoodView;workshop:WorkshopSnapshot;access:InteractionAccess|null;disabled:boolean;
   mealPlaying?:boolean;
   vessels?:MealVesselsSnapshot;
+  onPreserve:(kind:PreserveId)=>void;onResumePreserving:()=>void;onDrinkCulture:()=>void;
   onPrepare:(id:HearthRecipeId)=>void;onServe:(id:HearthRecipeId,bowl?:string)=>void;
   onApproach:()=>void;onDry:()=>void;onCook:(grain:FoodGrain)=>void;onEat:(bowlId?:string)=>void;onBread:()=>void;onUnpack:()=>void;onRead:()=>void;
   onCookPorridge:(grain:FoodGrain)=>void;onEatPorridge:(bowlId?:string)=>void;onWaitForCooking:()=>void;
@@ -65,6 +67,8 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
     {id:'bread',name:'黑面包',icon:'black-bread',quantity:c['food-black-bread']??0,category:'eat',
       action:'坐下吃',run:onBread,blocked:!(c['food-black-bread']>0)},
     {id:'read',name:'森林故事',icon:'read',category:'eat',action:'坐下阅读',run:onRead},
+    {id:'berry-culture',name:'林果酿',icon:itemIcon('berry-culture'),category:'eat',quantity:c['berry-culture']??0,
+      action:'坐下喝',run:onDrinkCulture,blocked:!(c['berry-culture']>0)},
     {id:'sack',name:'粮袋',icon:'trail-rations',quantity:c['trail-rations']??0,category:'eat',
       action:'拆开',run:onUnpack,blocked:!(c['trail-rations']>0)},
     {id:FOOD_FLATBREAD_ITEM_ID,name:OAT_FLATBREAD_NAME,icon:itemIcon(FOOD_FLATBREAD_ITEM_ID),
@@ -97,7 +101,18 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
       ingredients:recipe.inputs.map(([id,name,quantity])=>({name,quantity,available:c[id]??0,icon:itemIcon(id)??undefined})),
     })),
   ];
-  return <section aria-label="营地食物" data-drying-active={dryer&&view.dryingProgress!==null?true:undefined}>
+  const batch=view.preserve;
+  const stopped=workshop.speed===0&&!batch?.waiting&&!view.waitingForCooking;
+  const rack:FoodMenuItem[]=[
+    {id:'dry',name:'晾晒蘑菇',icon:'drying-rack',ingredients:[{name:'菌菇',available:c.mushroom??0,quantity:MUSHROOM_DRYING.inputs[0].quantity}],
+      action:'开始晾晒',run:onDry,reason:view.dryingReason,blocked:view.dryingProgress!==null},
+    ...view.preserveOptions.map(({recipe,reason,ingredients})=>({
+      id:recipe.id,name:recipe.label,icon:itemIcon(recipe.out),reason,stoppedHint:recipe.note,
+      ingredients:recipe.id==='ferment'?ingredients.map(entry=>({...entry,icon:itemIcon('forest-berry')??undefined})):ingredients,
+      action:recipe.id==='salt'?'搓盐':'装罐',run:()=>onPreserve(recipe.id),
+    })),
+  ];
+  return <section aria-label="营地食物" data-drying-active={dryer&&batch?.working?true:undefined}>
     {fire&&<>
       {cookingSubject&&view.cookingProgress!==null&&<div className="food-cooking" data-ui-grid="row">
         <div className="food-cooking-progress">
@@ -110,7 +125,7 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
       </div>}
       <div hidden={!!cookingSubject&&!cookingPaused&&!browseWhileCooking}>
       <ItemBrowser label="火塘" items={meals} categories={fireFoodTabs} renderDetail={item=><>
-        <ItemHeading name={item.name} icon={item.icon} subtitle={item.action==='坐下吃'?mealStatus:item.action==='坐下喝'?'热饮不计作正餐':undefined}/>
+        <ItemHeading name={item.name} icon={item.icon} subtitle={item.action==='坐下吃'?mealStatus:item.action==='坐下喝'?'饮品不计作正餐':undefined}/>
         {item.ingredients&&<>
           <MaterialCounts items={item.ingredients}/>
           {item.reason?<p className="wood-reason">{item.reason}</p>:
@@ -121,6 +136,24 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
       </>}/>
       </div>
     </>}
-    {dryer&&<><ItemHeading name="晾晒蘑菇" icon="drying-rack"/><MaterialCounts items={[{name:'菌菇',available:c.mushroom??0,quantity:MUSHROOM_DRYING.inputs[0].quantity}]}/>{!rackBuilt?<p className="wood-reason">先在改造页搭好晾晒架</p>:view.dryingProgress!==null?<progress aria-label="晾晒进度" value={view.dryingProgress} max={1}/>:<MenuAction disabled={disabled||!!view.dryingReason} onClick={onDry}>开始晾晒</MenuAction>}{view.dryingReason&&<p className="wood-reason">{view.dryingReason}</p>}</>}
+    {dryer&&<>
+      {view.dryingProgress!==null&&<progress aria-label="晾晒进度" value={view.dryingProgress} max={1}/>}
+      {batch&&<div className="food-cooking" data-ui-grid="row"><div className="food-cooking-progress">
+        <p role="status" data-ui-grid="notice">{batch.working?(batch.kind==='salt'?'搓盐':'装罐'):
+          '已封罐，可离开'} · 还需 {batch.remaining} 秒{stopped&&!batch.working?'，收起面板后点「继续时间」':''}</p>
+        <progress aria-label="加工进度" value={batch.progress} max={1}/>
+      </div>
+        {batch.working&&stopped&&<MenuAction secondary disabled={locked} onClick={onResumePreserving}>
+          {batch.kind==='salt'?'继续搓盐':'继续装罐'}
+        </MenuAction>}
+      </div>}
+      {!rackBuilt?<p className="wood-reason">先在改造页搭好晾晒架</p>:!batch?.working&&
+        <ItemBrowser label="晾晒架" items={rack} renderDetail={item=><>
+          <ItemHeading name={item.name} icon={item.icon}/>
+          {item.ingredients&&<MaterialCounts items={item.ingredients}/>}
+          {(item.reason||item.stoppedHint)&&<p className="wood-reason">{item.reason||item.stoppedHint}</p>}
+          <MenuAction disabled={locked||item.blocked||!!item.reason} onClick={item.run}>{item.action}</MenuAction>
+        </>}/>}
+    </>}
   </section>;
 }

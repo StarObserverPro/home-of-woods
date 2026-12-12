@@ -1,3 +1,4 @@
+import {PRESERVES} from './preserves.ts';
 import {HEARTH_RECIPES,hearthEquipment} from './hearth-recipes.ts';
 import {FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID,GRILLED_MUSHROOMS_NAME,OAT_FLATBREAD_NAME} from './food.ts';
 
@@ -30,6 +31,11 @@ export const ITEMS: readonly ItemDefinition[] = [
   { itemId:'food-black-bread',typeId:'food.black-bread',name:'硬黑面包',category:'food',icon:'包',tags:['黑面包'],description:'行商带来的耐放硬面包，后续可配汤或携带。',source:'林间行商混合粮袋',resourceLine:'trade-good',status:'active',materialId:'supplier.food',formId:'black-bread',defaultQualityId:'ordinary',symbol:'bundle' },
   { itemId:'food-salt',typeId:'food.salt',name:'盐',category:'food',icon:'盐',tags:['盐'],description:'来自行商的少量调味品。',source:'林间行商混合粮袋',resourceLine:'trade-good',status:'active',materialId:'supplier.food',formId:'salt',defaultQualityId:'ordinary',symbol:'bundle' },
   { itemId:'food-spice',typeId:'food.spice',name:'干香料',category:'food',icon:'香',tags:['香料'],description:'行商偶尔带来的辛香干货。',source:'林间行商混合粮袋',resourceLine:'trade-good',status:'active',materialId:'supplier.food',formId:'spice',defaultQualityId:'ordinary',symbol:'bundle' },
+  ...PRESERVES.map(({out,name,form,icon,note}):ItemDefinition=>({
+    itemId:out,typeId:'food.'+out,name,category:'food',icon,tags:[form==='drink'?'果饮':'腌菜'],
+    description:note,source:'晾晒架操作板',resourceLine:'forest-produce',status:'active',materialId:'food.prepared',
+    formId:form,defaultQualityId:'ordinary',symbol:form==='drink'?'bundle':'mushroom',
+  })),
   ...HEARTH_RECIPES.map(({id,name,form,icon,method,inputs}):ItemDefinition=>({
     itemId:id,typeId:'food.'+id,name,category:'food',icon,tags:[form==='drink'?'热饮':'熟食'],
     description:inputs.map(input=>input[1]).join('、')+'。'+(form==='drink'?'暖手的果饮，不计作正餐。':'一份可作次日劳动前的正餐。'),

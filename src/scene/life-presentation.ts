@@ -170,7 +170,7 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
   return {
     group,update,restorePose,
     presentMeal(kind:MealPresentationKind,event?:MealCommitted){if(disposed||event&&seenMeals.has(event.id))return false;restorePose();if(event)seenMeals.add(event.id);mealEvent=event?structuredClone(event):null;meal=kind;elapsed=0;
-      const id=event?.itemId??'forest-soup',drink=id==='berry-brew';
+      const id=event?.itemId??'forest-soup',drink=id==='berry-brew'||id==='berry-culture';
       cup.visible=drink;bowlBody.visible=!drink;
       if(kind==='soup'){
         serving.root.scale.setScalar(drink?.242:.314);

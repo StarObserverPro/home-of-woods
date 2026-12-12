@@ -9,7 +9,7 @@ import {makeColliders,makeTrees} from '../world/layout.ts';
 import type {Collider} from '../world/layout.ts';
 import {canStand,findPath} from './navigation.ts';
 import {calendarAt,lifeDayAt,advanceLocalClock,LIFE_DAY_START_HOUR} from './local-clock.ts';
-import {cookingWaitDeadline,stopWaitingForCooking} from './food.ts';
+import {cookingWaitDeadline,shelfDeadline,stopWaitingForCooking} from './food.ts';
 import type {GameState} from './state.ts';
 import {isRecord} from './inventory.ts';
 
@@ -44,8 +44,9 @@ export function validateDayCycle(raw:unknown,time:number):DayCycleState{
 /** Exact boundary clamp: large delta or 12x can never silently leap over dinner. */
 export function advanceToEveningStop(host:Pick<GameState,'time'|'clock'|'dayCycle'|'food'>,dt:number){
   const before=host.time,evening=nextEveningTime(before);
-  // A stopped hourglass may run at 1× only as far as this meal needs.
-  advanceLocalClock(host,dt,cookingWaitDeadline(host));
+  // Clamp each temporary 1× interval to the next meal or hand-work boundary.
+  const meal=cookingWaitDeadline(host),shelf=shelfDeadline(host);
+  advanceLocalClock(host,dt,meal===null?shelf:shelf===null?meal:Math.min(meal,shelf));
   if(before<evening&&host.time>=evening){
     host.time=evening;
     host.clock={speed:0};

@@ -70,8 +70,8 @@ export const UPGRADE_PROFILES:readonly UpgradeProfile[]=[
   {id:'tent',title:'帐篷',initialLevel:1,position:TENT,stand:tentStand,paths:[],future:'内部床铺、收纳和私人空间以后另行开放。'},
   {id:CAMP_PROPS.fire.id,title:'营地篝火',initialLevel:1,position:CAMP_PROPS.fire,stand:fireStand,paths:[],future:'火塘基座和烹饪附件由外部部件分别改装。'},
   {id:CAMP_PROPS.dryer.id,title:'蘑菇晾晒架',initialLevel:0,position:CAMP_PROPS.dryer,stand:{x:CAMP_PROPS.dryer.x,z:CAMP_PROPS.dryer.z+2.5},
-    paths:[{id:'upgrade.camp-drying-rack.frame',name:'搭建蘑菇晾晒架',description:'按基础图纸用两份枝杈搭成可晾干菌类的小木架。',
-      completionMessage:'蘑菇晾晒架已搭好，可以挂上鲜菌。',fromLevel:0,toLevel:1,
+    paths:[{id:'upgrade.camp-drying-rack.frame',name:'搭建蘑菇晾晒架',description:'用两份枝杈搭木架。上层挂鲜菌，下层可搓盐和装罐。',
+      completionMessage:'晾晒架已搭好，可以晾菌、搓盐或装罐。',fromLevel:0,toLevel:1,
       blueprintId:'blueprint.camp-drying-rack',durationSeconds:3,materials:[branch(2)]}],
     future:'架子已搭好，遮雨布棚等扩展以后再做。'},
 

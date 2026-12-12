@@ -1,6 +1,6 @@
 import {turnSapProfile,sweepSapTube} from './expedition-sap-geometry.ts';
 import {createBroth,nutTopping} from './hearth-food.ts';
-import {GRILL_LEVEL,type KitchenBeat} from './hearth-action.ts';
+import {GRILL_LEVEL,POT_DROP,type KitchenBeat} from './hearth-action.ts';
 import type {HearthCover} from './hearth-flow.ts';
 import {cookingMethod} from '../domain/food.ts';
 import {FIRE_TOP_SLOT} from '../content/upgrades.ts';
@@ -169,10 +169,11 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
 
   // These three parts share exactly one top socket. Unmounted parts remain owned.
   const hook=part('camp-fire:hook',owners[2]);
-  rod(hook,'pot-suspension-chain',[0,2.57,0],[0,1.95,0],.035,'#4e5554');
+  rod(hook,'pot-suspension-chain',[0,2.57,0],[0,1.95-POT_DROP,0],.035,'#4e5554');
   const crook=new THREE.Mesh(r.own(sweepSapTube([[0,2.02,0],[0,1.92,-.08],[0,1.74,-.094],[0,1.69,0],[0,1.79,.08]],.032,0,10,6)),material('#535956'));
   crook.name='curved-pot-hook';hook.add(crook);
   const pot=part('camp-fire:pot',owners[2]);
+  pot.position.y=crook.position.y=-POT_DROP;
   const potBody=new THREE.Mesh(r.own(turnSapProfile([[0,-.31],[.47,-.31],[.62,-.235],[.72,-.03],[.74,.33],
     [.69,.33],[.66,-.016],[.57,-.18],[.44,-.245],[0,-.245]],10)),material('#626a6a'));
   potBody.name='cooking-pot-body';potBody.position.y=1.04;potBody.castShadow=potBody.receiveShadow=true;pot.add(potBody);
@@ -292,7 +293,7 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
         const roll=current?tongs.roll:i===0&&tongs.cap===1&&!reducedMotion?Math.PI:0;
         const base=THREE.MathUtils.lerp(-GRILLED_MUSHROOM_BOTTOM,.069,roll/Math.PI);
         cap.position.set((foodX+(i?.112:-.112))*side,barTop+base+(current?tongs.lift:0),(foodZ+(i?.040:-.045))*side);
-        cap.rotation.z=roll;
+        cap.rotation.z=roll*side;
         setGrilledMushroomDoneness(cap,doneness);
       }
       if(tongs)mushrooms.visible=false;

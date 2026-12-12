@@ -40,8 +40,8 @@ export function createBroth(r:Resources,serving=false){
     layer.setColorAt(count++,tone.set(color));
   }
   function update(id:string,grain:FoodGrain|null|undefined,progress:number,seconds:number,stir:number,dried=false){
-    const fruit=id==='fruit-oats',drink=id==='berry-brew',stew=id==='bean-stew',porridge=id==='grain-porridge'||fruit;
-    const grainId=stew?'food-beans':grain??'food-oats';
+    const salted=id==='salted-rice',fruit=id==='fruit-oats',drink=id==='berry-brew'||id==='berry-culture',stew=id==='bean-stew',porridge=id==='grain-porridge'||fruit||salted;
+    const grainId=salted?'food-rice':stew?'food-beans':grain??'food-oats';
     const style=id+grainId;
     if(style!==key){
       key=style;
@@ -61,10 +61,10 @@ export function createBroth(r:Resources,serving=false){
       const x=Math.cos(a)*rad,z=Math.sin(a)*rad;
       const y=.011+Math.sin(a*3+seconds*2.4)*(porridge?.007:.014);
       const berry=drink||fruit&&i%4===0;
-      const cap=!drink&&!porridge&&i%4===0;
+      const cap=salted?i%7===0:!drink&&!porridge&&i%4===0;
       if(cap){
         const size=scale*(dried?.70+.23*cook:1-.13*cook);
-        piece(x,y+.022,z,.126*size,.065*size,.117*size,a,dried?'#854221':'#a35a29');
+        piece(x,y+.022,z,.126*size,.065*size,.117*size,a,salted?'#b08c5d':dried?'#854221':'#a35a29');
         piece(x+.012,y+.063*size,z,.049*size,.040*size,.041*size,a,'#f4d9a7');
       }else{
         const bean=grainId==='food-beans';

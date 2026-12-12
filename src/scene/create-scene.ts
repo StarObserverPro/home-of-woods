@@ -1117,7 +1117,7 @@ async function buildScene(
       camp.update(ambientTime,appearance,state.inventory,sky.night,reducedMotion,!!state.food.drying,
         (state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0,characters.campLog.maskRack(),
         {cover,wind:.42+.36*weather.profile.rain+.15*weather.profile.snowfall,smoking:state.food.cooking?.series==='smoked-caps'},
-        drying?(state.time-drying.startedAt)/drying.durationSeconds:0,kitchen);
+        drying?(state.time-drying.startedAt)/drying.durationSeconds:0,kitchen,state.food.preserving,state.time);
       const { x, z, facing, moving } = state.player,
         y = travelHeightAt(x,z,travelAccess(state));
       followPlayer.set(x,y,z);
@@ -1220,10 +1220,11 @@ async function buildScene(
       if(cameraChanged)cameraClearance.reset();
       if(kitchen&&framed){
         // Keep the pot opening and both wrists clear of the beam and the actor.
-        viewYaw=kitchen.side===1?1.08:1.08-Math.PI;
-        viewElevation=kitchen.dryer?.25:.49;
+        const shelf=kitchen.dryer&&kitchen.tool!=='hook';
+        viewYaw=shelf?1.18:kitchen.side===1?1.08:1.08-Math.PI;
+        viewElevation=shelf?.50:kitchen.dryer?.25:.49;
       }
-      const cookingView=kitchen&&framed?kitchenFrame(host.clientWidth,host.clientHeight):null;
+      const cookingView=kitchen&&framed?kitchenFrame(host.clientWidth,host.clientHeight,kitchen.dryer&&kitchen.tool!=='hook'):null;
       const actionDistance=cookingView?cookingView.distance:guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
       const shotDistance=wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
       if(inspecting)desired.set(x,y+1.25,z);
@@ -1238,7 +1239,8 @@ async function buildScene(
         desired.copy(player.position).add(new THREE.Vector3(0,branchView?1.25+branchView.lift*.85:1,0));
         if(kitchen){
           const station=kitchen.dryer?CAMP_PROPS.dryer:CAMP_PROPS.fire;
-          desired.set(station.x,heightAt(station.x,station.z)+1.26,station.z+.88*kitchen.side);
+          const shelf=kitchen.dryer&&kitchen.tool!=='hook';
+          desired.set(station.x,heightAt(station.x,station.z)+(shelf?.9:1.26),station.z+(shelf?1.20:.88)*kitchen.side);
         }
         if(guidedCraft)desired.set(WORKBENCH.x,heightAt(WORKBENCH.x,WORKBENCH.z)+1.55,WORKBENCH.z);
         if(sweeping)desired.set(sweeping.focus.x,heightAt(sweeping.focus.x,sweeping.focus.z)+.85,sweeping.focus.z);

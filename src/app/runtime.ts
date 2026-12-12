@@ -1,3 +1,4 @@
+import type {PreserveId} from '../content/preserves.ts';
 import {createKitchenApproach} from '../domain/kitchen-approach.ts';
 import type {HearthRecipeId} from '../content/hearth-recipes.ts';
 import { CAMP_FOREST_TRAIL } from '../content/forest-expedition.ts';
@@ -46,8 +47,8 @@ import type {WorkshopSnapshot} from '../domain/workshop.ts';
 import {CLOCK_SPEEDS} from '../domain/local-clock.ts';
 import {advanceToEveningStop,sleepUntilSunrise,dayCycleSnapshot,readingReason,campExitPoint} from '../domain/day-cycle.ts';
 import {
-  startHearthRecipe,advanceFood,foodSnapshot,startDryMushrooms,startMushroomSoup,startGrainPorridge,startOatFlatbread,startGrilledMushrooms,
-  consumeMeal,waitForCooking,stopWaitingForCooking,
+  startPreserving,startHearthRecipe,advanceFood,foodSnapshot,startDryMushrooms,startMushroomSoup,startGrainPorridge,startOatFlatbread,startGrilledMushrooms,
+  consumeMeal,waitForCooking,resumeShelfWork,stopWaitingForCooking,
 } from '../domain/food.ts';
 import {FOOD_SOUP_ITEM_ID,FOOD_PORRIDGE_ITEM_ID,FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from '../content/food.ts';
 import type {FoodGrain} from '../content/food.ts';
@@ -886,9 +887,9 @@ export async function createRuntime(
     message=access.code==='approach'?approachInteraction(state,CAMP_PROPS.fire.id,activeColliders(),'sit'):access.reason;
     publishSnapshot();return false;
   };
-  const prepareFood=(start:()=>string,dryer=false)=>{
+  const prepareFood=(start:()=>string,dryer=false,shelf=false)=>{
     if(blocked()||placement||view.isMealPlaying())return;
-    message=kitchen.begin(state,activeColliders(),start,dryer);
+    message=kitchen.begin(state,activeColliders(),start,dryer,shelf);
     view.render(state,0);publishSnapshot();
   };
   const performMeal=(itemId:string,bowlId?:string)=>{
@@ -1176,6 +1177,12 @@ export async function createRuntime(
     merchantCheckout(order:MerchantOrder){if(blocked()||placement)return false;const result=exchangeMerchant(state,order);message=result.message;publishSnapshot();return result.ok;},
     cookHearth(id:HearthRecipeId){prepareFood(()=>startHearthRecipe(state,id));},
     eatHearth(id:HearthRecipeId,bowlId?:string){performMeal(id,bowlId);},
+    preserve(kind:PreserveId){prepareFood(()=>startPreserving(state,kind),true,true);},
+    resumePreserving(){
+      if(blocked()||placement||state.selected!==CAMP_PROPS.dryer.id||!interactionAccess(state,CAMP_PROPS.dryer.id)?.near)return;
+      prepareFood(()=>resumeShelfWork(state)?'继续加工食材。':'',true,true);
+    },
+    drinkCulture(){performMeal('berry-culture');},
     dryMushrooms(){prepareFood(()=>startDryMushrooms(state),true);},
     cookSoup(grain:FoodGrain){prepareFood(()=>startMushroomSoup(state,grain));},
     cookPorridge(grain:FoodGrain){prepareFood(()=>startGrainPorridge(state,grain));},

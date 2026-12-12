@@ -1,3 +1,5 @@
+import {PRESERVES,preserveRecipe,type PreserveId} from '../content/preserves.ts';
+import {EXPEDITION_FRESH_FRUIT,EXPEDITION_FRESH_FUNGI} from '../content/expedition-resources.ts';
 import {kitchenSide} from './kitchen-approach.ts';
 import {HEARTH_RECIPES,hearthRecipe,hearthEquipment} from '../content/hearth-recipes.ts';
 import type {HearthRecipe,HearthRecipeId} from '../content/hearth-recipes.ts';
@@ -14,6 +16,7 @@ import {isAvailableMaterial} from './transport-location.ts';
 import type {GameState} from './state.ts';
 import {diningBowlReason,bowlMealCandidate} from './meal-vessels.ts';
 
+export type PreserveJob={kind:PreserveId;startedAt:number;runToSeal?:true};
 export type FoodJob = { side?:1|-1; startedAt:number; durationSeconds:number };
 type CookingIngredients =
   | {series:HearthRecipeId;grain:null;fungus:null}
@@ -27,7 +30,7 @@ export type FoodState = {
   lastMealDay:number|null;
   /** Keep yesterday's meal when eating again today: today's permission must not disappear. */
   previousMealDay?:number|null;
-  mealsEaten:number; sacksBought:number; drying:FoodJob|null; cooking:CookingJob|null;
+  mealsEaten:number; sacksBought:number; drying:FoodJob|null; preserving?:PreserveJob; cooking:CookingJob|null;
 };
 export type MealCommitted={
   id:string;grain?:FoodGrain;mealSequence:number;at:number;day:number;itemId:string;kind:'soup'|'bread'|'flatbread'|'grilled-mushrooms';bowlId:string|null;
@@ -37,7 +40,7 @@ export type MealConsumption={ok:boolean;message:string;committed?:MealCommitted}
 export const createFoodState=():FoodState=>({lastMealDay:null,previousMealDay:null,mealsEaten:0,sacksBought:0,drying:null,cooking:null});
 export function validateFoodState(raw:unknown,time:number):FoodState {
   if(!isRecord(raw))throw new Error('Invalid food state');
-  if(Object.keys(raw).sort().join(',')!==['lastMealDay','mealsEaten','sacksBought','drying','cooking',...(Object.hasOwn(raw,'previousMealDay')?['previousMealDay']:[])].sort().join(','))throw new Error('Unknown food state fields');
+  if(Object.keys(raw).sort().join(',')!==['lastMealDay','mealsEaten','sacksBought','drying','cooking',...(Object.hasOwn(raw,'preserving')?['preserving']:[]),...(Object.hasOwn(raw,'previousMealDay')?['previousMealDay']:[])].sort().join(','))throw new Error('Unknown food state fields');
   const day=calendarAt(time).day;
   if(raw.lastMealDay!==null&&(!Number.isSafeInteger(raw.lastMealDay)||(raw.lastMealDay as number)<1||(raw.lastMealDay as number)>day))throw new Error('Invalid food meal day');
   if(raw.previousMealDay!==undefined&&raw.previousMealDay!==null&&(
@@ -60,6 +63,13 @@ export function validateFoodState(raw:unknown,time:number):FoodState {
       if(!valid)throw new Error('Invalid cooking ingredients');
     }
   };
+  if(Object.hasOwn(raw,'preserving')){
+    const batch=raw.preserving;
+    if(!isRecord(batch)||!preserveRecipe(batch.kind)||typeof batch.startedAt!=='number'||
+       !Number.isFinite(batch.startedAt)||batch.startedAt<0||batch.startedAt>time||
+       (Object.hasOwn(batch,'runToSeal')&&batch.runToSeal!==true)||
+       Object.keys(batch).some(key=>!['startedAt','kind','runToSeal'].includes(key)))throw Error('Invalid preserving job');
+  }
   validateJob(raw.drying);validateJob(raw.cooking,true);
   return {...structuredClone(raw),previousMealDay:raw.previousMealDay??null} as FoodState;
 }
@@ -68,6 +78,17 @@ export function cookingWaitDeadline(host:FoodClock):number|null{
   const job=host.food.cooking;
   return host.clock.speed===0&&job?.finishWhileStopped?job.startedAt+job.durationSeconds:null;
 }
+export function shelfDeadline(host:FoodClock){
+  const batch=host.food.preserving,recipe=preserveRecipe(batch?.kind);
+  if(!batch?.runToSeal||host.clock.speed!==0||!recipe)return null;
+  return batch.startedAt+recipe.work;
+}
+export function resumeShelfWork(host:FoodClock&Pick<GameState,'time'>){
+  const batch=host.food.preserving,recipe=preserveRecipe(batch?.kind);
+  if(!batch||!recipe||host.clock.speed!==0||host.time>=batch.startedAt+recipe.work)return false;
+  host.food={...host.food,preserving:{...batch,runToSeal:true}};
+  return true;
+}
 export function waitForCooking(host:FoodClock):boolean{
   const job=host.food.cooking;
   if(!job||host.clock.speed!==0)return false;
@@ -75,6 +96,10 @@ export function waitForCooking(host:FoodClock):boolean{
   return true;
 }
 export function stopWaitingForCooking(host:FoodClock):void{
+  if(host.food.preserving?.runToSeal){
+    const {kind,startedAt}=host.food.preserving;
+    host.food={...host.food,preserving:{kind,startedAt}};
+  }
   const job=host.food.cooking;
   if(!job?.finishWhileStopped)return;
   const {finishWhileStopped,...cooking}=job;
@@ -122,6 +147,38 @@ export function unpackFoodSack(host:GameState):string{
   const inventory=inventoryTransaction(host.inventory,[...debit,...contents.map(i=>({itemId:i.itemId,qualityId:'ordinary',delta:i.quantity}))]);
   host.inventory=inventory;host.food={...host.food,sacksBought:host.food.sacksBought+1};
   return '粮袋已拆开，谷物、黑面包和调味品收入营地库存。';
+}
+const shelfSources={fungi:EXPEDITION_FRESH_FUNGI,fruit:EXPEDITION_FRESH_FRUIT,'food-salt':['food-salt']} as const;
+function shelfPlan(host:GameState,kind:PreserveId){
+  const debits:InventoryDelta[]=[];
+  const fail=(reason:string)=>({reason,debits:[] as InventoryDelta[]});
+  if(host.selected!==FOOD_DRYER_ID||!near(host,CAMP_PROPS.dryer.x,CAMP_PROPS.dryer.z,3.2))return fail('先走近晾晒架。');
+  if(busy(host))return fail('先完成当前动作。');
+  if(!((host.workshop.upgrades[FOOD_DRYER_ID]?.level??0)>0))return fail('先搭好晾晒架。');
+  if(host.food.preserving)return fail('操作板上已有一批食材。');
+  const recipe=preserveRecipe(kind);
+  if(!recipe)return fail('没有这种加工方式。');
+  for(const [group,label,quantity] of recipe.inputs){
+    let left:number=quantity;
+    for(const id of shelfSources[group]){
+      const count=Math.min(left,available(host.inventory,id).reduce((n,s)=>n+s.quantity,0));
+      if(count)debits.push(...take(host.inventory,id,count)!);
+      left-=count;
+      if(!left)break;
+    }
+    if(left)return fail('还差 '+left+' 份'+label+'。');
+  }
+  return {reason:'',debits};
+}
+export function startPreserving(host:GameState,kind:PreserveId){
+  const recipe=preserveRecipe(kind);
+  if(!recipe)return '没有这种加工方式。';
+  const plan=shelfPlan(host,kind);
+  if(plan.reason)return plan.reason;
+  const inventory=inventoryTransaction(host.inventory,plan.debits);
+  const preserving:PreserveJob={kind,startedAt:host.time,...(host.clock.speed===0?{runToSeal:true as const}:{})};
+  Object.assign(host,{inventory,food:{...host.food,preserving}});
+  return kind==='salt'?'鲜菌放进盐盆了。':'正在把鲜果装进陶罐。';
 }
 export function dryingReason(host:GameState):string{
   if(host.selected!==FOOD_DRYER_ID||!near(host,CAMP_PROPS.dryer.x,CAMP_PROPS.dryer.z,3.2))return '先走近晾晒架。';
@@ -239,23 +296,36 @@ function cookingOutput(job:CookingJob):InventoryDelta{
   return {...serving,itemId:FOOD_SOUP_ITEM_ID,food:{series:'mushroom-grain-soup',grain:job.grain,fungus:job.fungus}};
 }
 export function advanceFood(host:GameState):string|null{
-  const {drying,cooking}=host.food;
+  const {drying,cooking,preserving}=host.food;
+  const recipe=preserveRecipe(preserving?.kind);
+  const sealed=!!(preserving&&recipe&&host.time>=preserving.startedAt+recipe.work);
+  const done=!!(sealed&&preserving&&recipe&&host.time>=preserving.startedAt+recipe.work+recipe.rest);
+  const stopped=sealed&&preserving?.runToSeal;
+  if(stopped&&preserving)host.food={...host.food,preserving:{kind:preserving.kind,startedAt:preserving.startedAt}};
   const dryDone=!!drying&&host.time>=drying.startedAt+drying.durationSeconds;
   const cookDone=!!cooking&&host.time>=cooking.startedAt+cooking.durationSeconds;
-  if(!dryDone&&!cookDone)return null;
+  if(!dryDone&&!cookDone&&!done)return stopped?'罐盖已经盖好。让时间继续，果子就会慢慢发酵。':null;
   const deltas:InventoryDelta[]=[];
+  if(done&&recipe)deltas.push({itemId:recipe.out,qualityId:'ordinary',delta:1});
   if(dryDone)deltas.push({itemId:MUSHROOM_DRYING.outputs[0].itemId,qualityId:'ordinary',delta:MUSHROOM_DRYING.outputs[0].quantity});
   if(cookDone&&cooking)deltas.push(cookingOutput(cooking));
   const inventory=inventoryTransaction(host.inventory,deltas);
   host.inventory=inventory;host.food={...host.food,drying:dryDone?null:drying,cooking:cookDone?null:cooking};
-  if(!cookDone||!cooking)return '蘑菇晒成干货，已经收入仓库。';
+  const messages:string[]=[];
+  if(done&&recipe){
+    delete host.food.preserving;
+    messages.push(recipe.name+'收好了。'+(recipe.id==='salt'?'可以去火塘煮盐菌米粥。':'去火塘旁倒一杯吧。'));
+  }
+  if(dryDone)messages.push('蘑菇晒成干货，已经收入仓库。');
+  if(!cookDone||!cooking)return messages.join('');
   const name=cookingName(cooking),finished=hearthRecipe(cooking.series)?'做好了':isGrillMeal(cooking.series)?'出炉了':'煮好了';
-  return dryDone?`干蘑菇收好了，${name}也${finished}。`:`${name}${finished}，可以在火塘旁享用。`;
+  return messages.join('')+name+finished+'，可以在火塘旁享用。';
 }
 const MEALS=new Map<string,{kind:MealCommitted['kind'];message:string}>([
   ...HEARTH_RECIPES.map(({id,form,name}):[string,{kind:MealCommitted['kind'];message:string}]=>[
     id,{kind:form==='drink'?'soup':form,message:form==='drink'?'喝完了热果饮，还可以再吃一顿正餐。':
       '吃完了'+name+'，下次日出可以做重活。'}]),
+  ['berry-culture',{kind:'soup',message:'喝完一杯林果酿，还可以再吃一顿正餐。'}],
   [FOOD_SOUP_ITEM_ID,{kind:'soup',message:'喝完了热汤，下次日出后可以从容地做重体力活。'}],
   [FOOD_PORRIDGE_ITEM_ID,{kind:'soup',message:'吃完了一碗热粥，下次日出后可以从容地做重体力活。'}],
   ['food-black-bread',{kind:'bread',message:'吃了一份扎实的黑面包，下次日出后可以正常干重体力活。'}],
@@ -271,7 +341,7 @@ export function consumeMeal(host:GameState,itemId:string,bowlId?:string):MealCon
   if(bowlId!==undefined){const reason=diningBowlReason(host,bowlId,itemId);if(reason)return fail(reason);}
   const item:InventoryStack|undefined=available(host.inventory,itemId)[0];
   if(!item)return fail(itemId==='food-black-bread'?'没有可以吃的黑面包。':'还没有做好的正餐。');
-  const drink=hearthRecipe(itemId)?.form==='drink';
+  const drink=itemId==='berry-culture'||hearthRecipe(itemId)?.form==='drink';
   const mealSequence=host.food.mealsEaten+(drink?0:1);
   if(!Number.isSafeInteger(mealSequence))return fail('用餐计数已用尽。');
   let inventory=inventoryTransaction(host.inventory,[{...stackIdentity(item),delta:-1}]);
@@ -292,12 +362,21 @@ export function foodSnapshot(host:GameState){
   const count=(id:string)=>available(host.inventory,id).reduce((n,s)=>n+s.quantity,0);
   const today=lifeDayAt(host.time);
   const cooking=host.food.cooking;
+  const batch=host.food.preserving,recipe=preserveRecipe(batch?.kind),age=batch?host.time-batch.startedAt:0;
+  const working=!!recipe&&age<recipe.work;
+  const stage=recipe?(working?recipe.work:recipe.rest):0;
+  const elapsed=recipe&&!working?age-recipe.work:age;
   const flatbreadReason=grillCookingReason(host,OAT_FLATBREAD_RECIPE);
   const grilledMushroomsReason=grillCookingReason(host,GRILLED_MUSHROOMS_RECIPE);
   const progress=(j:FoodJob|null)=>j?Math.min(1,Math.max(0,(host.time-j.startedAt)/j.durationSeconds)):null;
   return {today,heavyWork:heavyLaborAllowed(host.food,host.time),nextDayReady:host.food.lastMealDay===today,
+    preserveOptions:PRESERVES.map(option=>({recipe:option,reason:shelfPlan(host,option.id).reason,
+      ingredients:option.inputs.map(([group,name,quantity])=>({name,quantity,
+        available:shelfSources[group].reduce((n,id)=>n+count(id),0)}))})),
+    preserve:recipe?{kind:recipe.id,working,remaining:Math.max(0,Math.ceil(stage-elapsed)),
+      progress:stage?Math.min(1,elapsed/stage):1,waiting:shelfDeadline(host)!==null}:null,
     hearthOptions:HEARTH_RECIPES.map(recipe=>({recipe,reason:batchPlan(host,recipe).reason})),
-    counts:Object.fromEntries([...HEARTH_RECIPES.flatMap(recipe=>[recipe.id,...recipe.inputs.map(i=>i[0])]),'trail-rations','mushroom','dried-mushroom','food-beans','food-oats','food-rice','food-black-bread','food-salt','food-spice',FOOD_SOUP_ITEM_ID,FOOD_PORRIDGE_ITEM_ID,FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID].map(id=>[id,count(id)])) as Record<string,number>,
+    counts:Object.fromEntries(['berry-culture',...HEARTH_RECIPES.flatMap(recipe=>[recipe.id,...recipe.inputs.map(i=>i[0])]),'trail-rations','mushroom','dried-mushroom','food-beans','food-oats','food-rice','food-black-bread','food-salt','food-spice',FOOD_SOUP_ITEM_ID,FOOD_PORRIDGE_ITEM_ID,FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID].map(id=>[id,count(id)])) as Record<string,number>,
     cookingOptions:POT_MEAL_SERIES.flatMap(series=>FOOD_GRAINS.map(grain=>{const reason=potCookingReason(host,series,grain);return {series,grain,name:potMealName(series,grain),canStart:!reason,reason};})),
     grillOption:{name:OAT_FLATBREAD_NAME,canStart:!flatbreadReason,reason:flatbreadReason},
     grilledMushroomsOption:{name:GRILLED_MUSHROOMS_NAME,canStart:!grilledMushroomsReason,reason:grilledMushroomsReason},

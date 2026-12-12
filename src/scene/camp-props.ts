@@ -1,3 +1,5 @@
+import {createShelfWork} from './preserve-work.ts';
+import type {PreserveJob} from '../domain/food.ts';
 import type {KitchenBeat} from './hearth-action.ts';
 import {createHearthSmoke,hearthFlow} from './hearth-flow.ts';
 import type {HearthAir} from './hearth-flow.ts';
@@ -100,6 +102,13 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     dryingVessels.position.y=.795;
     dryerFrame.add(dryingVessels);
   }
+  for(const x of [-.818,.818]){
+    board(dryerFrame,'shelf-extension-support',[.144,.10,1.22],[x,.598,.811],'#926645',{axis:'z'});
+    timberBrace(dryerFrame,new THREE.Vector3(Math.sign(x)*.946,.31,.5),new THREE.Vector3(x,.578,1.27),.075);
+  }
+  for(const z of [.642,.814,.986,1.158,1.33])
+    board(dryerFrame,'shelf-extension',[1.69,.05,.166],[0,.65,z],'#bf9362',{finish:'sawn',fitted:true});
+  const shelfWork=createShelfWork(r,dryerFrame);
   const dryingMushrooms=new THREE.Group();dryingMushrooms.name='hung-mushrooms';dryerFrame.add(dryingMushrooms);
   for(let i=0;i<5;i++){
     const x=-.76+i*.38;
@@ -236,19 +245,20 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     store.updateWorldMatrix(true,false);
     return new THREE.Matrix4().multiplyMatrices(store.matrixWorld,slot);
   },update(time:number,state:SceneAppearance,inventory:InventoryState,night:number,reduced:boolean,foodDrying=false,rackBuilt=false,maskLog:string|null=null,
-    air:HearthAir={cover:'open',wind:.45,smoking:false},dryAge=0,kitchen:KitchenBeat|null=null){
+    air:HearthAir={cover:'open',wind:.45,smoking:false},dryAge=0,kitchen:KitchenBeat|null=null,preserving?:PreserveJob,worldTime=0){
     if(!reduced)flowTime=time;
     if(disposed)return;const t=flowTime;
     if(lastStock!==inventory.stacks||lastMask!==maskLog){lastStock=inventory.stacks;lastMask=maskLog;lastQuantity=updateStock(inventory,maskLog);}
     dryerSite.visible=!rackBuilt;
     dryerFrame.visible=rackBuilt;
+    shelfWork(preserving,worldTime,reduced,kitchen?.tool==='salt'||kitchen?.tool==='crock');
     dryingMushrooms.visible=foodDrying&&rackBuilt;
     if(dryingMushrooms.visible){
       const dry=THREE.MathUtils.smoothstep(dryAge,0,1);
       dryingMushrooms.scale.set(1,1-.18*dry,1-.30*dry);
       dryingMushrooms.position.y=1.95*(1-dryingMushrooms.scale.y);
       for(const [i,bunch] of dryingMushrooms.children.entries()){
-        const reach=kitchen?.dryer&&i===2+kitchen.side?kitchen.weight*(1-kitchen.slide):0;
+        const reach=kitchen?.tool==='hook'&&i===2+kitchen.side?kitchen.weight*(1-kitchen.slide):0;
         bunch.position.set(0,.12*reach,.39*reach*(kitchen?.side??1));
         bunch.rotation.x=reduced?0:.011*Math.sin(t*1.63+i);
       }
