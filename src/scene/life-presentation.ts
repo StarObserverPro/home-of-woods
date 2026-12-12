@@ -71,17 +71,32 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
     if(!overlay.has(b))overlay.set(b,b.quaternion.clone());
     b.rotation[axis]+=angle;
   };
+  function reachHand(side:'l'|'r',wrist:THREE.Vector3,grip:THREE.Vector3,weight:number){
+    for(const name of ['upperarm','lowerarm','hand']){
+      const bone=bones.get(name+side);if(bone&&!overlay.has(bone))overlay.set(bone,bone.quaternion.clone());
+    }
+    poseHandAt(player,bones,side,wrist,grip);
+    if(weight<1)for(const name of ['upperarm','lowerarm','hand']){
+      const bone=bones.get(name+side);if(bone)bone.quaternion.slerp(overlay.get(bone)!,1-weight);
+    }
+  }
   function handsTo(halfWidth:number,y:number,z:number,gripX:number,gripY:number,gripZ:number,weight:number){
     for(const side of ['l','r'] as const){
-      for(const name of ['upperarm','lowerarm','hand']){
-        const bone=bones.get(name+side);if(bone&&!overlay.has(bone))overlay.set(bone,bone.quaternion.clone());
-      }
       const sign=side==='l'?1:-1;
-      poseHandAt(player,bones,side,new THREE.Vector3(sign*halfWidth,y,z),new THREE.Vector3(sign*gripX,gripY,gripZ));
-      if(weight<1)for(const name of ['upperarm','lowerarm','hand']){
-        const bone=bones.get(name+side);if(bone)bone.quaternion.slerp(overlay.get(bone)!,1-weight);
-      }
+      reachHand(side,new THREE.Vector3(sign*halfWidth,y,z),new THREE.Vector3(sign*gripX,gripY,gripZ),weight);
     }
+  }
+  // The fallback rig uses its own grip sockets. Both rigs share the same
+  // reach and release timing. J01 fits the visible fingers after retargeting.
+  function poseTrailCup(pose:import('./trail-rest-presentation.ts').TrailCupPose,seatAmount:number){
+    const {x,y,z,centered,sip,reach,support}=pose;
+    const amount=THREE.MathUtils.smoothstep(seatAmount,.28,.89),mix=THREE.MathUtils.lerp;
+    reachHand('r',new THREE.Vector3(-.158,.211,.178).lerp(new THREE.Vector3(
+      x-mix(.025,.152,centered)-.038*Math.sin(Math.PI*centered),y+mix(.126,-.012,centered),z-.059),reach),
+      new THREE.Vector3(-.113,.175,.233).lerp(new THREE.Vector3(x-.125,y+.023*(1-centered),z),reach),amount);
+    reachHand('l',new THREE.Vector3(mix(.158,.139,support),mix(.201,y-.02,support),mix(.178,z-.064,support)),
+      new THREE.Vector3(mix(.113,.094,support),mix(.15,y-.01,support),mix(.233,z,support)),amount);
+    turn('head','x',.11*sip);
   }
   function restorePose(){
     for(const [bone,quaternion] of overlay)bone.quaternion.copy(quaternion);overlay.clear();
@@ -163,7 +178,7 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
   }
   bowl.visible=bread.visible=flatbread.visible=mushrooms.visible=book.visible=false;
   return {
-    group,update,restorePose,
+    group,update,restorePose,poseTrailCup,
     presentMeal(kind:MealPresentationKind,event?:MealCommitted){if(disposed||event&&seenMeals.has(event.id))return false;restorePose();if(event)seenMeals.add(event.id);mealEvent=event?structuredClone(event):null;meal=kind;elapsed=0;return true;},
     setReading(value:boolean){reading=value;readingTime=0;},
     isMealPlaying:()=>meal!==null,

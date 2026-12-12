@@ -178,8 +178,7 @@ export function setFieldScarfLayer(resources:Resources,scarf:THREE.Object3D,top:
   const fit=scarves.get(scarf);if(!fit)return;
   const layer=fit.localMount?'original':top;if(fit.layer===layer)return;
   for(const part of fit.parts){
-    // Only the public KayKit body established the source-panel collision.
-    // J01 retains the authored mesh plus its existing narrow mount unchanged.
+    // J01 uses separate transforms for collar, tails and fold on its own mount.
     const geometry=fit.localMount?part.source:fittedScarfGeometry(resources,part,layer);
     const materials=Array.isArray(part.mesh.material)?part.mesh.material:[part.mesh.material];
     part.mesh.geometry=materials.some(m=>m.userData.characterSurface)
@@ -256,10 +255,19 @@ export function createFieldScarf(resources:Resources,models:EquipmentModels,opti
   scarf.name='fitted-field-scarf';
   const fit=FIELD_EQUIPMENT_FIT[options.localMount?'local':'kaykit'].scarf;
   scarf.scale.z=fit.depth;scarf.position.y=fit.y;
+  // Seat the linen wrap between the J01 straps. Only the hanging panels
+  // need clearance above the shirt pockets. Keep the fold on the outside.
+  if('width' in fit){
+    scarf.scale.x=fit.width;
+    for(const name of ['scarf-tail-left','scarf-tail-right','scarf-fold-overlap']){
+      const panel=scarf.getObjectByName(name);
+      if(panel)panel.position.z=fit.tail+(name==='scarf-fold-overlap'?fit.knotLift:0);
+    }
+  }
   const parts:ScarfPart[]=[];scarf.traverse(mesh=>{if(mesh instanceof THREE.Mesh)parts.push({mesh,source:mesh.geometry});});
   scarves.set(scarf,{parts,localMount:!!options.localMount,depth:fit.depth,layer:null});
   setFieldScarfLayer(resources,scarf,'original');
-  applyCharacterSurfaces(resources,scarf,'wardrobe',[1,1,fit.depth]);
+  applyCharacterSurfaces(resources,scarf,'wardrobe',[scarf.scale.x,1,fit.depth]);
   scarf.userData={...scarf.userData,equipment:'scarf',asset:'how-character-field-scarf'};
   return scarf;
 }

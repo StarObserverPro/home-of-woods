@@ -1,4 +1,5 @@
 // Real east-bank UI cases with isolated contexts and durable stage evidence.
+import {selectScenicRoute} from './scenic-route.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -216,7 +217,7 @@ async function bridgeCrossing() {
   await stage('east-route-ui');
   await act(button(page, '关闭目标详情')); await act(button(page, '路线'));
   const routes = page.locator('.route-sheet');
-  await act(button(routes, '风景')); await act(button(routes, '溪流东岸林')); await act(button(routes, '前往'));
+  await selectScenicRoute(routes, '溪流东岸林');
   const destination = destinationOf(await stats());
   await drive('cross-bridge-midpoint', onBridge, {guard: routeGuard(destination, false)});
   await shot('desktop-on-bridge');
@@ -227,7 +228,7 @@ async function bridgeCrossing() {
 
 async function gather() {
   await fresh('gather'); const before = await world();
-  await stage('gather-ui'); await act(button(page, '采集'));
+  await stage('gather-ui'); await act(button(page, '采蘑菇'));
   const state = await drive('gather-action', state => state.gathering.action?.phase === 'completed');
   const reward = current.fixture.reward;
   assertInventoryDeltas(before.inventory, state.worldState.inventory,

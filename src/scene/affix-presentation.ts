@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { AFFIX_EMISSION_PATTERNS, type AffixTriggerId, type LowTierAffixCandidate } from '../../src/content/affix-vfx-library.ts';
-import type { CharacterFootContact } from '../../src/scene/lighting/character-contact-shadows.ts';
-import type { Resources } from '../../src/scene/resources.ts';
+import { AFFIX_EMISSION_PATTERNS, type AffixTriggerId, type LowTierAffixCandidate } from '../content/affix-vfx-library.ts';
+import type { CharacterFootContact } from './lighting/character-contact-shadows.ts';
+import type { Resources } from './resources.ts';
 import { createAffixMarks } from './affix-marks.ts';
 
 export interface AffixRecipe {
@@ -37,8 +37,8 @@ const durationByPattern = {
 } as const;
 const tintDuration = 3.2;
 
-export function createAffixPresentation(resources: Resources, stage: THREE.Scene) {
-  const marks = createAffixMarks(resources, stage, capacity);
+export function createAffixPresentation(resources: Resources, stage: THREE.Object3D) {
+  let marks: ReturnType<typeof createAffixMarks> | undefined;
   const center = new THREE.Vector3(), point = new THREE.Vector3();
   const trail = Array.from({ length: 4 }, () => new THREE.Vector3());
   const fellAt = new Array<boolean>(trail.length).fill(false);
@@ -53,8 +53,8 @@ export function createAffixPresentation(resources: Resources, stage: THREE.Scene
     active = false;
     age = 0;
     tint.amount = 0;
-    marks.clear();
-    marks.commit(0);
+    marks?.clear();
+    marks?.commit(0);
   }
 
   function play(next: AffixRecipe) {
@@ -70,7 +70,7 @@ export function createAffixPresentation(resources: Resources, stage: THREE.Scene
     if (!recipe || !active) return null;
     const visual = recipe.visual;
     age += dt;
-    marks.clear();
+    marks?.clear();
     tint.amount = 0;
     if (quality === 'off') {
       clear();
@@ -78,7 +78,7 @@ export function createAffixPresentation(resources: Resources, stage: THREE.Scene
     }
     const duration = visual.kind === 'tint' ? tintDuration : durationByPattern[visual.patternId];
     if (age >= duration) {
-      marks.commit(0);
+      marks?.commit(0);
       active = false;
       return null;
     }
@@ -86,10 +86,11 @@ export function createAffixPresentation(resources: Resources, stage: THREE.Scene
       tint.target = visual.target;
       tint.color.copy(palette[0]);
       tint.amount = .89 * smooth(age, 0, .29) * (1 - smooth(age, 2.1, duration));
-      marks.commit(0);
+      marks?.commit(0);
       return tint;
     }
 
+    marks ??= createAffixMarks(resources, stage, capacity);
     const layout = patterns.get(visual.patternId)!;
     const quiet = quality === 'quiet' || reduced;
     const distant = worldPerPixel > .075;
@@ -153,7 +154,7 @@ export function createAffixPresentation(resources: Resources, stage: THREE.Scene
           const radius = width * (.19 + .77 * travel);
           if (ring) size = .11 + radius * (i === 0 ? 1.82 : .91);
           else point.addScaledVector(side, Math.cos(angle) * radius).addScaledVector(forward, Math.sin(angle) * radius);
-          point.y = floor + (ring ? 0 : .022 + Math.sin(Math.PI * travel) * .13);
+          point.y = center.y + floor + (ring ? 0 : .022 + Math.sin(Math.PI * travel) * .13);
           ground = ring;
           alpha *= ring ? .86 : 1;
           break;
@@ -163,7 +164,7 @@ export function createAffixPresentation(resources: Resources, stage: THREE.Scene
           if (!fellAt[group]) {
             trail[group].copy(feet[group % Math.max(1, feet.length)]?.position ?? body)
               .addScaledVector(forward, -.11 - (group % 2) * .085);
-            trail[group].y = floor;
+            trail[group].y += floor;
             fellAt[group] = true;
           }
           point.copy(trail[group]).addScaledVector(side, Math.sin(angle) * (.042 + .090 * travel))
@@ -198,7 +199,7 @@ export function createAffixPresentation(resources: Resources, stage: THREE.Scene
   return {
     play, clear, update,
     get active() { return active; },
-    stats: () => ({ name: recipe?.name ?? null, visual: recipe?.visual ?? null, age, active, instances: marks.count, capacity,
+    stats: () => ({ name: recipe?.name ?? null, visual: recipe?.visual ?? null, age, active, instances: marks?.count ?? 0, capacity,
       colors: recipe?.colors ?? [], tint: tint.amount }),
   };
 }

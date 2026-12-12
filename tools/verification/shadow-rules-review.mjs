@@ -266,7 +266,7 @@ async function forestProduceSmoke(){
     assert.deepEqual(selected,{kind:'source',id:siteId},phase);
     if(key==='edge-serviceberry'){
       const before=await page.evaluate(siteId=>window.__forestExpedition.snapshot().sources.find(s=>s.id===siteId).remaining,siteId);
-      await page.getByRole('button',{name:'采集',exact:true}).click();
+      await page.getByRole('button',{name:'摘一串',exact:true}).click();
       await page.evaluate(()=>window.__forestExpedition.advance(2));
       const after=await page.evaluate(siteId=>{
         const state=window.__forestExpedition.snapshot();
@@ -328,7 +328,7 @@ async function campForestRoundtrip(){
     if(near)break;
     await page.evaluate(()=>window.__forestExpedition.advance(5));
   }
-  await page.getByRole('button',{name:'采集',exact:true}).click();
+  await page.getByRole('button',{name:'摘一串',exact:true}).click();
   await page.evaluate(()=>window.__forestExpedition.advance(2));
   const berry='red-forest-berry';
   const saved=async()=>page.evaluate(async()=>{
@@ -364,10 +364,10 @@ async function campForestRoundtrip(){
   const warehouse=page.getByRole('dialog',{name:'物品与仓库'});
   await warehouse.getByRole('button',{name:/^高林红果，1份/}).waitFor();
   await warehouse.getByRole('button',{name:'走近仓库',exact:true}).first().click();
-  for(let i=0;i<12&&!await page.getByRole('button',{name:'放入原木架与营地仓库',exact:true}).isVisible();i++){
+  for(let i=0;i<12&&!await page.locator('.target-card').getByRole('button',{name:'全部存入',exact:true}).isVisible();i++){
     await page.evaluate(()=>window.__HOW_ADVANCE_SIMULATION__(2));
   }
-  await page.getByRole('button',{name:'放入原木架与营地仓库',exact:true}).click();
+  await page.locator('.target-card').getByRole('button',{name:'全部存入',exact:true}).click();
   await page.waitForFunction(async itemId=>{
     const {createBrowserWorldSaveStore}=await import('/src/app/world-save-store.ts');
     const world=JSON.parse((await createBrowserWorldSaveStore().read()).primary).world;

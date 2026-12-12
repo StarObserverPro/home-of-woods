@@ -322,7 +322,9 @@ async function gridGeometry(page){
     const overlays=query('[data-ui-grid-overlay]');
     if(overlays.length)issues.push({kind:'guides-visible-in-normal-mode',count:overlays.length});
     const standard=query('.game-shell :is(.warehouse-dock,.route-sheet,.help-sheet,.target-card)').filter(visible);
-    const windows=standard.map(panel=>({element:label(panel),rect:box(panel)}));
+    const windows=standard.map(panel=>({
+      element:label(panel),rect:box(panel),widthClass:getComputedStyle(panel).getPropertyValue('--how-scene-width')||'catalog',
+    }));
     const game=roots.find(root=>root.matches('.game-shell'));
     if(game){
       const safe=rootInfo[roots.indexOf(game)].safe;
@@ -344,18 +346,23 @@ async function gridGeometry(page){
       const root=panel.closest('[data-how-ui="timber"]'),rootIndex=roots.indexOf(root),safe=rootInfo[rootIndex]?.safe;
       const r=box(panel);
       if(panel.dataset.uiGrid!=='window')issues.push({kind:'missing-window-grid-role',element:label(panel)});
-      if(safe){compare('window-safe-top',panel,r.top,safe.top,'viewport top rail');compare('window-safe-right',panel,r.right,innerWidth-safe.right,'viewport right rail');}
+      if(safe){
+        compare('window-safe-top',panel,r.top,safe.top,'viewport top rail');
+        compare('window-safe-right',panel,r.right,innerWidth-safe.right,'viewport right rail');
+        const width=getComputedStyle(panel).getPropertyValue('--how-scene-width');
+        if(width)compare('compact-window-left',panel,r.left,Math.max(safe.left,innerWidth-safe.right-parseFloat(width)),'content width and safe area');
+      }
       span(panel,':scope > :is(.wood-heading,.target-top,.panel-heading,.wood-tabs,.warehouse-tools,.wood-status,.action-message,.item-browser,.wood-shop,.warehouse-carry-summary,.carrying-panel,.wood-pile-toolbar)');
     }
     const sections=[
       ['.item-browser',':scope > :is(.browser-toolbar,.browser-body)'],
       ['.browser-toolbar',':scope > .wood-tabs'],
-      ['.carrying-panel,.wood-shop,.save-controls',':scope > :is(.item-browser,.wood-actions,.wood-shop-tools,.wood-checkout,.wood-text-pages)'],
+      ['.carrying-panel,.wood-shop,.save-controls',':scope > :is(.item-browser,.wood-actions,.wood-text-pages,.scene-line,.scene-summary,.save-options)'],
       ['.pause-dialog[open]',':scope > :is(.wood-tabs,.save-controls,button)'],
       ['.forest-reader',':scope > :is(.forest-reader-heading,.forest-reader-paper,.forest-reader-actions,.forest-reader-close)'],
       ['.weather-panel',':scope > :is(.weather-options,.weather-intensity,.weather-automatic,.weather-wood,.weather-work-time)'],
       ['.hourglass',':scope > p'],
-      ['.wood-detail',':scope > :is(.wood-actions,.wood-text-pages,.wood-action)'],
+      ['.wood-detail',':scope > :is(.wood-actions,.wood-text-pages,.scene-summary)'],
       ['.expedition-window',':scope > :is(.expedition-window-heading,.expedition-window-body)'],
       ['.expedition-window-body',':scope > :is(.expedition-load,.expedition-tabs,.expedition-list,.expedition-landmark-list,.expedition-window-message)'],
       ['.collection',':scope > :is(.collection-title,.collection-intro,.item-list,.inspector,.audit-panel)'],
@@ -364,6 +371,19 @@ async function gridGeometry(page){
     ];
     for(const [container,selector] of sections){
       for(const panel of query(container).filter(visible))span(panel,selector);
+    }
+    for(const shop of query('.game-shell .wood-shop').filter(visible)){
+      const tools=shop.querySelector('.wood-shop-tools'),checkout=shop.querySelector('.wood-checkout');
+      const a=box(tools),b=box(checkout);
+      if(a.bottom<=b.top+tolerance){
+        span(shop,':scope > :is(.wood-shop-tools,.wood-checkout)');
+      }else{
+        compare('shop-tools-left',tools,a.left,box(shop).left,label(shop));
+        compare('shop-checkout-right',checkout,b.right,box(shop).right,label(shop));
+        compare('shop-header-top',checkout,b.top,a.top,label(shop));
+        compare('shop-header-bottom',checkout,b.bottom,a.bottom,label(shop));
+        compare('shop-header-gap',checkout,b.left-a.right,parseFloat(getComputedStyle(shop).columnGap),label(shop));
+      }
     }
     for(const heading of query('.game-shell :is(.target-top,.wood-heading,.panel-heading,.forest-reader-heading),.expedition-window-heading,.collection-title').filter(visible)){
       const edges=box(heading);
@@ -377,6 +397,11 @@ async function gridGeometry(page){
       const info=detail.querySelector(':scope > .wood-info');
       if(heading)compare('detail-title-start',heading,box(heading).left,box(detail).left,label(detail));
       if(info)compare('detail-info-end',info,box(info).right,box(detail).right,label(detail));
+      // A single command hugs its label. The parent owns the remaining row width.
+      for(const action of [...detail.querySelectorAll(':scope > .wood-action')].filter(visible)){
+        compare('detail-action-start',action,box(action).left,box(detail).left,label(detail));
+        if(box(action).right>box(detail).right+tolerance)issues.push({kind:'detail-action-overflow',rect:box(action)});
+      }
     }
     if(!matchMedia('(forced-colors:active)').matches){
       for(const element of query('.wood-detail,.empty-slot,.camera-tools,.rarity-vfx-options,.inspector,[data-timber-variant="dock"]').filter(visible)){
@@ -514,10 +539,11 @@ async function capture(page,name,options={}){
   await frames(page,4);
   const measured=await layout(page,options);
   const grid=await gridGeometry(page);
-  const previous=report.gridChecks.find(check=>check.viewport.width===grid.viewport.width&&check.viewport.height===grid.viewport.height&&check.windows.length);
-  if(previous)for(const window of grid.windows){
-    const expected=previous.windows[0];
-    for(const edge of ['left','right'])if(Math.abs(window.rect[edge]-expected.rect[edge])>1)grid.issues.push({kind:'main-windows-share-rails',element:window.element,edge,actual:window.rect[edge],expected:expected.rect[edge],referenceFrame:previous.frame,referenceWindow:expected.element});
+  for(const window of grid.windows){
+    const expected=report.gridChecks.filter(check=>check.viewport.width===grid.viewport.width&&check.viewport.height===grid.viewport.height)
+      .flatMap(check=>check.windows.map(prior=>({...prior,frame:check.frame}))).find(prior=>prior.widthClass===window.widthClass);
+    if(!expected)continue;
+    for(const edge of ['left','right'])if(Math.abs(window.rect[edge]-expected.rect[edge])>1)grid.issues.push({kind:'main-windows-share-rails',element:window.element,edge,actual:window.rect[edge],expected:expected.rect[edge],referenceFrame:expected.frame,referenceWindow:expected.element});
   }
   report.gridChecks.push({frame:name,...grid});
   measured.issues.push(...grid.issues);
@@ -755,6 +781,11 @@ async function desktopGame(){
       await capture(page,'07-desktop-pause-display');
       await page.getByRole('navigation',{name:'暂停选项',exact:true}).getByRole('button',{name:'存档',exact:true}).click();
       await capture(page,'desktop-save');
+      const save=page.locator('.save-controls');
+      await save.getByRole('button',{name:'重新读取'}).click();
+      assert.ok(await save.getByRole('button',{name:'确认读取'}).isVisible());
+      await save.getByRole('button',{name:'取消'}).click();
+      assert.equal(await save.getByRole('button',{name:'确认读取'}).count(),0);
       await page.keyboard.press('Escape');await page.locator('.pause-dialog').waitFor({state:'hidden'});
       assert.equal(await opener.evaluate(element=>element===document.activeElement),true);
     },()=>restoreGameUi(page));
@@ -864,7 +895,49 @@ async function desktopGame(){
       await page.setViewportSize(smallViews[0]);
       await shop.getByRole('button',{name:'材料',exact:true}).click();
       await capture(page,'game-390x844-merchant');
+      const quantity=shop.locator('.wood-quantity output'),item=shop.locator('.wood-item-heading h3');
+      await shop.getByRole('button',{name:'增加数量'}).click();
+      const name=await item.innerText(),bill=await shop.locator('.wood-checkout').innerText();
+      assert.equal(await quantity.innerText(),'1');
+      const storyRoute='**/api/ai/visitor-story';
+      // Exercise the existing local-story fallback without an external service.
+      const offline=route=>route.fulfill({status:200,json:{}});
+      await page.route(storyRoute,offline);
+      try{
+        await target.getByRole('button',{name:'听故事'}).click();
+        await target.locator('.merchant-story h3').waitFor();
+        assert.equal(await shop.isVisible(),false);
+        await target.getByRole('button',{name:'回到货摊'}).click();
+        assert.equal(await shop.getByRole('button',{name:'材料',exact:true}).getAttribute('aria-pressed'),'true');
+        assert.equal(await item.innerText(),name);
+        assert.equal(await quantity.innerText(),'1');
+        assert.equal(await shop.locator('.wood-checkout').innerText(),bill);
+      }finally{await page.unroute(storyRoute,offline);}
     },()=>restoreGameUi(page,{viewport:desktop}));
+  }finally{await session.close();}
+}
+
+async function dialogueGame(){
+  const session=await newPage(smallViews[0],true),page=session.page;
+  try{
+    await scenario('neighbour-choices-and-text-input',page,async()=>{
+      await loadGame(page,{neighbour:'1'});
+      const target=page.locator('.target-card'),input=target.getByRole('textbox');
+      const greet=target.getByRole('button',{name:'打个招呼'});
+      await greet.click();
+      await input.press('1');await input.press('2');
+      assert.equal(await input.inputValue(),'12');
+      await input.fill('');
+      await capture(page,'game-390x844-neighbour');
+      await target.getByRole('button',{name:'约下回'}).click();
+      assert.equal(await target.getByRole('button',{name:'约下回'}).count(),0);
+      for(const [key,place] of [['2','火塘'],['1','工作台']]){
+        await greet.press(key);
+        await page.waitForFunction(place=>document.querySelector('.neighbour-conversation p:last-child')?.textContent.includes(place),place);
+        assert.equal(await target.locator('.action-message').count(),0,'One copy of the reply is enough');
+      }
+      await page.keyboard.press('Escape');await target.waitFor({state:'hidden'});
+    });
   }finally{await session.close();}
 }
 
@@ -1167,7 +1240,7 @@ async function woodworking(){
 }
 
 try{
-  if(!['desktop','mobile','modules','all'].includes(scope))throw new Error(`Unknown TIMBER_REVIEW_SCOPE: ${scope}`);
+  if(!['desktop','mobile','modules','dialogue','all'].includes(scope))throw new Error(`Unknown TIMBER_REVIEW_SCOPE: ${scope}`);
   report.buildEntrySha256=createHash('sha256').update(await fs.readFile(path.join(root,'dist/index.html'))).digest('hex');
   const logger=createLogger();
   const baseInfo=logger.info.bind(logger),baseWarn=logger.warn.bind(logger),baseError=logger.error.bind(logger);
@@ -1187,6 +1260,7 @@ try{
   report.browser=await browser.version();
   if(scope==='all'||scope==='desktop')await desktopGame();
   if(scope==='all'||scope==='mobile')await mobileGame();
+  if(scope==='all'||scope==='dialogue')await dialogueGame();
   if(scope==='all'||scope==='modules'){
     await gallery();
     for(const viewport of [desktop,...smallViews])await cabin(viewport,viewport!==desktop);

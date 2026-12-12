@@ -1,17 +1,18 @@
-import {EXPEDITIONS, EXPEDITION_BY_ID} from '../content/forest-expedition.ts';
+import {EXPEDITION_BY_ID} from '../content/forest-expedition.ts';
 import type {ExpeditionId, ExpeditionPoint} from '../content/forest-expedition.ts';
 import {EXPEDITION_WORK_GROUND_REACH,EXPEDITION_WORK_STAND_TOLERANCE,expeditionSupplySurfaceAt,expeditionSupplyWorkStand,expeditionWorkGroundDistance,expeditionWorkStation,isExpeditionWorkItem} from '../content/expedition-work.ts';
 import {expeditionResourceItem,EXPEDITION_RESOURCES} from '../content/expedition-resources.ts';
 import type {ExpeditionStoredBatch,ExpeditionWorkBatch,ExpeditionWorkStock} from '../content/expedition-work.ts';
-import {cachedExpeditionLayout, expeditionCanStand, expeditionHabitatAt, expeditionSegmentWalkable, findExpeditionPath} from '../world/forest-expedition.ts';
+import {lazyExpeditionLayouts, expeditionCanStand, expeditionHabitatAt, expeditionSegmentWalkable, findExpeditionPath} from '../world/forest-expedition.ts';
 import type {ExpeditionLayout} from '../world/forest-expedition.ts';
-import {nearExpeditionExit} from '../domain/camp-expedition.ts';
+import {campExpeditionContext,nearExpeditionExit} from '../domain/camp-expedition.ts';
+import {createInventory} from '../domain/inventory.ts';
 import {advanceExpedition, beginExpeditionGather, beginExpeditionProcess, cancelExpeditionAction, changeExpeditionCarrying, claimExpeditionContainer,
   createForestExpedition, expeditionLoad, expeditionSnapshot, moveExpeditionPlayer, restoreForestExpedition, serializeForestExpedition, switchExpeditionMap} from '../domain/forest-expedition.ts';
 import type {ExpeditionContext, ExpeditionResult, ForestExpeditionSnapshot, ForestExpeditionState} from '../domain/forest-expedition.ts';
 import type {CarryIntent} from '../domain/carrying.ts';
 import {createForestExpeditionScene} from '../scene/forest-expedition-scene.ts';
-import type {ExpeditionPick, ExpeditionSceneView} from '../scene/forest-expedition-scene.ts';
+import type {ExpeditionPick, ExpeditionSceneView, ExpeditionTerrainPrep} from '../scene/forest-expedition-scene.ts';
 import type {ExpeditionAppearance} from '../scene/expedition-actor.ts';
 import type {ExpeditionWorkTransfer} from '../scene/expedition-work-view.ts';
 import {createLoop} from './runtime-loop.ts';
@@ -26,6 +27,7 @@ export type CampExpeditionSession = {
   initial: ForestExpeditionState;
   context: ExpeditionContext;
   appearance?:ExpeditionAppearance;
+  takeTerrain?():ExpeditionTerrainPrep|undefined;
   checkpoint(state: ForestExpeditionState): Promise<boolean>;
   finish(state: ForestExpeditionState): Promise<boolean>;
 };
@@ -38,25 +40,20 @@ const workBatch=(stack:WorkStack|undefined):ExpeditionWorkBatch|null=>stack&&isE
 /** The one application owner for time, commands, movement, frame scheduling and sample persistence. */
 export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, options: {
   /** Development harnesses may exercise the actual UI/domain without a GPU. */
-  createScene?: typeof createForestExpeditionScene; storageKey?: string; camp?: CampExpeditionSession;
+  createScene?: typeof createForestExpeditionScene; storageKey?: string; camp?: CampExpeditionSession; signal?:AbortSignal;
 } = {}) {
   const storageKey = options.storageKey ?? SAVE_KEY, camp = options.camp;
-  // Let the loading view paint before each bounded navigation-grid build.
-  const layouts = {} as Record<ExpeditionId, ExpeditionLayout>;
-  for (const definition of EXPEDITIONS) {
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    layouts[definition.id] = cachedExpeditionLayout(definition.id);
-  }
-  const context: ExpeditionContext = camp?.context ?? {maps: layouts,
-    canStand: (id, point) => expeditionCanStand(layouts[id], point.x, point.z),
-    canInteract: (id, from, to) => expeditionSegmentWalkable(layouts[id], from, to, .24),
-  };
+  const layouts=lazyExpeditionLayouts();
+  const context=camp?.context??campExpeditionContext(createInventory());
   let state = camp?.initial ?? createForestExpedition(context), saveAvailable = true, saveStatus: ExpeditionAppView['saveStatus'] = 'saved';
   let message = '点地面走动。点选果串或菌簇，再按采集按钮，人物就会走过去。', error: string | null = null;
   try {if (!camp) {const saved = localStorage.getItem(storageKey); if (saved) state = restoreForestExpedition(saved, context);}}
   catch {saveAvailable = false; saveStatus = 'unavailable'; message = '已有样区记录暂时无法读取，先保留原记录；本次可临时游玩。';}
   const scene=await (options.createScene??createForestExpeditionScene)(canvas,camp?.appearance);
-  try {scene.setMap(layouts[state.activeMapId]);} catch (error) {scene.dispose(); throw error;}
+  try {
+    options.signal?.throwIfAborted();
+    scene.setMap(layouts[state.activeMapId],camp?.takeTerrain?.());
+  } catch (error) {scene.dispose();throw error;}
   let selected: ExpeditionPick | null = null, paused = false, panelOpen = false, running = false, destroyed = false, contextLost = false, returning = false, finished = false;
   let vector = {x: 0, y: 0}, route: ExpeditionPoint[] = [], facing = Math.PI, speed = 0;
   let atDestination:(()=>void)|null=null;
@@ -352,7 +349,11 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   listen(canvas, 'lostpointercapture', ((event: PointerEvent) => {if (pointers.has(event.pointerId)) clearPointers();}) as EventListener);
   listen(canvas, 'wheel', ((event: WheelEvent) => {if (!panelOpen) {event.preventDefault(); scene.zoom(event.deltaY);}}) as EventListener, {passive: false});
   const resizeObserver = new ResizeObserver(() => scene.resize()); resizeObserver.observe(canvas);
-  publish(); render(0); loop.setPaused(document.hidden);
+  try {publish();render(0);loop.setPaused(document.hidden);}
+  catch(error) {
+    loop.destroy();removers.forEach(remove=>remove());resizeObserver.disconnect();scene.dispose();
+    throw error;
+  }
   const runtime = {
     snapshot: () => published,
     subscribe(listener: () => void) {listeners.add(listener); return () => {listeners.delete(listener);};},

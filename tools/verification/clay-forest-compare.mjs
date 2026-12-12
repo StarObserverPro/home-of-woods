@@ -26,7 +26,13 @@ function difference(left, right, label) {
 }
 const pairs = candidate.frames.map(after => {
   const before = baseFrames.get(after.name), name = after.name;
-  for (const field of ['worldSha256', 'seed', 'gameTime', 'viewport', 'dpr', 'modes', 'preset'])
+  // Compare raw states within a format. Across the weather change, both
+  // schedules are validated at capture and every common world field is hashed.
+  assert.match(before.fixture.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(after.fixture.sha256, before.fixture.sha256, name + ': frozen world');
+  if (Object.hasOwn(before.fixture.schedule, 'seed') === Object.hasOwn(after.fixture.schedule, 'seed'))
+    assert.equal(after.worldSha256, before.worldSha256, name + ': worldSha256');
+  for (const field of ['seed', 'gameTime', 'viewport', 'dpr', 'modes', 'preset'])
     assert.deepEqual(after[field], before[field], name + ': ' + field);
   assert.deepEqual(after.appearance, before.appearance, name + ': lighting and weather');
   assert.deepEqual(after.model, before.model, name + ': character model');
@@ -39,7 +45,8 @@ const pairs = candidate.frames.map(after => {
   const positionTolerance = name.includes('default-follow') ? 1e-4 : 1e-7;
   assert.ok(positionDelta <= positionTolerance, `${name}: position/target delta ${positionDelta}`);
   assert.ok(lensDelta <= 1e-7, `${name}: lens/angle delta ${lensDelta}`);
-  return {name, worldSha256: after.worldSha256, viewport: after.viewport,
+  return {name, worldSha256: after.worldSha256, baselineWorldSha256: before.worldSha256,
+    baselineFixture: before.fixture, candidateFixture: after.fixture, viewport: after.viewport,
     exactCameraPose: positionDelta === 0 && lensDelta === 0,
     maximumPositionTargetDelta: positionDelta, maximumLensAngleDelta: lensDelta,
     positionTolerance, camera: after.camera,

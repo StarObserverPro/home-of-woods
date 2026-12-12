@@ -1,4 +1,5 @@
 // Exercise the real main runtime in CI. Evidence belongs in a temporary directory.
+import {selectScenicRoute} from './scenic-route.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -219,9 +220,7 @@ async function walkAcrossChunks() {
   const before = await readStats();
   await page.getByRole('button', {name:'路线', exact:true}).click();
   const routes = page.locator('.route-sheet');
-  await routes.getByRole('button', {name:'风景', exact:true}).click();
-  await routes.getByRole('button', {name:'宅后望台', exact:true}).click();
-  await routes.getByRole('button', {name:'前往', exact:true}).click();
+  await selectScenicRoute(routes, '宅后望台');
   await waitFor(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.routeNodes > 0);
   for (let step=0; step<16; step++) {
     const s = await readStats();

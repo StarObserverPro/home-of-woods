@@ -57,7 +57,7 @@ PR #25「住」回接三阶段代表链：普通门铃/长凳、工作台支架�
 
 ## 存档与本机设置
 
-主体继续使用 IndexedDB `home-of-woods-save-v2`、唯一 `save-controller` 与 `world-save-store`，不读取沙盒数据库。世界信封 schema 1、现行规则 8 和库存 schema 6 沿用回接基线；本批不为可选实例记录另开世界版本或保存器。
+主体使用 IndexedDB `home-of-woods-save-v3`、唯一 `save-controller` 与 `world-save-store`，不读取沙盒数据库。世界格式与当前规则见 [世界存档](WORLD_SAVE.md)。所有物品随同一份世界记录保存。
 
 `workshop` 保存装配进度和有限叶堆记录；原扫帚保存使用/顽皮频率，原碗保存用餐/谢幕频率。读档恢复事实与当前状态，不重演已经提交的短动画。主体稀有度偏好键仍为 `home-of-woods.rarity-vfx`，奇趣偏好独立为 `home-of-woods.whimsy`；原沙盒使用独立命名空间。完整保存边界见 [世界存档](WORLD_SAVE.md)。
 

@@ -3,11 +3,7 @@ import { TENT_CLOTH as C } from '../../content/tent.ts';
 import type { TentCanvasVariant } from '../../content/tent.ts';
 import type { Resources } from '../resources.ts';
 
-const hash = (x: number, y: number) => {
-  let value = Math.imul(x + 17, 374761393) ^ Math.imul(y + 113, 668265263);
-  value = Math.imul(value ^ value >>> 13, 1274126177);
-  return ((value ^ value >>> 16) >>> 0) / 4294967295;
-};
+import {clothHash as hash, feltHeight} from '../cloth-grain.ts';
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const colors = Object.fromEntries(Object.entries(C.palette).map(([key, color]) => [key, rgb(color)]));
 
@@ -53,9 +49,9 @@ function texture(data: Uint8Array, size: number, color = false) {
  * average the fine relief as the tent gets smaller instead of retaining sparkles. */
 function fibers() {
   const size = C.fiberResolution, relief = new Uint8Array(size * size * 4), rough = new Uint8Array(size * size * 4);
+  const field = feltHeight();
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const h = .42 * hash(x, y) + .35 * hash(Math.floor((x + (y % 7)) / 4), Math.floor(y / 2))
-      + .23 * hash(Math.floor(x / 11), Math.floor(y / 11));
+    const h = field[y * size + x];
     const i = (y * size + x) * 4, height = Math.round(h * 255), roughness = Math.round((.94 + .06 * (1 - h)) * 255);
     relief.set([height, height, height, 255], i);
     rough.set([roughness, roughness, roughness, 255], i);

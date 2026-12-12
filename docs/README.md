@@ -17,7 +17,7 @@
 
 | 模块 | 规则与实现说明 |
 | --- | --- |
-| 世界与存档 | [WORLD_SAVE](WORLD_SAVE.md)、[地图与东岸](WORLD_EXPANSION.md)、[有限林业](forestry-r4.md) |
+| 世界与存档 | [WORLD_SAVE](WORLD_SAVE.md)、[自然天气](scopes/seasonal-weather.md)、[地图与东岸](WORLD_EXPANSION.md)、[有限林业](forestry-r4.md) |
 | 采集、林地与运输 | [营地采集](GATHERING_GUIDE.md)、[新增采集物准入](GATHERABLE_INTAKE.md)、[三片林地](FOREST_EXPEDITIONS.md)、[林产与加工经济](FOREST_PRODUCE_ECONOMY.md)、[搬运](CARRYING.md) |
 | 库存、物品与宿主 | [物品字段演进](ITEM_DATA_EVOLUTION.md)、[道具去向与宿主](ITEM_DESTINATIONS.md)、[行类道具与动态前置](ITEM_BEHAVIORS.md) |
 | 营地与家居 | [营地交互](CAMP_INTERACTIONS.md)、[营地生活合同](CAMP_LIFE_INTEGRATION.md)、[营地外观升级](CAMP_EXTERIORS.md)、[工坊](WORKSHOP.md)、[参数家具](PARAMETRIC_CRAFTING.md) |
@@ -32,7 +32,7 @@
 | 专题 | 说明与入口 |
 | --- | --- |
 | Rainier 地域与光学 | [生态参考](RAINIER_ECOLOGY.md)、[渲染实现](RAINIER_RENDERING.md)、[共享光照与阴影](SHADOW_RULES.md) |
-| 森林、树干与谷地 | [森林回接](FOREST_INTEGRATION.md)、[Blender 模型记录](FOREST_BLENDER_NOTES.md)、[树表面审查](TREE_SURFACE_AUDIT.md)、[山谷景观](VALLEY_HORIZON_INTEGRATION.md) |
+| 森林、树干与谷地 | [森林回接](FOREST_INTEGRATION.md)、[Blender 模型记录](FOREST_BLENDER_NOTES.md)、[树表面审查](TREE_SURFACE_AUDIT.md)、[山谷景观](VALLEY_HORIZON_INTEGRATION.md)、[俯瞰林冠、雪山与歇脚转场](scopes/aerial-forest-and-trail-rest.md)、[鸟瞰移轴](scopes/aerial-tilt.md) |
 | 木屋与林地检视 | [木屋工作经验](CABIN_WORKFLOW_LESSONS.md)、[室内展台](../sandbox/cabin-interior/README.md)、[独立林地](../sandbox/forest-expedition/README.md) |
 | UI 与人物检视 | [UI 参考](UI_DESIGN_REFERENCES.md)、[Timber UI 样板](../sandbox/timber-ui/README.md)、[J01 试衣间](../sandbox/j01-wardrobe/README.md) |
 | 远景树图集 | [导出工具说明](../tools/impostors/README.md) |

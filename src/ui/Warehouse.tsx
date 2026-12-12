@@ -18,7 +18,7 @@ const TABS:{id:string;name:string;icon:ArtIconName}[]=[{id:'carrying',name:'随�
 export function Warehouse({open,view,woodcraft,onClose,onApproach,onFocus,onThrow,onCollect,onDragStart,dragging,notice,furniture,blueprints,wardrobe,carrying,carrySummary,storageNear,onWithdraw,onApproachStore,onCollectAll}:{
   open:boolean;view:WarehouseView;woodcraft:WoodcraftSnapshot;onClose:()=>void;onApproach:()=>void;onFocus:()=>void;
   onThrow:(key:string)=>void;onCollect:(id:string)=>void;onDragStart:(event:PointerEvent<HTMLElement>,item:ItemTransferIntent)=>void;
-  dragging:boolean;notice:string;furniture:ReactNode;blueprints:ReactNode;wardrobe:ReactNode;carrying:ReactNode;carrySummary:ReactNode;
+  dragging:boolean;notice:string;furniture:ReactNode;blueprints:ReactNode;wardrobe:(back:()=>void)=>ReactNode;carrying:ReactNode;carrySummary:ReactNode;
   onCollectAll:()=>void;storageNear:boolean;onWithdraw:(key:string,quantity:number|'max')=>void;onApproachStore:()=>void;
 }) {
   const panel=useRef<HTMLElement>(null),closeRef=useRef(onClose);closeRef.current=onClose;
@@ -35,13 +35,13 @@ export function Warehouse({open,view,woodcraft,onClose,onApproach,onFocus,onThro
     {category==='all'&&<ItemBrowser items={items} label="营地材料" canDragItem={item=>!!item.movableWood} onItemPointerDown={(event,item)=>onDragStart(event,{kind:'material',key:item.key,name:item.name})} renderDetail={item=><>
       <ItemHeading name={item.name} icon={item.icon} subtitle={`${item.qualityName} · ${item.quantity} 份`}/>
       <ItemNotes text={`${item.description} ${item.specification??''} ${item.uses.join('、')}`}><div className="wood-actions">
-      {item.recognized&&<MenuAction icon="small-pack" onClick={()=>storageNear?onWithdraw(item.key,transferAmount(amount,item.quantity)):onApproachStore()}>{storageNear?'取出所选数量':'走近取出'}</MenuAction>}
+      {item.recognized&&<MenuAction icon="small-pack" onClick={()=>storageNear?onWithdraw(item.key,transferAmount(amount,item.quantity)):onApproachStore()}>{storageNear?'取出':'走近取出'}</MenuAction>}
       {woodcraftItem(item.itemId)&&<MenuAction icon={item.icon??undefined} disabled={woodcraft.near&&(!item.movableWood||!woodcraft.ready||woodcraft.count>=WOODCRAFT.maxPieces)} onClick={()=>woodcraft.near?onThrow(item.key):onApproach()}>{woodcraft.near?'投放 1 份':'走近木料区'}</MenuAction>}
       </div></ItemNotes>
     </>}/>}
     {category==='ground'&&<div className="wood-pile-toolbar"><WoodStock view={woodcraft}/><MenuAction disabled={!woodcraft.items.length||(woodcraft.near&&!woodcraft.ready)} onClick={()=>woodcraft.near?onCollectAll():onApproach()}>{woodcraft.near?'全部收回仓库':'走近木料区'}</MenuAction></div>}
     {category==='ground'&&<ItemBrowser items={woodcraft.items.map(item=>({...item,icon:itemIcon(item.itemId),quantity:1,badge:item.queued?'待落稳':undefined}))} label="木料堆材料" canDragItem={()=>woodcraft.near&&woodcraft.ready} onItemPointerDown={(event,item)=>onDragStart(event,{kind:'loose-wood',id:item.id,name:item.name})} renderDetail={item=><><ItemHeading name={item.name} icon={item.icon} subtitle={item.queued?'待落稳 · 1 份':'木料堆中 · 1 份'}/><MenuAction onClick={()=>woodcraft.near?onCollect(item.id):onApproach()}>{woodcraft.near?'收回仓库':'走近木料区'}</MenuAction></>}/>}
-    {category==='furniture'&&furniture}{category==='blueprints'&&blueprints}{category==='wardrobe'&&wardrobe}
-    <footer className="wood-status" role="status" aria-live="polite">{notice||'按住木料或家具图标拖动，松手放下。'}</footer>
+    {category==='furniture'&&furniture}{category==='blueprints'&&blueprints}{category==='wardrobe'&&wardrobe(()=>setCategory('carrying'))}
+    <footer className="wood-status" role="status" aria-live="polite">{notice||(category==='wardrobe'?'选一套或单件试穿，换下的衣物会留在衣箱里。':'按住木料或家具图标拖动，松手放下。')}</footer>
   </aside>;
 }

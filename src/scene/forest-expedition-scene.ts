@@ -1,15 +1,17 @@
 import {createForageView} from './forage-view.ts';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import type {ExpeditionPoint} from '../content/forest-expedition.ts';
+import type {ExpeditionId, ExpeditionPoint} from '../content/forest-expedition.ts';
 import {CAMERA} from '../content/world.ts';
 import {OVERLOOK} from '../content/camera.ts';
 import type {ExpeditionWoodSpec} from '../content/expedition-resources.ts';
 import {EXPEDITION_SUPPLY_TABLE,isExpeditionWorkItem} from '../content/expedition-work.ts';
 import type {ExpeditionWorkBatch} from '../content/expedition-work.ts';
-import {expeditionCanStand,expeditionHabitatAt,expeditionHeightAt,expeditionPathDistance,expeditionSegmentWalkable,expeditionWaterAt} from '../world/forest-expedition.ts';
+import {expeditionCanStand,expeditionHeightAt,expeditionPathDistance,expeditionSegmentWalkable,prepareExpeditionLayout} from '../world/forest-expedition.ts';
 import type {ExpeditionLayout} from '../world/forest-expedition.ts';
 import {Resources} from './resources.ts';
+import {expeditionMountainRange} from './mountain-range.ts';
+import {preloadMountains,preloadTrailNavigation,preloadTrailLight} from './stand-preload.ts';
 import {createExpeditionActor} from './expedition-actor.ts';
 import type {ExpeditionAppearance} from './expedition-actor.ts';
 import {createExpeditionVegetation} from './expedition-vegetation.ts';
@@ -24,7 +26,11 @@ import {groundSurfaceStats} from './ground-surface.ts';
 import {createExpeditionGroundMaterial} from './ground-material.ts';
 import {createTerrainRockBatches} from './terrain-rocks.ts';
 import type {RockPlacement} from '../world/rock-layout.ts';
-import {groundCoverAt,roadEdgeOffset,roadPressure,routeFrameAt} from '../world/ground-cover.ts';
+import {expeditionSurfaceCover,terrainSteps,finishTerrain} from './expedition-terrain.ts';
+import {createExpeditionApron,expeditionApproach,expeditionApronSteps,expeditionStreamMaterial} from './expedition-apron.ts';
+import type {ExpeditionApronData} from './expedition-apron.ts';
+import {createExpeditionHorizonForest,expeditionForestSteps} from './expedition-horizon-forest.ts';
+import type {ExpeditionForestData} from './expedition-horizon-forest.ts';
 import type {ExpeditionWorkView} from './expedition-work-view.ts';
 import {createCameraClearance} from './camera-clearance.ts';
 import {outdoorCameraTarget} from './camera-framing.ts';
@@ -32,6 +38,7 @@ import {createCameraTreeReveal} from './camera-tree-reveal.ts';
 import {clayGrassColorAt} from './understory-clay-geometry.js';
 import {createNearbyGrass} from './nearby-grass.ts';
 
+export {expeditionSurfaceCover} from './expedition-terrain.ts';
 export type ExpeditionPick = {kind: 'source' | 'landmark'; id: string} | {kind: 'drop'; key: string} | {kind: 'supply'} | {kind: 'ground'; point: ExpeditionPoint};
 export type ExpeditionSceneView = {
   player: ExpeditionPoint & {facing: number; speed: number}; gathering: number|null; carryingWood: boolean;
@@ -43,38 +50,6 @@ export type ExpeditionSceneView = {
 const TAU = Math.PI * 2;
 function seeded(seed: number) {let value = seed >>> 0; return () => {value = Math.imul(1664525, value) + 1013904223; return (value >>> 0) / 4294967296;};}
 function setPick(root: THREE.Object3D, pick: ExpeditionPick) {root.traverse(object => {object.userData.expeditionPick = pick;});}
-
-/** Terrain vertices and natural-stone contact colors share the same cover semantics. */
-export function expeditionSurfaceCover(current:ExpeditionLayout,x:number,y:number,z:number,roadCoverage?:number,normalY?:number){
-  const habitat=expeditionHabitatAt(current,x,z),water=expeditionWaterAt(current.id,z);
-  const bankDistance=Math.abs(x-water.x);
-  const shore=1-THREE.MathUtils.smoothstep(bankDistance,current.definition.stream.halfWidth,current.definition.stream.bankWidth);
-  let up=normalY===undefined?1:Math.abs(normalY);
-  if(normalY===undefined){
-    const span=.3,sample=(x:number,z:number)=>expeditionHeightAt(current.id,x,z);
-    const dx=(sample(x+span,z)-sample(x-span,z))/(span*2),dz=(sample(x,z+span)-sample(x,z-span))/(span*2);
-    up=1/Math.hypot(1,dx,dz);
-  }
-  const rock=1-THREE.MathUtils.smoothstep(up,.5,.86);
-  const scree=shore*(1-rock)*THREE.MathUtils.smoothstep(y-water.y,-.1,.8)*(1-THREE.MathUtils.smoothstep(y-water.y,1.5,3.2));
-  // A zero override requests the pre-road habitat for the terrain vertices.
-  // Actual plants and rock contacts use the same corridors as the material.
-  let roadDistance=0,roadHalfWidth:number|undefined;
-  if(roadCoverage===undefined){
-    let frame=routeFrameAt(current.routes[0].points,x,z,current.routes[0].halfWidth);
-    for(const route of current.routes.slice(1)){
-      const candidate=routeFrameAt(route.points,x,z,route.halfWidth);
-      if(candidate.distance-candidate.width<frame.distance-frame.width)frame=candidate;
-    }
-    const stationDistance=Math.min(Math.hypot(x-current.spawn.x,z-current.spawn.z)*.53,Math.hypot(x-current.supply.x,z-current.supply.z)*.5);
-    const station=1-THREE.MathUtils.smoothstep(stationDistance,1.2,3.2);
-    roadDistance=frame.distance;roadHalfWidth=frame.width;
-    roadCoverage=Math.max(roadPressure(roadDistance,roadHalfWidth,roadEdgeOffset(x,z)),station);
-  }
-  const cover=groundCoverAt(x,z,{forest:1-habitat.openness*.82,moisture:habitat.moisture,
-    roadDistance,roadHalfWidth,roadCoverage,exposedRock:rock,scree,soilPocket:1-rock*.7});
-  return {habitat,water,shore,rock,scree,cover};
-}
 
 /** Stable local grass colonies: the same planner serves all three habitats. */
 export function planExpeditionGrass(current:ExpeditionLayout){
@@ -118,6 +93,52 @@ export function planExpeditionGrass(current:ExpeditionLayout){
   return result;
 }
 
+/** One visit owns all speculative CPU data. Only a chosen, matching map may
+ * transfer the geometry to its scene. Never retire a borrowed layout. */
+export function createExpeditionTerrainPrep(id:ExpeditionId,load=preloadTrailNavigation,loadLight=preloadTrailLight) {
+  // Overlap one small edge table with the trees and terrain grid. A slow
+  // download never blocks the visit and can never change already used paths.
+  let graph:Pick<ReturnType<typeof preloadTrailNavigation>,'take'|'cancel'>|undefined;
+  const spatial=prepareExpeditionLayout(id,()=>graph?.take());
+  if(!spatial.layout)graph=load(id);
+  // Only this route. Re-entered maps can share their layout but the fresh
+  // renderer will still need its own exterior vertices and light words.
+  const light=loadLight(id);
+  let geometry:THREE.BufferGeometry|undefined,outer:ExpeditionApronData|undefined,forest:ExpeditionForestData|undefined;
+  let disposed=false;
+  function* prepare(){
+    while(!spatial.layout){spatial.step();yield;}
+    geometry=yield* terrainSteps(spatial.layout);
+    outer=yield* expeditionApronSteps(spatial.layout,geometry);
+    forest=yield* expeditionForestSteps(spatial.layout,outer,()=>light.take());
+  }
+  const steps=prepare();
+  function step(){return disposed||!!steps.next().done;}
+  function dispose(){
+    if(disposed)return;
+    graph?.cancel();light.cancel();
+    steps.return();
+    disposed=true;
+    geometry?.dispose();geometry=undefined;
+    outer?.geometry.dispose();outer=undefined;
+    forest?.dispose();forest=undefined;
+    spatial.dispose();
+  }
+  function take(current:ExpeditionLayout,acceptOuter?:(data:ExpeditionApronData,forest:ExpeditionForestData)=>void){
+    if(disposed||current!==spatial.layout){dispose();return null;}
+    while(!step()){ /* Complete a partially prepared entrance. */ }
+    const result=geometry;
+    if(outer&&forest&&acceptOuter)acceptOuter(outer,forest);
+    else {outer?.geometry.dispose();forest?.dispose();}
+    disposed=true;
+    geometry=undefined;outer=undefined;forest=undefined;
+    spatial.dispose(true);
+    return result;
+  }
+  return {id,step,activate:spatial.activate,take,dispose,get lightBaked(){return forest?.lightSource==='prebaked';},get navigationBaked(){return spatial.navigationBaked;},get ready(){return !!forest;}};
+}
+export type ExpeditionTerrainPrep=ReturnType<typeof createExpeditionTerrainPrep>;
+
 /** A mountable renderer. No RAF, input listeners, inventory mutation or save writer. */
 export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appearance?:ExpeditionAppearance) {
   const reduced=appearance?.reducedMotion??window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -126,19 +147,21 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
   renderer.debug.onShaderError = (gl, program) => {shaderErrors++; console.error('Forest expedition shader compilation', gl.getProgramInfoLog(program));};
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(43, 1, .15, 520);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(43, 1, .15, 2000);
   const hemi = new THREE.HemisphereLight('#e1eadd', '#56654a', 2.15); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff0d0', 3.0); sun.castShadow = true; scene.add(sun, sun.target);
   const sunDirection = new THREE.Vector3(-32,68,28).normalize().toArray();
   let actor: Awaited<ReturnType<typeof createExpeditionActor>>;
+  const ridgeLoad=preloadMountains();
   try {actor = await createExpeditionActor(owner,appearance);}
-  catch (error) {owner.dispose(); renderer.dispose(); renderer.forceContextLoss(); throw error;}
-  scene.add(actor.root);
+  catch (error) {ridgeLoad.cancel();owner.dispose(); renderer.dispose(); renderer.forceContextLoss(); throw error;}
+  const range=expeditionMountainRange(owner,ridgeLoad.take());
+  scene.add(actor.root,range.group);
   const ray = new THREE.Raycaster(), cursor = new THREE.Vector2(), target = new THREE.Vector3(), cameraTarget = new THREE.Vector3();
   const direction = new THREE.Vector3(), segment = new THREE.Vector3(), probe = new THREE.Vector3();
   let layout: ExpeditionLayout, mapOwner: Resources | null = null, mapRoot = new THREE.Group();
-  const cameraClearance=createCameraClearance((x,z)=>expeditionHeightAt(layout.id,
-    THREE.MathUtils.clamp(x,-89,89),THREE.MathUtils.clamp(z,-89,89)));
+  let apron:ReturnType<typeof createExpeditionApron>,horizonForest:THREE.Group;
+  const cameraClearance=createCameraClearance((x,z)=>apron.heightAt(x,z));
   const cameraTreeReveal=createCameraTreeReveal(),revealCenter=new THREE.Vector3();
   let vegetation: ReturnType<typeof createExpeditionVegetation> | null = null;
   let lighting: ReturnType<typeof createForestExpeditionLighting> | null = null;
@@ -157,7 +180,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     targetDistance:number = CAMERA.distance, snapCamera = true, disposed = false;
   let diagnostics: 'final' | 'terrain' | 'wood' = 'final';
   let width = 1, height = 1;
-  const stats = {mapBuilds: 0, vegetation: {} as unknown, rocks:{} as unknown, visibleTrees: 0,
+  const stats = {mapBuilds: 0, terrainPreparation:{reused:false,complete:false,navigationBaked:false}, vegetation: {} as unknown, rocks:{} as unknown, visibleTrees: 0,
     understory:{grassTufts:0,grassCandidates:0,ferns:0,shrubs:0,mossRocks:0}};
 
   function primitive(geo: THREE.BufferGeometry, material: THREE.Material, root: THREE.Object3D, x: number, y: number, z: number) {
@@ -169,29 +192,19 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     const material = mapOwner!.own(new THREE.MeshBasicMaterial({color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide}));
     const mesh = new THREE.Mesh(geometry, material); mesh.rotation.x = -Math.PI / 2; root.add(mesh); return root;
   }
-  function terrainMesh(current: ExpeditionLayout, resources: Resources) {
-    const geometry = resources.own(new THREE.BufferGeometry());
-    geometry.setAttribute('position', new THREE.BufferAttribute(current.grid.positions, 3)); geometry.setIndex(new THREE.BufferAttribute(current.grid.indices, 1));
-    geometry.computeVertexNormals();
-    const colors=new Float32Array(current.grid.positions.length),landforms=new Float32Array(colors.length/3*4);
-    const palette=current.definition.palette,grassColor=new THREE.Color(palette.ground),shade=new THREE.Color(palette.shade);
-    const bare=new THREE.Color('#8c795b'),litter=new THREE.Color('#77674b'),stone=new THREE.Color(palette.rock),color=new THREE.Color();
-    const normals=geometry.getAttribute('normal');
-    for(let i=0;i<colors.length;i+=3){
-      const x=current.grid.positions[i],y=current.grid.positions[i+1],z=current.grid.positions[i+2];
-      const {habitat,water,shore,rock,scree,cover}=expeditionSurfaceCover(current,x,y,z,0,normals.getY(i/3));
-      const moisture=Math.max(habitat.moisture*.42,shore*(1-THREE.MathUtils.smoothstep(y-water.y,.18,2)));
-      landforms.set([rock,scree,cover.forest,moisture],i/3*4);
-      color.copy(bare).lerp(grassColor,cover.grass).lerp(litter,cover.litter).lerp(stone,Math.max(rock,scree));
-      color.lerp(shade,habitat.moisture*.10);color.toArray(colors,i);
-    }
-    geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    geometry.setAttribute('groundLandform',new THREE.BufferAttribute(landforms,4));
-    const material=createExpeditionGroundMaterial(resources,current);
+  function terrainMesh(current: ExpeditionLayout, resources: Resources, prep?:ExpeditionTerrainPrep) {
+    const complete = !!prep?.ready;
+    let outer:ExpeditionApronData|undefined,forest:ExpeditionForestData|undefined;
+    const prepared = prep?.take(current,(data,trees)=>{
+      resources.own(data.geometry);outer=data;forest=resources.own(trees);
+    });
+    stats.terrainPreparation = {reused:!!prepared, complete:!!prepared && complete,navigationBaked:!!prepared&&!!prep?.navigationBaked};
+    const geometry = resources.own(prepared ?? finishTerrain(terrainSteps(current)));
+    const material=createExpeditionGroundMaterial(resources,{...current,routes:[...current.routes,expeditionApproach(current)]});
     const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.name = 'authoritative-terrain';
-    return mesh;
+    return {mesh,outer,forest};
   }
-  function waterMesh(current: ExpeditionLayout, resources: Resources) {
+  function waterMesh(current: ExpeditionLayout, resources: Resources, stream:THREE.Material) {
     for (const water of current.water) {
       const points: number[] = [], indices: number[] = [];
       water.points.forEach((point, i) => {
@@ -199,7 +212,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
         if (i) {const a = (i - 1) * 2, c = i * 2; indices.push(a, c, a + 1, a + 1, c, c + 1);}
       });
       const geometry = resources.own(new THREE.BufferGeometry()); geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3)); geometry.setIndex(indices); geometry.computeVertexNormals();
-      const mesh = new THREE.Mesh(geometry, resources.own(new THREE.MeshStandardMaterial({color: current.definition.palette.water, roughness: .32, metalness: .05, side: THREE.DoubleSide})));
+      const mesh = new THREE.Mesh(geometry, stream);
       mesh.name = 'woodland-stream'; mesh.receiveShadow = true; mapRoot.add(mesh);
       // Quiet broken highlights retain the creek's direction without a second water simulation.
       const strokes: number[] = [];
@@ -335,7 +348,11 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     return root;
   }
 
-  function setMap(current: ExpeditionLayout) {
+  function setMap(current: ExpeditionLayout, prep?:ExpeditionTerrainPrep) {
+    try {mountMap(current,prep);}
+    finally {prep?.dispose();}
+  }
+  function mountMap(current: ExpeditionLayout, prep?:ExpeditionTerrainPrep) {
     actor.reset();
     cameraClearance.reset();
     lighting?.dispose(); lighting=null;
@@ -344,8 +361,16 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     layout = current; sources = new Map(); pickRoots = []; treeChunks = []; nearbyGrass=null; dropKey = '';
     mapRoot = new THREE.Group(); mapRoot.name = `forest-${current.id}`; scene.add(mapRoot);
     const palette = current.definition.palette;
+    range.air.set(palette.fog);
     scene.background = new THREE.Color(palette.sky); scene.fog = new THREE.Fog(palette.fog, current.id === 'upper' ? 48 : 75, current.id === 'upper' ? 175 : 240);
-    terrain = terrainMesh(current, mapOwner); mapRoot.add(terrain); waterMesh(current, mapOwner);
+    const surface=terrainMesh(current,mapOwner,prep),stream=expeditionStreamMaterial(mapOwner,current);
+    terrain=surface.mesh;mapRoot.add(terrain);waterMesh(current,mapOwner,stream);
+    // Visual extensions share this map's owners but never enter pickRoots,
+    // gameplay routes, tree shadow volumes or the authoritative height field.
+    apron=createExpeditionApron(mapOwner,current,terrain,surface.outer,stream);
+    horizonForest=createExpeditionHorizonForest(mapOwner,current,apron,surface.forest);
+    cameraTreeReveal.bind(horizonForest);
+    apron.group.add(horizonForest);mapRoot.add(apron.group);
     vegetation = createExpeditionVegetation(mapOwner, {heightAt: (x, z) => expeditionHeightAt(current.id, x, z),water:current.definition.stream});
     // A representative 180-unit plot fits one batch set. Group by authored variant,
     // not sparse spatial cells; a 24-unit grid would fragment nearly every tree.
@@ -442,6 +467,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     const crop=Math.sign(shift)*Math.max(0,Math.abs(shift)-width*.165);
     if(crop)camera.setViewOffset(width,height,-crop,0,width,height);
     else if(camera.view?.enabled)camera.clearViewOffset();
+    range.group.visible=apron.group.visible=diagnostics==='final';
     camera.lookAt(target);
     cameraClearance.update(camera,target,cameraDt,cut,1.5-amount*(focus?.ground?.83:.38));
     cameraTreeReveal.update(revealCenter.set(view.player.x,y+1.2,view.player.z),diagnostics==='final');
@@ -527,9 +553,9 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       if(first&&(!ground||first.distance<=ground.distance+.08))return first.object.userData.expeditionPick as ExpeditionPick;
       return ground ? {kind: 'ground', point: {x: ground.point.x, z: ground.point.z}} : null;
     },
-    stats: () => ({...stats, harvest:forage?.stats(),grass:nearbyGrass?.stats()??null, shaderErrors, groundSurfaces:groundSurfaceStats(), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
+    stats: () => ({...stats, harvest:forage?.stats(), apron:apron?{...apron.stats(),visible:apron.group.visible,forest:horizonForest.userData.forest}:null, grass:nearbyGrass?.stats()??null, shaderErrors, groundSurfaces:groundSurfaceStats(), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
       viewport: {width, height, dpr: renderer.getPixelRatio()}, camera: {position: camera.position.toArray(), target: target.toArray(), focus:cameraTarget.toArray(),
-        distance:camera.position.distanceTo(target),requestedDistance:distance,targetDistance,yaw,pitch,clearance:cameraClearance.stats(),treeReveal:cameraTreeReveal.stats()}, renderer: renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL', postProcessing: false,
+        distance:camera.position.distanceTo(target),requestedDistance:distance,targetDistance,yaw,pitch,clearance:cameraClearance.stats(),treeReveal:cameraTreeReveal.stats()}, mountainSource:range.source,renderer: renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL', postProcessing: false,
       crownViews:treeChunks.map(chunk=>chunk.view.stats()),detailShadows:detailShadows?.stats(),
       lighting:lighting?.stats(),footAnchors:actor.footStats(),character:actor.stats(),work:work.stats(),
       sourceVisuals:Object.fromEntries([...sources].map(([id,root])=>[id,root.userData.visualPoint]))}),

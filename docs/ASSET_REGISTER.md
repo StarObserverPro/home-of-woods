@@ -415,3 +415,9 @@ Three、React、ReactDOM、Scheduler的完整MIT版权与许可文字随[公开�
 `scene/tent/grounding.ts`、`structure.ts`、`timber.ts`、`rigging.ts` 为本批原创代码。长杆和削尖木桩采用确定性截面放样，纹理延用已准入的 `scene/wood-grain.ts` 顺纹、端纹和稳定色阶，追加顶点色与有足迹过滤的木疤；不新增下载图片、第三方模型或纹理内存。每个完整杆／桩分别为 280／300 三角面，独立帐内采用每件 128 三角面的简化截面。
 
 悬链线的数学推导参考 [Cornell Physics 3318, Lecture 14](https://uuuuuu.lassp.cornell.edu/sites/default/files/lec14.pdf)，只引用理论来源，未将讲义、图片或源代码复制入库。几何和材质由既有 `Resources` 所有者统一释放，升级物件沿用现有身份与制作事务。集成、数值检查和主游戏画面见 [本批范围](scopes/tent-grounded-joinery.md)。
+
+## HOW-FIELD-WARDROBE-1 · 2026-12-11
+
+[日常衣柜](scopes/field-wardrobe.md) 的正式资源为 `public/assets/characters/j01-wardrobe.glb`，5,774,692 字节，SHA-256 `b5e9216077579d98bd45f0ef12569942a050af5e224dc260cb736d239afe009a`。项目原有制版脚本以已登记的正式 J01 为基准，重新生成服装、配件及拟合层。原模型、发片和衍生部分沿用线上林工的使用范围。项目自制几何与程序织纹不另行声明 CC0。未新增第三方下载、字体或远程请求。
+
+包内 121 个网格、129,985 个三角形含三种上衣的配套分版与隐藏的拟合参照，只有当前的裁片和对应做工层参与绘制。与正式人物共用皮肤骨架、不增加角色、动画、碰撞体或拾取区域。主场景 Models 和林地 expedition-actor 各用其 Resources 管理，染色副本按人物隔离，卸载移除衣架与特效根。原试衣间单独导出与上述随游戏分发的文件分开维护。

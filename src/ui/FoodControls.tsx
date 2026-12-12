@@ -91,14 +91,15 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
         {cookingPaused&&<MenuAction secondary disabled={locked} onClick={onWaitForCooking}>{waitLabel}</MenuAction>}
       </div>}
       <ItemBrowser label="火塘" items={meals} categories={fireFoodTabs} renderDetail={item=><>
-        <ItemHeading name={item.name} icon={item.icon} subtitle={item.action==='坐下吃'?mealStatus:undefined}/>
+        <ItemHeading name={item.name} icon={item.icon} subtitle={item.action==='坐下吃'?(item.quantity?mealStatus:'还没有这道食物。'):undefined}/>
         {item.ingredients&&<>
           <MaterialCounts items={item.ingredients}/>
           {item.reason?<p className="wood-reason">{item.reason}</p>:
             cookingPaused&&item.stoppedHint&&<p className="wood-reason">{item.stoppedHint}</p>}
         </>}
         {item.bowlChoice&&availableBowls.length>0&&<select aria-label="盛饭的碗" value={bowlId??''} onChange={e=>setChosenBowl(e.target.value)}><option value="">借用碗</option>{availableBowls.map(bowl=><option key={bowl.instanceId} value={bowl.instanceId}>{bowl.name}</option>)}</select>}
-        <MenuAction disabled={locked||item.blocked} onClick={item.run}>{item.action}</MenuAction>
+        <MenuAction icon={item.id==='read'?'read':item.category==='cook'?'soup-pot':item.category==='grill'?'grill':item.action==='坐下吃'?'wooden-bowl':undefined}
+          disabled={locked||item.blocked} onClick={item.run}>{item.action}</MenuAction>
       </>}/>
     </>}
     {dryer&&<><ItemHeading name="晾晒蘑菇" icon="drying-rack"/><MaterialCounts items={[{name:'菌菇',available:c.mushroom??0,quantity:MUSHROOM_DRYING.inputs[0].quantity}]}/>{!rackBuilt?<p className="wood-reason">先在改造页搭好晾晒架</p>:view.dryingProgress!==null?<progress aria-label="晾晒进度" value={view.dryingProgress} max={1}/>:<MenuAction disabled={disabled||!!view.dryingReason} onClick={onDry}>开始晾晒</MenuAction>}{view.dryingReason&&<p className="wood-reason">{view.dryingReason}</p>}</>}

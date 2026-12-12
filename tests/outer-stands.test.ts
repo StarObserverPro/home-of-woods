@@ -106,7 +106,7 @@ test('each small conifer keeps its supported stem and an overlapping second whor
 
 test('one land-supported group has separate crown peaks and low saddles, and warm and cool stands vary in hue',()=>{
   const sample=(x:number,z:number)=>65+.18*x-.07*z;
-  const p={...createStandField(sample,[]).point(27,5),kind:'spruce' as const};
+  const p={...createStandField(sample,[]).point(18,5),kind:'spruce' as const};
   const cool=new StandMeshData(),warm=new StandMeshData();
   addStandGrove(cool,{...p,groveTone:0},23,sample);addStandGrove(warm,{...p,groveTone:1},23,sample);
   const relative:number[]=[],peaks:number[]=[];
@@ -132,4 +132,32 @@ test('a cheap reflected pass selects its own index slice without changing the ma
   for(let i=0;i<60;i++)draw(main);
   assert.equal(lod.changes,0);assert.equal(lod.detailedSubmissions,61);
   assert.equal(mesh.geometry.index!.version,0);mesh.geometry.dispose();mesh.material.dispose();
+});
+
+test('far stands retain each scallop of the canopy on a single slope-following surface',()=>{
+  const sample=(x:number,z:number)=>13+.15*x+.075*z;
+  const p={...createStandField(sample,[]).point(27,5),kind:'spruce' as const};
+  const far=new StandMeshData(),close=new StandMeshData();
+  const a=addStandGrove(far,p,23,sample),b=addStandGrove(close,{...p,extent:355},23,sample);
+
+  assert.ok(p.extent>620);
+  assert.deepEqual(a,b);
+  assert.equal(far.reliefGroups,1);
+  assert.equal(far.shared.length/3,far.reliefTriangles);
+  assert.equal(far.reliefTriangles,2*(far.groveTips-1));
+  assert.equal(far.positions.length/3,1+far.reliefTriangles);
+  assert.ok(far.shared.length<close.shared.length/2);
+  assert.ok(far.canopyArea>0);
+  // At 540 u a group uses the same original tip count as its solid form.
+  const equivalent=new StandMeshData();
+  addStandGrove(equivalent,{...p,extent:540},23,sample);
+  assert.ok(Math.abs(equivalent.canopyArea-close.canopyArea)<1e-6);
+  for(let i=3;i<equivalent.positions.length;i+=3){
+    const [x,,z]=equivalent.positions.slice(i,i+3);
+    assert.ok(close.positions.some((v,j)=>j%3===0&&v===x&&close.positions[j+2]===z));
+  }
+  for(let i=0;i<far.positions.length;i+=3){
+    const [x,y,z]=far.positions.slice(i,i+3);
+    assert.ok(y>sample(x,z));
+  }
 });

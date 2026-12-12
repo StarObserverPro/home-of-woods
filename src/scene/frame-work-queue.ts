@@ -10,7 +10,7 @@ type Job = FrameWork & { order: number; bornFrame: number };
 /** Cooperative work queue, driven exclusively by the host's existing frame loop. */
 export function createFrameWorkQueue(clock: () => number = () => performance.now()) {
   const jobs = new Map<string, Job>();
-  let order = 0, frame = 0, disposed = false;
+  let order = 0, frame = 0, disposed = false, tailAvailable = false;
   let completed = 0, cancelled = 0, replaced = 0, totalSteps = 0, overruns = 0;
   let lastMs = 0, lastSteps = 0, lastBudgetMs = 0, longestStepMs = 0, peakPending = 0;
   function cancel(key: string) {
@@ -34,6 +34,7 @@ export function createFrameWorkQueue(clock: () => number = () => performance.now
       frame++; lastSteps = 0; lastMs = 0;
       lastBudgetMs = Number.isFinite(budgetMs) ? Math.max(0, budgetMs) : 0;
       const limit = Number.isFinite(maxSteps) ? Math.max(0, Math.floor(maxSteps)) : 0;
+      tailAvailable = !disposed && !jobs.size && lastBudgetMs > 0 && limit > 0;
       if (disposed || !jobs.size || !lastBudgetMs || !limit) return;
       const start = clock(), deadline = start + lastBudgetMs;
       while (jobs.size && lastSteps < limit && clock() < deadline) {
@@ -57,6 +58,18 @@ export function createFrameWorkQueue(clock: () => number = () => performance.now
       }
       lastMs = Math.max(0, clock() - start);
       if (lastMs > lastBudgetMs) overruns++;
+    },
+    /** Borrow one step from an otherwise unused slice. Never persists a job or
+     * ages it into the foreground queue. Only the frame owner grants a slice. */
+    tryIdleStep(maxMs:number, step:(hasTime:()=>boolean)=>void) {
+      if (disposed || !tailAvailable || jobs.size || !(maxMs>0)) return;
+      tailAvailable=false;
+      const start=clock(), deadline=start+Math.min(maxMs,lastBudgetMs);
+      step(()=>clock()<deadline);
+      lastMs=Math.max(0,clock()-start);
+      longestStepMs=Math.max(longestStepMs,lastMs);lastSteps++;totalSteps++;
+      if(lastMs>lastBudgetMs)overruns++;
+      return lastMs;
     },
     stats() {
       let oldestFrames = 0;

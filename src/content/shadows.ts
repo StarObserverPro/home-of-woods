@@ -32,7 +32,7 @@ export const SHADOW_PROFILES = {
     },
   },
   character: {
-    maxFeet: 4,
+    maxFeet: 8, // J01, merchant, neighbour and at most one passing villager.
     radiusX: .13,
     radiusZ: .22,
     maxStrength: .28,

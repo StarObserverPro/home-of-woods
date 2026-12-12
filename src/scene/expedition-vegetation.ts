@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type {ExpeditionTree, ExpeditionTreeKind} from '../content/forest-expedition.ts';
 import {makeTree} from './forest-shapes.js';
+import {CampCrownBuilder} from './camp-crown-volume.ts';
+import {crownPigment} from './crown-pigment.ts';
+import {needleWhorl} from './expedition-needle-whorl.ts';
 import {configureForestBark, createBarkSurface} from './bark-surface.ts';
 import {createStoneSurface} from './ground-surface.ts';
 import {Resources} from './resources.ts';
@@ -33,6 +36,8 @@ const PROFILES: Record<ExpeditionTreeKind, Profile> = {
   berry: {bark:'#756848',leaf:'#6d8e53',crownStart:.18,roots:3},
   serviceberry: {bark:'#837c71',leaf:'#8ba661',crownStart:.36,roots:3},
 };
+
+export {PROFILES as EXPEDITION_TREE_PROFILES};
 
 type TreeTemplate = {
   key: string; trunk: THREE.BufferGeometry; roots: THREE.BufferGeometry | null;
@@ -85,10 +90,13 @@ function inheritedShape(kind: ExpeditionTreeKind, profile: Profile, variant: num
   const point = (p: [number,number,number]) => V(p[0]*width,yMap(p[1]),p[2]*width);
   const segments = source.userData.woodSegments as WoodSegment[];
   const baseRadius = segments.find(segment=>segment.a[1]<.1)?.radius ?? .4;
+  const whorled=kind==='fir'||kind==='spruce';
+  // On the layered evergreens the terminal stem and its side bough follow
+  // the reshaped foliage. Keep the inherited branch graph on other trees.
   // Continuous sections share a ring at the elbow. Separately capped tubes
   // open a wedge at every bend, especially on broad oak trunks.
   const consumed=new Set<WoodSegment>();
-  for (const segment of segments) {
+  if(!whorled)for (const segment of segments) {
     if(consumed.has(segment))continue;
     const r=segment.radius/baseRadius*radius;
     const end=point(segment.b);
@@ -104,7 +112,19 @@ function inheritedShape(kind: ExpeditionTreeKind, profile: Profile, variant: num
     const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
     const p=geometry.getAttribute('position');
     for(let v=0;v<p.count;v++) p.setXYZ(v,p.getX(v)*width,yMap(p.getY(v)),p.getZ(v)*width);
-    geometry.computeVertexNormals(); crown.add(geometry,hue(profile.leaf,variant*103+i*17));
+    const color=hue(profile.leaf,variant*103+i*17);
+    if(!whorled){geometry.computeVertexNormals();crown.add(geometry,color);continue;}
+    const layer=needleWhorl(geometry,i,crownMeshes.length,147+variant*103,kind==='fir',quality==='far');
+    geometry.dispose();
+    crown.add(layer.geometry,crownPigment(color,.16+.51*i/(crownMeshes.length-1),true));
+    if(i===2)wood.branch([layer.stem,layer.branch],[radius*.27,radius*.046],profile.bark,1,4);
+    if(i===crownMeshes.length-1){
+      // Retain the original taper through the entire interactable bole,
+      // then narrow the stem to end inside the new leader.
+      const a=point(segments[0].a),b=point(segments[0].b),t=crownStart/b.y;
+      wood.branch([a,a.clone().lerp(b,t),a.clone().lerp(b,layer.leaderY/b.y)],
+        [radius,radius*(1-.44*t),radius*.06],profile.bark);
+    }
   }
   if (quality !== 'far' && kind==='birch') for(let i=0;i<7;i++) {
     const y=(i+.7)/7*canopy.min.y*.98;
@@ -238,7 +258,7 @@ function compileTree(spec: ExpeditionTree, quality: VegetationQuality, key: stri
   const crownStart=(profile.crownStart+(spec.landmark&&['redwood','hemlock','cedar'].includes(spec.kind)?.035:0))*10;
   const seed=1031+Object.keys(PROFILES).indexOf(spec.kind)*237+spec.variant*79;
   const fruitTwigs: THREE.Vector3[]=[];
-  const wood=new VegetationBuilder(quality),leaves=new VegetationBuilder(quality),roots=new VegetationBuilder(quality),moss=new VegetationBuilder(quality);
+  const wood=new VegetationBuilder(quality),leaves=new CampCrownBuilder(quality),roots=new VegetationBuilder(quality),moss=new VegetationBuilder(quality);
   if(profile.source!==undefined)inheritedShape(spec.kind,profile,spec.variant,quality,radius,crownRadius,crownStart,wood,leaves);
   else if(['redwood','hemlock','cedar'].includes(spec.kind))authoredConifer(spec.kind,profile,seed,radius,crownRadius,crownStart,wood,leaves);
   else authoredBroadleaf(spec.kind,profile,seed,radius,crownRadius,crownStart,spec.landmark,wood,leaves,moss,spec.moss,fruitTwigs);

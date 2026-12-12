@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import {feltHeight} from './cloth-grain.ts';
+import {finishGarmentPanel} from './garment-folds.ts';
+import {TENT_CLOTH} from '../content/tent.ts';
 import { CHARACTER_SURFACES, CHARACTER_SURFACE_TEXTURE_SIZE, CHARACTER_SURFACE_VERSION } from '../content/character-surfaces.ts';
 import type { CharacterSurfaceKind } from '../content/character-surfaces.ts';
 import type { Resources } from './resources.ts';
@@ -36,7 +39,10 @@ const TAU = Math.PI * 2;
 function makeMaps(resources: Resources, kind: CharacterSurfaceKind): Maps {
   const cache = cacheFor(resources), existing = cache.maps.get(kind);
   if (existing) return existing;
-  const profile = CHARACTER_SURFACES[kind], n = CHARACTER_SURFACE_TEXTURE_SIZE;
+  const profile = CHARACTER_SURFACES[kind], leather = profile.pattern === 'leather';
+  const n = leather ? CHARACTER_SURFACE_TEXTURE_SIZE : TENT_CLOTH.fiberResolution;
+  const fibers = leather ? null : feltHeight();
+  const nap = kind === 'wool' ? .78 : kind === 'canvas' ? .46 : kind === 'wax' ? .24 : .34;
   const height = new Float32Array(n * n);
   const color = new Uint8Array(n * n * 4), normal = new Uint8Array(color.length), roughness = new Uint8Array(color.length);
   const fract = (x: number) => x - Math.floor(x);
@@ -52,19 +58,20 @@ function makeMaps(resources: Resources, kind: CharacterSurfaceKind): Maps {
       : profile.pattern === 'wool' ? plain * .27 + .22 * Math.sin(TAU * (u * 23 + v * 11)) * Math.sin(TAU * (v * 19 - u * 7)) + .37 + slub
       : profile.pattern === 'leather' ? .5 + .22 * Math.sin(TAU * (u * 9 + v * 3)) * Math.sin(TAU * (v * 11 - u * 5)) + .07 * Math.cos(TAU * (u * 27 + v * 17))
       : plain + slub;
-    height[y * n + x] = THREE.MathUtils.clamp(h, 0, 1);
+    height[y * n + x] = THREE.MathUtils.clamp(fibers ? h * (1-nap) + fibers[y*n+x]*nap : h, 0, 1);
   }
   const at = (x: number, y: number) => height[((y + n) % n) * n + (x + n) % n];
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const h = at(x, y), i = (y * n + x) * 4;
     // Small colour variation keeps the garment's authored dye and broad folds dominant.
-    const grey = THREE.ColorManagement.workingToColorSpace(new THREE.Color(.94 + .05 * h, .94 + .05 * h, .94 + .05 * h), THREE.SRGBColorSpace).r;
+    const value = leather ? .94 + .05*h : Math.min(1, .71 + .32*h);
+    const grey = 1.055 * value ** (1/2.4) - .055;
     color.set([byte(grey), byte(grey), byte(grey), 255], i);
-    const dx = (at(x + 1, y) - at(x - 1, y)) * .85;
-    const dy = (at(x, y + 1) - at(x, y - 1)) * .85;
+    const dx = (at(x + 1, y) - at(x - 1, y)) * (leather ? .85 : 1.7);
+    const dy = (at(x, y + 1) - at(x, y - 1)) * (leather ? .85 : 1.7);
     const inv = 1 / Math.hypot(dx, dy, 1);
     normal.set([byte(-dx * inv * .5 + .5), byte(-dy * inv * .5 + .5), byte(inv * .5 + .5), 255], i);
-    const r = byte(.87 + (1 - h) * .13);
+    const r = byte(1 - (leather ? .13 : .17)*h);
     roughness.set([r, r, r, 255], i);
   }
   function texture(data: Uint8Array, label: string, srgb = false) {
@@ -136,6 +143,12 @@ function variant(resources: Resources, source: THREE.MeshStandardMaterial, kind:
     // physical material. Restore the physical shader path for sheen/specular.
     material.defines = { ...material.defines, PHYSICAL: '' };
     if (family === 'wardrobe' && LEGACY_FABRIC_MAP.test(material.map?.name ?? '')) material.map = null;
+    // The built-in work shirts and trousers already carry UV0 colour atlases.
+    // Use the shared cloth micro-surface on UV1 even when the old GLB also
+    // supplied normal and roughness images. Closures and skin stay untouched.
+    if(family==='j01'&&(kind==='twill'||kind==='canvas')){
+      material.normalMap=null;material.roughnessMap=null;
+    }
     response(resources, material, kind);
     if (head === 'beret') {
       const felt = makeMaps(resources, 'wool'), band = source.name.includes('帽圈');
@@ -347,7 +360,18 @@ export function applyCharacterSurfaces(resources: Resources, root: THREE.Object3
     const materials = source.map(material => {
       if (!(material instanceof THREE.MeshStandardMaterial)) return material;
       const kind = characterSurfaceKind(object, material, family);
-      if (!kind) return material;
+      if (!kind) {
+        // These mixed NP120 face/clothes atlases omit metallicFactor. glTF's
+        // default of 1 turns the whole villager into a dark mirror in shade.
+        if (family === 'np120' && root.userData.np120WalkDuration > 0 && material.map &&
+            material.metalness === 1 && !material.metalnessMap) {
+          const matte = resources.own(material.clone());
+          matte.metalness = 0;
+          changed = true;
+          return matte;
+        }
+        return material;
+      }
       changed = true; summary.kinds[kind] = (summary.kinds[kind] ?? 0) + 1;
       return variant(resources, material, kind, family, head);
     });
@@ -360,6 +384,13 @@ export function applyCharacterSurfaces(resources: Resources, root: THREE.Object3
         object.geometry = resources.own(fitJ01HeadGeometry(object.geometry, head));
       else if (needsClothUv && !object.geometry.userData.j01BootSurfaceUvScale)
         object.geometry = prepareCharacterSurfaceGeometry(resources, object.geometry, undefined, textureScale);
+      const slot = family === 'wardrobe' ? metadata(object,'kitSlot')
+        : part === 'trousers' ? 'legs' : part === 'shirt-indigo' || part === 'shirt-canvas' ? 'top' : null;
+      if (typeof slot === 'string' && needsClothUv && !object.geometry.userData.fabricGrain)
+        finishGarmentPanel(object.geometry, materials[0].userData.characterSurface, slot,
+          String(metadata(object,'kitStyle') ?? ''), materials[0].name);
+      if(object.geometry.userData.garmentFold && materials[0] instanceof THREE.MeshStandardMaterial)
+        materials[0].vertexColors=true;
       object.material = Array.isArray(object.material) ? materials : materials[0];
       summary.converted++;
     } else summary.skipped++;

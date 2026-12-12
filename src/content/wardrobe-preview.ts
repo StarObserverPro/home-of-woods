@@ -66,7 +66,7 @@ export const WARDROBE_ITEM_PRESENTATIONS: Readonly<Record<string,WardrobeItemPre
   'apparel.cloth-cap':{slot:'headwear',slotId:'player:headwear',variant:'cap'},
   'apparel.beanie':{slot:'headwear',slotId:'player:headwear',variant:'beanie'},
   'travel.backpack':{slot:'back',slotId:'player:back-gear',variant:'pack'},
-  'apparel.field-shirt':{slot:'top',slotId:'player:upper-body',variant:'field-shirt'},
+  'apparel.field-shirt':{slot:'top',slotId:'player:top',variant:'field-shirt'},
   'apparel.canvas-vest':{slot:'top',slotId:'player:upper-body',variant:'canvas-vest'},
   'apparel.work-jacket':{slot:'top',slotId:'player:upper-body',variant:'work-jacket'},
   'apparel.field-trousers':{slot:'bottom',slotId:'player:lower-body',variant:'field-trousers'},

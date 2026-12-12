@@ -30,7 +30,8 @@ export async function recordCameraRoute(page,out){
         writes:pass.matrixWrites+s.streaming.frameMatrixWrites,residency:pass.residency,
         color:a.forest.camp.color.triangles+a.forest.outer.color.triangles,
         mirror:a.channels.mirror.triangles,totals:a.totals,update:a.updateMs,drawWall:a.drawWallMs,
-        grass:s.understory.grass,shaderErrors:s.shaderErrors,lost:s.contextLost,focus:s.optics.focusDistance};
+        grass:s.understory.grass,shaderErrors:s.shaderErrors,lost:s.contextLost,focus:s.optics.focusDistance,
+        tilt:s.optics.tiltShiftAmount,targets:s.optics.targets};
       const capture=(shot++%2===0||!rig.pending);
       window.lastLandscape=window.landscapeFrame(payload,capture?canvas.toDataURL('image/jpeg',.9):null);
     };
@@ -82,6 +83,17 @@ export async function recordCameraRoute(page,out){
   await page.evaluate(()=>window.routeObserver.disconnect());
   assert.equal(low.current.distance,14);assert.ok(low.groundReady);
   assert.ok(frames.length>15&&frames.every(f=>f.complete&&!f.shaderErrors&&!f.lost));
+  const rise=frames.filter(f=>f.phase==='rise'),fall=frames.filter(f=>f.phase==='return');
+  assert.ok(rise.some(f=>f.tilt===0)&&rise.some(f=>f.tilt>.1&&f.tilt<.9)&&rise.at(-1).tilt===1);
+  assert.ok(fall.some(f=>f.tilt>.1&&f.tilt<.9)&&fall.at(-1).tilt===0);
+  assert.ok(frames.every(f=>f.targets<=2&&f.tilt>=0&&f.tilt<=1));
+  for(const phase of [rise,fall]){
+    const direction=phase===rise?1:-1;
+    for(let i=1;i<phase.length;i++){
+      const change=direction*(phase[i].tilt-phase[i-1].tilt);
+      assert.ok(change>=-1e-5&&change<.36,'gradual defocus over consecutive camera frames');
+    }
+  }
   assert.ok(frames.some(f=>f.pose.distance===220&&f.grass?.resident===0&&f.grass.submitted===0),'overview drops the grass draw');
   assert.ok(frames.at(-1).grass?.submitted>0,'returning to the player restores local grass');
   const unequal=frames.filter(f=>f.submitted!==f.selected);

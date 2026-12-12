@@ -27,6 +27,11 @@ export function createInteriorMaterials(resources: Resources) {
     // after character update without replacing the room's AO compile hook.
     if (!!variant.map !== !!source.map || variant.map?.channel !== source.map?.channel) variant.needsUpdate = true;
     variant.map = source.map;
+    if(source.userData.characterSurface){
+      variant.color.copy(source.color);variant.roughness=source.roughness;
+      if(variant instanceof THREE.MeshPhysicalMaterial&&source instanceof THREE.MeshPhysicalMaterial)
+        variant.sheenColor.copy(source.sheenColor);
+    }
     return variant;
   }
 

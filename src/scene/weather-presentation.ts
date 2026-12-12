@@ -4,7 +4,7 @@ import {seedArray} from './weather-particle-seeds.js';
 import {WEATHER_SHELTERS} from '../content/weather.ts';
 import {heightAt} from '../world/surface.ts';
 
-export type WeatherVisualState={cloud:number;rain:number;snowfall:number;wetness:number;puddles:number;snow:number};
+export type WeatherVisualState={wind:number;cloud:number;rain:number;snowfall:number;wetness:number;puddles:number;snow:number};
 type SurfaceKind='surface'|'ground'|'tree';
 type WeatherSurface={root:THREE.Object3D;kind?:SurfaceKind};
 const noiseGLSL=`
@@ -20,9 +20,9 @@ const volume={width:140,depth:120,height:70};
 /** Scene-owned weather uniforms and bounded geometry. The caller owns time and render scheduling. */
 export function createWeatherPresentation(resources:Resources,scene:THREE.Scene,props:Map<string,THREE.Object3D>){
   const group=new THREE.Group();group.name='valley-weather';scene.add(group);
-  const profile:WeatherVisualState={cloud:.12,rain:0,snowfall:0,wetness:0,puddles:0,snow:0};
+  const profile:WeatherVisualState={wind:.24,cloud:.12,rain:0,snowfall:0,wetness:0,puddles:0,snow:0};
   const uniforms={
-    time:{value:0},wetness:{value:0},snow:{value:0},rain:{value:0},snowfall:{value:0},cloud:{value:.12},puddles:{value:0},
+    time:{value:0},wind:{value:0},wetness:{value:0},snow:{value:0},rain:{value:0},snowfall:{value:0},cloud:{value:.12},puddles:{value:0},
     center:{value:new THREE.Vector3()},
   };
   scene.updateMatrixWorld(true);
@@ -68,7 +68,9 @@ export function createWeatherPresentation(resources:Resources,scene:THREE.Scene,
       `);
       shader.fragmentShader=`varying vec3 vHowWeatherPosition;varying vec3 vHowWeatherNormal;
         uniform float howWetness,howSnow;${noiseGLSL}${shelterGLSL}\n`+shader.fragmentShader;
-      shader.fragmentShader=shader.fragmentShader.replace('#include <alphamap_fragment>',`
+      // Ground and road materials finish their color and roughness at normal_fragment_maps.
+      // Apply surface weather after that composition, just before lighting consumes both.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',`
         float howExposure=${ground?'(howWeatherCovered(vHowWeatherPosition)?0.:1.)':'howWeatherSurfaceExposure(vHowWeatherPosition)'};
         float howPatch=howWeatherField(vHowWeatherPosition.xz*.72);
         float howDamp=smoothstep(howPatch*.5,howPatch*.5+.43,howWetness)*howExposure;
@@ -82,11 +84,9 @@ export function createWeatherPresentation(resources:Resources,scene:THREE.Scene,
           #endif
         `:''}
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.93,.96),howSnowMask*.97);
-        #include <alphamap_fragment>
-      `);
-      shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,${ground?'.4':'.65'},howDamp*.68);
         roughnessFactor=mix(roughnessFactor,.93,howSnowMask);
+        #include <lights_physical_fragment>
       `);
     };
     material.customProgramCacheKey=()=>`${previousKey}:how-weather-r1:${kind}${forestImpostor?':atlas-normal':''}`;
@@ -104,6 +104,14 @@ export function createWeatherPresentation(resources:Resources,scene:THREE.Scene,
   const rainSeeds=seedArray(rainCount,true),snowSeeds=seedArray(snowCount);
   function particleGeometry(seeds:ReturnType<typeof seedArray>,rain:boolean){
     const geometry=resources.own(new THREE.BufferGeometry());
+    // Split the existing budget between the broad valley and the near camera.
+    // Layer selection uses particle identity, independent of the visibility threshold.
+    const scale=new Float32Array(seeds.density.length);
+    const stride=rain?2:1;
+    for(let i=0;i<scale.length;i+=stride){
+      scale.fill((i/stride)%2===0?(rain ? .19 : .12):1,i,i+stride);
+    }
+    geometry.setAttribute('volumeScale',new THREE.BufferAttribute(scale,1));
     geometry.setAttribute('position',new THREE.BufferAttribute(seeds.values,3));
     geometry.setAttribute('density',new THREE.BufferAttribute(seeds.density,1));
     geometry.setAttribute('floorHeight',new THREE.BufferAttribute(new Float32Array(seeds.density.length),1));
@@ -112,19 +120,32 @@ export function createWeatherPresentation(resources:Resources,scene:THREE.Scene,
     return geometry;
   }
   const rainGeometry=particleGeometry(rainSeeds,true),snowGeometry=particleGeometry(snowSeeds,false);
-  const common={uTime:uniforms.time,uRain:uniforms.rain,uSnow:uniforms.snowfall,uCenter:uniforms.center};
+  // Both volumes use the same world-space fall speed. Only their wrap periods differ.
+  const fallingPosition=`
+    attribute float volumeScale;
+    vec3 fallingPosition(float speed){
+      float phase=fract(position.y-uTime*speed/volumeScale);
+      vec3 offset=vec3((position.x-.5)*${volume.width.toFixed(1)},phase*${volume.height.toFixed(1)},(position.z-.5)*${volume.depth.toFixed(1)});
+      return offset*volumeScale+uCenter-vec3(0.,mix(1.8,4.,volumeScale),0.);
+    }`;
+  const common={uTime:uniforms.time,uWind:uniforms.wind,uRain:uniforms.rain,uSnow:uniforms.snowfall,uCenter:uniforms.center};
   const rainMaterial=resources.own(new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:common,
     vertexShader:`
       attribute float tip,density,floorHeight;
-      uniform float uTime,uRain;uniform vec3 uCenter;
+      uniform float uTime,uRain,uWind;uniform vec3 uCenter;
+      ${fallingPosition}
       varying float vFade;varying vec3 vWeatherWorld;
       void main(){
-        vec3 p=vec3((position.x-.5)*${volume.width.toFixed(1)},fract(position.y-uTime*(.24+position.z*.12))*${volume.height.toFixed(1)}-4.,(position.z-.5)*${volume.depth.toFixed(1)})+uCenter;
-        p+=vec3(.13,-.86,.04)*tip;
+        vec3 p=fallingPosition(.24+position.z*.12);
+        // Anchor each trajectory at its sampled landing point, even as gusts change.
+        p.y-=mix(.42,.86,volumeScale)*tip;
+        p.xz-=vec2(.8,.3)*(.055+.25*uWind)*max(0.,p.y-floorHeight);
         vWeatherWorld=p;
         vFade=(.16+.23*tip)*step(density,uRain)*smoothstep(floorHeight+.08,floorHeight+.7,p.y);
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        vec4 mv=viewMatrix*vec4(p,1.);
+        vFade*=smoothstep(.9,2.6,-mv.z);
+        gl_Position=projectionMatrix*mv;
       }
     `,
     fragmentShader:`varying float vFade;varying vec3 vWeatherWorld;${shelterGLSL}
@@ -139,15 +160,18 @@ export function createWeatherPresentation(resources:Resources,scene:THREE.Scene,
   const snowMaterial=resources.own(new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:common,
     vertexShader:`
-      attribute float density,floorHeight;uniform float uTime,uSnow;uniform vec3 uCenter;
+      attribute float density,floorHeight;uniform float uTime,uSnow,uWind;uniform vec3 uCenter;
+      ${fallingPosition}
       varying float vFade,vRotation;varying vec3 vWeatherWorld;
       void main(){
-        vec3 p=vec3((position.x-.5)*${volume.width.toFixed(1)},fract(position.y-uTime*(.012+position.z*.014))*${volume.height.toFixed(1)}-4.,(position.z-.5)*${volume.depth.toFixed(1)})+uCenter;
+        vec3 p=fallingPosition(.012+position.z*.014);
+        float height=max(0.,p.y-floorHeight);
+        p.xz-=vec2(.8,.3)*(.12+.8*uWind)*height/(1.+.045*height);
         p.x+=sin(uTime*.55+position.y*35.)*.65;p.z+=cos(uTime*.33+position.x*29.)*.4;
         vWeatherWorld=p;
         vec4 mv=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
-        gl_PointSize=clamp((1.+position.x*2.3)*140./max(1.,-mv.z),1.5,25.);
-        vFade=step(density,uSnow)*smoothstep(floorHeight+.08,floorHeight+.7,p.y)*(.62+position.y*.32);
+        gl_PointSize=clamp((1.+position.x*2.3)*mix(26.,140.,volumeScale)/max(1.,-mv.z),1.5,17.);
+        vFade=step(density,uSnow)*smoothstep(.8,2.,-mv.z)*smoothstep(floorHeight+.08,floorHeight+.7,p.y)*(.62+position.y*.32);
         vRotation=position.x*12.+uTime*.15;
       }
     `,
@@ -167,8 +191,10 @@ export function createWeatherPresentation(resources:Resources,scene:THREE.Scene,
   function sampleParticleGround(center:THREE.Vector3){
     for(const [geometry,seeds,paired] of [[rainGeometry,rainSeeds,true],[snowGeometry,snowSeeds,false]] as const){
       const attribute=geometry.getAttribute('floorHeight') as THREE.BufferAttribute,step=paired?2:1;
+      const scales=geometry.getAttribute('volumeScale');
       for(let i=0;i<attribute.count;i+=step){
-        const x=(seeds.values[i*3]-.5)*volume.width+center.x,z=(seeds.values[i*3+2]-.5)*volume.depth+center.z;
+        const scale=scales.getX(i);
+        const x=(seeds.values[i*3]-.5)*volume.width*scale+center.x,z=(seeds.values[i*3+2]-.5)*volume.depth*scale+center.z;
         const floor=heightAt(x,z);attribute.setX(i,floor);if(paired)attribute.setX(i+1,floor);
       }
       attribute.needsUpdate=true;
@@ -240,10 +266,12 @@ export function createWeatherPresentation(resources:Resources,scene:THREE.Scene,
   function coverage(seeds:ReturnType<typeof seedArray>,count:number,paired:boolean,intensity:number){
     let admitted=0,minX=1,maxX=0,minZ=1,maxZ=0;
     const bins=Array<number>(16).fill(0),step=paired?2:1;
+    const scales=(paired?rainGeometry:snowGeometry).getAttribute('volumeScale');
     for(let particle=0;particle<count;particle++){
       const index=particle*step;
       if(seeds.density[index]>intensity)continue;
-      const x=seeds.values[index*3],z=seeds.values[index*3+2];
+      const scale=scales.getX(index);
+      const x=.5+(seeds.values[index*3]-.5)*scale,z=.5+(seeds.values[index*3+2]-.5)*scale;
       admitted++;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
       bins[Math.min(3,Math.floor(x*4))+Math.min(3,Math.floor(z*4))*4]++;
     }
@@ -262,7 +290,7 @@ export function createWeatherPresentation(resources:Resources,scene:THREE.Scene,
     },
     update(time:number,dt:number,player:{x:number;z:number},camera:THREE.PerspectiveCamera,small:boolean,reducedMotion:boolean){
       if(disposed)return;
-      uniforms.time.value=time;
+      uniforms.time.value=time;uniforms.wind.value=reducedMotion?0:profile.wind;
       nextCenter.set(player.x,heightAt(player.x,player.z),player.z).lerp(camera.position,.45);
       nextCenter.y=Math.max(heightAt(player.x,player.z),camera.position.y-36);
       uniforms.center.value.copy(nextCenter);

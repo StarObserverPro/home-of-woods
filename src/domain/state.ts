@@ -78,8 +78,9 @@ export function createState(trees:Tree[]=makeTrees()): GameState {
 }
 
 /** Only the actual new-game entry grants starter clothes; generic states and legacy saves stay unchanged. */
-export function createStarterState(trees:Tree[]=makeTrees()):GameState {
+export function createStarterState(trees:Tree[]=makeTrees(), weatherSeed:number=WORLD_SEED):GameState {
   const state=createState(trees);
+  state.weather=createWeather(0,weatherSeed);
   state.inventory={...state.inventory,instances:starterWardrobeItems()};
   return state;
 }

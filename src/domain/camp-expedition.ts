@@ -1,7 +1,7 @@
-import { CAMP_FOREST_TRAIL } from '../content/forest-expedition.ts';
+import { CAMP_FOREST_TRAIL, EXPEDITION_BY_ID } from '../content/forest-expedition.ts';
 import { EXPEDITION_RULES } from '../content/expedition-resources.ts';
 import type { Point } from '../content/world.ts';
-import { cachedExpeditionLayout, expeditionCanStand, expeditionSegmentWalkable } from '../world/forest-expedition.ts';
+import { lazyExpeditionLayouts, expeditionResourceId, expeditionCanStand, expeditionSegmentWalkable } from '../world/forest-expedition.ts';
 import { createForestExpedition, exportForestExpedition, pendingTimberIn, restoreForestExpedition } from './forest-expedition.ts';
 import type { ExpeditionContext, ForestExpeditionState } from './forest-expedition.ts';
 import { isRecord, validateInventory } from './inventory.ts';
@@ -13,11 +13,17 @@ import { isCarried, transportLocation } from './transport-location.ts';
 export type CampExpedition = Omit<ForestExpeditionState, 'inventory'> & { active: boolean; localStacks: InventoryStack[] };
 type CampWorld = Pick<GameState, 'expedition' | 'inventory'>;
 
+function catalogEntry(id: keyof typeof EXPEDITION_BY_ID) {
+  const {spawn,supply,resourceAnchors} = EXPEDITION_BY_ID[id];
+  return {id,spawn,supply,resourceSites:resourceAnchors.map(({key,role,x,z}) => ({id:expeditionResourceId(id,key),role,x,z}))};
+}
+const catalog = {upper:catalogEntry('upper'),mixed:catalogEntry('mixed'),lower:catalogEntry('lower')};
+
 export function campExpeditionContext(inventory: InventoryState): ExpeditionContext {
-  const maps = {upper: cachedExpeditionLayout('upper'), mixed: cachedExpeditionLayout('mixed'), lower: cachedExpeditionLayout('lower')};
+  const maps = lazyExpeditionLayouts();
   const outside = inventory.stacks.filter(stack => !isCarried(stack) && !!stack.expeditionHarvest);
   return {
-    maps,
+    maps, catalog,
     canStand: (id, point) => expeditionCanStand(maps[id], point.x, point.z),
     canInteract: (id, from, to) => expeditionSegmentWalkable(maps[id], from, to, .24),
     campPendingTimber: id => pendingTimberIn(outside, id),
@@ -57,7 +63,7 @@ export function openCampExpedition(world: CampWorld, context = campExpeditionCon
   const trip = world.expedition;
   if (!trip) return createForestExpedition(context,{inventory:travelingInventory(world.inventory,[])});
   const {localStacks, active, ...journey} = trip;
-  const {x,z} = context.maps[journey.activeMapId].spawn;
+  const {x,z} = (context.catalog ?? context.maps)[journey.activeMapId].spawn;
   return {...journey, player: active ? journey.player : {x,z}, inventory: travelingInventory(world.inventory,localStacks)};
 }
 
