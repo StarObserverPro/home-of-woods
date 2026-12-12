@@ -17,7 +17,7 @@ import { OVERLOOK } from '../../src/content/camera.ts';
 import { calendarAt } from '../../src/domain/local-clock.ts';
 import { navigationOpticsProjection } from '../../src/scene/overlook-optics-rules.ts';
 import { replayAffixCondition, type AffixSpeed } from './affix-events.ts';
-import { createAffixPresentation, type AffixLight, type AffixQuality, type AffixRecipe, type AffixView, type TintTarget } from './affix-presentation.ts';
+import { createAffixPresentation, type AffixLight, type AffixQuality, type AffixRecipe, type AffixView, type TintTarget } from '../../src/scene/affix-presentation.ts';
 import { createAffixScenery } from './affix-scenery.ts';
 import { dyes, slotIds, styleIds, type CameraAngle, type Outfit, type Pose, type Slot, type Style } from './catalog.ts';
 import { createFittingRig } from './stage-rig.ts';

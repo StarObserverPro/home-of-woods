@@ -1,3 +1,4 @@
+import {createApparelEffects} from './apparel-effects.ts';
 import {travelAccess} from '../world/regions.ts';
 import {travelHeightAt} from '../world/traversal.ts';
 import * as THREE from 'three';
@@ -44,7 +45,7 @@ import type {CampGatherWork} from './camp-gather-work.ts';
 import {createCampLogCarry} from './camp-log-carry.ts';
 import type {CampLogGroundPose} from './camp-log-carry.ts';
 
-export type CharacterInspection = 'horizontal'|'vertical'|'wardrobe'|null;
+export type CharacterInspection = 'horizontal'|'vertical'|'wardrobe'|'fitting'|null;
 type Mode='idle'|'walk'|'run'|'gather'|'horizontal'|'vertical';
 export type CharacterImpact={treeId:string;point:THREE.Vector3};
 
@@ -84,6 +85,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const playerLiveliness=createCharacterLiveliness(body,{id:'player',frame:player});
   const visitorLiveliness=createCharacterLiveliness(npc,{id:CAMP_VISITOR.id,frame:visitor});
   const localFeet=localPlayer&&createFootContactAnchors(localPlayer.root,{idPrefix:'player',toePrefix:'ball'});
+  const apparel=localPlayer?.wardrobe&&localFeet?createApparelEffects(r,player,localPlayer.root,localFeet.update,localPlayer.wardrobe):null;
   actions.idle.play();mixer.update(0);
   const actionFeet=createFootContactAnchors(procedural.body,{idPrefix:'player:action'});
   const standardClothes=createCharacterWardrobe(r,body,models,localPlayer?.travelPackMount);
@@ -104,6 +106,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   // Seating clearance is a presentation rule: the equipped pack is stowed
   // while sitting/rising, without changing inventory or the selected wardrobe.
   function setPackStowed(value:boolean){
+    localPlayer?.wardrobe?.stow(value);
     standardClothes.setBackpackStowed(value);actionClothes.setBackpackStowed(value);
     clothing.setBackpackStowed(value);actionClothing.setBackpackStowed(value);
   }
@@ -242,8 +245,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       const vx=CAMP_VISITOR.x+MERCHANT_SCENE.entryOffset.x*(1-eased),vz=CAMP_VISITOR.z+MERCHANT_SCENE.entryOffset.z*(1-eased);
       visitor.position.set(vx,heightAt(vx,vz),vz);
     }
-    inspectionProps.visible=inspection!==null&&inspection!=='wardrobe';
-    if(inspection==='wardrobe'){
+    inspectionProps.visible=inspection!==null&&inspection!=='wardrobe'&&inspection!=='fitting';
+    if(inspection==='wardrobe'||inspection==='fitting'){
       cutKey='';stop=null;grip=null;lastContact=Infinity;tool.visible=false;
       setMode('idle');actions.idle.time=0;mixer.update(0);
     }else if(inspection){
@@ -423,7 +426,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     const special=action||seated||sweeping||tool.visible;
     const idle=!special&&mode==='idle';
     if(!localPlayer){
-      if(!special&&inspection!=='wardrobe'&&strideSample.groundAt&&(mode==='idle'||mode==='walk'||mode==='run')){
+      if(!special&&inspection!=='wardrobe'&&inspection!=='fitting'&&strideSample.groundAt&&(mode==='idle'||mode==='walk'||mode==='run')){
         const lift=rangerStoppedAt===null?0:1-ramp(ambientTime,rangerStoppedAt,rangerStoppedAt+rangerStopSeconds);
         rangerFooting?.place(strideSample.groundAt,mode==='idle'?lift:1);
       }
@@ -432,7 +435,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       return;
     }
     const stride:StrideSample|undefined=!special&&(mode==='idle'||mode==='walk'||mode==='run')?{...strideSample,mode}:undefined;
-    if(stride&&inspection==='wardrobe'){stride.seconds=0;stride.reset=true;stride.groundAt=undefined;}
+    if(stride&&(inspection==='wardrobe'||inspection==='fitting')){stride.seconds=0;stride.reset=true;stride.groundAt=undefined;}
     const footing:ActionFooting|undefined=special&&strideSample.groundAt?{
       kind:seated?'seated':climbLift!==null?'climb':tool.visible?'cut':sweeping?'sweep':groundCrouch?'crouch':'ground',
       groundAt:strideSample.groundAt,lift:climbLift??0,step:workStep,
@@ -464,7 +467,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     }else presentAt(ambientTime,reducedMotion,holding);
   }
   return {
-    player,visitor,update,present,campLog,logGroundActive:()=>logGroundReach!==undefined,
+    player,visitor,update,present,campLog,apparel,logGroundActive:()=>logGroundReach!==undefined,
     walkSpeed:localPlayer?.walkSpeed??MOVEMENT.speed,runSpeed:localPlayer?.runSpeed??MOVEMENT.speed*MOVEMENT.runMultiplier,
     sampleIdle(seconds:number){
       if(disposed||inspection!=='wardrobe'||!Number.isFinite(seconds)||seconds<0||seconds>60)
@@ -507,7 +510,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       ...(player.visible?(localFeet?localFeet.update():procedural.root.visible?actionFeet.update():body.visible?walkingFeet.update():[]):[]),
       ...(visitor.visible?visitorFeet.update():[]),
     ],
-    stats:()=>({model:localPlayer?'J01 林工':'KayKit R3',mode,inspection,reviewSeconds,localPlayer:localPlayer?.stats()??null,gatherContact:campGather.stats(),logCarry:campLog.stats(),liveliness:{player:localPlayer?.stats().liveliness??playerLiveliness.stats(),visitor:visitorLiveliness.stats()},footAnchors:{walking:walkingFeet.stats(),action:actionFeet.stats(),visitor:visitorFeet.stats(),local:localFeet?.stats()??null},wardrobe:{standard:standardClothes.stats(),action:actionClothes.stats()},stopFound:stop?.found??null,stopFraction:stop?.fraction??null,contactClearance:Number.isFinite(lastContact)?lastContact:null,grip,planMs,disposed}),
+    stats:()=>({apparel:apparel?.stats()??[],model:localPlayer?'J01 林工':'KayKit R3',mode,inspection,reviewSeconds,localPlayer:localPlayer?.stats()??null,gatherContact:campGather.stats(),logCarry:campLog.stats(),liveliness:{player:localPlayer?.stats().liveliness??playerLiveliness.stats(),visitor:visitorLiveliness.stats()},footAnchors:{walking:walkingFeet.stats(),action:actionFeet.stats(),visitor:visitorFeet.stats(),local:localFeet?.stats()??null},wardrobe:{standard:standardClothes.stats(),action:actionClothes.stats()},stopFound:stop?.found??null,stopFraction:stop?.fraction??null,contactClearance:Number.isFinite(lastContact)?lastContact:null,grip,planMs,disposed}),
     dispose(){
       if(disposed)return;disposed=true;
       playerLiveliness.dispose();visitorLiveliness.dispose();
@@ -515,6 +518,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       standardClothes.dispose();actionClothes.dispose();
       clothing.dispose();actionClothing.dispose();
       procedural.dispose();
+      apparel?.root.removeFromParent();
       localPlayer?.dispose();
       player.removeFromParent();visitor.removeFromParent();player.clear();visitor.clear();byId.clear();
       // Shared geometry, textures/materials and each cloned skeleton belong to Resources.

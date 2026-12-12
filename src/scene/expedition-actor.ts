@@ -1,3 +1,4 @@
+import {KIT_MODEL,KIT_URL} from '../content/garments.ts';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {applyCharacterSurfaces} from './character-surfaces.ts';
@@ -46,16 +47,16 @@ export async function createExpeditionActor(owner:Resources,appearance?:Expediti
   const loader = new GLTFLoader();
   const get=(url:string)=>loader.loadAsync(url).then(asset=>ownModel(owner,asset));
   const local=loadLocalCharacter(loader,LOCAL_PLAYER.model).then(asset=>asset&&ownModel(owner,asset));
-  const [player,motions,mushrooms,branches,j01,fieldPack,fieldScarf]=await Promise.all([
+  const [player,motions,mushrooms,branches,j01,fieldPack,fieldScarf,kit]=await Promise.all([
     get('/assets/characters/player.glb'),get('/assets/characters/motions.glb'),
     get('/assets/gathering/mushrooms.glb'),get('/assets/gathering/branches.glb'),local,
-    get('/assets/characters/field-pack.glb'),get('/assets/characters/field-scarf.glb'),
+    get('/assets/characters/field-pack.glb'),get('/assets/characters/field-scarf.glb'),get(KIT_URL),
   ]);
   if (owner.disposed) throw new Error('林地已关闭');
-  return buildExpeditionActor(owner,{player,motions,mushrooms,branches,j01,fieldPack,fieldScarf},appearance);
+  return buildExpeditionActor(owner,{player,motions,mushrooms,branches,j01,fieldPack,fieldScarf,kit},appearance);
 }
 
-export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions:GLTF;mushrooms:GLTF;branches:GLTF;j01:GLTF|null;fieldPack:GLTF;fieldScarf:GLTF},
+export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions:GLTF;mushrooms:GLTF;branches:GLTF;j01:GLTF|null;fieldPack:GLTF;fieldScarf:GLTF;kit?:GLTF},
     appearance?:ExpeditionAppearance){
   applyCharacterSurfaces(owner,assets.player.scene,'kaykit');
   if(assets.j01)applyCharacterSurfaces(owner,assets.j01.scene,'j01');
@@ -64,7 +65,7 @@ export function buildExpeditionActor(owner:Resources,assets:{player:GLTF;motions
   const body = assets.player.scene; root.add(body);
   const asset=assets.j01;
   const configured=asset?.scene.userData.j01Gait?createJ01Player(owner,{
-    templates:new Map([[LOCAL_PLAYER.model,asset.scene]]),animations:new Map([[LOCAL_PLAYER.model,asset.animations]]),
+    templates:new Map<string,THREE.Group>([[LOCAL_PLAYER.model,asset.scene],...(assets.kit?[[KIT_MODEL,assets.kit.scene] as const]:[])]),animations:new Map([[LOCAL_PLAYER.model,asset.animations]]),
     clone:()=>asset.scene,
   },root,[body]):null;
   const local=configured?.walkSpeed&&configured?.runSpeed?configured:null;

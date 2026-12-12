@@ -401,6 +401,7 @@ async function buildScene(
   let readingMode=false,mealFraming=false;
   let lastState:GameState|null=null;
   scene.add(player,characters.visitor);
+  if(characters.apparel)scene.add(characters.apparel.root);
   const merchantWagon=createMerchantWagon(r,models.clone('merchant-wagon'));scene.add(merchantWagon.group);
   const wildlife=createWildlifePresentation(r,models);scene.add(wildlife.group);
   const workshop=createWorkshopPresentation(r,models);scene.add(workshop.group);workshop.hits.register(characters.visitor,CAMP_VISITOR.id);workshop.hits.register(merchantWagon.group,CAMP_VISITOR.id);
@@ -408,6 +409,7 @@ async function buildScene(
   const woodcraft=createWoodcraftPresentation(r);scene.add(woodcraft.group);
   let woodDropMode=false;
   let placementMode=false;
+  let fitting:{side:'front'|'side'|'back'|'detail';x:number;y:number}|null=null;
   let inspectionCamera:{yaw:number;elevation:number;zoom:number;target:THREE.Vector3}|null=null;
   const forestry=createForestryPresentation({models,resources:r,forestGroup:forest.group,trees,selections:forest.selections,
     bindTreeSurface(root){weather.bind(root,'tree');outdoorShadows.bindTree(root);localOcclusion.bind(root);atmosphere.bind(root);cameraTreeReveal.bind(root);},
@@ -920,6 +922,7 @@ async function buildScene(
     enterTent(pose:TentPlayer,state:GameState){
       if(!tentRoom)return;
       tentRoom.bindActor(player);
+      characters.apparel?.suspend();
       tentRoom.scene.add(player);
       characters.resetLocomotion();tentPlayer=pose;
       overlook.setBorrower('tent');cameraOwner='tent';followTargetPending=false;
@@ -952,6 +955,7 @@ async function buildScene(
     enterCabin(pose:CabinPlayer,state:GameState){
       if(!cabinRoom)return;
       cabinRoom.bindActor(player);
+      characters.apparel?.suspend();
       cabinRoom.scene.add(player);
       characters.resetLocomotion();
       cabinPlayer=pose;
@@ -1037,11 +1041,20 @@ async function buildScene(
     cancelMeal(){if(!mealFraming)return;life.cancelMeal();mealFraming=false;if(!readingMode){readingFocus=null;characters.setReading(false);view.inspectScene(null);}},
     ringHousingBell(id:string){housing.ring(id);},
     setRarityVfxMode(mode:RarityVfxMode){workshop.setRarityVfxMode(mode);housing.setRarityVfxMode(mode);broom.setRarityVfxMode(mode);life.setRarityVfxMode(mode);},
-    setWhimsyMode(mode:WhimsyMode){broom.setWhimsyMode(mode);life.setWhimsyMode(mode);},
+    setWhimsyMode(mode:WhimsyMode){broom.setWhimsyMode(mode);life.setWhimsyMode(mode);characters.apparel?.setDisplay(mode);},
     setReducedMotion(value: boolean) {
       reducedMotion = value;
     },
     setWardrobe(patch:Partial<WardrobeLook>){characters.setWardrobe(patch);},
+    fitWardrobe(side:'front'|'side'|'back'|'detail'|null,x:number,y:number){
+      if(!side&&!fitting)return;
+      fitting=side?{side,x,y}:null;
+      view.inspectCharacter(side?'fitting':null);
+      if(side){
+        yaw=player.rotation.y+({front:-.30,side:-1.53,back:Math.PI-.28,detail:-.24})[side];
+        elevation=.12;zoom=1;
+      }
+    },
     inspectCharacter(value:CharacterInspection){
       if(value&&!inspectionCamera){inspectionCamera={yaw,elevation,zoom,target:target.clone()};yaw=player.rotation.y-(value==='wardrobe'?.34:.6);elevation=value==='wardrobe'?.16:.24;zoom=1;}
       if(!value&&inspectionCamera){({yaw,elevation,zoom}=inspectionCamera);target.copy(inspectionCamera.target);inspectionCamera=null;}
@@ -1210,8 +1223,10 @@ async function buildScene(
       // the previous owner's contraction fraction to that eye a second time.
       if(cameraChanged)cameraClearance.reset();
       const actionDistance=guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
-      const shotDistance=wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
-      if(inspecting)desired.set(x,y+1.25,z);
+      const fittingPanel=inspection==='fitting'?fitting:null;
+      const detail=fittingPanel?.side==='detail';
+      const shotDistance=fittingPanel?(detail?2.6:4.55):wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
+      if(inspecting)desired.set(x,y+(detail?1.59:1.25),z);
       else navigationTarget(cameraPlan.current,desired);
       if(focusHousing){
         const focusHeight=focusDoor?heightAt(CABIN.x,CABIN.z)+CABIN_EXTERIOR.threshold.y*CABIN_EXTERIOR.scale+1.6:focusTent?heightAt(TENT.x,TENT.z)+2.3:
@@ -1249,7 +1264,13 @@ async function buildScene(
       camera.zoom = THREE.MathUtils.lerp(zoom,1,blend) * (mobile ? scenePreset?.8:THREE.MathUtils.lerp(1.45,.9,blend) : 1);
       if(focusHousing)camera.zoom=1;
       if(focusPlacement)camera.zoom=1.05;
-      if((readingMode||mealFraming)&&camera.aspect>=1&&host.clientWidth<1000){camera.setViewOffset(host.clientWidth,host.clientHeight,host.clientWidth*.24,0,host.clientWidth,host.clientHeight);}
+      if(fittingPanel){
+        const w=host.clientWidth,h=host.clientHeight;
+        const below=fittingPanel.x<w*.16;
+        const available=below?Math.max(.20,fittingPanel.y/h):Math.min(1,fittingPanel.x/h*2);
+        camera.zoom=available;
+        camera.setViewOffset(w,h,below?0:(w-fittingPanel.x)*.5,below?(h-fittingPanel.y)*.5:0,w,h);
+      }else if((readingMode||mealFraming)&&camera.aspect>=1&&host.clientWidth<1000){camera.setViewOffset(host.clientWidth,host.clientHeight,host.clientWidth*.24,0,host.clientWidth,host.clientHeight);}
       else if((guidedCraft||sweeping)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
       // Reading stays above its bottom sheet; target cards occupy the top, so
       // their subjects move down. Positive view offsets move the image up.
@@ -1260,12 +1281,14 @@ async function buildScene(
       if(cameraOwner==='navigation')applyNavigationOptics(camera,cameraPlan.current,mobile);
       cameraHandoff.apply(camera,target,presentationDt);
       if(!scenePreset&&!inspecting)cameraClearance.update(camera,target,presentationDt,cut);
-      cameraTreeReveal.update(revealCenter.set(x,y+1.2,z),!scenePreset&&!inspecting);
+      cameraTreeReveal.update(revealCenter.set(x,y+1.2,z),!scenePreset&&(!inspecting||!!fittingPanel));
       camera.updateProjectionMatrix();
       updateEnvironmentAudio(state,camera);
       environment.update(ambientTime,dt,camera.position,reducedMotion);
       frameAudit?.mark('cameraAndEnvironment');
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+      characters.apparel?.update(state,dt,appearance.fire,weather.profile.rain,reducedMotion,
+        2*camera.position.distanceTo(player.position)*Math.tan(camera.fov*Math.PI/360)/(Math.max(1,host.clientHeight)*camera.zoom),inspecting);
       frameAudit?.mark('matrixWorld');
       river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera,viewport());
       const selected = state.selected

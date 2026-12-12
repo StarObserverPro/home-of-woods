@@ -3,7 +3,7 @@ import type {WhimsyMode} from '../content/whimsy-display.ts';
 import './rarity-vfx-controls.css';
 
 const choices:readonly {id:WhimsyMode;label:string;detail:string}[]=[
-  {id:'full',label:'完整',detail:'器具的短表演与局部动作'},
+  {id:'full',label:'完整',detail:'衣物特效与器具的短表演'},
   {id:'simple',label:'轻量',detail:'只保留较小的奇趣动作'},
   {id:'off',label:'关闭',detail:'停用额外表演，普通使用照常进行'},
 ];

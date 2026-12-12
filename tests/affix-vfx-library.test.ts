@@ -59,7 +59,9 @@ test('simple and ornate particle shapes, whole-character staging, and triggers r
     assert.ok(pattern.maxParticles<=12&&pattern.maxParticles>=8);
   }
   assert.deepEqual(AFFIX_TRIGGER_LIBRARY.filter(t=>t.readiness==='future-feature').map(t=>t.id),
-    ['weather.rain-stops','weather.fog-enters']);
+    ['weather.fog-enters']);
+  for(const id of ['weather.rain-stops','place.campfire','place.riverside'])
+    assert.equal(AFFIX_TRIGGER_LIBRARY.find(t=>t.id===id)?.readiness,'source-present');
   assert.deepEqual(AFFIX_TRIGGER_LIBRARY.filter(t=>t.family==='time').map(t=>t.source),
     ['calendar','calendar','calendar','calendar','calendar','calendar']);
 });

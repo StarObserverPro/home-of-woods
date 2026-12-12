@@ -1,3 +1,5 @@
+import {createNativeFabric} from './native-fabric.ts';
+import {dyeOf,dyes} from '../content/garments.ts';
 import * as THREE from 'three';
 import {STARTER_WEAR} from '../content/wardrobe.ts';
 import type {InventoryState} from '../domain/inventory.ts';
@@ -8,7 +10,7 @@ import type {WardrobeLook} from '../content/wardrobe-preview.ts';
 import type {CharacterSurfaceKind} from '../content/character-surfaces.ts';
 import {characterMaterial,prepareCharacterSurfaceGeometry} from './character-surfaces.ts';
 
-type AccessoryMounts={pack:THREE.Object3D;scarf:THREE.Object3D;setGloves:(visible:boolean)=>void};
+type AccessoryMounts={pack:THREE.Object3D;scarf:THREE.Object3D;setGloves:(visible:boolean,dye?:string)=>void};
 
 /** Lightweight starter accessories with the same inventory rules on both character rigs.
  * Shared geometries and materials remain owned by Resources.
@@ -45,23 +47,29 @@ export function createWardrobeVisual(resources:Resources,body:THREE.Object3D,mod
   const neck=mounts?at('chest',mounts.scarf):back;
   neck.add(scarf);appearance.set('player:neck',scarf);
 
+  const nativeFabric=mounts?createNativeFabric(resources,new Map([[backpack.name,[backpack]],[scarf.name,[scarf]]])):null;
   // Starter visuals are keyed by the equipped item definition, not by the occupied slot alone.
   let previous:string|null=null,disposed=false,backWorn=false,backStowed=false;
   function update(inventory:Pick<InventoryState,'instances'>,replaceStarterPack=false,top:WardrobeLook['top']='original'){
     if(disposed)return;
+    nativeFabric?.(inventory.instances);
     const worn=new Map<string,string>();
+    let gloveDye='';
     for(const item of inventory.instances??[]){
-      if(item.location.kind==='mounted'&&item.location.hostId==='player')worn.set(item.location.slotId,item.definitionId);
+      if(item.location.kind==='mounted'&&item.location.hostId==='player'){
+        worn.set(item.location.slotId,item.definitionId);
+        if(item.location.slotId==='player:hands')gloveDye=dyes[dyeOf(item)].hex;
+      }
     }
     if(replaceStarterPack)worn.delete('player:back');
-    const signature=top+'|'+[...worn.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([slot,id])=>slot+':'+id).join('|');
+    const signature=top+'|'+gloveDye+'|'+[...worn.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([slot,id])=>slot+':'+id).join('|');
     if(signature===previous)return;previous=signature;
     setFieldPackLayer(resources,backpack,top);
     setFieldScarfLayer(resources,scarf,top);
     for(const item of STARTER_WEAR){
       const visible=worn.get(item.slotId)===item.definitionId;
       if(item.slotId==='player:hands'){
-        mounts?.setGloves(visible);
+        mounts?.setGloves(visible,gloveDye);
         for(const glove of gloves)glove.visible=visible;
       }else {
         const model=appearance.get(item.slotId);

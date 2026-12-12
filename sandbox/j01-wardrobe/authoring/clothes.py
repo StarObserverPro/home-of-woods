@@ -157,10 +157,13 @@ def pocket_chain(mesh,surface,metal):
     for i in range(17):
         t=i/16
         y=.003+.057*t
-        z=.586+.025*t-.022*sin(pi*t)
-        point,weight=surface.project(1,y,z,.006)
+        z=.597+.004*t-.020*sin(pi*t)
+        point,weight=surface.project(1,y,z,.007)
         path.append((point,weight))
-    mesh.tube(path,metal,.00155,6)
+    mesh.tube(path,metal,.0014,6)
+    for j in range(1,16,2):
+        p,w=path[j]
+        mesh.ellipsoid(p,(.0017,.0022,.0023),w,metal,7,4)
     p,w=path[0]
     mesh.stud(p,w,metal,.0038,.0019)
 
@@ -193,7 +196,7 @@ def make_tops(donor, cloth, add):
             base.donor(fit,body)
             collar(base,fit,edge,body)
             base.patch(oval_outline(0,.723,.012,.057,.004),1,fit,edge,.0035)
-            button_row(base,fit,[.76,.733,.705,.68],horn,.008,.004)
+            button_row(base,fit,[.708,.682],horn,.008,.004)
             pocket(base,fit,.056,.661,.022,.022,body,edge,horn,True)
             pocket(tier,fit,-.056,.656,.023,.021,edge,edge,horn,True)
             for sign in (-1,1):

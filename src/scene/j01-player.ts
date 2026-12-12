@@ -1,3 +1,6 @@
+import {createNativeFabric} from './native-fabric.ts';
+import {KIT_MODEL,fieldShirt} from '../content/garments.ts';
+import {createFieldWardrobe} from './field-wardrobe.ts';
 import * as THREE from 'three';
 import {LOCAL_PLAYER} from '../content/characters.ts';
 import type {WardrobeLook} from '../content/wardrobe-preview.ts';
@@ -44,15 +47,19 @@ function accessoryMount(bone:THREE.Bone,center:THREE.Vector3,orientation:THREE.Q
 }
 
 function fitWorkGloves(resources:Resources,skin:THREE.Object3D){
-  const layers:Array<{attribute:THREE.BufferAttribute;bare:Float32Array;worn:Float32Array}>=[];
+  const layers:Array<{attribute:THREE.BufferAttribute;bare:Float32Array;worn:Float32Array;mask:Float32Array}>=[];
   const fabric=new THREE.Color('#a59069');
   skin.traverse(mesh=>{
     if(!(mesh instanceof THREE.SkinnedMesh))return;
     const source=mesh.geometry.getAttribute('color');
     const joints=mesh.geometry.getAttribute('skinIndex'),weights=mesh.geometry.getAttribute('skinWeight');
-    if(!source||source.itemSize<3||!joints||!weights)return;
+    if(!source||source.itemSize<3||!joints||!weights){
+      // The per-actor collar/hand masks need their own geometry even on a
+      // stripped proof rig without vertex colours.
+      mesh.geometry=resources.own(mesh.geometry.clone());return;
+    }
     const handJoints=mesh.skeleton.bones.map(bone=>/^(hand|(?:thumb|index|middle|ring|pinky)_\d+)_[lr]$/.test(bone.name));
-    const bare=new Float32Array(source.count*source.itemSize),worn=new Float32Array(bare.length);
+    const bare=new Float32Array(source.count*source.itemSize),worn=new Float32Array(bare.length),mask=new Float32Array(source.count);
     for(let vertex=0;vertex<source.count;vertex++){
       let handWeight=0;
       for(let channel=0;channel<joints.itemSize;channel++){
@@ -60,6 +67,7 @@ function fitWorkGloves(resources:Resources,skin:THREE.Object3D){
       }
       // Keep fingertip deformation and the existing skin normals at the wrist edge.
       const coverage=THREE.MathUtils.smoothstep(handWeight,.25,.75);
+      mask[vertex]=coverage;
       const offset=vertex*source.itemSize;
       for(let channel=0;channel<source.itemSize;channel++)bare[offset+channel]=source.getComponent(vertex,channel);
       worn[offset]=bare[offset]*THREE.MathUtils.lerp(1,fabric.r,coverage);
@@ -70,14 +78,19 @@ function fitWorkGloves(resources:Resources,skin:THREE.Object3D){
     const attribute=new THREE.BufferAttribute(bare.slice(),source.itemSize);
     mesh.geometry=resources.own(mesh.geometry.clone());
     mesh.geometry.setAttribute('color',attribute);
-    layers.push({attribute,bare,worn});
+    layers.push({attribute,bare,worn,mask});
   });
-  let equipped=false;
-  return (visible:boolean)=>{
-    if(visible===equipped)return;
-    equipped=visible;
-    for(const {attribute,bare,worn} of layers){
+  let equipped=false,dye='';
+  return (visible:boolean,color='')=>{
+    if(visible===equipped&&dye===color)return;
+    equipped=visible;dye=color;
+    const tint=new THREE.Color(color||'#a59069');
+    for(const {attribute,bare,worn,mask} of layers){
       attribute.copyArray(visible?worn:bare);
+      if(visible&&color)for(let i=0;i<mask.length;i++){
+        const o=i*attribute.itemSize,t=mask[i];
+        if(t>0)attribute.setXYZ(i,bare[o]*(1-t+t*tint.r),bare[o+1]*(1-t+t*tint.g),bare[o+2]*(1-t+t*tint.b));
+      }
       attribute.needsUpdate=true;
     }
   };
@@ -135,6 +148,9 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     return null;
   }
   const skinRepair=repairJ01Skin(resources,actor);
+  const nativeFabric=createNativeFabric(resources,parts);
+  const kit=models.templates.get(KIT_MODEL);
+  const wardrobe=kit&&face instanceof THREE.SkinnedMesh?createFieldWardrobe(resources,actor,kit,face):null;
   const hipBone=pelvis;
   // Cache the actual hip surface once; clothing selection still controls which
   // samples are visible. A bone pivot is not the seated contact of the worker.
@@ -256,18 +272,23 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   function clothes(inventory:Pick<InventoryState,'instances'>,look:WardrobeLook,inspection:boolean){
     const worn=inventory.instances??[];
     const equipped=(id:string)=>worn.some(item=>item.location.kind==='mounted'&&item.location.hostId==='player'&&item.location.slotId===id);
+    nativeFabric(inventory.instances,inspection);
+    const custom=wardrobe?.apply(inventory,inspection);
     const showTop=inspection||equipped('player:top');
     const showLegs=inspection||equipped('player:legs');
     wearingTop=showTop;wearingLegs=showLegs;
-    shirt=look.top==='field-shirt'?'shirt-canvas':'shirt-indigo';
+    shirt=custom?.has('top')?'kit-'+custom.get('top')!.style:
+      look.top==='field-shirt'||(!inspection&&worn.some(i=>i.definitionId===fieldShirt.definitionId&&i.location.kind==='mounted'&&i.location.hostId==='player'&&i.location.slotId==='player:top'))?'shirt-canvas':'shirt-indigo';
     show('shirt-indigo',showTop&&shirt==='shirt-indigo');
     show('shirt-canvas',showTop&&shirt==='shirt-canvas');
-    show('trousers',showLegs);
+    show('trousers',showLegs&&!custom?.has('legs'));
+    show('boots',!custom?.has('feet'));
     show('under-top',!showTop);
     show('under-legs',!showLegs);
     const hat=parts.has('beret')&&(look.headwear!=='none'||(!inspection&&equipped('player:head')));
-    wearingHat=hat;
-    show('beret',hat);show('hair-tucked',hat);show('hair',!hat);
+    const fittedHat=custom?.has('head')??false;
+    wearingHat=hat||fittedHat;
+    show('beret',hat&&!fittedHat);show('hair-tucked',hat&&!fittedHat);show('hair',!wearingHat);
   }
 
   const lateralAxis=new THREE.Vector3(),lateralOrigin=new THREE.Vector3(),bend=new THREE.Quaternion();
@@ -510,11 +531,11 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     previousKind='';transition=null;nativePose=null;availableHands={l:0,r:0};
     root.rotation.set(0,-Math.PI/2,0);
   }
-  return {root,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,upperBody:upperBody?.stats()??null,hands:handPose?.stats()??null,freeHands:{...availableHands},shirt,wearingTop,wearingLegs,wearingHat,gripGap,seatContact:seatContactStats(),liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
+  return {root,wardrobe,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({outfit:wardrobe?.stats(),nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,upperBody:upperBody?.stats()??null,hands:handPose?.stats()??null,freeHands:{...availableHands},shirt,wearingTop,wearingLegs,wearingHat,gripGap,seatContact:seatContactStats(),liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
     liveliness.dispose();
     handPose?.reset();
     upperBody?.reset();
-    skinRepair.dispose();
+    wardrobe?.dispose();skinRepair.dispose();
     mixer.stopAllAction();mixer.uncacheRoot(actor);root.removeFromParent();
   }};
 }

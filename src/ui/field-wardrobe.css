@@ -1,0 +1,34 @@
+@layer how-timber {
+  .game-shell[data-how-ui] .warehouse-dock:has(.field-wardrobe) { width:min(520px,56vw); }
+  .game-shell[data-how-ui] .warehouse-dock:has(.field-wardrobe) > .wood-tabs button { padding-inline:4px; }
+  .game-shell[data-how-ui] .field-wardrobe {display:grid;gap:var(--how-gap);}
+  .game-shell[data-how-ui] .field-wardrobe > div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--how-gap);}
+  .game-shell[data-how-ui] .field-wardrobe button {display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;gap:4px;padding:4px;line-height:20px;letter-spacing:0;}
+  .game-shell[data-how-ui] .field-wardrobe .wardrobe-three {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .game-shell[data-how-ui] .field-wardrobe .wardrobe-two {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .game-shell[data-how-ui] .field-wardrobe .wardrobe-swatches {grid-template-columns:repeat(6,minmax(0,1fr));}
+  .game-shell[data-how-ui] .field-wardrobe .garment-name {display:flex;flex-wrap:wrap;align-items:center;min-height:28px;}
+  .game-shell[data-how-ui] .field-wardrobe .garment-name span:last-child {margin-inline-start:auto;}
+  .game-shell[data-how-ui] .field-wardrobe p {margin:0;}
+  .game-shell[data-how-ui] .field-wardrobe .wardrobe-return {display:none;}
+  .garment-swatch {width:28px;height:24px;border-radius:4px;}
+  .garment-tier {width:8px;height:8px;flex:none;border-radius:50%;}
+  @media(max-width:800px){
+    .game-shell[data-how-ui] .warehouse-dock:has(.field-wardrobe) > .wood-tabs {grid-template-columns:repeat(3,minmax(0,1fr));}
+  }
+  @media(max-width:700px) and (orientation:portrait) {
+    .game-shell[data-how-ui] .warehouse-dock:has(.field-wardrobe) {width:100%;align-self:end;max-height:58dvh;}
+    .game-shell[data-how-ui] .warehouse-dock:has(.field-wardrobe) > :is(.wood-heading,.wood-tabs) {display:none;}
+    .game-shell[data-how-ui] .field-wardrobe .wardrobe-view {grid-template-columns:repeat(6,minmax(0,1fr));}
+    .game-shell[data-how-ui] .field-wardrobe .wardrobe-return {display:flex;}
+  }
+  @media(max-width:400px) {
+    .game-shell[data-how-ui] .field-wardrobe {--how-gap:4px;}
+    .game-shell[data-how-ui] .field-wardrobe button {font-size:14px;}
+  }
+  @media(max-width:343px) {
+    .game-shell[data-how-ui] .warehouse-dock:has(.field-wardrobe) {padding-inline:8px;}
+    .game-shell[data-how-ui] .field-wardrobe .wardrobe-swatches {grid-template-columns:repeat(4,minmax(0,1fr));}
+    .game-shell[data-how-ui] .field-wardrobe button {font-size:13px;}
+  }
+}

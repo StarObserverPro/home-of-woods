@@ -50,6 +50,8 @@
 
 光照/阴影共享规则见 [SHADOW_RULES](SHADOW_RULES.md)：生成和调度共用，室外环境、人物、室内按类别配置；场景与资源所有权独立。正式外出林地已从主游戏小径接入并消费共享室外规则；旧沙盒的历史状态、木作入场快照和室内专题边界以该文档为准。
 
+[日常衣柜](scopes/field-wardrobe.md) 的试穿借用原相机，按面板实测边界调整可用画面。衣片共用 J01 骨架和帐篷的未染色纤维高度场。染料随人物实例隔离，织纹贴图按场景所有者与布种共享。营地室外使用人物已更新的骨骼和鞋底位置播放短效果，独立于物品稀有度表面光。室内沿用换装状态，暂不触发室外效果。
+
 天气与湿度已获准回接。domain/weather 消费唯一游戏时间，runtime 在正常推进、睡觉和恢复后结算。scene/weather-presentation 复用原相机、Resources 和渲染循环，降水位置与密度阈值采用独立稳定随机数，强度在完整空间范围内增减粒子。四处水坑、地表洇湿、覆雪、屋顶遮蔽与局部镜头雨滴由原场景更新；储木架新增遮雨棚，立柱几何与导航碰撞共用配置。天气与湿度继续由原世界存档写入者保存。实际结果见 [天气回接记录](scopes/running-selection-weather.md)。
 
 跑动由 app/runtime 的会话输入决定，domain/movement 封顶点地寻路最后一步。当前玩家按实际位移采样正式 J01 匹配动作包的走、跑动作与步频，来源及绑定合同见 [当前人物合同](scopes/online-worker-integration.md#current-player-contract)；2026-11-06 的 Walking_A / Running_A 属于当时 KayKit 接入记录。跑动输入在菜单、暂停、失焦及隐藏时复位。道具拖动由原 Pointer Events 钩子发送原实例身份，scene 普通拾取与拖动物品拾取共用遮挡命中，app/item-transfers 松手复核后调用原摆放／收回事务。天气与湿度有独立沙盒入口和存储，当前主体入口见 [本轮记录](scopes/running-selection-weather.md)。
