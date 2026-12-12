@@ -944,7 +944,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         </div>
       )}
       {diagnostic && (
-        <details className="diagnostics">
+        <details className="diagnostics" hidden={mapOpen}>
           <summary>运行检查</summary>
           <button id="toggle-ambient-occlusion" aria-pressed={(snapshot.stats.occlusion as {enabled?:boolean}|undefined)?.enabled??true} onClick={()=>runtime.current?.setAmbientOcclusion(!((snapshot.stats.occlusion as {enabled?:boolean}|undefined)?.enabled??true))}>局部遮蔽 / 林间衰减：{(snapshot.stats.occlusion as {enabled?:boolean}|undefined)?.enabled===false?'关':'开'}</button>
           <SceneInspector key={mountVersion} runtime={()=>runtime.current} active={typeof snapshot.stats.scenePreset==='string'} audits={audit}/>

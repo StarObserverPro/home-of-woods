@@ -1,6 +1,7 @@
 // Exercise the real main runtime in CI. Evidence belongs in a temporary directory.
 import {selectScenicRoute} from './scenic-route.mjs';
 import assert from 'node:assert/strict';
+import {assertForestSubmission} from './forest-submission.mjs';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
@@ -43,7 +44,7 @@ function checkScene(s, label) {
   assert.equal(s.contextLost, false, `${label}: WebGL context remains live`);
   assert.ok(Number.isFinite(s.drawCalls) && s.drawCalls > 0, `${label}: draws were submitted`);
   assert.ok(Number.isFinite(s.triangles) && s.triangles > 0, `${label}: scene geometry was rendered`);
-  assert.ok(s.streaming.detailTrees > 0 && s.streaming.sceneryInstances > 0, `${label}: both forest representations are present`);
+  assertForestSubmission(s, label);
   assert.equal(s.characters?.disposed, false, `${label}: the actual character asset is mounted`);
   assert.ok(s.frameWork.lastSteps <= 12, `${label}: per-frame work respects the step cap`);
   assert.equal(s.frameWork.lastBudgetMs, flow.viewport.width < 600 ? 1.5 : 3);
