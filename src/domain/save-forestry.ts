@@ -1,6 +1,6 @@
 import {validateWood} from './inventory.ts';
 import {canFellTree, initialTreeLife, volumePoints} from './forestry.ts';
-import {FORESTRY} from '../content/forestry.ts';
+import {FORESTRY,FORESTRY_TIMING} from '../content/forestry.ts';
 import type { ForestryState } from './forestry.ts';
 import type { SaveContext } from './save-context.ts';
 import { actionSequence, fields, finite, id, integer, object, point, requireValue, timestamp, uniqueStrings } from './save-validation.ts';
@@ -55,7 +55,7 @@ export function validateSavedForestry(raw: unknown, context: SaveContext, time: 
   if (f.active === null) requireValue(working.length === 0 && reserved === 0, 'forestry', '悬空动作或预留');
   else {
     const a = object(f.active, 'forestry.active');
-    fields(a, ['id', 'treeId', 'individualId', 'year', 'cost', 'yield', 'reward', 'startedAt', 'committedAt', 'phase', ...(Object.hasOwn(a,'side')?['side']:[])], 'forestry.active');
+    fields(a, ['id', 'treeId', 'individualId', 'year', 'cost', 'yield', 'reward', 'startedAt', 'committedAt', 'phase', ...(Object.hasOwn(a,'guidance')?['guidance']:[]), ...(Object.hasOwn(a,'side')?['side']:[])], 'forestry.active');
     if(Object.hasOwn(a,'side')) requireValue(a.side===1||a.side===-1,'forestry.active.side','绕树方向无效');
     const treeId = id(a.treeId, 'forestry.active.treeId'), life = object(slots[treeId], 'forestry.active.tree');
     const tree=context.trees.get(treeId);
@@ -64,6 +64,14 @@ export function validateSavedForestry(raw: unknown, context: SaveContext, time: 
     requireValue(a.id === `chop-${String(a.id).split('-')[1]}-${String(a.individualId)}` && a.year === year, 'forestry.active', '动作个体或年度冲突');
     const cost = integer(a.cost, 'forestry.active.cost', 1); requireValue(integer(a.yield, 'forestry.active.yield', 1) === cost && cost===volumePoints(tree), 'forestry.active', '当前规则的产出与体量冲突');
     timestamp(a.startedAt, 'forestry.active.startedAt', time); requireValue(a.startedAt !== null, 'forestry.active', '缺少开始时间');
+    if(Object.hasOwn(a,'guidance')){
+      const elapsed=time-(a.startedAt as number);
+      const {notch,saw}=FORESTRY_TIMING;
+      const valid=a.guidance==='notch'?elapsed<=notch.start+1e-7:
+        a.guidance==='saw'?elapsed+1e-7>=notch.start&&elapsed<=saw.start+1e-7:
+        a.guidance==='done'&&elapsed+1e-7>=saw.start;
+      requireValue(valid&&!!a.side&&(a.phase==='chopping'||a.guidance==='done'),'forestry.active.guidance','工具确认与作业进度不符');
+    }
     const reward = object(a.reward, 'forestry.active.reward'); fields(reward, ['itemId', 'qualityId', ...(Object.hasOwn(reward,'wood')?['wood']:[])], 'forestry.active.reward');
     if(Object.hasOwn(reward,'wood'))validateWood(reward.wood);
     id(reward.itemId, 'forestry.active.reward.itemId'); id(reward.qualityId, 'forestry.active.reward.qualityId');

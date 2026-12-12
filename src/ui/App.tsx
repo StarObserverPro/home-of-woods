@@ -23,7 +23,7 @@ import type {WhimsyMode} from '../content/whimsy-display.ts';
 import type {RarityVfxMode} from '../content/item-vfx.ts';
 import {SceneAction,onChoiceKey} from './SceneActions.tsx';
 import {TargetHeading,LogRack} from './CampTarget.tsx';
-import {ForestryProgress,HaulProgress,TreeWork} from './WoodHaul.tsx';
+import {FellingCue,ForestryProgress,HaulProgress,TreeWork} from './WoodHaul.tsx';
 import {CampGuide,Routes} from './CampGuide.tsx';
 import {itemRarity} from '../domain/item-properties.ts';
 import {woodcraftDetails,WoodcraftControls,WoodDropControls} from './Woodcraft.tsx';
@@ -384,6 +384,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   const forest = snapshot.forestry;
   const treeAction = forest.selectedTree;
   const activeAction = forest.active;
+  const showFelling=!!activeAction&&!targetMenuOpen&&!mapOpen&&!help&&!warehouseOpen&&!readerOpen;
   const gatherTarget = snapshot.gathering.selectedTarget;
   const gatherAction = snapshot.gathering.action;
   const selectedOwnedItem=snapshot.workshop.items.find(item=>item.instanceId===snapshot.selected);
@@ -422,7 +423,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
                     : treeAction?.status === "sapling"
                       ? "新树正在这片林地里生长，先让它慢慢长大。"
                       : treeAction?.plan
-                        ? "选好倒向，走近后点「砍树」。林工会先用斧头开口，再换手锯，收锯后退到脚印处。等树倒稳，就开始去枝、截段和分堆。"
+                        ? "选好倒向，走近后点「砍树」。林工看过树冠，树干上会出现亮点。点一次落斧，等他绕到背面再点一次下锯。他会退开，等树倒稳再去枝、截段、分堆。"
                         : selectedTree.kind === "pine"
                           ? "针叶枝冠随树形舒展，在山坡上为新家挡风。"
                           : "枝叶在春光里铺展开。沿小路走近，看看它粗壮的树干。",
@@ -493,7 +494,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     :snapshot.food.cookingMethod==='pot'?'汤锅还在煮饭，做好这一锅后再更换配件。':'';
   return (
     <>
-    <main inert={!!forestTrip || (!!entry && !ready)} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-reduced-motion={reduced||undefined} data-ui-grid-root="viewport" className={`game-shell${resting?' trail-resting menu-is-open':''}${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected&&targetMenuOpen)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
+    <main inert={!!forestTrip || (!!entry && !ready)} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-felling={showFelling||undefined} data-reduced-motion={reduced||undefined} data-ui-grid-root="viewport" className={`game-shell${resting?' trail-resting menu-is-open':''}${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected&&targetMenuOpen)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
       swallowedPointer.current=false;
       if(resting&&!snapshot.paused)return;
       const target=event.target;
@@ -508,7 +509,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
       const boundary=readerOpen?'.forest-reader':warehouseOpen?'.warehouse-dialog':snapshot.paused?'.pause-dialog':null;
       const clock=document.querySelector<HTMLDetailsElement>('.clock-menu[open]');
       const weather=document.querySelector<HTMLDetailsElement>('.weather-menu[open]');
-      const outside=snapshot.paused?true:boundary?!target.closest(boundary):!target.closest('.active-work,.target-card,.route-sheet,.help-sheet,.camera-tools,.clock-menu,.weather-controls');
+      const outside=snapshot.paused?true:boundary?!target.closest(boundary):!target.closest('.active-work,.felling-cue,.target-card,.route-sheet,.help-sheet,.camera-tools,.clock-menu,.weather-controls');
       if(!outside||!(boundary||mapOpen||help||cameraOpen||selected&&targetMenuOpen||clock||weather))return;
       if(snapshot.paused){const box=pauseDialog.current?.getBoundingClientRect();if(box&&event.clientX>=box.left&&event.clientX<=box.right&&event.clientY>=box.top&&event.clientY<=box.bottom)return;}
       event.preventDefault();event.stopPropagation();swallowedPointer.current=true;
@@ -520,6 +521,8 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     >
       <div className="scene-host" ref={host} />
       <div className="vignette" aria-hidden="true" />
+      {showFelling&&activeAction.prompt&&ready&&!snapshot.paused&&runtime.current&&
+        <FellingCue key={activeAction.prompt} prompt={activeAction.prompt} runtime={runtime.current}/>}
       <header className="topbar">
         <section className="brand" aria-label="当前位置">
           <GameIcon name="forest-leaf" size={25}/>
@@ -668,7 +671,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           <span>路线</span>
         </button>
         <button disabled={roomCrossing} aria-label={warehouseOpen?'收起物品面板':'打开仓库'} aria-pressed={warehouseOpen} onClick={()=>warehouseOpen?closeWarehouse():setWarehouseOpen(true)}><Icon name="warehouse"/><span>物品</span></button></>}
-        <button ref={cameraToggle} disabled={roomCrossing} aria-label="镜头" aria-expanded={cameraOpen} className={cameraOpen?'active':''} onClick={()=>{closeWarehouse();setMapOpen(false);setHelp(false);setCameraOpen(v=>!v);}}><Icon name="camera"/><span>镜头</span></button>
+        <button ref={cameraToggle} disabled={roomCrossing} aria-label="镜头" aria-expanded={cameraOpen} className={cameraOpen?'camera-toggle active':'camera-toggle'} onClick={()=>{closeWarehouse();setMapOpen(false);setHelp(false);setCameraOpen(v=>!v);}}><Icon name="camera"/><span>镜头</span></button>
         {!indoors&&<button
           disabled={roomCrossing}
           className={help ? "active" : ""}
@@ -723,8 +726,8 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
       {showRackShortcut&&<SceneAction icon="log-rack" className="haul-home" onClick={()=>runtime.current?.approachTarget(CAMP_PROPS.logs.id)}>
         去原木架
       </SceneAction>}
-      {activeAction&&!mapOpen&&!help&&!warehouseOpen&&!readerOpen&&
-        <ForestryProgress active={activeAction} onStop={()=>runtime.current?.cancelChop()}/>}
+      {showFelling&&<ForestryProgress active={activeAction} onStop={()=>runtime.current?.cancelChop()}
+        onConfirm={cut=>runtime.current?.confirmFelling(cut)}/>}
       {snapshot.carrying.haul&&!warehouseOpen&&!readerOpen&&!mapOpen&&!help&&
         <HaulProgress view={snapshot.carrying} onStop={()=>runtime.current?.stopHaul()}/>}
       </div>

@@ -1,6 +1,7 @@
 /** A single world-clock score for the worker, tools, tree, camera and UI.
  * Seconds are game time. Repeated beats count complete axe or push/pull cycles. */
 export const FELLING_STEPS = [
+  ['survey', 3.4, 1, '抬头看树'],
   ['approach', 1.9, 1, '绕到树前'],
   ['notch', 4.4, 4, '开倒口'],
   ['circle', 2, 1, '绕到树后'],

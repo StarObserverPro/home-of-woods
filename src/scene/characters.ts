@@ -19,7 +19,9 @@ import {applySeatedLegPose,SEATED_SKIN_CLEARANCE} from './seated-pose.ts';
 import type {SeatContact} from './seated-pose.ts';
 import {calendarAt} from '../domain/local-clock.ts';
 import {FORESTRY_TIMING} from '../content/forestry.ts';
-import {workPath,workPose} from './forestry-trim.ts';
+import {forestryPrompt} from '../domain/forestry.ts';
+import {surveyLift,workPath,workPose} from './forestry-trim.ts';
+import {fellingReach} from '../world/felling-sweep.ts';
 import {createForestrySaw,createGatheringLine} from './forestry-handwork.ts';
 import {WORKBENCH} from '../content/workshop.ts';
 import {findUpgradeProfile} from '../content/upgrades.ts';
@@ -39,7 +41,7 @@ import type {FreeHands} from './j01-hands.ts';
 import {createRangerFooting} from './ranger-footing.ts';
 import type {StrideSample} from './j01-stride.ts';
 import type {ActionFooting} from './j01-action-feet.ts';
-import {createCharacterLiveliness} from './character-liveliness.ts';
+import {createCharacterLiveliness,type CharacterFocus} from './character-liveliness.ts';
 import {isCarried} from '../domain/transport-location.ts';
 import { createFootContactAnchors } from './lighting/foot-contact-anchors.ts';
 import { axeHeadSamples, geometryContactTarget, contactClearance, findAxeStop, nearestAxeContact, stoppedStrokeFraction } from './axe-contact.ts';
@@ -160,7 +162,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const block=new THREE.Mesh(r.geometry('character-inspect-block',()=>new THREE.CylinderGeometry(.14,.16,.37,10)),r.material('#c8a774',.9));
   block.position.set(0,.54,.85);block.castShadow=true;inspectionProps.add(block);
   function setMode(next:Mode,stopTime?:number){
-    if(mode===next)return;
+    if(mode===next&&(!strideSample.reset||rangerStoppedAt===null))return;
     const action=actions[next];
     if(rangerFooting&&stopTime!==undefined&&next==='idle'&&(mode==='walk'||mode==='run')){
       const previous=actions[mode];
@@ -176,7 +178,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     mixer.update(rangerStoppedAt===null?0:strideSample.seconds);
     if(rangerStoppedAt!==null&&ambientTime>=rangerStoppedAt+rangerStopSeconds)rangerStoppedAt=null;
   }
-  let cutHeight:number|null=null,workSeconds:number|undefined;
+  let cutHeight:number|null=null,workSeconds:number|undefined,focus:CharacterFocus|undefined;
   const chest=body.getObjectByName('chest')!,chestOrigin=chest.position.clone(),chestRest=chest.quaternion.clone();
   let chestAdjusted=false;
   function restoreChest(){
@@ -261,7 +263,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     playerTalking=state.npcs?.['ridge-neighbour']?.visit.active?.phase==='talking';
     handInventory=state.inventory;
     logHandsBlocked=!!state.forestry.active||state.gathering.action?.phase==='performing'||state.workshop.job?.phase==='working'||state.ritual?.phase==='performing';
-    impact=null;body.visible=true;cutHeight=null;workSeconds=undefined;restoreChest();procedural.root.visible=false;
+    impact=null;body.visible=true;cutHeight=null;workSeconds=undefined;focus=undefined;restoreChest();procedural.root.visible=false;
   }
   function update(state:GameState,reducedMotion=false,ambientTime=state.time,logGround:CampLogGroundPose|null=null){
     if(disposed)return;
@@ -310,13 +312,26 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       }
       cut(inspection,target,CHARACTER.strikePhase,'inspection-'+inspection,reducedMotion);
     }else if(job&&felling?.path){
-      const work=workPose(felling.path,state.time-job.startedAt,state.player.facing);
+      const prompt=forestryPrompt(state);
+      const elapsed=prompt?FORESTRY_TIMING[prompt].start:state.time-job.startedAt;
+      const work=workPose(felling.path,elapsed,state.player.facing);
+      const stance=prompt?'wait':work.stance;
       player.position.set(work.x,travelHeightAt(work.x,work.z,access),work.z);
       player.rotation.y=work.facing;
-      if(work.stance==='notch'||work.stance==='limb'||work.stance==='saw'||work.stance==='buck')
-        workSeconds=work.progress*FORESTRY_TIMING[work.stance].seconds;
-      if(work.stance==='notch'||work.stance==='limb'){
-        if(work.stance==='notch'){
+      if(stance==='notch'||stance==='limb'||stance==='saw'||stance==='buck')
+        workSeconds=work.progress*FORESTRY_TIMING[stance].seconds;
+      if(stance==='survey'){
+        const tree=byId.get(job.treeId)!;
+        focus={height:heightAt(tree.x,tree.z)+fellingReach(tree)*.85,distance:Math.hypot(tree.x-work.x,tree.z-work.z),
+          weight:surveyLift(work.progress),lean:true};
+      }else if(prompt||work.lookDown||stance==='notch'||stance==='saw'){
+        // The last step and the wait share one target. Release the gaze as
+        // the arms take over, including when resuming a paused cut from disk.
+        const weight=prompt?1:work.lookDown??1-ramp(workSeconds??0,0,.16);
+        if(weight>0)focus={height:work.blade.y,distance:Math.hypot(work.blade.x-work.x,work.blade.z-work.z),weight};
+      }
+      if(stance==='notch'||stance==='limb'){
+        if(stance==='notch'){
           const tree=byId.get(job.treeId)!;
           cutHeight=work.blade.y;
           cut('horizontal',models.trunkContact(tree,selections.get(tree.id)!),work.phase,job.id,reducedMotion,tree);
@@ -329,20 +344,27 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       }else{
         cutKey='';stop=null;lastContact=Infinity;grip=null;tool.visible=false;
         strideSample.distance=Math.abs(work.walked-felling.walked);
-        if(work.moving&&!reducedMotion){
+        // Begin braking on the last step, while the approach clock is still
+        // running. A cue can pause indefinitely, even on a skipped frame.
+        // J01 takes about .35 s to plant both feet. KayKit crossfades in .18 s.
+        const stopAt=localPlayer ? .81 : .90;
+        const planting=work.lookDown!==undefined&&work.progress>=stopAt;
+        if(planting)strideSample.plant=ramp(work.progress,stopAt,.98);
+        if(prompt)strideSample.reset=true;
+        if(work.moving&&!planting&&!reducedMotion){
           // Keep watching the tree while backing out along the diagonal.
-          strideSample.backward=work.stance==='retreat';
+          strideSample.backward=stance==='retreat';
           movementTime+=(strideSample.backward?-1:1)*strideSample.distance*1.6/MOVEMENT.speed;
           setMode('walk');actions.walk.time=THREE.MathUtils.euclideanModulo(movementTime,sourceClips.walk.duration);
           localWalkTime=actions.walk.time;
         }else{
-          setMode('idle');actions.idle.time=.01;
+          setMode('idle',planting&&!reducedMotion?ambientTime:undefined);actions.idle.time=.01;
         }
         sampleBasePose(ambientTime);
-        if(work.stance==='saw'||work.stance==='buck'){
+        if(stance==='saw'||stance==='buck'){
           const point=saw.place(work,state.forestry.slots[job.treeId].fallDirection,reducedMotion);
           impact={treeId:job.treeId,point:point.clone()};
-        }else if(work.stance==='gather'){
+        }else if(stance==='gather'){
           const phase=reducedMotion?.5:work.phase;
           if(phase>.18&&phase<.91)gatheringLine.take(selections.get(job.treeId)?.userData.actionTree?.branchPile);
           procedural.update('pickup',phase*2.55);
@@ -493,7 +515,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
         const lift=rangerStoppedAt===null?0:1-ramp(ambientTime,rangerStoppedAt,rangerStoppedAt+rangerStopSeconds);
         rangerFooting?.place(strideSample.groundAt,mode==='idle'?lift:1);
       }
-      playerLiveliness.update(ambientTime,reducedMotion,idle,!playerHandsBusy&&!playerTalking);
+      playerLiveliness.update(ambientTime,reducedMotion,idle,!playerHandsBusy&&!playerTalking,focus);
       saw.present(strideSample.groundAt);gatheringLine.present();
       if(campWork)campGather.present(campWork.id,campWork.work,campWork.t,campWork.sample);
       return;
@@ -519,7 +541,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       if(weight>0||campLog.action())freeHands={l:1-weight,r:1-weight};
     }
     localPlayer.present(action?procedural.body:body,special?null:localWalkTime,idle,
-      ambientTime,reducedMotion,seated,special&&!saw.visible(),!playerHandsBusy&&!playerTalking,stride,footing,seatWeight,freeHands);
+      ambientTime,reducedMotion,seated,special&&!saw.visible(),!playerHandsBusy&&!playerTalking,stride,footing,seatWeight,freeHands,focus);
     // During the first few frames the palms are still reaching for the shaft.
     if(tool.visible&&workSeconds!==undefined&&workSeconds<.16&&(localPlayer.gripGap()??0)>.02)tool.visible=false;
     saw.present(strideSample.groundAt);gatheringLine.present();

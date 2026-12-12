@@ -10,7 +10,7 @@ import type { Models } from './models.ts';
 import type { Resources } from './resources.ts';
 import {J01_MOTION} from '../content/character-motion.ts';
 import { poseHandAt,poseLimbAt } from './seated-pose.ts';
-import {createCharacterLiveliness} from './character-liveliness.ts';
+import {createCharacterLiveliness,type CharacterFocus} from './character-liveliness.ts';
 import {createJ01Stride} from './j01-stride.ts';
 import type {StrideSample} from './j01-stride.ts';
 import {createJ01ActionFeet} from './j01-action-feet.ts';
@@ -434,7 +434,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   }
 
   function present(driver:THREE.Object3D,walkTime:number|null,idle:boolean,time:number,reducedMotion:boolean,
-      seated:boolean,pinHands:boolean,handsFree=true,sample?:StrideSample,footing?:ActionFooting,seatAmount=1,freeHands?:FreeHands){
+      seated:boolean,pinHands:boolean,handsFree=true,sample?:StrideSample,footing?:ActionFooting,seatAmount=1,freeHands?:FreeHands,focus?:CharacterFocus){
     liveliness.beforeAnimation();seatSampledVertices=seatVisibleVertices=0;seatContact=null;
     const native=!!(stride&&sample)||walkTime!==null||idle&&Number.isFinite(idleTime);
     const free=native&&!pinHands?1:0;
@@ -443,7 +443,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     // flourish) is gone, even if the character remains seated.
     const kind=native?'locomotion':footing?.seat?.rising?'rising':footing?.seat?.meal?'meal':footing?.kind??'action';
     const previousBlend=transition;
-    if(kind!==previousKind){
+    if(kind!==previousKind||sample?.reset){
       const immediate=footing?.inspection||sample?.reset;
       transition=previousKind&&!immediate&&!reducedMotion?{
         start:time,seconds:kind==='locomotion'?.32:kind==='cut'?.16:.25,root:root.quaternion.clone(),sampleRoot:new THREE.Quaternion(),applied:false,
@@ -525,7 +525,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     }
     const floor=footing?.groundAt??sample?.groundAt;
     if(floor&&(!sample||sample.mode!=='idle'||stride?.inMotion||stride?.onSlope||transition))actionFeet?.clearFloor(floor,seated?.03:.001);
-    liveliness.update(time,reducedMotion,idle&&!seated&&!pinHands,handsFree&&!pinHands);
+    liveliness.update(time,reducedMotion,idle&&!seated&&!pinHands,handsFree&&!pinHands,focus);
     root.updateWorldMatrix(true,true);
     if(seated&&footing?.seat){
       seatContact={visibleVertices:seatVisibleVertices,sampledVertices:seatSampledVertices,passes:2,amount:seatAmount};

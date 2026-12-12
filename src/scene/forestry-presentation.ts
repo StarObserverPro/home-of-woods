@@ -3,6 +3,7 @@ import {woodToneGeometry} from './wood-tones.ts';
 import {woodMaterial} from './wood-grain.ts';
 import {campRoundTimber} from './camp-timber.ts';
 import * as THREE from 'three';
+import {createFellingDetail} from './felling-detail.ts';
 import {createTree} from './actions/tree.js';
 import {CUT} from './actions/motion.js';
 import {axeProgress,cutState,sawDepth} from './forestry-cut.ts';
@@ -30,6 +31,11 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
   const sortingGroup=new THREE.Group();sortingGroup.name='forestry-ground-work';forestGroup.add(sortingGroup);
   const sorting=createSorting(r,sortingGroup);
   const dynamic=new Map<string,ReturnType<typeof createTree>>();
+  const retired=new Set<string>();
+  let detail:ReturnType<typeof createFellingDetail>|undefined,worked:ReturnType<typeof createTree>|undefined;
+  function releaseDetail(){
+    detail?.dispose();detail=undefined;worked=undefined;
+  }
   const treeById=new Map(trees.map(t=>[t.id,t])),stumps=new Map<string,THREE.Group>();
   const baseRotations=new Map<string,THREE.Quaternion>();
   selections.forEach((o,id)=>baseRotations.set(id,o.quaternion.clone()));
@@ -52,7 +58,9 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
   function update(state:GameState,reducedMotion=false){
     if(disposed)return;
     pickTargets.length=0;
-    for(const [id,parts] of dynamic)if(!selections.has(id)){parts.dispose();dynamic.delete(id);}
+    const current=state.forestry.active;
+    if(worked&&(!current||current.phase!=='chopping'||!selections.has(current.treeId)||dynamic.get(current.treeId)!==worked))releaseDetail();
+    for(const [id,parts] of dynamic)if(!selections.has(id)){parts.dispose();dynamic.delete(id);retired.delete(id);}
     for(const [id,stump] of stumps)if(!selections.has(id)){stump.removeFromParent();stumps.delete(id);}
 
     const action=state.forestry.active,lot=action?.phase==='sorting'?action:null;
@@ -77,6 +85,9 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
       const gather=state.gathering.action,climbing=gather?.phase==='performing'&&gather.motionTag==='gather.climb'&&gather.sourceId===`gather.${id}.branches`;
       if(tree.role==='managed' && usesActionTree(tree) && (climbing||status==='chopping'||status==='falling'||status==='stump')){
         let parts=dynamic.get(id);
+        if(parts&&retired.has(id)&&(status!=='stump'||resting)){
+          retired.delete(id);parts.dispose();dynamic.delete(id);parts=undefined;
+        }
         if(!parts){const yaw=Math.atan2(-life.fallDirection.z,life.fallDirection.x);const source=models.sourceForTree(tree).clone(true);source.rotation.y=tree.variant*Math.PI*2-yaw;parts=createTree(source,tree.kind);dynamic.set(id,parts);forestGroup.add(parts.root);object.userData.actionTree=parts;
           parts.root.name=id;parts.root.position.set(tree.x,ground,tree.z);parts.root.scale.setScalar(tree.scale);
           parts.root.rotation.y=yaw;
@@ -85,12 +96,21 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
             const wx=tree.x+tree.scale*(x*c+z*s),wz=tree.z+tree.scale*(-x*s+z*c);
             return (heightAt(wx,wz)-ground)/tree.scale;
           });
+          if(status==='chopping'||status==='falling'||resting)parts.beginCut();
           bindTreeSurface?.(parts.root);
+        }
+        if(status==='chopping'&&action?.treeId===id){
+          worked=parts;
+          detail??=createFellingDetail(tree,parts,r);
+          detail.update(elapsed,reducedMotion);
         }
         const clock=climbing?state.time-gather!.startedAt!:status==='chopping'?0:
           CUT.fallStart+(state.time-life.felledAt!)/FORESTRY.impactSeconds*(CUT.impact-CUT.fallStart);
         const cut=climbing?undefined:id===action?.treeId?work:complete;
         if(status!=='stump'||resting||parts.upper.visible)parts.update(clock,climbing?'climb':'fell',reducedMotion,false,cut);
+        if(status==='stump'&&!resting&&!retired.has(id)){
+          parts=parts.leaveStump();dynamic.set(id,parts);object.userData.actionTree=parts;retired.add(id);
+        }
         parts.upper.visible=status!=='stump'||resting;
         parts.branchPile=tree===site?bundle?.getObjectByName('sorting-branch'):undefined;
         if(resting&&parts.limbY===undefined&&elapsed>=FORESTRY_TIMING.limbWalk.start){
@@ -103,7 +123,7 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
         }
         object.visible=false;object.userData.forestrySelectable=false;parts.root.userData.forestryRole=status==='stump'?'stump':'tree';if(status!=='falling')pickTargets.push(parts.root);
         continue;
-      }else if(dynamic.has(id)){dynamic.get(id)!.dispose();dynamic.delete(id);delete object.userData.actionTree;}
+      }else if(dynamic.has(id)){dynamic.get(id)!.dispose();dynamic.delete(id);retired.delete(id);delete object.userData.actionTree;}
       if((status==='falling'||resting)&&life?.felledAt!==null&&life?.felledAt!==undefined){
         const p=THREE.MathUtils.clamp((state.time-life.felledAt)/FORESTRY.impactSeconds,0,1),dir=life.fallDirection;
         const length=fallingLength(tree);
@@ -167,10 +187,12 @@ export function createForestryPresentation({models,resources:r,forestGroup,trees
   }
   return{
     update,sortingGroup,
+    workRoots:()=>worked?[worked.root,chips]:[],
+    detailStats:()=>detail?.stats()??{draws:0,triangles:0,bytes:0},
     alignContact(impact:{treeId:string;point:THREE.Vector3}|null){if(impact&&chips.visible&&chipTree===impact.treeId)chips.position.copy(impact.point).sub(chipOrigin);},
     getPickTargets:()=>pickTargets,
     dispose(){
-      if(disposed)return;disposed=true;chips.removeFromParent();chips.dispose();
+      if(disposed)return;disposed=true;releaseDetail();retired.clear();chips.removeFromParent();chips.dispose();
       sorting.dispose();sortingGroup.removeFromParent();
       dynamic.forEach(o=>o.dispose());dynamic.clear();
       stumps.forEach(o=>o.removeFromParent());stumps.clear();pickTargets.length=0;baseRotations.clear();treeById.clear();

@@ -308,7 +308,7 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
     resetMotion,
     suspend(){active=false;lastAmount=0;lastWeights=actorLensWeights(0);lastChroma=lastAstig=0;resetMotion();},
     resize,
-    render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,frame:OverlookFrame){
+    render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,frame:OverlookFrame,drawCapture?:(output:THREE.WebGLRenderTarget)=>void){
       if(disposed)return;
       lastAmount=THREE.MathUtils.clamp(Number.isFinite(frame.amount)?frame.amount:0,0,1);
       lastFocus=overlookFocusBands(frame.focusDistance).focus;
@@ -363,7 +363,8 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
       renderer.getViewport(savedViewport);renderer.getScissor(savedScissor);
       try{
         renderer.autoClear=true;renderer.setScissorTest(false);
-        renderer.setRenderTarget(capture);renderer.render(scene,camera);
+        renderer.setRenderTarget(capture);
+        if(drawCapture&&capture)drawCapture(capture);else renderer.render(scene,camera);
         if(debugMode==='final'){
           triangle.material=gatherMaterial;renderer.setRenderTarget(blur);renderer.render(passScene,passCamera);
         }

@@ -18,6 +18,8 @@ export type StrideSample={
   mode:'idle'|'walk'|'run';
   distance:number;
   backward?:boolean;
+  /** Absolute progress of a scheduled final step, including the turn to face work. */
+  plant?:number;
   seconds:number;
   reset?:boolean;
   groundAt?:Terrain;
@@ -378,7 +380,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
       phase=sample.backward?THREE.MathUtils.euclideanModulo(phase-step,1):(phase+step)%1;
       if(seconds>0)speed=lerp(speed,Math.min(sample.distance/seconds,runSpeed),1-Math.exp(-14*seconds));
     }else if(settle){
-      settle.elapsed=Math.min(settle.duration,settle.elapsed+seconds);
+      settle.elapsed=sample.plant===undefined?Math.min(settle.duration,settle.elapsed+seconds):settle.duration*sample.plant;
       amount=settle.amount*(1-settle.elapsed/settle.duration);
       phase=(settle.phase+settle.advance*ease(settle.elapsed,0,settle.duration*.66))%1;
     }else{
@@ -387,7 +389,7 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
       phase=(phase>=.5?.5:0)+.13;
     }
     const delta=Math.atan2(Math.sin(facing-heading),Math.cos(facing-heading));
-    heading+=snap||Math.abs(delta)<.001?delta:delta*(1-Math.exp(-14*seconds));
+    heading+=snap||Math.abs(delta)<.001?delta:delta*Math.max(1-Math.exp(-14*seconds),ease(sample.plant??0,0,1));
     root.rotation.y=initialYaw+Math.atan2(Math.sin(heading-facing),Math.cos(heading-facing));
     const blend=ease(amount,0,1),runBlend=ease(runAmount,0,1);
     standAction.setEffectiveWeight(1-blend);

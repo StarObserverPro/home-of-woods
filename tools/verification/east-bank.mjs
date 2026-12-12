@@ -36,7 +36,7 @@ const stats = () => page.evaluate(() => {
 });
 const world = async () => (await stats()).worldState;
 const button = (owner, name) => owner.getByRole('button', {name, exact: true});
-const act = locator => current.mobile ? locator.tap() : locator.click();
+const act = (locator, options) => current.mobile ? locator.tap(options) : locator.click(options);
 async function bounded(promise, ms, label) {
   let timer;
   try { return await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(label)), ms); })]); }
@@ -61,7 +61,7 @@ async function entrySnapshot() {
       error: screen?.querySelector('.entry-error:not([hidden])')?.textContent, artwork: screen?.dataset.entryArtwork};
     const hooks = typeof window.__HOW_ADVANCE_SIMULATION__ === 'function' && !!window.__HOW_CAPTURE_HOLD__ && !!window.__HOW_RENDER_REVIEW__;
     const mainActive = !!main && !main.inert;
-    const playable = !entry.present && !resumeVisible && mainActive && hooks && state?.loop?.running &&
+    const playable = !entry.present && !resumeVisible && mainActive && hooks && state?.loop?.running && state.loop.mode === 'simulation' &&
       state.sceneSpace?.active === 'outdoor' && state.frameWork?.pending === 0 && state.drawCalls > 0;
     return {wallTime: new Date().toISOString(), entry, resumeVisible, mainActive, hooks, playable: !!playable,
       runtime: state?.loop ? {loop: state.loop, frameWork: state.frameWork, drawCalls: state.drawCalls, shaderErrors: state.shaderErrors,
@@ -87,7 +87,11 @@ async function awaitEntry(name) {
     // Restored saves are intentionally paused. Resume through their UI before waiting for the loop.
     if (!observation.entry.present && observation.resumeVisible && !resumed) {
       resumed = true; stageRecord.resumeClickedAt = elapsedMs;
-      await bounded(act(button(page, '回到山谷')), ENTRY_BUDGET.resumeMs, 'Normal resume UI did not complete'); continue;
+      // A software-rendered first frame can delay the CDP reply even
+      // after the button has disappeared. The monitor checks the actual
+      // paused UI separately. Keep this action inside the entry deadline.
+      await act(button(page, '回到山谷'), {timeout: Math.min(ENTRY_BUDGET.stalledMs, ENTRY_BUDGET.totalMs - elapsedMs)});
+      continue;
     }
     if (observation.playable) {
       const state = await stats(); assertLiveScene(state, name);
@@ -278,6 +282,10 @@ async function waitForSaved(expected, treeId) {
 async function haul() {
   await fresh('felling'); const treeId = current.fixture.treeId;
   await stage('felling-ui'); await act(button(page, '砍树'));
+  for(const [prompt,label] of [['notch','落斧'],['saw','下锯']]){
+    await drive('felling-'+prompt, state => state.forestry.active?.prompt===prompt);
+    await act(button(page,label));
+  }
   const felled = await drive('felling-action', state => !state.worldState.forestry.active && state.worldState.forestry.slots[treeId]?.status === 'stump');
   const harvest = felled.worldState.inventory.stacks.filter(stack => stack.harvest?.treeId === treeId);
   assert.ok(harvest.length > 0 && harvest.every(stack => stack.harvest.regionId === 'east-woodland'));

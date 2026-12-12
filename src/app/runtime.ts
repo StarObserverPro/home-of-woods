@@ -73,8 +73,8 @@ import { TENT_ENTRY, TENT_PORTAL, TENT_ROOM } from '../content/tent-room.ts';
 import type { Point } from "../content/world.ts";
 import { createStarterState } from "../domain/state.ts";
 import type {GameState} from '../domain/state.ts';
-import {canFellTree,cancelChop,advanceForestry,forestrySnapshot,forestryColliders} from '../domain/forestry.ts';
-import {createFellingPlanner} from '../domain/felling-plan.ts';
+import {forestryPrompt,confirmFelling as confirmCut,type FellingPrompt,canFellTree,cancelChop,advanceForestry,forestrySnapshot,forestryColliders} from '../domain/forestry.ts';
+import {activeFallIsClear,createFellingPlanner} from '../domain/felling-plan.ts';
 import type {ForestrySnapshot} from '../domain/forestry.ts';
 import { findPath, planNavigation, move,canStand } from "../domain/navigation.ts";
 import {movementOffset,routeSteering,movementFacing} from '../domain/movement.ts';
@@ -84,7 +84,7 @@ import { atCabinEntrance, cabinActionPoint, cabinApproachRoute, makeCabinVisit, 
 import type { CabinAction, CabinVisit } from '../domain/cabin.ts';
 import { atTentEntrance, makeTentVisit, nearTentExit, setTentDestination, stepTentVisit, tentApproachRoute } from '../domain/tent.ts';
 import type { TentVisit } from '../domain/tent.ts';
-import { makeColliders, makeTrees } from "../world/layout.ts";
+import { makeColliders, makeTrees, type Tree } from "../world/layout.ts";
 import { heightAt, zoneName } from "../world/surface.ts";
 import { createScene } from "../scene/create-scene.ts";
 import type {EnvironmentAudioReviewOptions} from '../scene/environment-audio-field.ts';
@@ -237,6 +237,7 @@ export async function createRuntime(
   const trailLogs=trailRestColliders();
   const activeColliders=()=>[...((state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0?[{id:CAMP_PROPS.dryer.id,x:CAMP_PROPS.dryer.x,z:CAMP_PROPS.dryer.z,radius:.95}]:[]),{id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2},...forestryColliders(colliders,treeById,state.forestry,state.time),...workstationColliders(),...furnitureColliders(state),...seatingColliders(),...trailLogs];
   const fellingPlanner=createFellingPlanner(state,trees,activeColliders);
+  const checkActiveSite=(tree:Tree)=>activeFallIsClear(state,tree,activeColliders(),trees);
   const neighbour=createNpcSession(state,activeColliders,value=>{message=value;});
   const cabinSnapshot=()=>({inside:!!cabin,atDoor:!indoors()&&atCabinEntrance(state.player),crossing:crossing?.space==='cabin',lampOn:view.cabinLampOn()});
   const tentSnapshot=()=>({inside:!!tent,atDoor:!indoors()&&atTentEntrance(state.player),crossing:crossing?.space==='tent',doorOpen:tentDoorOpen});
@@ -275,7 +276,7 @@ export async function createRuntime(
       navigationPreview=planNavigation(state.player,p,activeColliders(),travelAccess(state));
       view.setNavigationFeedback(navigationPreview,navigationNotice);publishSnapshot();return;
     }
-    if(settlingTree())return;
+    if(settlingTree()||forestryPrompt(state))return;
     const propSelection=inspectionOpen&&event.kind==='select'&&(Object.values(CAMP_PROPS).some(p=>p.id===event.id)||event.id===ALTAR_LAYOUT.oracle.id);
     if ((manualPause || inspectionOpen)&&!propSelection || interfaceOpen || contextLost || destroyed || crossing || inForest()) return;
     interruptTrip();
@@ -636,6 +637,18 @@ export async function createRuntime(
       }
       return;
     }
+    if(forestryPrompt(state)){
+      // No catch-up when the player reaches for a cue. A manual step can
+      // still abandon the job. Orbit/resize redraws never run the world.
+      if(keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||
+        keys.has('ArrowUp')||keys.has('ArrowDown')||keys.has('ArrowLeft')||keys.has('ArrowRight')||stick.x||stick.z){
+        message=cancelChop(state).message;
+        publishSnapshot();
+      }else{
+        if(view.fellingNeedsRedraw())view.render(state,0,dt,grantPreparation);
+        return;
+      }
+    }
     accumulator += dt;
     while (accumulator >= MOVEMENT.fixedStep) {
       // An open inventory freezes walking and the world clock, while nearby wood can settle.
@@ -739,7 +752,7 @@ export async function createRuntime(
       const workshopMessage=advanceWorkshop(state);if(workshopMessage)message=workshopMessage;
       const foodMessage=advanceFood(state);if(foodMessage)message=foodMessage;
       const ritualMessage=advanceRitual(state);if(ritualMessage)message=ritualMessage;
-      const forestryMessage=advanceForestry(state,treeById);if(forestryMessage)message=forestryMessage;
+      const forestryMessage=advanceForestry(state,treeById,checkActiveSite);if(forestryMessage)message=forestryMessage;
       synchronizeGatheringHosts(state, registry);
       if(trip){
         if(state.selected||indoors()||trail.locked()||placement||woodcraft.isDropping()||state.forestry.active||
@@ -767,6 +780,7 @@ export async function createRuntime(
         woodcraft.step(MOVEMENT.fixedStep);
       }
       accumulator -= MOVEMENT.fixedStep;
+      if(forestryPrompt(state)){accumulator=0;reportTime=.16;break;}
       if(captureAt!==null){
         const started=state.gathering.action?.phase==='performing'?state.gathering.action.startedAt:state.forestry.active?.startedAt??(state.ritual?.phase==='performing'?state.ritual.startedAt:null);
         if(started!==null && started!==undefined && state.time-started>=captureAt){captureAt=null;inspectionOpen=true;view.setEnvironmentAudioBlocked(true);loop.setPaused(true);accumulator=0;message='动作已停帧；结束动作检视后继续。';publishSnapshot();break;}
@@ -999,6 +1013,7 @@ export async function createRuntime(
   const lost = (e: Event) => {
     e.preventDefault();
     contextLost = true;
+    view.releaseFellingView();
     message = "图形上下文暂时中断，恢复后继续。";
     syncPause();
   };
@@ -1299,7 +1314,7 @@ export async function createRuntime(
         view.cancelBroom();
         resetMovementInput();
         const foodMessage=advanceFood(state);if(foodMessage)message+=' '+foodMessage;
-        const forestryMessage=advanceForestry(state,treeById);if(forestryMessage)message+=' '+forestryMessage;
+        const forestryMessage=advanceForestry(state,treeById,checkActiveSite);if(forestryMessage)message+=' '+forestryMessage;
         synchronizeGatheringHosts(state,registry);
         synchronizeWildlife();
         view.inspectScene(null);
@@ -1427,13 +1442,23 @@ export async function createRuntime(
       if(!tree||!fellingPlanner.confirm(tree,blockers)){
         message='先确认倒向和退路，走到标好的位置再动手。';publishSnapshot();return;
       }
-      const result=startPlayerChop(state,tree,blockers);
+      const result=startPlayerChop(state,tree,blockers,true);
       if(result.ok){
         resetMovementInput();
         if(state.clock.speed===0)state.clock={speed:1};
         view.setFellingPreview(undefined,null);
       }
       message=result.message;publishSnapshot();
+    },
+    confirmFelling(stage:FellingPrompt){
+      if(blocked()||forestryPrompt(state)!==stage)return;
+      const tree=treeById.get(state.forestry.active!.treeId);
+      if(!tree||!checkActiveSite(tree)){
+        message=cancelChop(state,'倒向或退路受阻，已停工并退还点数。').message;
+      }else if(confirmCut(state,stage)){
+        message=stage==='notch'?'落斧开口。':'沿锯口运锯。';
+      }
+      view.render(state,0);publishSnapshot();
     },
     cancelChop(){
       if(destroyed)return;const result=cancelChop(state);if(result.message)message=result.message;publishSnapshot();

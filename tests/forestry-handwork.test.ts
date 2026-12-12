@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {FORESTRY_TIMING as timing} from '../src/content/forestry.ts';
 import {CREEK_BRIDGE} from '../src/content/regions.ts';
 import {CHARACTER} from '../src/content/characters.ts';
-import {canFellTree,startChop,advanceForestry} from '../src/domain/forestry.ts';
+import {canFellTree,startChop,advanceForestry,forestryPrompt,confirmFelling} from '../src/domain/forestry.ts';
 import {createFellingPlanner} from '../src/domain/felling-plan.ts';
 import {createState} from '../src/domain/state.ts';
 import {createCharacters} from '../src/scene/characters.ts';
@@ -23,6 +23,85 @@ const sites=trees.filter(canFellTree).map(tree=>({
 }));
 
 for(const native of [true,false]){
+  test((native?'J01':'KayKit')+' follows the trunk with its head, then waits at both cuts with empty hands',async t=>{
+    const {resources,models}=native?await localCharacterModels():await characterModels();
+    const {tree,option}=sites.find(p=>p.tree.id==='camp-regeneration:camp-edge:8')!;
+    const forest=models.createForest([tree]);
+    const actor=createCharacters(resources,models,trees,forest.selections,()=>undefined);
+    const s=createState(trees);
+    Object.assign(s.player,option.stand);
+    assert.ok(startChop(s,tree,blockers,true).ok);
+    const job=s.forestry.active!,anchor={...s.player};
+    const body=native?actor.player.getObjectByName('J01 林工')!:actor.player.children[0];
+    const head=body.getObjectByName('head')!;
+    const feet:THREE.Bone[]=[];
+    body.traverse(node=>{if(node instanceof THREE.Bone&&/^foot[._]?[lr]$/.test(node.name))feet.push(node);});
+    assert.equal(feet.length,2);
+    const axe=actor.player.getObjectByName('forestry-hand-axe')!,saw=actor.player.getObjectByName('forestry-bow-saw')!;
+    const sample=(time:number,reduced=false)=>{
+      s.time=job.startedAt+time;advanceForestry(s,byId);
+      const snapshot=JSON.stringify(job);
+      actor.update(s,reduced);actor.present(s.time,reduced,false);
+      assert.equal(JSON.stringify(job),snapshot);assert.deepEqual(s.player,anchor);
+      return head.getWorldQuaternion(new THREE.Quaternion());
+    };
+    const empty=()=>{
+      assert.ok(!axe.visible&&!saw.visible);
+      assert.equal(actor.getImpact(),null);assert.equal(actor.stats().forestryWork,null);
+    };
+    const neutral=sample(0),start=at(actor.player);
+    const view=new THREE.Vector3(Math.sin(anchor.facing),0,Math.cos(anchor.facing)).applyQuaternion(neutral.clone().invert());
+    const angle=(progress:number,reduced=false)=>{
+      const orientation=sample(timing.survey.seconds*progress,reduced);
+      empty();assert.ok(at(actor.player).distanceTo(start)<1e-6);
+      return Math.asin(view.clone().applyQuaternion(orientation).y);
+    };
+    const rising=angle(.3),high=angle(.56);
+    assert.ok(rising>.2&&high>rising+.2&&high<1.05);
+    assert.ok(Math.abs(angle(.56)-high)<1e-5,'holding the frame cannot add another neck rotation');
+    actor.resetLocomotion();
+    assert.ok(Math.abs(angle(.56)-high)<1e-5,'the same lift survives a fresh pose');
+    assert.ok(Math.abs(angle(.56,true))<.02,'reduced motion keeps a level head');
+    assert.ok(angle(.85)<high-.2&&Math.abs(angle(.999))<.02);
+    sample(timing.approach.start+timing.approach.seconds*.55);empty();
+    assert.ok(at(actor.player).distanceTo(start)>.6);
+    for(const stage of ['notch','saw'] as const){
+      const {start}=timing[stage];
+      for(let i=18;i>0;i--)sample(start-i/30);
+      const lastStep=feet.map(at);
+      sample(start);empty();
+      assert.equal(forestryPrompt(s),stage);
+      const waiting=at(actor.player);
+      const planted=feet.map((foot,i)=>{
+        assert.ok(at(foot).distanceTo(lastStep[i])<.03,'brakes before the clock stops');
+        return {point:at(foot),rotation:foot.getWorldQuaternion(new THREE.Quaternion())};
+      });
+      const checkBoots=()=>{
+        const stride=actor.stats().localPlayer?.stride;
+        if(native){assert.equal(stride?.weight,0);assert.equal(stride?.settling,null);}
+        feet.forEach((foot,i)=>{
+          assert.ok(at(foot).distanceTo(planted[i].point)<1e-5,stage+' planted '+foot.name);
+          assert.ok(foot.getWorldQuaternion(new THREE.Quaternion()).angleTo(planted[i].rotation)<.001);
+        });
+      };
+      if(stage==='saw'){
+        // A slow frame can skip almost the entire walk around the tree.
+        actor.resetLocomotion();
+        sample(timing.notch.start+.4);sample(start-.04);sample(start);checkBoots();
+      }
+      actor.resetLocomotion();
+      sample(start+30);empty();checkBoots();
+      assert.ok(at(actor.player).distanceTo(waiting)<1e-6);
+      assert.ok(actor.stats().liveliness.player.headPitch>0,'looks down at the mark');
+      assert.ok(confirmFelling(s,stage));
+      sample(timing[stage].start+.4);
+      assert.equal(axe.visible,stage==='notch');assert.equal(saw.visible,stage==='saw');
+      assert.ok(at(actor.player).distanceTo(waiting)<1e-6);
+    }
+    t.diagnostic('Peak elevation '+THREE.MathUtils.radToDeg(high).toFixed(1)+' degrees');
+    actor.dispose();resources.dispose();
+  });
+
   test((native?'J01':'KayKit')+' grips the real bow on both flanks and clears the returning blade',async t=>{
     const {resources,models}=native?await localCharacterModels():await characterModels();
     const forest=models.createForest(sites.map(({tree})=>tree));
@@ -127,13 +206,13 @@ for(const native of [true,false]){
       Object.assign(s.player,proposal.stand);
       actor.resetLocomotion();actor.update(s,false,0);actor.present(0,false,false);
       assert.equal(startChop(s,tree,blockers).ok,true);
-      s.time=2.6;scene.update(s);actor.update(s,false,0);actor.present(0,false,false);
+      s.time=timing.notch.start+.7;scene.update(s);actor.update(s,false,0);actor.present(0,false,false);
       assert.ok(axe.visible&&actor.stats().stopFound);
       for(const side of ['l','r']){
         const hand=axe.worldToLocal(palm(side));
         assert.ok(Math.hypot(hand.x,hand.z)<.02&&hand.y>=-.02&&hand.y<=.56,side+' lost the axe after a skipped frame');
       }
-      s.time=10.41;scene.update(s);actor.update(s,false,0);actor.present(0,false,false);
+      s.time=timing.saw.start+2.11;scene.update(s);actor.update(s,false,0);actor.present(0,false,false);
       assert.ok(saw.visible&&at(handle).distanceTo(palm(actor.stats().forestryWork!.working))<.02);
     }
     t.diagnostic('Maximum palm gap '+maxGap+', minimum non-arm joint clearance '+clearance);

@@ -1,13 +1,26 @@
 import type {Point} from '../content/world.ts';
 import type {Tree,Collider} from '../world/layout.ts';
-import {fellingOptions,type FellingOption} from '../world/tree-felling-space.ts';
+import {onStem} from '../world/felling-footwork.ts';
+import {assessFellingSite,fellingOptions,fellingStandDistance,type FellingOption} from '../world/tree-felling-space.ts';
 import {travelAccess,regionOpen,regionAt} from '../world/regions.ts';
 import {pilesReachable} from './felling-products.ts';
-import {canFellTree,type ForestryHost,type FellingPreview} from './forestry.ts';
+import {canFellTree,treeScaleFactor,type ForestryHost,type FellingPreview} from './forestry.ts';
 import {findPath} from './navigation.ts';
 
 const samePoint=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)<1e-4;
 const sameLane=(a:FellingOption,b:FellingOption)=>samePoint(a.stand,b.stand)&&samePoint(a.retreat,b.retreat);
+
+/** A young low crown can obstruct a retreat even where an adult canopy
+ * clears it. Match both the rendered growth and the trunk colliders. */
+function standingTrees(host:ForestryHost,trees:readonly Tree[]){
+  const result:Tree[]=[];
+  for(const t of trees){
+    const life=host.forestry.slots[t.id];
+    if(life?.status==='stump')continue;
+    result.push(life?.status==='sapling'?{...t,scale:t.scale*treeScaleFactor(life,host.time)}:t);
+  }
+  return result;
+}
 
 /** Only offer a fall if the player can reach the wood after the tree comes down.
  * A saved stump can block the ground but no longer has a standing crown. */
@@ -15,13 +28,31 @@ function candidates(host:ForestryHost,tree:Tree,blockers:Collider[],trees:readon
   const access=travelAccess(host);
   if(!canFellTree(tree)||host.forestry.slots[tree.id]?.status!=='standing'||
     !regionOpen(tree.regionId??regionAt(tree.x,tree.z)??'home-woodland',access))return [];
-  const neighbours=trees.filter(t=>host.forestry.slots[t.id]?.status!=='stump');
+  const neighbours=standingTrees(host,trees);
   return fellingOptions(tree,blockers,access,neighbours);
 }
 export function availableFalls(host:ForestryHost,tree:Tree,blockers:Collider[],trees:readonly Tree[]){
   const access=travelAccess(host);
   return candidates(host,tree,blockers,trees)
     .filter(p=>pilesReachable(tree,p.stand,p.direction,blockers,access));
+}
+
+/** Recheck the saved direction and flank at the actual interaction anchor.
+ * The visible worker moves along a route relative to this stationary point.
+ * Never substitute a different side, even if the other retreat is now open. */
+export function activeFallIsClear(host:ForestryHost,tree:Tree,blockers:Collider[],trees:readonly Tree[]):boolean {
+  const active=host.forestry.active;
+  if (!canFellTree(tree) || active?.phase!=='chopping' || active.treeId!==tree.id ||
+      (active.side!==1 && active.side!==-1) || host.route.length || host.player.moving) return false;
+  const life=host.forestry.slots[tree.id], access=travelAccess(host);
+  if (life?.status!=='chopping' || life.slotId!==tree.id || life.actionId!==active.id ||
+      life.individualId!==active.individualId || !regionOpen(tree.regionId??regionAt(tree.x,tree.z)??'home-woodland',access)) return false;
+  const direction=life.fallDirection;
+  if (!(Math.abs(Math.hypot(direction.x,direction.z)-1)<1e-6) ||
+      !samePoint(host.player,onStem(tree,direction,-fellingStandDistance(tree)))) return false;
+  const neighbours=standingTrees(host,trees);
+  const assess=assessFellingSite(tree,blockers,access,neighbours);
+  return !!assess(direction,host.player,active.side) && pilesReachable(tree,host.player,direction,blockers,access);
 }
 
 /** Selection owns a temporary preview. The active tree owns the committed

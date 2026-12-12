@@ -91,7 +91,12 @@ test('streamed action trees bind weather and occlusion immediately, then release
     for(const item of instances)item.addEventListener('dispose',()=>released++);
     const materials=new Set<THREE.MeshStandardMaterial>();
     parts.root.traverse((object:THREE.Object3D)=>{if(object instanceof THREE.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material])if(material instanceof THREE.MeshStandardMaterial)materials.add(material);});
-    const mapped=[...materials].filter(material=>material.map);assert.ok(mapped.length>=2);
+    const mapped=[...materials].filter(material=>material.map);
+    assert.equal(mapped.length,1,'only the rooted bark surface borrows the shared maps after trimming');
+    assert.equal(materials.size,2,'the remaining stump uses bark and one vertex-coloured cut surface');
+    assert.ok(parts.root.getObjectByName('stump-end-grain'));
+    assert.equal(parts.root.getObjectByName('exposed-bole'),undefined);
+    assert.equal(parts.upper.children.length,0);assert.equal(parts.crown.children.length,0);
     let disposed=0;materials.forEach(material=>material.addEventListener('dispose',()=>disposed++));
     for(const material of materials){
       assert.ok(material.customProgramCacheKey().includes(':how-weather-r1:tree'));

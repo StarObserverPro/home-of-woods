@@ -1,8 +1,9 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import type {Runtime,Snapshot} from '../app/runtime.ts';
 import type {CarryingSnapshot} from '../domain/carrying.ts';
 import {GameIcon} from './GameIcon.tsx';
 import {SceneAction} from './SceneActions.tsx';
+import {TimberButton} from './timber/components.tsx';
 import './wood-haul.css';
 
 type Lot=CarryingSnapshot['lots'][number];
@@ -59,19 +60,62 @@ export function HaulProgress({view,onStop}:{view:CarryingSnapshot;onStop:()=>voi
   </aside>;
 }
 
-export function ForestryProgress({active,onStop}:{active:NonNullable<Snapshot['forestry']['active']>;onStop:()=>void}){
+type ForestAction=NonNullable<Snapshot['forestry']['active']>;
+type Cut=NonNullable<ForestAction['prompt']>;
+const cuts={notch:'落斧',saw:'下锯'} as const;
+
+function BowSawIcon(){
+  return <svg aria-hidden="true" width="28" height="28" viewBox="0 0 36 36">
+    <g transform="rotate(-22 18 18)" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 24V15Q4 9 11 9H24Q30 9 31 15L32 24" stroke="#9f492c" strokeWidth="4" fill="none"/>
+      <path d="M3 19V15Q3 8 11 8H24Q30 8 31 14" stroke="#edab64" strokeWidth="1.6" fill="none"/>
+      <path d="M3 15V22" stroke="#89532e" strokeWidth="5"/>
+      <path d="M2 15V21" stroke="#dda167" strokeWidth="1.5"/>
+      <path d="M4 23H32V27l-2 -2-2 2-2-2-2 2-2-2-2 2-2-2-2 2-2-2-2 2-2-2-2 2-2-2-2 2Z" fill="#e7e6d6"/>
+      <circle cx="4" cy="23" r="1.7" fill="#f3c384"/><circle cx="32" cy="23" r="1.7" fill="#f3c384"/>
+    </g>
+  </svg>;
+}
+
+/** The scene projects the current cut. Each prompt owns one discrete input, never a repeat timer. */
+export function FellingCue({prompt,runtime}:{prompt:Cut;runtime:Pick<Runtime,'confirmFelling'>}){
+  useEffect(()=>{
+    const key=(event:KeyboardEvent)=>{
+      if(event.code!=='KeyE'||event.defaultPrevented||event.isComposing||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||
+        event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable],dialog'))return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(!event.repeat)runtime.confirmFelling(prompt);
+    };
+    document.addEventListener('keydown',key,true);
+    return()=>document.removeEventListener('keydown',key,true);
+  },[runtime,prompt]);
+  return <TimberButton className="felling-cue" data-felling-prompt={prompt} aria-label={cuts[prompt]}
+    onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();runtime.confirmFelling(prompt);}}>
+    <span className="felling-cue-label" data-timber-surface="badge">
+      {prompt==='notch'?<GameIcon name="axe" size={28}/>:<BowSawIcon/>}{cuts[prompt]}
+    </span>
+  </TimberButton>;
+}
+
+export function ForestryProgress({active,onStop,onConfirm}:{active:ForestAction;onStop:()=>void;onConfirm:(cut:Cut)=>void}){
+  const {prompt,stepLabel}=active;
   const percent=Math.floor(active.progress*100);
-  return <aside className="active-work haul-progress forestry-progress" aria-label="当前林业动作">
+  return <aside className="active-work haul-progress forestry-progress" aria-label="当前林业动作" data-await-cut={prompt??undefined}>
     <div>
       <div className="forestry-status">
-        <strong>{active.stepLabel}</strong>
-        <span aria-hidden="true">{percent}%</span>
+        <strong aria-live={prompt?'polite':'off'}>{stepLabel}</strong>
+        {!prompt&&<span aria-hidden="true">{percent}%</span>}
       </div>
-      <div className="work-progress" role="progressbar" aria-label="采伐与分料" aria-valuetext={active.stepLabel+'，'+percent+'%'}
+      <div className="work-progress" role="progressbar" aria-label="采伐与分料" aria-valuetext={stepLabel+'，'+percent+'%'}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <span style={{width:`${active.progress*100}%`}}/>
       </div>
     </div>
+    {prompt&&<TimberButton key={prompt} className="scene-action felling-confirm" aria-keyshortcuts="E"
+      aria-label={'从进度栏'+cuts[prompt]} onClick={()=>onConfirm(prompt)}>
+      <kbd aria-hidden="true">E</kbd>{cuts[prompt]}
+    </TimberButton>}
     {active.phase==='chopping'&&<SceneAction emphasis="quiet" onClick={onStop}>取消采伐</SceneAction>}
   </aside>;
 }

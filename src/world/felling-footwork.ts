@@ -63,10 +63,10 @@ export type WorkStands=ReturnType<typeof workStands>;
 
 /** Prefer a stance whose cuts sit at a natural working height, then test
  * every segment, including the retreat and the clear side of the timber. */
-export function fellingFootwork(tree:Tree,dir:Point,from:Point,blockers:Collider[],access:TravelAccess) {
+export function fellingFootwork(tree:Tree,dir:Point,from:Point,blockers:Collider[],access:TravelAccess,lockedSide?:number) {
   const local=blockers.filter(c=>Math.abs(c.x-tree.x)<6+('radius'in c?c.radius:c.halfX)
     &&Math.abs(c.z-tree.z)<6+('radius'in c?c.radius:c.halfZ));
-  const choices=[1,-1].map(side=>{
+  const choices=[1,-1].filter(side=>lockedSide===undefined||side===lockedSide).map(side=>{
     const plan=workStands(tree,dir,from,side);
     const lift=(name:keyof WorkStands['targets'])=>plan.targets[name].y-heightAt(plan[name].x,plan[name].z);
     const notch=lift('notch'),saw=lift('saw'),limb=lift('limb'),buck=lift('buck');

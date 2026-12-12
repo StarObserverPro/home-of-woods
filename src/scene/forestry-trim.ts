@@ -18,13 +18,15 @@ export const trimProgress=(time:number,life:TreeLife)=>
 
 const yaw=(a:Point,b:Point)=>Math.atan2(b.x-a.x,b.z-a.z);
 const turn=(a:number,b:number,t:number)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
+// Finish tracing the crown before turning away to walk to the notch.
+export const surveyLift=(progress:number)=>ramp(progress,.08,.52)*(1-ramp(progress,.68,.99));
 const gatherWalk=.57;
 type Leg=keyof WorkStands['routes'];
 type Blade=WorkStands['targets']['notch'];
-type Stance='walk'|'notch'|'saw'|'retreat'|'limb'|'buck'|'gather'|'wait';
+type Stance='survey'|'walk'|'notch'|'saw'|'retreat'|'limb'|'buck'|'gather'|'wait';
 export type WorkPose=Point & {
   facing:number;walked:number;moving:boolean;stance:Stance;
-  phase:number;progress:number;side:number;blade:Blade;
+  phase:number;progress:number;side:number;blade:Blade;lookDown?:number;
 };
 
 /** Plan once per tree. Distances are cumulative so restarting a saved
@@ -92,9 +94,11 @@ export function workPose(path:WorkPath,elapsed:number,facing:number):WorkPose{
       stance:station,phase,progress,side,blade:targets[station]};
   }
   switch(stage){
-    case 'approach':return walk(stage,facing,aim.notch,targets.notch);
+    case 'survey':
+      return {...stands.start,facing,walked:0,moving:false,stance:'survey',phase:progress,progress,side,blade:targets.notch};
+    case 'approach':return {...walk(stage,facing,aim.notch,targets.notch),lookDown:ramp(progress,.76,1)};
     case 'notch':return at(stage,'circle');
-    case 'circle':return walk(stage,aim.notch,aim.saw,targets.saw);
+    case 'circle':return {...walk(stage,aim.notch,aim.saw,targets.saw),lookDown:ramp(progress,.76,1)};
     case 'saw':return at(stage,'retreat');
     case 'retreat':return walk(stage,aim.saw,aim.retreat,targets.saw);
     case 'fall':case 'settle':

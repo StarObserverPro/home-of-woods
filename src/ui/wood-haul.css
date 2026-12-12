@@ -26,6 +26,56 @@
     font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--how-focus);font-size:13px;
   }
   .game-shell[data-how-ui] .forestry-progress .scene-action {white-space:nowrap;}
+  .game-shell[data-how-ui] .hud-notices>.forestry-progress[data-await-cut] {
+    grid-template-columns:minmax(0,1fr) auto auto;pointer-events:auto;
+  }
+  .game-shell[data-how-ui] .forestry-progress .felling-confirm {padding-inline:var(--how-gap);}
+  /* During the cut the only dock control is the camera. Keep speed, pause and
+     cancel within reach, leaving the trunk and the worker's hands in view. */
+  .game-shell[data-how-ui][data-felling] {--how-controls-reserve:0px;}
+  .game-shell[data-how-ui][data-felling] :is(.minimap-card,.run-toggle,.joystick,.input-hint,.weather-controls),
+  .game-shell[data-how-ui][data-felling] .bottom-toolbar>button:not(.camera-toggle) {display:none;}
+  @media(max-width:540px){
+    .game-shell[data-how-ui][data-felling] {--how-controls-reserve:calc(var(--how-toolbar-height) + var(--how-gap));}
+  }
+  /* Projection is in CSS pixels relative to the play surface. Only the small
+     ring and centre are painted, while the entire 56px target accepts taps. */
+  .game-shell[data-how-ui] .felling-cue {
+    position:absolute;z-index:14;left:var(--felling-x,0px);top:var(--felling-y,0px);
+    transform:translate(-50%,-50%) scale(var(--felling-visible,0));
+    margin:0;padding:0;width:56px;height:56px;border-radius:50%;
+    background:none;box-shadow:none;touch-action:manipulation;
+  }
+  @container style(--felling-visible: 0) {
+    .game-shell[data-how-ui] .felling-cue {display:none;}
+  }
+  .game-shell[data-how-ui] .felling-cue::before,
+  .game-shell[data-how-ui] .felling-cue::after {
+    content:"";position:absolute;inset:10px;border-radius:50%;pointer-events:none;
+  }
+  .game-shell[data-how-ui] .felling-cue::before {
+    border:3px solid var(--how-focus);box-shadow:0 0 0 2px #48261399,inset 0 0 6px #51260caa,0 0 15px #ffbc52cc;
+  }
+  .game-shell[data-how-ui] .felling-cue::after {
+    inset:23px;background:#fff4b3;box-shadow:0 0 0 2px #c4741f,0 0 9px 4px #ffae3a;
+  }
+  .game-shell[data-how-ui] .felling-cue-label {
+    position:absolute;bottom:calc(100% + var(--how-space-1));left:50%;transform:translateX(-50%);
+    display:flex;align-items:center;gap:var(--how-space-1);padding:var(--how-space-1) var(--how-section-gap) var(--how-space-1) var(--how-gap);
+    white-space:nowrap;font-size:14px;color:var(--how-focus);box-shadow:var(--how-shadow);
+  }
+  .game-shell[data-how-ui] .felling-cue-label::after {
+    content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);
+    width:12px;height:6px;background:var(--how-recess);clip-path:polygon(0 0,100% 0,50% 100%);
+  }
+  @keyframes how-felling-cue {to {transform:scale(1.15);}}
+  @media(prefers-reduced-motion:no-preference){
+    .game-shell[data-how-ui]:not([data-reduced-motion]) .felling-cue::before {animation:how-felling-cue 1s ease-in-out infinite alternate;}
+  }
+  @media(forced-colors:active){
+    .game-shell[data-how-ui] .felling-cue::before {border-color:Highlight;}
+    .game-shell[data-how-ui] .felling-cue::after {background:Highlight;}
+  }
   .game-shell[data-how-ui] .hud-notices .haul-home {justify-self:start;}
   .game-shell[data-how-ui] .haul-rack:has(.haul-mill>[aria-expanded=true])>:is(.scene-summary,.scene-pair,.haul-pending) {display:none;}
   @media(min-width:660px) and (max-height:520px){

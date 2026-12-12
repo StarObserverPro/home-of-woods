@@ -1,6 +1,7 @@
 /** Authored presentation parameters; world distances are the game's existing units. */
 export const OVERLOOK_OPTICS = {
   baseVerticalFov: 40,
+  fellingBackdropPixels: 1920 * 1080,
   // A rotated 36 mm long-edge gate keeps portrait framing finite. Landscape
   // uses the conventional 36 mm horizontal full-frame equivalence.
   filmLongEdgeMm: 36,

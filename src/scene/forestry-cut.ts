@@ -6,16 +6,17 @@ import {CUT,ramp} from './actions/motion.js';
 /** The ring meshes are copies owned by this cut tree. The standing forest,
  * contact cylinder, and shared bark/needle atlases remain immutable. */
 export function workingSeam(stump:THREE.Group,upper:THREE.Group,radius:number) {
-  const strips:{geometry:THREE.BufferGeometry,indices:number[],side:number,offset:number}[]=[];
+  const strips:{geometry:THREE.BufferGeometry,indices:number[],side:number}[]=[];
   for(const [parent,side] of [[stump,-1],[upper,1]] as const){
     for(const o of parent.children){
-      if(!(o instanceof THREE.Mesh||o instanceof THREE.Line))continue;
+      if(!(o instanceof THREE.Mesh))continue;
       if(!o.userData.cutRing)continue;
       const g:THREE.BufferGeometry=o.geometry;
       const a=g.getAttribute('position'),indices:number[]=[];
-      for(let i=0;i<a.count;i++)if(Math.abs(a.getY(i)-CUT.height)<.12)indices.push(i);
+      const limit=g.userData.rimCount??a.count;
+      for(let i=0;i<limit;i++)if(Math.abs(a.getY(i)-CUT.height)<.12)indices.push(i);
       if(!indices.length)continue;
-      strips.push({geometry:g,indices,side,offset:o instanceof THREE.Line?-.003*side:0});
+      strips.push({geometry:g,indices,side});
     }
   }
   let lastFace=-1,lastBack=-1;
@@ -23,15 +24,22 @@ export function workingSeam(stump:THREE.Group,upper:THREE.Group,radius:number) {
     if(notch===lastFace&&saw===lastBack)return;
     lastFace=notch;lastBack=saw;
     const front=.97-.77*notch,back=-.98+1.03*saw;
-    for(const {geometry,indices,side,offset} of strips){
+    for(const {geometry,indices,side} of strips){
+      const {chipsFirst,chipCount,grainsFirst,grains}=geometry.userData;
+      if(chipsFirst!=null){
+        const end=saw>0?grainsFirst+3*Math.floor(grains*saw):chipsFirst+12*Math.floor(chipCount*notch);
+        geometry.setDrawRange(0,end);
+      }
       const a=geometry.getAttribute('position');
       for(const index of indices){
         const x=a.getX(index)/radius;
-        const open=notch*.11*ramp(x,front,.99);
+        const z=a.getZ(index)/radius;
+        const scallop=.005*Math.sin(18*z+side*3*x)+.003*Math.cos(36*z);
+        const open=notch*(.11+scallop)*ramp(x,front,.99);
         // A narrow horizontal kerf advances from the back toward the band of
         // intact fibres. The V on the face widens only on an actual impact.
         const depth=saw>0?ramp(back-x,0,.14):0;
-        const y=CUT.height+offset+side*open+depth*(.035+side*.016);
+        const y=CUT.height+side*open+depth*(.035+side*.016);
         a.setY(index,y);
       }
       a.needsUpdate=true;
