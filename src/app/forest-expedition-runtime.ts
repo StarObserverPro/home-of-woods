@@ -52,7 +52,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     canInteract: (id, from, to) => expeditionSegmentWalkable(layouts[id], from, to, .24),
   };
   let state = camp?.initial ?? createForestExpedition(context), saveAvailable = true, saveStatus: ExpeditionAppView['saveStatus'] = 'saved';
-  let message = '点地面走动，点林间物产查看；走近后再采集。', error: string | null = null;
+  let message = '点地面走动。点选果串或菌簇，再按采集按钮，人物就会走过去。', error: string | null = null;
   try {if (!camp) {const saved = localStorage.getItem(storageKey); if (saved) state = restoreForestExpedition(saved, context);}}
   catch {saveAvailable = false; saveStatus = 'unavailable'; message = '已有样区记录暂时无法读取，先保留原记录；本次可临时游玩。';}
   const scene=await (options.createScene??createForestExpeditionScene)(canvas,camp?.appearance);
@@ -136,7 +136,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
         if(result.approach)walkTo(result.approach);
         return result.ok;
       };
-      if(stand&&!state.action)atWorkStand(stand,gather);else gather();
+      if(stand&&!state.action&&state.sources[id]?.remaining>0)atWorkStand(stand,gather);else gather();
     } else if (selected.kind === 'drop') {
       carry({kind:'take',key:selected.key,quantity:'max'});
     } else if (selected.kind === 'landmark') {

@@ -14,7 +14,7 @@ import type {ForestryState} from './forestry.ts';
 import { createInventory } from './inventory.ts';
 import type { InventoryState } from './inventory.ts';
 import { createGathering } from './gathering.ts';
-import type { GatheringState } from './gathering.ts';
+import type { GatheringState,GatherPick } from './gathering.ts';
 import { createGatheringRegistry } from './gathering-registry.ts';
 import { RUNTIME_MODELS } from '../content/assets.ts';
 import type {RitualAction} from './ritual.ts';
@@ -48,6 +48,7 @@ export type GameState = {
   forestry:ForestryState;
   inventory: InventoryState;
   gathering: GatheringState;
+  gatherPatch?:GatherPick;
   player: Point & { facing: number; moving: boolean };
   selected: string | null;
   route: Point[];

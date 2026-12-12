@@ -1,4 +1,7 @@
+import {fruitGeometry} from './forage-fruit.ts';
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
+import {mushroomGeometry,mushroomGrip} from './forage-mushrooms.ts';
 import {EXPEDITION_TIMBER_GRIP_OFFSET} from '../content/expedition-resources.ts';
 import {V,VegetationBuilder} from './expedition-vegetation-geometry.ts';
 
@@ -71,32 +74,6 @@ function good(grip:Point,build:(builder:VegetationBuilder)=>void,restingTilt=0):
   return {grip,restingTilt,geometry(){
     const builder=new VegetationBuilder('mid');build(builder);return builder.finish()!;
   }};
-}
-
-const fruitPigments={
-  'forest-berry':['#b64755','#a03949','#cc6872'],
-  'red-forest-berry':['#c55654','#963642','#a9404b'],
-  'blue-forest-berry':['#6177a7','#536395','#8295b6'],
-} as const;
-type Berry = keyof typeof fruitPigments;
-
-function berries(kind:Berry){
-  return good([0,0,0],builder=>{
-    const join=V(0,-.043);
-    goodsTube(builder,[V(0,.025),join],[.012,.010],stem,5);
-    for(const [i,at] of [V(-.067,-.115,.01),V(.066,-.103,-.023),V(.018,-.179,.047)].entries()){
-      goodsTube(builder,[join,at.clone().add(V(0,.039))],[.009,.006],stem,4);
-      if(kind==='red-forest-berry'){
-        const lobe=(j:number)=>V(Math.cos(j*2.4)*.032,Math.sin(j*2.4)*.027,Math.cos(j*.9)*.032).add(at);
-        builder.cluster(at,V(.053,.057,.049),fruitPigments[kind][i],i,0);
-        for(let j=0;j<4;j++)builder.cluster(lobe(j),V(.029,.032,.029),fruitPigments[kind][j%3],j+4,0);
-      }else{
-        const blue=kind==='blue-forest-berry';
-        builder.cluster(at,blue?V(.067,.061,.065):V(.061,.074,.055),fruitPigments[kind][i],7+i,1);
-        if(blue)builder.cluster(at.clone().add(V(.012,-.049,.017)),V(.023,.012,.023),'#384562',i,0);
-      }
-    }
-  },.23*Math.PI);
 }
 
 function hazelnut(seed:boolean){
@@ -199,42 +176,25 @@ function catkin(birch:boolean){
   });
 }
 
-const groundFungi={
-  mushroom:['#a95e48','#d28b61','#dbcba9'],
-  'conifer-mushroom':['#885e43','#bc8a5d','#dfceb0'],
-  'hardwood-mushroom':['#c29b63','#e1bf83','#e5d4a9'],
-} as const;
-type GroundFungus = keyof typeof groundFungi;
-function groundFungus(kind:GroundFungus){
-  return good([0,.120,0],builder=>{
-    const colours=groundFungi[kind];
-    for(const [i,point] of [V(0,0,0),V(-.117,.003,.021)].entries()){
-      const scale=i===0?1:.66;
-      goodsTube(builder,[point,point.clone().add(V(.012*scale,.171*scale))],[.030*scale,.023*scale],colours[2],7);
-      const cap=surfaceOfRevolution([[0,.135],[.077,.143],[.125,.164],[.137,.184],[.105,.219],[.055,.248],[0,.253]],11);
-      cap.scale(scale,scale,scale);cap.translate(point.x+.012*scale,point.y,point.z);builder.add(cap,colours[i%2]);
-      const gill=surfaceOfRevolution([[0,.145],[.069,.145],[.112,.164],[.075,.176],[0,.164]],10);
-      gill.scale(scale,scale,scale);gill.translate(point.x+.012*scale,point.y-.003,point.z);builder.add(gill,colours[2]);
-    }
-  });
-}
-
 const barkFungi={
-  'wood-mushroom':['#d2c7ad','#ac987c','#e6d4ab'],
-  'shelf-mushroom':['#d38c47','#f0b866','#b86e38'],
-  'wood-ear':['#834e42','#9d6655','#663c36'],
+  'wood-mushroom':['#dab58a','#fff0c4','#e6d4ab'],
+  'shelf-mushroom':['#f08124','#ffde66','#f1b044'],
+  'wood-ear':['#884131','#cb7550','#64332b'],
 } as const;
 type BarkFungus = keyof typeof barkFungi;
 
 /** Offset sheets and a closed rim describe the thin shelf rather than a full blob. */
 function barkFan(builder:VegetationBuilder,kind:BarkFungus,center:THREE.Vector3,scale:number){
   const ear=kind==='wood-ear',shelf=kind==='shelf-mushroom';
-  const rows=4,segments=8,span=ear?1.40:1.21;
+  const rows=5,segments=13,span=ear?1.48:1.27;
   const point=(row:number,col:number,top:boolean)=>{
     const t=.028+.972*row/rows,u=col/segments*2-1,a=u*span;
-    const x=Math.sin(a)*t*.157,z=(Math.cos(a)*.76+.24)*t*.191;
-    const y=ear?t*t*(.154+Math.abs(u)*.038):t*.028+Math.sin(t*Math.PI)*(shelf?.020:.046);
-    const thickness=(ear?.008:.013)*(1-t*.50);
+    const lobe=Math.sin(5*a+scale*8)+.43*Math.cos(9*a);
+    const reach=t*(1+.062*lobe*t);
+    const x=Math.sin(a)*reach*(ear?.145:.18),z=(Math.cos(a)*.76+.24)*reach*.198;
+    const y=ear?t*t*(.152+Math.abs(u)*.052+.027*lobe):
+      t*(.029+.009*lobe)+Math.sin(t*Math.PI)*(shelf?.020:.046);
+    const thickness=(ear?.009:shelf?.024:.016)*(1-t*.58);
     return V(x,y+(top?thickness:-thickness),z-.007).multiplyScalar(scale).add(center);
   };
   const top:THREE.Vector3[]=[],outer:THREE.Vector3[]=[],bottom:THREE.Vector3[]=[],rim:THREE.Vector3[]=[];
@@ -255,11 +215,18 @@ function barkFan(builder:VegetationBuilder,kind:BarkFungus,center:THREE.Vector3,
 }
 
 function barkFungus(kind:BarkFungus){
-  return good(kind==='wood-ear'?[0,.112,.156]:[0,.057,.112],builder=>{
+  const fan=good(kind==='wood-ear'?[0,.112,.156]:[0,.057,.112],builder=>{
     barkFan(builder,kind,V(),1);
     barkFan(builder,kind,V(-.071,.031,-.002),.68);
     if(kind==='shelf-mushroom')barkFan(builder,kind,V(.024,.068,-.004),.78);
   });
+  return {...fan,geometry(){
+    const raw=fan.geometry();
+    raw.deleteAttribute('normal');
+    const g=mergeVertices(raw,.00001);
+    g.computeVertexNormals();raw.dispose();
+    return g;
+  }};
 }
 
 export function woodGoodShape(spec:TimberDimensions,variant?:string,log=false):GoodShape {
@@ -289,7 +256,7 @@ export function woodGoodShape(spec:TimberDimensions,variant?:string,log=false):G
 
 export function expeditionGoodShape(itemId:string,variant?:string):GoodShape|null {
   switch(itemId){
-    case 'forest-berry':case 'red-forest-berry':case 'blue-forest-berry':return berries(itemId);
+    case 'forest-berry':case 'red-forest-berry':case 'blue-forest-berry':return {grip:[0,0,0],restingTilt:.23*Math.PI,geometry:()=>fruitGeometry(itemId)};
     case 'forest-nut':return variant==='beech'?beechNut():hazelnut(false);
     case 'tree-resin':return resin();
     case 'forest-seed':{
@@ -301,7 +268,7 @@ export function expeditionGoodShape(itemId:string,variant?:string):GoodShape|nul
         default:return coniferCone(variant==='pine-cone');
       }
     }
-    case 'mushroom':case 'conifer-mushroom':case 'hardwood-mushroom':return groundFungus(itemId);
+    case 'mushroom':case 'conifer-mushroom':case 'hardwood-mushroom':return {grip:mushroomGrip(itemId),geometry:()=>mushroomGeometry(itemId)};
     case 'wood-mushroom':case 'shelf-mushroom':case 'wood-ear':return barkFungus(itemId);
     default:return null;
   }

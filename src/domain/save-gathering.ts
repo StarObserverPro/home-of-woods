@@ -35,7 +35,9 @@ export function validateSavedGathering(raw: unknown, context: SaveContext, fores
     const source = context.registry.sources.get(id(a.sourceId, 'gathering.action.sourceId'));
     requireValue(source && a.actorId === 'player' && ['gather.pickup', 'gather.pluck', 'gather.climb'].includes(a.motionTag as string), 'gathering.action', '动作来源或角色无效');
     const anchor = object(a.targetAnchor, 'gathering.action.targetAnchor'); fields(anchor, ['x', 'y', 'z'], 'gathering.action.targetAnchor');
-    requireValue(['x', 'y', 'z'].every(axis => typeof anchor[axis] === 'number' && Math.abs((anchor[axis] as number) - source.targetAnchor[axis as 'x' | 'y' | 'z']) < 1e-7), 'gathering.action', '挂点与布局冲突');
+    const allowed=source.placement==='mushroom-circle'&&source.patches?.length?source.patches:[source.targetAnchor];
+    requireValue(allowed.some(p=>(['x','y','z'] as const).every(axis=>typeof anchor[axis]==='number'&&
+      Math.abs((anchor[axis] as number)-p[axis])<1e-7)), 'gathering.action', '挂点与布局冲突');
     requireValue(['approaching', 'performing', 'completed', 'cancelled'].includes(a.phase as string), 'gathering.action', '未知阶段');
     const progress = finite(a.progress, 'gathering.action.progress'); requireValue(progress <= 1, 'gathering.action', '进度越界');
     const version = integer(a.sourceVersion, 'gathering.action.sourceVersion'); finite(a.durationSeconds, 'gathering.action.durationSeconds');

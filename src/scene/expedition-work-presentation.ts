@@ -1,3 +1,4 @@
+import {takeProduce,PLUCK_AT} from './forage-motion.ts';
 import * as THREE from 'three';
 import {EXPEDITION_RESOURCES} from '../content/expedition-resources.ts';
 import {expeditionWorkStation,isExpeditionWorkItem} from '../content/expedition-work.ts';
@@ -65,6 +66,8 @@ export function createExpeditionWorkPresentation(resources:Resources,map:THREE.G
     const source=sources.get(id);
     if(source?.tap){const stand=worldPoint(source.tap.stand);return {x:stand.x,z:stand.z};}
     if(source?.goods?.support==='ground'&&source.site.role!=='long-timber'&&remaining!==undefined){
+      const stands=source.goods.stands;
+      if(stands?.[stands.length-remaining])return stands[stands.length-remaining];
       const stand=source.goods.stand,grip=source.goods.target(remaining,new THREE.Vector3());
       if(grip){
         const dx=grip.x-stand.x,dz=grip.z-stand.z,distance=Math.hypot(dx,dz);
@@ -83,14 +86,13 @@ export function createExpeditionWorkPresentation(resources:Resources,map:THREE.G
   function pickBerry(source:NonNullable<Source['berry']>,remaining:number,player:THREE.Vector3,fallback:number,progress:number) {
     const target=source.target(remaining,new THREE.Vector3());
     if(!target)return null;
-    const facing=workFacing(player,target,fallback);
+    const facing=workFacing(player,target,fallback)+.22;
     source.update(remaining,progress>=BERRY_PICK_AT);
     if(progress<BERRY_PICK_AT)return recordPose({name:'reach-serviceberry',facing,hands:{r:{point:target,weight:workRamp(progress,.06,.30)}}},null);
     const prop=materialProp({item:'serviceberry'},'hand');
-    const give=workRamp(progress,BERRY_PICK_AT,.92);
-    target.lerp(palmRest(player,facing),give);
     const rotation=source.orientation(remaining,new THREE.Quaternion())??workYaw(facing);
-    placeWorkProp(prop.root,prop.grip,target,rotation.slerp(workYaw(facing),give));
+    takeProduce(player,facing,target,rotation,progress,'fruit');
+    placeWorkProp(prop.root,prop.grip,target,rotation);
     prop.root.visible=true;
     return recordPose({name:'detach-serviceberry',facing,hands:{r:{point:target,weight:1}}},prop,'serviceberry');
   }
@@ -157,10 +159,12 @@ export function createExpeditionWorkPresentation(resources:Resources,map:THREE.G
   function prepare(work:ExpeditionWorkView|undefined,life:Record<string,{remaining:number}>,player:THREE.Vector3,facing:number,
       _surface:(x:number,z:number)=>number):ExpeditionWorkPose|null {
     held=null;heldName=null;stage=null;gap=null;secondaryGap=null;finishContact=undefined;
-    for(const map of [handModels,groundModels])for(const prop of map.values())prop.root.visible=false;
+    for(const map of [handModels,groundModels])for(const prop of map.values()){prop.root.visible=false;prop.root.scale.setScalar(1);}
     gather.reset();
     for(const [id,source] of sources) {
       const remaining=life[id]?.remaining??0;
+      const flex=source.berry?.flex??source.goods?.flex;
+      if(flex)flex(work?.action?.kind==='gather'&&work.action.sourceId===id?Math.min(PLUCK_AT,work.progress??0):0);
       source.berry?.update(remaining);source.goods?.update(remaining);source.tap?.update(0,work?.time??0);
     }
     const stock=work?.stored??{},stored:readonly ExpeditionStoredBatch[]=work?.storedBatches??
@@ -179,11 +183,21 @@ export function createExpeditionWorkPresentation(resources:Resources,map:THREE.G
         finishContact=step.finish;
         return recordPose(step.pose,step.hand,progress>=.72?'sap-filled-can':'sap-can');
       }
-      if(source?.berry)return pickBerry(source.berry,remaining,player,facing,progress);
+      if(source?.berry){
+        const pose=pickBerry(source.berry,remaining,player,facing,progress);
+        source.berry.flex(progress);
+        if(pose){
+          const brace=workRamp(progress,.015,.255)*(1-workRamp(progress,.545,.71));
+          pose.hands.l={point:source.berry.support(remaining),weight:brace};
+          pose.lookDown=.242*workRamp(progress,0,.27)*(1-workRamp(progress,.77,1));
+        }
+        return pose;
+      }
       if(source?.goods&&isExpeditionWorkItem(source.goods.itemId)){
         const definition=EXPEDITION_RESOURCES[source.site.role];
         const step=gather.step(source.goods,{item:source.goods.itemId,sourceId:source.site.id,wood:definition.woodSpec},
           source.site.motion??definition.motion,remaining,player,facing,progress);
+        source.goods.flex?.(progress);
         if(step){finishContact=step.finish;return recordPose(step.pose,step.hand,step.heldName);}
       }
     }

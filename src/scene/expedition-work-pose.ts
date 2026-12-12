@@ -8,6 +8,7 @@ export type ExpeditionWorkPose = {
   name:string;
   facing?:number;
   bend?:number;
+  lookDown?:number;
   groundReach?:number;
   hands:Partial<Record<ExpeditionWorkHand,ExpeditionHandTarget>>;
 };
@@ -38,6 +39,8 @@ export function createExpeditionHandPose(frame:THREE.Group, body:THREE.Object3D,
     .map(([,bone])=>({bone,rotation:bone.quaternion.clone()}));
   const spine=bones.get(native?'spine_01':'spine');
   if(spine)original.push({bone:spine,rotation:spine.quaternion.clone()});
+  const head=bones.get('head');
+  if(head)original.push({bone:head,rotation:head.quaternion.clone()});
   const leftThigh=bones.get(native?'thigh_l':'upperlegl');
   const leftKnee=bones.get(native?'calf_l':'lowerlegl');
   const bracePoint=new THREE.Vector3(),bracingOffset=new THREE.Vector3(),braceRotation=new THREE.Quaternion();
@@ -86,6 +89,12 @@ export function createExpeditionHandPose(frame:THREE.Group, body:THREE.Object3D,
       if (!pose) return;
       for (const {bone,rotation} of original) rotation.copy(bone.quaternion);
       leanIntoReach(pose);
+      if(pose.lookDown&&head?.parent){
+        const horizontal=goal.set(1,0,0).applyQuaternion(frame.getWorldQuaternion(local));
+        head.getWorldQuaternion(world).premultiply(axis.setFromAxisAngle(horizontal,pose.lookDown));
+        head.quaternion.copy(head.parent.getWorldQuaternion(local).invert().multiply(world));
+        applied=true;
+      }
       let brace:ExpeditionHandTarget|undefined;
       if(pose.groundReach&&leftThigh&&leftKnee){
         bracePoint.copy(leftThigh.getWorldPosition(shoulderPosition)).lerp(leftKnee.getWorldPosition(wrist),.83);

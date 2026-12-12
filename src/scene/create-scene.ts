@@ -1,3 +1,4 @@
+import {gatherAtPatch} from '../domain/gathering.ts';
 import {createFrameChannelAudit} from './frame-channel-audit.ts';
 import {createAtmosphereLite} from './atmosphere-lite.ts';
 import type {AtmosphereDebug} from './atmosphere-lite.ts';
@@ -121,7 +122,7 @@ export type SceneIntent =
   | { kind: 'cabin-door' }
   | { kind: 'cabin-lamp' }
   | { kind: 'tent-door' }
-  | { kind: "select"; id: string }
+  | { kind: "select"; id: string; patch?:number }
   | { kind: 'preview-move'; point: Point | null }
   | { kind: "move"; x: number; z: number };
 export async function createScene(
@@ -383,7 +384,7 @@ async function buildScene(
   // building to transparency; cloth, wood detail and physical shadows survive.
   props.forEach(root=>cameraTreeReveal.bind(root));
   setCabinSurfaceDebug(props.get('cabin')!,cabinSurfaceMode);
-  const gathering = createGatheringPresentation(r, models, gatheringRegistry);
+  const gathering = createGatheringPresentation(r, models, gatheringRegistry,detailShadows);
   const characters=createCharacters(r,models,trees,forest.selections,gathering.work),player=characters.player;
   const neighbour=createNeighbourPresentation(r,models);scene.add(neighbour.group);
   const villagers=createVillagers(models,campColliders);scene.add(villagers.group);
@@ -492,7 +493,7 @@ async function buildScene(
     if(surfaceHit&&insideWoodcraft(surfaceHit.point,0)&&(!hit||hit.distance>surfaceHit.distance+.2)){intent({kind:'select',id:WOODCRAFT.id});return;}
     if (hit && (!surfaceHit || hit.distance < surfaceHit.distance + 0.2)) {
       const id=interactionId(hit);
-      if (id) { intent({ kind: "select", id }); return; }
+      if (id) { intent({ kind: "select", id,patch:hit.object.userData.gatherPatch }); return; }
     }
     if (surfaceHit)
       intent({ kind: "move", x: surfaceHit.point.x, z: surfaceHit.point.z });
@@ -1138,7 +1139,6 @@ async function buildScene(
       housing.update(state,dt,reducedMotion,sky.night);
       merchantWagon.update(state.time,reducedMotion);
       forestry.alignContact(characters.getImpact());
-      gathering.update(state.gathering,streaming.activeChunks);
       cabinRepair.update(state.workshop.upgrades?.cabin?.level??0);
       campExteriors.update(state.workshop,state.food.cooking,state.time,reducedMotion);
       if(previewTentStructure)tent.setStructure({ropes:true,poles:true});
@@ -1209,7 +1209,8 @@ async function buildScene(
       // The handoff starts at an already collision-resolved eye. Do not apply
       // the previous owner's contraction fraction to that eye a second time.
       if(cameraChanged)cameraClearance.reset();
-      const actionDistance=guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
+      const plucking=action?.phase==='performing'&&action.motionTag==='gather.pluck';
+      const actionDistance=plucking?(mobile?7.3:6.1):guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
       const shotDistance=wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
       if(inspecting)desired.set(x,y+1.25,z);
       else navigationTarget(cameraPlan.current,desired);
@@ -1221,6 +1222,9 @@ async function buildScene(
       if(focusPlacement)desired.set(x,y+.7,z);
       if(framed){
         desired.copy(player.position).add(new THREE.Vector3(0,branchView?1.25+branchView.lift*.85:1,0));
+        if(plucking){
+          desired.lerp(action.targetAnchor,.31);desired.y+=.12;
+        }
         if(guidedCraft)desired.set(WORKBENCH.x,heightAt(WORKBENCH.x,WORKBENCH.z)+1.55,WORKBENCH.z);
         if(sweeping)desired.set(sweeping.focus.x,heightAt(sweeping.focus.x,sweeping.focus.z)+.85,sweeping.focus.z);
       }
@@ -1259,24 +1263,26 @@ async function buildScene(
       camera.fov=40;
       if(cameraOwner==='navigation')applyNavigationOptics(camera,cameraPlan.current,mobile);
       cameraHandoff.apply(camera,target,presentationDt);
-      if(!scenePreset&&!inspecting)cameraClearance.update(camera,target,presentationDt,cut);
+      if(!scenePreset&&!inspecting)cameraClearance.update(camera,target,presentationDt,cut,plucking?.72:1.5);
       cameraTreeReveal.update(revealCenter.set(x,y+1.2,z),!scenePreset&&!inspecting);
       camera.updateProjectionMatrix();
       updateEnvironmentAudio(state,camera);
       environment.update(ambientTime,dt,camera.position,reducedMotion);
       frameAudit?.mark('cameraAndEnvironment');
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+      gathering.update(state.gathering,streaming.activeChunks,camera,host.clientHeight);
       frameAudit?.mark('matrixWorld');
       river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera,viewport());
+      const pool=state.selected?gatheringRegistry.sources.get(state.selected):undefined;
       const selected = state.selected
-        ? ((state.selected===RIDGE_NEIGHBOUR.id?neighbour.point():null) ?? (state.selected===CREEK_BRIDGE.id?CREEK_BRIDGE.stand:null) ?? broom.point(state.selected) ?? housing.point(state.selected) ?? hauling.point(state.selected) ?? woodcraft.point(state.selected) ?? workshop.point(state.selected) ?? (state.selected===CAMP_VISITOR.id?CAMP_VISITOR:null) ?? gatheringRegistry.sources.get(state.selected) ?? treeById.get(state.selected) ??
+        ? ((state.selected===RIDGE_NEIGHBOUR.id?neighbour.point():null) ?? (state.selected===CREEK_BRIDGE.id?CREEK_BRIDGE.stand:null) ?? broom.point(state.selected) ?? housing.point(state.selected) ?? hauling.point(state.selected) ?? woodcraft.point(state.selected) ?? workshop.point(state.selected) ?? (state.selected===CAMP_VISITOR.id?CAMP_VISITOR:null) ?? (pool?gatherAtPatch(pool,state):null) ?? treeById.get(state.selected) ??
           (state.selected === "cabin"
             ? CABIN
             : state.selected === "tent"
               ? TENT
               : Object.values(CAMP_PROPS).find(p=>p.id===state.selected)??null))
         : null;
-      marker.update(state.selected,selected,(x,z)=>travelHeightAt(x,z,travelAccess(state)));
+      marker.update(state.selected,plucking?null:selected,(x,z)=>travelHeightAt(x,z,travelAccess(state)));
       const navigationAccess=travelAccess(state);
       const navigationDistance=camera.position.distanceTo(target);
       if(navigationDistance>75)navigationDistanceTier='overview';

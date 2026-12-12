@@ -132,3 +132,27 @@ test('depletion waits from the final unit, each point has an independent deadlin
   assert.equal(due.sources[other.sourceId].remaining,0);assert.equal(regenerationCandidate(due,registry,{now:23},configs),due);
   assert.equal(regenerationCandidate(due,registry,{now:27},configs).sources[other.sourceId].remaining,2);
 });
+
+test('each visible mushroom patch has a walkable anchor and shares its original pool',()=>{
+  let checked=0;
+  const state=createState();
+  state.workshop.upgrades[CREEK_BRIDGE.id]={level:1,completedPaths:[],investments:[],updatedAt:0};
+  for(const source of registry.sources.values()){
+    if(source.placement!=='mushroom-circle')continue;
+    assert.equal(source.patches![0].x,source.targetAnchor.x);
+    assert.equal(source.patches![0].z,source.targetAnchor.z);
+    state.selected=source.sourceId;
+    const life=state.gathering.sources[source.sourceId];
+    for(const [index,{x,y,z}] of source.patches!.entries()){
+      assert.ok(canInteract({x,z},{x,z},blockers,travelAccess(state)),source.sourceId+'@'+index);
+      state.gatherPatch={sourceId:source.sourceId,index};
+      state.player={x,z,facing:0,moving:false};
+      assert.ok(beginGather(state,source.sourceId,registry,blockers).ok);
+      assert.deepEqual(state.gathering.action!.targetAnchor,{x,y,z});
+      cancelGather(state);
+      assert.equal(state.gathering.sources[source.sourceId],life);
+      checked++;
+    }
+  }
+  assert.ok(checked>0);
+});

@@ -7,7 +7,7 @@ const SKIN_CLEARANCE=.012;
 
 /** Fit a rigid piece to its own patch of terrain, then clear all of its vertices. */
 export function supportedWood(geometry:THREE.BufferGeometry,center:Point,rotation:THREE.Quaternion,
-    scale:THREE.Vector3,height:Ground){
+    scale:THREE.Vector3,height:Ground,clearanceGoal=SKIN_CLEARANCE){
   const dx=(height(center.x+.16,center.z)-height(center.x-.16,center.z))/.32;
   const dz=(height(center.x,center.z+.16)-height(center.x,center.z-.16))/.32;
   const normal=new THREE.Vector3(-dx,1,-dz).normalize();
@@ -20,7 +20,7 @@ export function supportedWood(geometry:THREE.BufferGeometry,center:Point,rotatio
     point.fromBufferAttribute(vertices,i).applyMatrix4(matrix);
     clearance=Math.min(clearance,point.y-height(point.x,point.z));
   }
-  place.y+=SKIN_CLEARANCE-clearance;
+  place.y+=clearanceGoal-clearance;
   return matrix.setPosition(place);
 }
 

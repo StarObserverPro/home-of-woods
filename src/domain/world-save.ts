@@ -32,7 +32,7 @@ export type WorldLoadResult =
 
 export function validateWorldState(raw: unknown, context: SaveContext, mode: 'runtime' | 'persisted') {
   const world = object(raw, 'world');
-  fields(world, ['woodcraft','clock','workshop','ritual', 'seed', 'time', 'forestry', 'inventory', 'gathering', 'player', 'selected', 'route', 'visited'], 'world', mode === 'runtime' ? ['wildlife','merchant','food','dayCycle','weather','expedition','npcs'] : ['merchant','food','dayCycle','weather','expedition','npcs']);
+  fields(world, ['woodcraft','clock','workshop','ritual', 'seed', 'time', 'forestry', 'inventory', 'gathering', 'player', 'selected', 'route', 'visited'], 'world', mode === 'runtime' ? ['gatherPatch','wildlife','merchant','food','dayCycle','weather','expedition','npcs'] : ['merchant','food','dayCycle','weather','expedition','npcs']);
   requireValue(world.seed === WORLD_SEED, 'world.seed', '当前布局不支持此世界');
   const time = finite(world.time, 'world.time');
   const npcs = validateNpcs(world.npcs,time);
@@ -92,7 +92,7 @@ export function validateWorldState(raw: unknown, context: SaveContext, mode: 'ru
 export async function serializeWorldSave(state: GameState, context: SaveContext, meta: WorldSaveMeta): Promise<string> {
   // Capture and validate synchronously before hashing yields to another frame.
   const snapshot = validateWorldState(state, context, 'runtime').state;
-  const {wildlife, ...persistent} = snapshot; void wildlife;
+  const {wildlife,gatherPatch,...persistent}=snapshot; void wildlife;void gatherPatch;
   if (persistent.expedition?.action) {
     const action = persistent.expedition.action;
     // Persisted inventory deliberately reloads at revision zero.

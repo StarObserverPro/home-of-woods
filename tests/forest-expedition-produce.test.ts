@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createExpeditionLayout, expeditionCanStand, expeditionHeightAt, expeditionSegmentWalkable} from '../src/world/forest-expedition.ts';
 import {createExpeditionVegetation} from '../src/scene/expedition-vegetation.ts';
+import {forageLevel} from '../src/scene/forage-detail.ts';
 import {birchSapSourceVisual,expeditionGatherVisual,populateExpeditionProduce} from '../src/scene/expedition-produce.ts';
 import {EXPEDITION_RESOURCES,expeditionResourceItem} from '../src/content/expedition-resources.ts';
 import {Resources} from '../src/scene/resources.ts';
@@ -79,4 +80,17 @@ test('adding a source to a v1 session preserves inventory and restores exhausted
   const restored = restoreForestExpedition(legacy,context);
   assert.deepEqual(restored,state);
   assert.throws(()=>restoreForestExpedition({...legacy,schemaVersion:2},context));
+});
+
+test('produce follows the projected size with separate enter and exit thresholds',()=>{
+  assert.equal(forageLevel(28,1,9),2);
+  assert.equal(forageLevel(23,2,10),2);
+  assert.equal(forageLevel(19,2,13),1);
+  assert.equal(forageLevel(23,1,10),1);
+  assert.equal(forageLevel(4,1,41),1);
+  assert.equal(forageLevel(3,1,41),0);
+  assert.equal(forageLevel(4,0,41),0);
+  assert.equal(forageLevel(8,0,41),1);
+  assert.equal(forageLevel(12,1,49),0);
+  assert.equal(forageLevel(12,0,46),0);
 });

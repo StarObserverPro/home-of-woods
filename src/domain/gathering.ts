@@ -32,7 +32,9 @@ export type GatheringState = {
   sources: Record<string, GatheringSourceState>; action: GatherAction | null;
   nextAction: number; settled: Record<string, true>;
 };
+export type GatherPick={sourceId:string;index:number};
 export type GatheringHost = RegionalHost & {
+  gatherPatch?:GatherPick;
   time: number; selected: string | null; route: Point[]; player: Point & { facing: number; moving: boolean };
   gathering: GatheringState; inventory: InventoryState; forestry: Pick<ForestryState, 'active' | 'slots'>;
 };
@@ -76,18 +78,31 @@ export function canInteract(from: Point, to: Point, blockers: Collider[],access:
   for (let i = 1; i <= steps; i++) if (!canStand({ x: from.x + (to.x - from.x) * i / steps, z: from.z + (to.z - from.z) * i / steps }, blockers,undefined,access)) return false;
   return Math.abs(travelHeightAt(from.x,from.z,access)-travelHeightAt(to.x,to.z,access)) <= distance * .9 + .2;
 }
+// Only registered patches may override a pool's canonical anchor. The
+// selected patch is transient; an action freezes its actual position.
+export function gatherAtPatch(source:GatheringSource,host:Pick<GatheringHost,'gatherPatch'|'gathering'>){
+  if(source.placement!=='mushroom-circle')return source;
+  const pick=host.gatherPatch,a=host.gathering.action;
+  const patch=a?.sourceId===source.sourceId&&gatheringBusy(host.gathering)?a.targetAnchor:
+    pick?.sourceId===source.sourceId?source.patches?.[pick.index]:undefined;
+  if(!patch)return source;
+  const {x,y,z}=patch;
+  return {...source,x,z,targetAnchor:{x,y,z}};
+}
 export const gatheringWorkPoint=(source:GatheringSource)=>source.workStand??source;
 export function interactionRoute(host: Pick<GatheringHost, 'player'|'workshop'>, source: GatheringSource, registry: GatheringRegistry, blockers: Collider[]) {
   const d = registry.definitions.get(source.definitionId)!;
   const access=travelAccess(host),point=gatheringWorkPoint(source);
-  if (Math.hypot(host.player.x - point.x, host.player.z - point.z) <= d.range && canInteract(host.player, point, blockers,access)) return { reachable: true, route: [] as Point[] };
+  const pluck=d.motionTag==='gather.pluck';
+  if (Math.hypot(host.player.x - point.x, host.player.z - point.z) <= (pluck?Math.min(1.04,d.range):d.range) && canInteract(host.player, point, blockers,access)) return { reachable: true, route: [] as Point[] };
   if(source.workStand){
     const route=findPath(host.player,point,blockers,access);
     return {reachable:route.length>0,route};
   }
   const angle = Math.atan2(host.player.z - source.z, host.player.x - source.x);
+  const radius=pluck?.602:1.45;
   for (const delta of [0, .55, -.55, 1.1, -1.1, Math.PI / 2, -Math.PI / 2, Math.PI]) {
-    const p = { x: source.x + Math.cos(angle + delta) * 1.45, z: source.z + Math.sin(angle + delta) * 1.45 };
+    const p = { x: source.x + Math.cos(angle + delta) * radius, z: source.z + Math.sin(angle + delta) * radius };
     if (!canInteract(p, source, blockers,access)) continue;
     const route = findPath(host.player, p, blockers,access);
     if (route.length) return { reachable: true, route };
@@ -106,14 +121,15 @@ export function gatheringReason(host: GatheringHost, source: GatheringSource | u
 export function beginGather(host: GatheringHost, sourceId: string, registry: GatheringRegistry, blockers: Collider[]) {
   const source = registry.sources.get(sourceId), reason = gatheringReason(host, source);
   if (reason || !source || host.selected !== sourceId) return { ok: false, message: reason || '目标已经变化。' };
-  const path = interactionRoute(host, source, registry, blockers);
+  const target=gatherAtPatch(source,host);
+  const path = interactionRoute(host, target, registry, blockers);
   if (!path.reachable) return { ok: false, message: '暂时没有可到达的采集位置。' };
   const d = registry.definitions.get(source.definitionId)!;
   const carryReason=carryAdditionReason(host.inventory,{itemId:d.itemId,qualityId:d.qualityId},d.yieldPerUnit);
   if(!path.route.length&&carryReason)return {ok:false,message:carryReason};
   host.gathering.action = {
     actionId: `gather-${host.gathering.nextAction++}`, actorId: 'player', sourceId,
-    motionTag: d.motionTag, targetAnchor: { ...source.targetAnchor }, phase: 'approaching', progress: 0,
+    motionTag: d.motionTag, targetAnchor: { ...target.targetAnchor }, phase: 'approaching', progress: 0,
     sourceVersion: host.gathering.sources[sourceId].version, startedAt: null,
     durationSeconds: d.durationSeconds, reward: { itemId: d.itemId, qualityId: d.qualityId, quantity: d.yieldPerUnit, ...(d.itemId==='branch'?{wood:woodBatch({...BRANCH_HARVEST_SPEC})}:{}) },
   };
@@ -137,7 +153,7 @@ export function gatherCandidate(host: GatheringHost, registry: GatheringRegistry
   if (!s || !life || life.version !== a.sourceVersion || life.remaining <= 0) return null;
   if (hostResourceReason(host, s)) return null;
   const d = registry.definitions.get(s.definitionId)!;
-  const point=gatheringWorkPoint(s);
+  const point=gatheringWorkPoint(gatherAtPatch(s,host));
   if (host.time < a.startedAt + a.durationSeconds || Math.hypot(host.player.x - point.x, host.player.z - point.z) > d.range || !canInteract(host.player, point, blockers,travelAccess(host))) return null;
   if(carryAdditionReason(host.inventory,a.reward,a.reward.quantity))return null;
   const remaining = life.remaining - 1;
@@ -165,7 +181,7 @@ export function advanceGather(host: GatheringHost, registry: GatheringRegistry, 
   if (a.phase === 'approaching') {
     if (host.route.length) return null;
     const d = registry.definitions.get(source.definitionId)!;
-    const point=gatheringWorkPoint(source);
+    const point=gatheringWorkPoint(gatherAtPatch(source,host));
     if (Math.hypot(host.player.x - point.x, host.player.z - point.z) > d.range || !canInteract(host.player, point, blockers,travelAccess(host))) { cancelGather(host); return null; }
     if(carryAdditionReason(host.inventory,a.reward,a.reward.quantity)){cancelGather(host);return null;}
     a.phase = 'performing'; a.startedAt = host.time; host.player.moving = false;

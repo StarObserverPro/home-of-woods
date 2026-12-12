@@ -40,8 +40,11 @@ test('actual admitted GLBs share resources, keep source identities through deple
     assert.equal(p.hits.resolve(hit.object),source.sourceId,'all circle patches share the source while adjacent trees keep their own IDs');
   }
   const batches=p.group.children.filter((o):o is THREE.InstancedMesh=>o instanceof THREE.InstancedMesh);
-  assert.equal(batches.length,4,'attached branches and scraps each use one batch; mushroom circles retain two');
-  assert.ok(batches.filter(mesh=>watched.has(mesh.geometry)).length===2,'mushrooms retain their admitted GLB resources');
+  const caps=batches.filter(mesh=>mesh.geometry.userData.caps);
+  assert.equal(batches.length-caps.length,2,'one batch for branches, one for scraps');
+  assert.ok(caps.length<=4,'two local mushroom species with at most two resolutions');
+  assert.equal(caps.filter(mesh=>mesh.visible).length,2,'only detailed caps are submitted without a camera');
+  assert.ok(caps.every(mesh=>mesh.geometry.getAttribute('color')&&mesh.geometry.index));
   const firstBranch=batches[0],matrix=new THREE.Matrix4();
   const branchProxy=p.hits.objects().find(o=>p.hits.resolve(o)===sources[0].sourceId)!.children[0] as THREE.Mesh;
   assert.equal(branchProxy.geometry,firstBranch.geometry,'the visible twig is also its pick surface');
@@ -102,4 +105,27 @@ test('chunk trips compact gathering instances with their source tint and restore
     assert.equal(JSON.stringify(state),world);assert.deepEqual(r.stats(),allocation);
   }
   p.dispose();r.dispose();
+});
+
+test('pluck hides only the touched patch until commit, restores on cancel and never draws two levels',async t=>{
+  const {r,models,registry}=await fixture(),p=createGatheringPresentation(r,models,registry),state=createGathering(registry);
+  t.after(()=>{p.dispose();r.dispose();});
+  const source=[...registry.sources.values()].find(s=>s.placement==='mushroom-circle')!,id=source.sourceId;
+  const {x,y,z}=source.patches![2],work=p.work(id,{x,z})!;
+  assert.ok(work.fungus&&Math.hypot(work.grip.x-x,work.grip.z-z)<.16);
+  const camera=new THREE.PerspectiveCamera(48,1,.1,500);
+  const count=()=>p.group.children.filter((o):o is THREE.InstancedMesh=>o instanceof THREE.InstancedMesh&&o.geometry.userData.caps)
+    .reduce((sum,b)=>sum+b.count,0);
+  p.update(state);const total=count();
+  assert.equal(total,[...registry.sources.values()].reduce((n,s)=>n+(s.placement==='mushroom-circle'?s.patches!.length:0),0));
+  const root=p.hits.objects().find(o=>p.hits.resolve(o)===id)!;
+  state.action={actionId:'test',sourceId:id,sourceVersion:1,actorId:'player',motionTag:'gather.pluck',phase:'performing',
+    startedAt:0,durationSeconds:5,progress:.63,targetAnchor:{x,y,z},reward:{itemId:'mushroom',qualityId:'ordinary',quantity:2}};
+  p.update(state);assert.equal(count(),total-1);assert.ok(!root.children[2].visible&&root.children[1].visible);
+  state.action=null;p.update(state);assert.equal(count(),total);assert.ok(root.children[2].visible);
+  camera.position.set(x,y+32,z);camera.lookAt(x,y,z);camera.updateMatrixWorld(true);
+  p.update(state,undefined,camera,700);
+  assert.ok(count()>0&&count()<=total);
+  camera.position.y=y+300;camera.updateMatrixWorld(true);p.update(state,undefined,camera,700);
+  assert.equal(count(),0);assert.ok(!root.children[2].visible);
 });

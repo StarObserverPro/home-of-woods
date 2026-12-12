@@ -1,3 +1,6 @@
+import {addForageLitter} from './forage-litter.ts';
+import {bendShoot} from './forage-motion.ts';
+import {leafSpray} from './forage-fruit.ts';
 import * as THREE from 'three';
 import {EXPEDITION_RESOURCES,expeditionResourceItem} from '../content/expedition-resources.ts';
 import type {ExpeditionId,ExpeditionPoint,ExpeditionResourceSite,ExpeditionTree} from '../content/forest-expedition.ts';
@@ -13,7 +16,7 @@ import type {Resources} from './resources.ts';
 
 type Vegetation = ReturnType<typeof createExpeditionVegetation>;
 type Ground = (x:number,z:number)=>number;
-type BuiltSource = {parts:ExpeditionGood[];stand:ExpeditionPoint;support:'ground'|'wood'};
+type BuiltSource = {stands?:ExpeditionPoint[];flex?:(progress:number)=>void;parts:ExpeditionGood[];stand:ExpeditionPoint;support:'ground'|'wood'};
 type Make = (placement:'hand'|'ground')=>ExpeditionGood;
 const UP=V(0,1,0);
 const toward=(from:ExpeditionPoint,to:ExpeditionPoint)=>V(to.x-from.x,0,to.z-from.z).normalize();
@@ -54,7 +57,7 @@ function installStem(base:THREE.Group,owner:Resources,site:ExpeditionResourceSit
   const wood=new THREE.Mesh(geometry,material);
   wood.name='harvest-woody-attachment';
   wood.castShadow=wood.receiveShadow=true;
-  base.add(wood);
+  base.add(wood);return wood;
 }
 
 function hanging(part:ExpeditionGood,parent:THREE.Group,grip:THREE.Vector3,yaw:number){
@@ -82,22 +85,18 @@ function shrubs(base:THREE.Group,harvest:THREE.Group,site:ExpeditionResourceSite
   const center=foot.clone().addScaledVector(front,-.63).add(V(0,1.49)),
     middle=origin.clone().lerp(center,.50).add(V(0,.07));
   const local=(value:THREE.Vector3)=>base.worldToLocal(value.clone());
-  installStem(base,resources,site,builder=>{
+  const shoot=installStem(base,resources,site,builder=>{
     goodsTube(builder,[local(origin),local(middle),local(center)],[.041,.031,.022],'#726149',6);
     for(const [index,target] of targets.entries()){
       const knot=middle.clone().lerp(center,.65+index*.07);
       const bend=knot.clone().lerp(target,.66).add(V(0,.052));
       goodsTube(builder,[local(knot),local(bend),local(target.clone().add(V(0,.018)))],[.022,.014,.009],'#728052',5);
       const dir=across.clone().multiplyScalar(index%2?-1:1).addScaledVector(front,-.38).normalize();
-      const leafPos=bend.clone().addScaledVector(dir,.081).add(V(0,.035));
-      goodsTube(builder,[local(bend),local(leafPos)],[.010,.004],'#75884c',4);
-      const leaf=new THREE.IcosahedronGeometry(1,0);
-      leaf.scale(.082,.019,.045);
-      leaf.rotateY(-Math.atan2(dir.z,dir.x));leaf.translate(...local(leafPos).toArray());
-      builder.add(leaf,index%2?'#8b9c57':'#637748');
+      leafSpray(builder,local(bend),dir,.216+(index%2)*.044,index+2);
+      leafSpray(builder,local(knot),dir.clone().addScaledVector(front,-.67),.31,index,2);
     }
   });
-  return {parts,stand,support:'wood'};
+  return {parts,stand,support:'wood',flex:bendShoot(shoot,harvest,local(origin),local(center))};
 }
 
 function resinOnTree(base:THREE.Group,harvest:THREE.Group,site:ExpeditionResourceSite,tree:ExpeditionTree,
@@ -186,15 +185,34 @@ function timberSource(base:THREE.Group,harvest:THREE.Group,site:ExpeditionResour
 function groundSource(harvest:THREE.Group,site:ExpeditionResourceSite,layout:ExpeditionLayout,ground:Ground,make:Make):BuiltSource {
   const stand={x:site.x,z:site.z},front=sideWithClearGround(layout,site,.40,.22),
     across=sideOf(front), branch=site.role==='branch'||site.role==='curved-branch';
-  const poses=branch?[[.24,-.12,.10],[.48,.12,.10],[.36,.01,.10]]:[[.336,-.196,.16],[.370,.181,1.76],[.365,-.323,2.91],[.363,.315,.83]];
-  const parts=poses.slice(0,EXPEDITION_RESOURCES[site.role].capacity).map(([reach,lateral,yaw])=>{
+  // Keep distinct stipe bases and fan the buttons away from the centre.
+  const poses=site.role==='soil-fungus'?[[.27,-.29,.42],[.56,-.075,1.28],[.22,.092,3.81],[.436,.369,3.23]]:branch?[[.24,-.12,.10],[.48,.12,.10],[.36,.01,.10]]:[[.336,-.196,.16],[.370,.181,1.76],[.365,-.323,2.91],[.363,.315,.83]];
+  const parts=poses.slice(0,EXPEDITION_RESOURCES[site.role].capacity).map(([reach,lateral,yaw],index)=>{
     const point=V(stand.x,0,stand.z).addScaledVector(front,reach).addScaledVector(across,lateral);
     const part=make('ground');
+    if(site.role==='soil-fungus')part.root.scale.setScalar([1.06,.80,.69,.97][index]);
     placeExpeditionGroundSupport(part.root,point,yawOf(front)+yaw,ground);
     harvest.attach(part.root);
     return part;
   });
-  return {parts,stand,support:'ground'};
+  if(site.role!=='soil-fungus')return {parts,stand,support:'ground'};
+  // Approach from the open side of each portion. A foot next to the first
+  // stem must not land on the remaining caps. Keep the registered site as
+  // a fallback where the terrain does not admit the wider stance.
+  const roots=parts.map(p=>p.root.getWorldPosition(V()));
+  const stands=roots.map((cap,index)=>{
+    let best:ExpeditionPoint=stand,clearance=-Infinity;
+    for(const angle of [0,.42,-.42,.85,-.85,1.3,-1.3]){
+      const candidate=offsetPoint(cap,along(front,angle),-.606);
+      if(!expeditionCanStand(layout,candidate.x,candidate.z)||!expeditionSegmentWalkable(layout,candidate,site,.24))continue;
+      let score=.78;
+      for(let i=index+1;i<roots.length;i++)score=Math.min(score,Math.hypot(candidate.x-roots[i].x,candidate.z-roots[i].z));
+      score-=Math.abs(angle)*.12;
+      if(score>clearance){best=candidate;clearance=score;}
+    }
+    return best;
+  });
+  return {parts,stand,stands,support:'ground'};
 }
 
 export function mountExpeditionGoods(site:ExpeditionResourceSite,mapId:ExpeditionId,base:THREE.Group,harvest:THREE.Group,
@@ -211,6 +229,7 @@ export function mountExpeditionGoods(site:ExpeditionResourceSite,mapId:Expeditio
   else visual=groundSource(harvest,site,layout,ground,make);
   if(!visual)return false;
   const {parts,stand,support}=visual;
-  registerExpeditionGatherVisual(harvest,parts,{stand,support,itemId,variant});
+  if(site.role==='soil-fungus')addForageLitter(base,resources,site.id,parts.map(p=>p.root.getWorldPosition(V())),ground);
+  registerExpeditionGatherVisual(harvest,parts,{stand,support,itemId,variant,stands:visual.stands,flex:visual.flex});
   return true;
 }

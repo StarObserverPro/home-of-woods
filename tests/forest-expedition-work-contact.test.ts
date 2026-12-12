@@ -108,7 +108,7 @@ test('published J01 expedition player reaches the real fruit and sap work contac
       if(target)assert.ok(Number.isFinite(target.weight)&&Number.isFinite(gap),`finite ${pose?.name} target`);
       return {target,gap,palm,...work.stats()};
     }
-    return {layout,table,props,mount,frame,groundContact:work.groundContact};
+    return {layout,table,props,mount,frame,standFor:work.sourceStand,groundContact:work.groundContact};
   }
   type WorkFrame=ReturnType<ReturnType<typeof mapWork>['frame']>;
   function contact(sample:WorkFrame,label:string){
@@ -126,10 +126,40 @@ test('published J01 expedition player reaches the real fruit and sap work contac
   }
 
   const scenes={mixed:mapWork('mixed'),lower:mapWork('lower')};
+  for(const role of ['soil-fungus','berry','shelf-fungus'] as const){
+    const scene=scenes.mixed,source=scene.mount(role),id=source.site.id;
+    const initial=createForestExpedition(context,{initialMapId:'mixed'});
+    for(let n=initial.sources[id].remaining;n>0;n--){
+      const state=structuredClone(initial);
+      state.sources[id].remaining=n;
+      const stand=scene.standFor(id,n)!;
+      const reaching=accept(beginExpeditionGather(go(state,stand),id,context));
+      actor.reset();
+      const on=scene.frame(timeAt(reaching,.55));
+      contact(on,role+' reach '+n);
+      const detached=timeAt(reaching,.565),off=scene.frame(detached);
+      assert.ok(off.held);contact(off,role+' lift '+n);
+      near(off.palm,on.palm,.024,'no jump when the crop detaches');
+      assert.equal(source.harvest.children.filter(c=>c.visible).length,n-1);
+      const afterCancel=scene.frame(accept(cancelExpeditionAction(detached)));
+      assert.equal(afterCancel.held,null);
+      assert.equal(source.harvest.children.filter(c=>c.visible).length,n);
+    }
+  }
   for(const id of ['mixed','lower'] as const){
     const scene=scenes[id], source=scene.mount('tree-fruit'), visual=berrySourceVisual(source.harvest);
     assert.ok(visual);
     const atTree=go(createForestExpedition(context,{initialMapId:id}),source.stand);
+    for(let n=4;n>0;n--){
+      const state=structuredClone(atTree);state.sources[source.site.id].remaining=n;
+      const begun=accept(beginExpeditionGather(state,source.site.id,context));
+      actor.reset();
+      const grasp=scene.frame(timeAt(begun,.49));
+      contact(grasp,id+' right hand on bunch '+n);
+      const left=actor.palm('l',new THREE.Vector3());
+      assert.ok(left);near(left,visual.support(n),.032,id+' left hand on fork '+n);
+      scene.frame(accept(cancelExpeditionAction(begun)));
+    }
     const reaching=accept(beginExpeditionGather(atTree,source.site.id,context));
     actor.reset();
     const reach=scene.frame(timeAt(reaching,BERRY_PICK_AT-.012));

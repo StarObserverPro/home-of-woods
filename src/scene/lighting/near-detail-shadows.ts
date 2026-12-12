@@ -1,3 +1,4 @@
+import {createForageShadows} from './forage-shadows.ts';
 import * as THREE from 'three';
 import {NEAR_DETAIL as D} from '../../content/forest-detail.ts';
 import {GROUND_DEBUG_MODES} from '../../content/ground-surfaces.ts';
@@ -14,6 +15,8 @@ type Batch={mesh:THREE.InstancedMesh;grass:boolean;count:number;version:number;r
  * root contact on indirect light, green is a short projection on the sun.
  * Both use max coverage, including at a crowded edge of a grass colony. */
 export function createNearDetailShadows(owner:Resources,soil:THREE.Material,roots:THREE.Object3D[]){
+  const forage=createForageShadows(D.shadow);
+  let produce=0;
   const batches:Batch[]=[];
   for(const root of roots)root.traverse(mesh=>{
     if(!(mesh instanceof THREE.InstancedMesh)||(!mesh.userData.nearGrass&&!mesh.userData.nearStone))return;
@@ -112,7 +115,7 @@ export function createNearDetailShadows(owner:Resources,soil:THREE.Material,root
     const step=12/SCALE,x=Math.round(player.x/step)*step,z=Math.round(player.z/step)*step;
     const sx=Math.round(-sun.x/Math.max(.36,sun.y)*24)/24,sz=Math.round(-sun.z/Math.max(.36,sun.y)*24)/24;
     const sunChanged=lastSunX!==sx||lastSunZ!==sz;
-    let changed=frame.x!==x||frame.y!==z||sunChanged,dirty=changed;
+    let changed=forage.changed(x,z)||frame.x!==x||frame.y!==z||sunChanged,dirty=changed;
     frame.set(x,z,player.x,player.z);
     for(const b of batches){
       const n=b.mesh.visible?b.mesh.count:0,revision=b.mesh.instanceMatrix.version;
@@ -195,10 +198,12 @@ export function createNearDetailShadows(owner:Resources,soil:THREE.Material,root
       }
     }
     for(const b of batches)for(const [id,patch] of b.stamps)if(patch.lastUse!==generation)b.stamps.delete(id);
-    active=tufts+stones>0;enabled.value=active?1:0;
+    if(!tufts&&!stones&&forage.active())data.fill(0);
+    produce=forage.project(sx,sz,stamp);
+    active=tufts+stones+produce>0;enabled.value=active?1:0;
     if(active){texture.needsUpdate=true;updates++;}
   }
-  return {update,texture,
+  return {update,texture,addForage:forage.add,
     beforeReflection(){
       enabled.value=0;
       for(const b of batches){b.restore=b.mesh.visible;b.mesh.visible=false;}
@@ -207,6 +212,6 @@ export function createNearDetailShadows(owner:Resources,soil:THREE.Material,root
       for(const b of batches)b.mesh.visible=b.restore;
       enabled.value=active?1:0;
     },
-    stats:()=>({tufts,stones,active,updates,stampBuilds,bytes:data.byteLength,drawRadius:D.draw,shadowRadius:D.shadow}),
+    stats:()=>({tufts,stones,produce,active,updates,stampBuilds,bytes:data.byteLength,drawRadius:D.draw,shadowRadius:D.shadow}),
   };
 }

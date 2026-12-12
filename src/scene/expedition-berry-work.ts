@@ -1,3 +1,5 @@
+import {bendShoot,PLUCK_AT} from './forage-motion.ts';
+import {fruitGeometry,leafSpray} from './forage-fruit.ts';
 import * as THREE from 'three';
 import type {ExpeditionResourceSite, ExpeditionTree} from '../content/forest-expedition.ts';
 import {EXPEDITION_DRIED_FRUIT_GRIP} from '../content/expedition-work.ts';
@@ -5,10 +7,12 @@ import type {createExpeditionVegetation} from './expedition-vegetation.ts';
 import {V, VegetationBuilder} from './expedition-vegetation-geometry.ts';
 import type {Resources} from './resources.ts';
 
-export const BERRY_PICK_AT = .56;
+export const BERRY_PICK_AT = PLUCK_AT;
 export type BerryWorkItem = 'serviceberry' | 'dried-forest-fruit';
 
 type BerrySourceVisual = {
+  flex:(progress:number)=>void;
+  support(remaining:number):THREE.Vector3;
   target(remaining: number, out: THREE.Vector3): THREE.Vector3 | null;
   orientation(remaining: number, out: THREE.Quaternion): THREE.Quaternion | null;
   update(remaining: number, detached?: boolean): void;
@@ -16,9 +20,8 @@ type BerrySourceVisual = {
 type BerryTreeGeometry = Pick<ReturnType<typeof createExpeditionVegetation>, 'fruitTwigsFor' | 'trunkSurface'>;
 const berrySources = new WeakMap<THREE.Object3D, BerrySourceVisual>();
 const berryGrips = new WeakMap<THREE.Group, THREE.Object3D>();
-const freshColours = ['#74446f', '#aa546f', '#562f5e'];
 const driedColours = ['#653d49', '#79424b', '#572e39'];
-const shootColour = '#736951', stemColour = '#8f8654';
+const shootColour = '#84613d';
 const dryingShelf = .059;
 const {x:gripX,y:gripY,z:gripZ}=EXPEDITION_DRIED_FRUIT_GRIP;
 const driedGrip = V(gripX,gripY,gripZ);
@@ -78,25 +81,6 @@ function twig(points: THREE.Vector3[], radii: number[], sides: number) {
   return geometry;
 }
 
-function freshCluster() {
-  const builder=new VegetationBuilder('mid');
-  const stem=V(0,-.051,0);
-  builder.add(twig([V(0,.028,0),stem],[.016,.012],5),stemColour);
-  const berries=[
-    {at:V(-.069,-.117,-.019),radius:.082},
-    {at:V(.066,-.127,.014),radius:.077},
-    {at:V(.012,-.217,-.013),radius:.071},
-  ];
-  for (const [index,{at,radius}] of berries.entries()){
-    builder.add(twig([stem,at.clone().add(V(0,radius*.72,0))],[.012,.007],4),stemColour);
-    builder.cluster(at,V(radius,radius*.91,radius),freshColours[index],31+index,1);
-  }
-  const calyx=berries[1];
-  // A berry's persistent blossom end is opposite its stalk.
-  builder.cluster(calyx.at.clone().add(V(.028,-.054,.024)),V(.029,.018,.023),'#40243c',7,0);
-  return builder.finish()!;
-}
-
 /** A closed, beveled oval profile. A zero radius at an end becomes one cap vertex. */
 function ovalProfile(rings: readonly (readonly [number, number])[], x: number, z: number, sides: number, closed: boolean) {
   const positions:number[]=[], triangles:number[]=[], offsets:number[]=[];
@@ -150,7 +134,7 @@ export function createBerryWorkItem(resources: Resources, item: BerryWorkItem, p
   const root=new THREE.Group();
   root.name=item==='serviceberry'?'serviceberry-cluster':'dried-berry-portion';
   const fresh=item==='serviceberry';
-  const object=mesh(resources,item,fresh?freshCluster:driedPortion);
+  const object=mesh(resources,item,fresh?()=>fruitGeometry('serviceberry'):driedPortion);
   root.add(object);
   if(fresh&&placement==='ground'){
     object.rotation.z=Math.PI*.40;
@@ -170,29 +154,12 @@ export function berryWorkItemGrip(model: THREE.Group, point: THREE.Vector3, orie
   return grip.getWorldPosition(point);
 }
 
-function leaf(builder: VegetationBuilder, base: THREE.Vector3, tip: THREE.Vector3, colour: string) {
-  const side=V(-(tip.z-base.z),0,tip.x-base.x).normalize();
-  const inner=base.clone().lerp(tip,.32),outer=base.clone().lerp(tip,.68),mid=base.clone().lerp(tip,.52);
-  const profile=[base,inner.clone().addScaledVector(side,.075),outer.clone().addScaledVector(side,.093),tip,
-    outer.clone().addScaledVector(side,-.093),inner.clone().addScaledVector(side,-.075),
-    mid.clone().add(V(0,.032,0)),mid.clone().add(V(0,.009,0))];
-  const outline=6, faces:number[]=[];
-  for(let i=0;i<outline;i++){
-    const next=(i+1)%outline;
-    faces.push(i,next,outline,i,outline+1,next);
-  }
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(profile.flatMap(point=>point.toArray()),3));
-  geometry.setIndex(faces);
-  builder.add(geometry,colour);
-}
-
 // Offsets are relative to the legal stand point and its existing ground height.
 const clusterSites=[
-  {ahead:.40,side:-.13,height:1.47},
-  {ahead:.46,side:.13,height:1.45},
-  {ahead:.30,side:.38,height:1.34},
-  {ahead:.30,side:-.38,height:1.36},
+  {ahead:.54,side:-.145,height:1.50},
+  {ahead:.59,side:.14,height:1.475},
+  {ahead:.425,side:.40,height:1.36},
+  {ahead:.40,side:-.39,height:1.40},
 ];
 
 /** Mount a low fruiting branch on actual visible wood. The leaf-bearing shoot remains when picked. */
@@ -212,9 +179,10 @@ export function mountBerrySource(base: THREE.Group, harvest: THREE.Group, site: 
   const contact=(ahead: number, lateral: number, y: number)=>local(
     approach.clone().addScaledVector(fromTree,-ahead).addScaledVector(side,lateral).add(V(0,y,0)));
   const branching=contact(.99, THREE.MathUtils.clamp(side.dot(upperTwig.clone().sub(approach)), -.22, .22),1.64);
-  const crownTip=contact(.47,.06,1.52);
-  const elbow=root.clone().lerp(branching,.50).add(V(0,.065,0));
+  const crownTip=contact(.59,.06,1.56);
+  const elbow=root.clone().lerp(branching,.46).add(V(0,.32,0)).addScaledVector(side,-.13);
   const grips=clusterSites.map(point=>contact(point.ahead,point.side,point.height));
+  const supports=[contact(.47,.18,1.615),contact(.423,.403,1.596),contact(.226,.535,1.535),contact(.532,-.067,1.615)];
   const clusters=grips.map((grip,index)=>{
     const model=createBerryWorkItem(resources,'serviceberry','hand');
     model.position.copy(grip);
@@ -225,17 +193,28 @@ export function mountBerrySource(base: THREE.Group, harvest: THREE.Group, site: 
   const branch=mesh(resources,`berry-shoot:${site.id}`,()=>{
     const shoot=new VegetationBuilder('mid');
     shoot.add(twig([root,elbow,branching,crownTip],[.088,.062,.040,.016],6),shootColour);
+    // Two lateral forks give the free hand a real bearing surface. Their
+    // four knots stay reachable as the worker turns to successive bunches.
+    shoot.add(twig([crownTip,supports[0],supports[1],supports[2]],[.025,.021,.016,.008],5),shootColour);
+    shoot.add(twig([crownTip,supports[3],grips[3].clone().add(V(0,.024))],[.025,.018,.008],5),shootColour);
+    leafSpray(shoot,supports[2],side,.224,7,2);
+    // Rear forks carry most of the foliage. Leave windows around the hanging fruit.
+    for(let i=0;i<5;i++){
+      const start=elbow.clone().lerp(branching,.18*i);
+      const dir=side.clone().multiplyScalar(i%2?1:-1).addScaledVector(fromTree,.35+i*.1);
+      const end=start.clone().addScaledVector(dir,.36+.096*(i%3)).add(V(0,.13+.18*(i%2)));
+      const bend=start.clone().lerp(end,.54).add(V(0,.078));
+      shoot.add(twig([start,bend,end],[.03,.018,.006],5),'#80633e');
+      leafSpray(shoot,bend,dir,.42,i+3,3);
+      if(i%2===1)leafSpray(shoot,start,dir.clone().negate(),.33,i+8);
+      leafSpray(shoot,end,dir,.42,i);
+    }
     for(const [index,grip] of grips.entries()){
       const joint=branching.clone().lerp(crownTip,.28+(index%2)*.33);
       const arc=joint.clone().lerp(grip,.48).add(V(0,.09,0)), stem=grip.clone().add(V(0,.022,0));
       shoot.add(twig([joint,arc,stem],[.026,.019,.010],5),shootColour);
-      const sideOfShoot=index%2===0?1:-1;
-      const leafBase=joint.clone().lerp(arc,.63);
-      for(const offset of [0,.15]){
-        const leafTip=leafBase.clone().addScaledVector(side,sideOfShoot*(.26+offset*.18))
-          .addScaledVector(fromTree,.16-offset).add(V(0,.085+offset*.2,0));
-        leaf(shoot,leafBase,leafTip,index%2===0?'#829652':'#658344');
-      }
+      const dir=side.clone().multiplyScalar(grip.clone().sub(joint).dot(side)<0?-1:1).addScaledVector(fromTree,.38);
+      leafSpray(shoot,arc,dir,.26+(index%2)*.058,index+4,2);
     }
     return shoot.finish()!;
   });
@@ -244,6 +223,8 @@ export function mountBerrySource(base: THREE.Group, harvest: THREE.Group, site: 
 
   const visibleIndex=(remaining: number)=>clusters.length-Math.trunc(remaining);
   berrySources.set(harvest,{
+    flex:bendShoot(branch,harvest,root,crownTip),
+    support:remaining=>branch.localToWorld(supports[visibleIndex(remaining)].clone()),
     target(remaining,out){
       const active=clusters[visibleIndex(remaining)];
       return active?.getWorldPosition(out)??null;
@@ -300,7 +281,8 @@ export function createExpeditionDryingSieve(resources: Resources) {
 /** The caller places the origin on the counter and supplies committed counts and recipe progress. */
 export function createBerryDryingRack(resources: Resources) {
   const {root}=createExpeditionDryingSieve(resources);root.name='serviceberry-drying-sieve';
-  const fresh=[-.225,0,.225].map((x,index)=>{
+  // Rest the lowest berry of each tilted bunch on a woven strip.
+  const fresh=[-.205,.020,.235].map((x,index)=>{
     const item=createBerryWorkItem(resources,'serviceberry','ground');
     item.position.set(x,dryingShelf,.165);item.rotation.y=Math.PI/2+(index-1)*.16;
     root.add(item);return item;

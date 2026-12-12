@@ -34,11 +34,11 @@ export function createCameraClearance(ground:CameraGround){
   const direction=new THREE.Vector3();
   let fraction=1,distance:number|null=null,limited=false,recovering=false;
   return {
-    update(camera:THREE.PerspectiveCamera,target:THREE.Vector3,dt:number,cut=false){
+    update(camera:THREE.PerspectiveCamera,target:THREE.Vector3,dt:number,cut=false,focusHeight=1.5){
       // A focus interpolated across a hillside can briefly be under its surface.
       // Lift eye and focus together in that degenerate case, preserving the
       // displayed bearing and pitch instead of collapsing into buried ground.
-      const focusLift=Math.max(0,ground(target.x,target.z)+1.5-target.y);
+      const focusLift=Math.max(0,ground(target.x,target.z)+Math.max(CAMERA_CLEARANCE,focusHeight)-target.y);
       if(focusLift){target.y+=focusLift;camera.position.y+=focusLift;}
       direction.copy(camera.position).sub(target);
       const wanted=direction.length(),safe=clearCameraDistance(target,camera.position,ground);

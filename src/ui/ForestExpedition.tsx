@@ -176,7 +176,7 @@ export function ForestExpeditionApp({runtime,onReturn}: {runtime: ForestExpediti
       <p className="expedition-note">按距离排列。先查看或走近，到达后再决定采集。</p>
       <PagedList items={sources} label="附近物产" empty="附近暂时没有可查看的物产。" render={source =>
         <div key={source.id} className="expedition-source-row" data-ui-grid="row" data-source-id={source.id}>
-          <div className="expedition-row-copy"><strong><ProduceName itemId={source.itemId}>{source.name}</ProduceName></strong><span>{distanceLabel(source.distance)} · 余量 {source.remaining}</span>{source.depleted && <small>{source.recoverable ? `${durationLabel(source.waitSeconds)}后再来` : '已收取'}</small>}</div>
+          <div className="expedition-row-copy"><strong><ProduceName itemId={source.itemId}>{source.name}</ProduceName></strong><span>{distanceLabel(source.distance)} · 剩 {source.remaining} {source.unit}</span>{source.depleted && <small>{source.recoverable ? `${durationLabel(source.waitSeconds)}后再来` : '已收取'}</small>}</div>
           <div className="expedition-row-actions"><TimberButton emphasis="quiet" onClick={() => inspectSource(source)}>查看</TimberButton><TimberButton disabled={view.paused} onClick={() => inspectSource(source, true)}>走近</TimberButton></div>
         </div>}/>
       <div className="expedition-landmark-list" data-ui-grid="content"><h3>林地地标</h3>
@@ -222,7 +222,7 @@ export function ForestExpeditionApp({runtime,onReturn}: {runtime: ForestExpediti
       <TimberButton className="expedition-resume" onClick={resume}>继续漫步</TimberButton>
       <dl className="expedition-help">
         <div><dt>走动</dt><dd>点地面，或用 W A S D / 方向键；按住 Shift 小跑。</dd></div>
-        <div><dt>采集</dt><dd>点物产查看，走近后再按采集。</dd></div>
+        <div><dt>采集</dt><dd>点选物产，再按采集按钮。人物会自己走到采集处。</dd></div>
         <div><dt>镜头</dt><dd>拖动场景旋转；滚轮或双指缩放；Q / E 转向。</dd></div>
         <div><dt>整理</dt><dd>B 打开行囊；Esc 关闭窗口或暂停。</dd></div>
       </dl>
@@ -268,9 +268,9 @@ export function ForestExpeditionApp({runtime,onReturn}: {runtime: ForestExpediti
 
     {!panel && !domain.action && view.selected && view.selected.kind !== 'ground' && <section className="expedition-target" data-timber-surface="slot" data-ui-grid="hud" aria-label="选中目标">
       <div className="expedition-target-heading" data-ui-grid="row"><h2>{selectedSource?.name ?? selectedDrop?.name ?? selectedLandmark?.name ?? (view.selected.kind === 'supply' ? '林地补给架' : '林间物件')}</h2><TimberButton emphasis="quiet" aria-label="收起目标详情" onClick={() => runtime.select(null)}>×</TimberButton></div>
-      {selectedSource && <><p className="expedition-target-meta">{distanceLabel(selectedSource.distance)} · 余量 {selectedSource.remaining}</p><p className="expedition-target-note">{selectedSource.hint}</p>
-        {selectedSource.near && selectedSource.reason && <p className="expedition-target-reason">{selectedSource.reason}</p>}
-        <TimberButton disabled={view.paused || (selectedSource.near && !selectedSource.canGather)} onClick={() => runtime.primary()}>{selectedSource.actionLabel}</TimberButton></>}
+      {selectedSource && <><p className="expedition-target-meta">{distanceLabel(selectedSource.distance)} · {selectedSource.depleted ? (selectedSource.recoverable ? durationLabel(selectedSource.waitSeconds)+'后再来' : '已收取') : `剩 ${selectedSource.remaining} ${selectedSource.unit}`}</p><p className="expedition-target-note">{selectedSource.hint}</p>
+        {!selectedSource.depleted && selectedSource.near && selectedSource.reason && <p className="expedition-target-reason">{selectedSource.reason}</p>}
+        <TimberButton disabled={view.paused || selectedSource.depleted || (selectedSource.near && !selectedSource.canGather)} onClick={() => runtime.primary()}>{selectedSource.actionLabel}</TimberButton></>}
       {selectedDrop && <><p className="expedition-target-meta">{distanceLabel(selectedDrop.distance)} · {selectedDrop.quantity} 份</p>{selectedDrop.near && selectedDrop.takeReason && <p className="expedition-target-reason">{selectedDrop.takeReason}</p>}
         <TimberButton disabled={view.paused || (selectedDrop.near && !!selectedDrop.takeReason)} onClick={() => runtime.primary()}>{selectedDrop.near ? '拿起来' : '走近'}</TimberButton></>}
       {selectedLandmark && <><p className="expedition-target-meta">{landmarkHabitat?.name}</p><p>{landmarkTree ? `树高约 ${Math.round(landmarkTree.height / 2)} 个人高` : '沿小径走近看看'}</p><p className="expedition-target-note">{landmarkHabitat?.note}</p><TimberButton disabled={view.paused} onClick={() => walk(selectedLandmark.approach)}>走近看看</TimberButton></>}

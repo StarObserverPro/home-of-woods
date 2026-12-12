@@ -49,7 +49,18 @@ export function makeGatheringSources(trees: readonly Tree[] = makeTrees()): Gath
     const lowStand=CAMP_LOW_BRANCH_STANDS[tree.id];
     // Preserve the serialized source anchor. The approach to a low fork has its own stand.
     const branch=point(Math.max(tree.scale * .9 + 1.25, tree.role === 'landmark' ? tree.scale * 1.2 + 1.25 : 0), angle + profile.branchAngle, 1);
-    const ring = Array.from({ length: profile.patches }, (_, i) => point(tree.scale * profile.radiusPerScale + profile.radiusBase, angle + i * Math.PI * 2 / profile.patches, profile.mushroomScale));
+    const ring = Array.from({length:profile.patches},(_,i)=>{
+      const radius=tree.scale*profile.radiusPerScale+profile.radiusBase,step=Math.PI*2/profile.patches;
+      const at=(turn:number)=>point(radius,angle+(i+turn)*step,profile.mushroomScale);
+      const initial=at(0);
+      if(i===0||canStand(initial,blockers,undefined,access))return initial;
+      // Keep the same ring and sector, including the original pool anchor.
+      for(let j=1;j<=12;j++)for(const sign of [1,-1]){
+        const candidate=at(sign*j/24);
+        if(canStand(candidate,blockers,undefined,access))return candidate;
+      }
+      return initial;
+    });
     for (const [kind, patches, placement, displayName] of [
       ['branches', [branch], lowStand?'trunk':'under-canopy', lowStand?'树上低枝':'树下落枝'],
       ['mushrooms', ring, 'mushroom-circle', profile.circleName],

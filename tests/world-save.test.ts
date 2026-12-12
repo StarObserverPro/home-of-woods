@@ -219,3 +219,26 @@ test('subsequent loads return independent copies of the latest committed checkpo
   assert.equal((await controller.load())!.time, 10);
   state.time = 11; await controller.saveNow(state); assert.equal((await controller.load())!.time, 11);
 });
+
+test('a chosen mushroom patch survives an action save but never becomes a second balance',async()=>{
+  const state=createState(),s=[...context.registry.sources.values()].find(s=>s.placement==='mushroom-circle'&&s.region!=='east-woodland')!;
+  const {x,y,z}=s.patches![2];
+  state.selected=s.sourceId;state.gatherPatch={sourceId:s.sourceId,index:2};
+  Object.assign(state.player,{x,z});
+  assert.ok(beginGather(state,s.sourceId,context.registry,blockers).ok);
+  advancePlayerGather(state,context.registry,blockers);
+  const a=state.gathering.action!;
+  assert.equal(a.phase,'performing');assert.deepEqual(a.targetAnchor,{x,y,z});
+  const loaded=await roundtrip(state);
+  assert.equal(loaded.gatherPatch,undefined);
+  assert.deepEqual(loaded.gathering.action!.targetAnchor,{x,y,z});
+  loaded.time+=a.durationSeconds+.01;
+  for(let i=0;i<2;i++)advancePlayerGather(loaded,context.registry,blockers);
+  assert.equal(loaded.gathering.action!.phase,'completed');
+  assert.equal(inventoryCount(loaded.inventory,a.reward.itemId),a.reward.quantity);
+  assert.equal(loaded.gathering.sources[s.sourceId].remaining,0);
+  loaded.gatherPatch={sourceId:s.sourceId,index:0};
+  assert.equal(beginGather(loaded,s.sourceId,context.registry,blockers).ok,false);
+  state.gathering.action!.targetAnchor.x+=.01;
+  await assert.rejects(()=>serializeWorldSave(state,context,meta),/挂点/);
+});
