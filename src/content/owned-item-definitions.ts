@@ -1,3 +1,4 @@
+import {boxItems,CLOTHES_BOX} from './garments.ts';
 import { STARTER_WEAR, WARDROBE_SLOTS } from './wardrobe.ts';
 import {BROOM} from './broom.ts';
 import {MEAL_VESSEL_DEFINITIONS} from './meal-vessels.ts';
@@ -24,6 +25,11 @@ export const OWNED_ITEM_DEFINITIONS: readonly OwnedItemDefinition[] = [
   ...MEAL_VESSEL_DEFINITIONS,
   {definitionId:BROOM.definitionId,name:'枝扫帚',category:'household-tool',status:'active',blueprintIds:[BROOM.blueprintId],mountKinds:[],presentationId:BROOM.presentationId},
   {definitionId:'blueprint.sheet',name:'图纸副本',category:'blueprint',status:'active',blueprintIds:[],mountKinds:[],presentationId:null},
+  ...boxItems.map(item=>({
+    definitionId:item.definitionId,name:item.name,category:'apparel',status:'active' as const,
+    blueprintIds:[CLOTHES_BOX],mountKinds:[WARDROBE_SLOTS.find(s=>s.slotId===item.slotId)!.kind],
+    presentationId:'wardrobe.'+item.definitionId,
+  })),
   ...STARTER_WEAR.map(item => ({
     definitionId:item.definitionId,name:item.name,category:'apparel',status:'active' as const,
     blueprintIds:['blueprint.starter-outfit'],
@@ -60,8 +66,6 @@ export const OWNED_ITEM_DEFINITIONS: readonly OwnedItemDefinition[] = [
     status:'planned', blueprintIds:[], mountKinds:['back-gear'], presentationId:null },
   // Real wardrobe pieces are durable items, unlike cosmetic hair choices.
   // The visual variants already exist for QA; all of these remain non-craftable plans.
-  { definitionId:'apparel.field-shirt', name:'田野衬衣', category:'apparel',
-    status:'planned', blueprintIds:[], mountKinds:['upper-body'], presentationId:'wardrobe.top.field-shirt' },
   { definitionId:'apparel.canvas-vest', name:'帆布背心', category:'apparel',
     status:'planned', blueprintIds:[], mountKinds:['upper-body'], presentationId:'wardrobe.top.canvas-vest' },
   { definitionId:'apparel.work-jacket', name:'劳动外套', category:'apparel',

@@ -2,7 +2,7 @@ import { AFFIX_EMISSION_PATTERNS, AFFIX_PARTICLE_SHAPES, AFFIX_TRIGGER_LIBRARY, 
   type AffixEmissionPatternId, type AffixParticleShapeId, type AffixTriggerId } from '../../src/content/affix-vfx-library.ts';
 import { AFFIX_COLOR_DUOS, AFFIX_COLOR_FAMILIES, AFFIX_SWATCH_BY_ID, AFFIX_SWATCHES } from '../../src/content/affix-vfx-palette.ts';
 import type { AffixSpeed } from './affix-events.ts';
-import type { AffixLight, AffixQuality, AffixRecipe, AffixView, TintTarget } from './affix-presentation.ts';
+import type { AffixLight, AffixQuality, AffixRecipe, AffixView, TintTarget } from '../../src/scene/affix-presentation.ts';
 import type { AffixPhase } from './stage.ts';
 
 const familyNames = ['麦浪与灯火', '炉火与晚霞', '莓花与春信', '暮紫与梦影', '晴空与溪蓝', '青岚与浅潮', '松荫与苔绿', '霜露与月白'];

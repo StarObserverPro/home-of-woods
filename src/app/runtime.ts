@@ -1166,10 +1166,15 @@ export async function createRuntime(
     approachUpgrade(id:string){if(blocked()||placement)return;message=approachUpgrade(state,id,activeColliders());publishSnapshot();},
     upgrade(id:string){if(blocked()||placement)return;message=beginUpgrade(state,id);publishSnapshot();},
     mountExterior(id:string|null){if(blocked()||placement)return;message=mountFireTop(state,id);view.render(state,0);publishSnapshot();},
+    fitWardrobe(side:'front'|'side'|'back'|'detail'|null,x:number,y:number){
+      if(destroyed||contextLost||indoors()||crossing||inForest())return;
+      if(side)view.inspectScene(null);
+      view.fitWardrobe(side,x,y);view.render(state,0);
+    },
     changeWear(intent:WardrobeIntent){
       // Allow wardrobe transactions while its inventory panel is open, without world time passing.
       if(destroyed||contextLost||!interfaceOpen)return;
-      try{const next=changeWardrobe(state.inventory,intent);state.inventory=next.inventory;message=next.message;}
+      try{const next=changeWardrobe(state.inventory,intent,state.time);state.inventory=next.inventory;message=next.message;void persistence.saveNow(state);}
       catch(error){message=error instanceof Error?error.message:'换装没有完成，原来的衣物保持不变。';}
       view.render(state,0);publishSnapshot();
     },

@@ -101,15 +101,20 @@ def make_neckwear(cloth,add,fittings):
                 base.rings(panels,dye,closed=False)
                 lining=[[(p-Vector((.001,0,0)),w) for p,w in row] for row in reversed(panels)]
                 base.rings(lining,trim,closed=False)
+                # Bind the turned edge to the actual drape, including its neck
+                # transition. A generic V projected onto the shirt misses the tip.
+                hem=[row[0] for row in reversed(panels)]+panels[0][1:-1]+[row[-1] for row in panels]
+                tier.tube([(p+Vector((.0008,0,0)),w) for p,w in hem],trim,.00135,7)
                 p,jointed=panels[-2][6]
                 base.ellipsoid(p,(.008,.018,.010),jointed,dye,16,7)
             else:
                 base.patch(outline,1,fit,dye,.011)
-            knot,wt=fit.project(1,y,z,.014, fallback=fx)
+            knot,wt=panels[-2][6] if style=='yard' else fit.project(1,y,z,.014, fallback=fx)
             if style!='yard':
                 base.ellipsoid(knot,(.009,.013,.010),wt,trim,12,5)
             span=.025 if style!='town' else .012
-            tier.tube([fit.project(1,y-span,z-.011,.015),fit.project(1,y,z-.020,.016),fit.project(1,y+span,z+.006,.015)],trim,.00155,6)
+            if style!='yard':
+                tier.tube([fit.project(1,y-span,z-.011,.015),fit.project(1,y,z-.020,.016),fit.project(1,y+span,z+.006,.015)],trim,.00155,6)
             attach.stud(knot+Vector((.009,0,0)),wt,brass,.0068,.0034,sides=10)
             for variant,mesh in (('base',base),('upgrade',tier),('attachment',attach)):
                 add('neck',style,variant,mesh,fit=fit_id)
@@ -193,6 +198,14 @@ def make_bags(cloth,add,fittings):
             for s in (-1,1):
                 loop=[(Vector((x-.003+.0225*cos(j*pi/12),s*.060,z+h+.02+.0225*sin(j*pi/12))),w) for j in range(25)]
                 base.tube(loop,leather,.003,8)
+        # Closure straps turn around the lid. Two brass keeper frames remain
+        # distinct from the fabric and the leather straps in the rear view.
+        for side in ((0,) if style=='town' else (-1,1)):
+            cy=y+side*b*.53
+            for height in (.10,.30):
+                frame=[(Vector((x-d*1.09,cy+dy,z+h*height+dz)),w)
+                       for dy,dz in ((-.010,-.006),(-.010,.006),(.010,.006),(.010,-.006),(-.010,-.006))]
+                tier.tube(frame,brass,.00145,6)
         for s in (-1,1):
             tier.tube([((x-d*.94,y+s*b*.64,z+h*.40),w),((x-d*1.015,y+s*b*.67,z),w),
                        ((x-d*.94,y+s*b*.65,z-h*.62),w)],brass,.00155,6)
@@ -200,9 +213,24 @@ def make_bags(cloth,add,fittings):
         anchor=(x-d*.36,y+(b+.012)*(1 if style!='town' else -1),z+h*.16)
         attach.tube([(Vector(anchor)+Vector((0,0,.013)),w),(Vector(anchor),w),(Vector(anchor)-Vector((0,0,.016)),w)],brass,.003,8)
         if style=='town':
-            attach.tube([(Vector(anchor)+Vector((0,0,.008)),w),(Vector(anchor)-Vector((0,0,.075)),w)],fabric,.014,12)
+            # Open roll with two leather ties; a visible rim at each end.
+            axis=Vector(anchor)
+            attach.tube([(axis+Vector((0,0,.011)),w),(axis-Vector((0,0,.075)),w)],fabric,.014,16)
+            for h in (-.053,-.009):
+                attach.tube([(axis+Vector((0,0,h)),w),(axis+Vector((0,0,h+.006)),w)],leather,.0149,16)
+            spiral=[]
+            for i in range(34):
+                a=i*pi/8
+                radius=.0137-.00027*i
+                spiral.append((axis+Vector((cos(a)*radius,sin(a)*radius,.0113)),w))
+            attach.tube(spiral,flap,.00072,5)
         else:
-            attach.ellipsoid(Vector(anchor)-Vector((0,0,.041)),(.021,.017,.027),w,flap,14,7)
+            center_flask=Vector(anchor)-Vector((0,0,.043))
+            attach.ellipsoid(center_flask,(.021,.017,.027),w,flap,14,7)
+            attach.tube([(center_flask+Vector((0,0,.021)),w),(center_flask+Vector((0,0,.034)),w)],leather,.008,12)
+            attach.tube([(center_flask+Vector((0,0,.031)),w),(center_flask+Vector((0,0,.037)),w)],brass,.009,12)
+            band=[(center_flask+Vector((.0213*cos(a*pi/10),.0174*sin(a*pi/10),0)),w) for a in range(21)]
+            attach.tube(band,leather,.0025,7)
         for part,mesh in (('base',base),('upgrade',tier),('attachment',attach)):
             add('back',style,part,mesh)
         for fit_id,fit in fittings.items():
@@ -253,7 +281,7 @@ def make_gloves(donor,rig,cloth,add):
                 v=p-center
                 return p+v.normalized()*.0027
             base.donor(donor,dye,keep=cover,transform=puff)
-            cuff_length={'yard':.015,'town':.011,'trail':.024}[style]
+            cuff_length={'yard':.021,'town':.022,'trail':.024}[style]
             fit_base=root-axis*cuff_length
             def cuff_ring(ax,dy,dx):
                 return [(fit_base+axis*ax+across*dy*cos(j*2*pi/24)+normal*dx*sin(j*2*pi/24),{'hand_'+side:.72,'lowerarm_'+side:.28}) for j in range(24)]

@@ -21,8 +21,8 @@ export async function localCharacterGLTF(){
   return gltf;
 }
 
-export async function localCharacterModels(){
-  const fixture=await characterModels(),gltf=await localCharacterGLTF();
+export async function localCharacterModels(withKit=false){
+  const fixture=await characterModels(withKit),gltf=await localCharacterGLTF();
   gltf.scene.traverse(object=>{
     if(object instanceof THREE.SkinnedMesh)fixture.resources.own(object.skeleton);
     if(object instanceof THREE.Mesh){

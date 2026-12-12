@@ -1,3 +1,6 @@
+import {useClothesBox,type ClothesBoxIntent} from './clothes-box.ts';
+import {printOf,type Print,dyeOf,type Dye} from '../content/garments.ts';
+import type {RarityId} from '../content/rarities.ts';
 import { WARDROBE_SLOTS } from '../content/wardrobe.ts';
 import { ITEM_CATALOG } from './item-catalog.ts';
 import type { InventoryState } from './inventory.ts';
@@ -6,10 +9,10 @@ import { mountIndependentItem, unmountIndependentItem } from './item-attachments
 import { canonicalInstances } from './owned-items.ts';
 import { itemProperties } from './item-properties.ts';
 
-export type WardrobeIntent =
+export type WardrobeIntent = ClothesBoxIntent
   | { kind:'equip'; instanceId:string; slotId:string }
   | { kind:'unequip'; slotId:string };
-export type WardrobeItemView = { instanceId:string; definitionId:string; name:string; rarityId:string };
+export type WardrobeItemView = { instanceId:string; definitionId:string; name:string; rarityId:RarityId; dye:Dye; print:Print; hideTrim:boolean; quiet:boolean; traits:string[] };
 export type WardrobeSlotView = { slotId:string; label:string; equipped:WardrobeItemView|null; available:WardrobeItemView[] };
 export type WardrobeView = { slots:WardrobeSlotView[]; carriedCount:number };
 
@@ -17,7 +20,8 @@ const brief=(item:ReturnType<typeof canonicalInstances>[number]):WardrobeItemVie
   instanceId:item.instanceId,
   definitionId:item.definitionId,
   name:ITEM_CATALOG.ownedItems.get(item.definitionId)?.name??'未知服装',
-  rarityId:itemProperties(item).rarityId,
+  rarityId:itemProperties(item).rarityId,dye:dyeOf(item),print:printOf(item),hideTrim:item.hideTrim===true,quiet:item.quiet===true,
+  traits:itemProperties(item).traits.map(t=>t.id),
 });
 export function wardrobeSnapshot(inventory:InventoryState):WardrobeView {
   const items=canonicalInstances(inventory.instances??[]);
@@ -32,7 +36,8 @@ export function wardrobeSnapshot(inventory:InventoryState):WardrobeView {
 export const EMPTY_WARDROBE_VIEW:WardrobeView=wardrobeSnapshot(createInventory());
 
 /** Atomic from caller perspective. Reuse mounted ownership; no separate player.equipment object. */
-export function changeWardrobe(inventory:InventoryState, intent:WardrobeIntent):{inventory:InventoryState;message:string} {
+export function changeWardrobe(inventory:InventoryState, intent:WardrobeIntent,now=0):{inventory:InventoryState;message:string} {
+  if(intent.kind!=='equip'&&intent.kind!=='unequip')return useClothesBox(inventory,intent,now);
   const slot=WARDROBE_SLOTS.find(s=>s.slotId===intent.slotId);
   if(!slot)throw new Error('未知的穿戴位置');
   const current=(inventory.instances??[]).find(item=>item.location.kind==='mounted'&&item.location.hostId==='player'&&item.location.slotId===slot.slotId);

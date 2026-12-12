@@ -52,6 +52,30 @@ for (const asset of manifest.assets) {
       0,
       "nonmetallic palette",
     );
+  if(asset.batchId==='HOW-FIELD-WARDROBE-1'){
+    const base=manifest.assets.find(a=>a.assetId==='how-character-j01');
+    const original=await readFile(new URL(base.file,root));
+    const actor=JSON.parse(original.subarray(20,20+original.readUInt32LE(12)).toString());
+    const metadata=gltf.scenes[gltf.scene??0].extras;
+    assert.equal(metadata.sourceSHA256,base.sha256);
+    assert.equal(asset.source.sourceSHA256,base.sha256);
+    assert.equal(metadata.fitBind,actor.scenes[actor.scene??0].extras.fitBind);
+    assert.equal(gltf.skins.length,1);
+    const order=g=>g.skins[0].joints.map(i=>g.nodes[i].name);
+    assert.deepEqual(order(gltf),order(actor));
+    assert.equal(gltf.animations?.length??0,0);
+    const pieces=gltf.nodes.filter(n=>n.mesh!==undefined);
+    assert.ok(pieces.every(n=>n.skin===0&&n.extras?.kitSlot));
+    assert.equal(pieces.filter(n=>n.extras.kitLayer==='fit-body'&&n.extras.kitFaceDeltas).length,1);
+    const styles=['yard','town','trail'];
+    for(const style of styles)for(const slot of ['head','neck','top','hands','back','waist','legs','feet']){
+      const layers=pieces.filter(n=>n.extras.kitStyle===style&&n.extras.kitSlot===slot).map(n=>n.extras);
+      for(const layer of ['base','upgrade','attachment',...(slot==='back'?['straps']:slot==='head'?['hair']:[])]){
+        const variants=layers.filter(n=>n.kitLayer===layer).map(n=>n.kitFit).sort();
+        assert.deepEqual(variants,slot==='waist'||slot==='neck'||layer==='straps'?[...styles].sort():[''],[style,slot,layer].join('/'));
+      }
+    }
+  }
   if(asset.batchId==='HOW-ONLINE-WORKER-1'){
     const notice=await readFile(new URL(asset.license.evidence,root),'utf8');
     assert.ok(notice.includes(asset.sha256),'worker notice identifies the exact shipped file');
@@ -170,6 +194,7 @@ for (const asset of manifest.assets) {
     }
   }
 }
+assert.equal(manifest.assets.filter(a=>a.batchId==='HOW-FIELD-WARDROBE-1').length,1);
 assert.equal(workerBindings.get('how-character-j01'),workerBindings.get('how-character-j01-locomotion'),
   'the published worker and locomotion share the same fitted skeleton');
 for(const folder of ['m0','gathering','characters','wildlife','merchant','camp']) assert.deepEqual(

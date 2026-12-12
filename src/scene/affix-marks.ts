@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { AFFIX_PARTICLE_SHAPES, type AffixParticleShapeId } from '../../src/content/affix-vfx-library.ts';
-import type { Resources } from '../../src/scene/resources.ts';
+import { AFFIX_PARTICLE_SHAPES, type AffixParticleShapeId } from '../content/affix-vfx-library.ts';
+import type { Resources } from './resources.ts';
 
 const columns = 4, rows = 3, cell = 96;
 const tiles = new Map(AFFIX_PARTICLE_SHAPES.map(({ id }, i) => [id, i]));
@@ -132,7 +132,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function createAffixMarks(resources: Resources, stage: THREE.Scene, capacity: number) {
+export function createAffixMarks(resources: Resources, stage: THREE.Object3D, capacity: number) {
   const geometry = resources.own(new THREE.InstancedBufferGeometry());
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));

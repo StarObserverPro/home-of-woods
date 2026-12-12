@@ -876,6 +876,40 @@
         "materials": 1,
         "images": 0
       }
+    },
+    {
+      "assetId": "how-character-j01-wardrobe",
+      "batchId": "HOW-FIELD-WARDROBE-1",
+      "role": "runtime",
+      "status": "integrated",
+      "file": "public/assets/characters/j01-wardrobe.glb",
+      "bytes": 5774692,
+      "sha256": "b5e9216077579d98bd45f0ef12569942a050af5e224dc260cb736d239afe009a",
+      "source": {
+        "author": "Home of Woods",
+        "script": "sandbox/j01-wardrobe/authoring/build.py",
+        "sourceSHA256": "03e7d38547888a2361e82e346052687c001d47fa4afd17cf839d06452aeb9e37"
+      },
+      "license": {
+        "id": "Project-original-with-J01-fit",
+        "evidence": "docs/ASSET_REGISTER.md"
+      },
+      "adaptation": "Three eight-slot clothing sets made for the supplied J01. Includes fitted hair and tailored layers. Source rig, hair and garment derivatives retain the J01 usage conditions.",
+      "integration": {
+        "loader": [
+          "src/scene/models.ts",
+          "src/scene/expedition-actor.ts"
+        ],
+        "render": "src/scene/field-wardrobe.ts",
+        "disposal": "src/scene/resources.ts"
+      },
+      "metrics": {
+        "fitBind": "da55c83bba261923de7f3694ea4c578c01a2dbac0cc3f72917a116aa255ac9e6",
+        "triangles": 129985,
+        "meshes": 121,
+        "materials": 62,
+        "images": 1
+      }
     }
   ],
   "worldSource": {

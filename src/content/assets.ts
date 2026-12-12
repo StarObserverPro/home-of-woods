@@ -1,3 +1,4 @@
+import {KIT_MODEL,KIT_URL} from './garments.ts';
 /** Only accepted final models are shipped. Optional wildlife failures do not block the valley. */
 export const RUNTIME_MODELS = [
   { name: 'cabin', assetId: 'how-m0-cabin', url: '/assets/m0/cabin.glb' },
@@ -6,6 +7,7 @@ export const RUNTIME_MODELS = [
   { name: 'visitor', assetId: 'how-character-visitor', url: '/assets/characters/visitor.glb' },
   { name: 'axe', assetId: 'how-character-axe', url: '/assets/characters/axe.glb' },
   { name: 'motions', assetId: 'how-character-motions', url: '/assets/characters/motions.glb' },
+  { name: KIT_MODEL, assetId:'how-character-j01-wardrobe', url:KIT_URL },
   { name: 'field-pack', assetId: 'how-character-field-pack', url: '/assets/characters/field-pack.glb' },
   { name: 'field-scarf', assetId: 'how-character-field-scarf', url: '/assets/characters/field-scarf.glb' },
   { name: 'pine', assetId: 'how-m0-pine', url: '/assets/m0/pine.glb' },
