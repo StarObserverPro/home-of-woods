@@ -1,7 +1,7 @@
 import { inventoryCount } from '../src/domain/inventory.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FORESTRY} from '../src/content/forestry.ts';
+import {FORESTRY,forestryDuration} from '../src/content/forestry.ts';
 import {createState} from '../src/domain/state.ts';
 import {makeTrees,makeColliders} from '../src/world/layout.ts';
 import {canFellTree,startChop,cancelChop,advanceForestry,forestrySnapshot,volumePoints,forestryColliders,chopRange} from '../src/domain/forestry.ts';
@@ -49,8 +49,11 @@ test('original slot regrows a new protected immature individual and preserves qu
 });
 test('fixed-step simulation and a later due-time audit settle the same committed resource result',()=>{
   const a=nearState(),b=nearState();startChop(a,tree);startChop(b,tree);
-  for(let i=1;i<=360;i++){a.time=i/60;advanceForestry(a,byId);}
-  b.time=6;advanceForestry(b,byId);
+  const ticks=Math.ceil(forestryDuration*60)+1;
+  for(let i=1;i<=ticks;i++){a.time=i/60;advanceForestry(a,byId);}
+  b.time=ticks/60;advanceForestry(b,byId);
+  assert.equal(a.forestry.active,null);assert.equal(a.forestry.completedActions.length,1);
+  assert.deepEqual(a.inventory,b.inventory);
   assert.deepEqual(a.forestry,b.forestry);
 });
 

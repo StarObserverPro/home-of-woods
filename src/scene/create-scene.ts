@@ -64,6 +64,7 @@ import {createNearDetailShadows} from './lighting/near-detail-shadows.ts';
 import {treeVisual} from '../world/tree-appearance.ts';
 import {CAMP_REGENERATION_STRIPS} from '../content/camp-woodland.ts';
 import {canFellTree} from '../domain/forestry.ts';
+import {createFellingPreview} from './felling-preview.ts';
 import * as THREE from "three";
 import { CABIN, CAMERA, GIANT, TENT, WORLD } from "../content/world.ts";
 import { CABIN_EXTERIOR, CABIN_PORTAL, CABIN_ROOM } from '../content/cabin.ts';
@@ -109,7 +110,7 @@ import {VIEWS,CAMP_PROPS,DINING_SEAT} from '../content/scene-props.ts';
 import type {SceneAppearance,SceneViewPreset} from '../content/scene-props.ts';
 import {sceneAppearanceAt,daylightAt} from '../domain/scene-props.ts';
 import {createForestryPresentation} from './forestry-presentation.ts';
-import {forestryFraming} from './forestry-framing.ts';
+import {createFellingSurvey,createForestryCamera,forestryShot,forestryShotAge} from './forestry-framing.ts';
 import { createGatheringPresentation } from './gathering-presentation.ts';
 import type { GatheringRegistry } from '../domain/gathering-registry.ts';
 import {createCharacters} from './characters.ts';
@@ -318,6 +319,8 @@ async function buildScene(
   const cameraTreeReveal=createCameraTreeReveal();cameraTreeReveal.bind(forest.group);
   onFailure(cameraTreeReveal.dispose);
   const cameraClearance=createCameraClearance(exteriorHeight);
+  const forestryCamera=createForestryCamera(trees,campColliders);
+  const fellingSurvey=createFellingSurvey(trees,campColliders);
   const smallTrees = trees.filter(tree=>tree.regeneration);
   const applicationTrees = smallTrees.filter(canFellTree);
   const regenerationStrips = CAMP_REGENERATION_STRIPS.map(strip=>({
@@ -422,6 +425,7 @@ async function buildScene(
   let placementMode=false;
   let fitting:{side:'front'|'side'|'back'|'detail';x:number;y:number}|null=null;
   let inspectionCamera:{yaw:number;elevation:number;zoom:number;target:THREE.Vector3}|null=null;
+  const fallPreview=createFellingPreview(r);scene.add(fallPreview.group);
   const forestry=createForestryPresentation({models,resources:r,forestGroup:forest.group,trees,selections:forest.selections,
     bindTreeSurface(root){weather.bind(root,'tree');outdoorShadows.bindTree(root);localOcclusion.bind(root);atmosphere.bind(root);cameraTreeReveal.bind(root);},
   });
@@ -922,6 +926,10 @@ async function buildScene(
     canvas,
     camera,
     renderer,
+    setFellingPreview(...args:Parameters<typeof fallPreview.update>){
+      fallPreview.update(...args);
+      fellingSurvey.select(...args);
+    },
     getYaw: () => {
       (activeInterior()?.camera??camera).getWorldDirection(cameraForward);
       return Math.atan2(-cameraForward.x,-cameraForward.z);
@@ -1203,9 +1211,12 @@ async function buildScene(
       const cutSlot=state.selected?state.forestry.slots[state.selected]:null;
       // Retain the work area while the just-finished stump card is open.
       // A different selection, a walk or any orbit gesture releases the shot.
-      const timber=felling&&felling.phase!=='chopping'?state.forestry.slots[felling.treeId]:
+      const timber=felling?state.forestry.slots[felling.treeId]:
         !felling&&cutSlot?.status==='stump'&&cutSlot.actionId===cameraAction&&!state.player.moving&&!state.route.length?cutSlot:null;
-      cameraAction=rest?'trail-rest.'+rest.id:sweeping?.id??(craft?.phase==='working'?craft.id:action?.phase==='performing'?action.actionId:ritual?.phase==='performing'?`prayer-${ritual.startedAt}`:logAction?.id??timber?.actionId??'');
+      const survey=!timber&&overlook.groundReady()&&!placementMode&&!woodDropMode
+        ?fellingSurvey.nearbySelection(state.selected,state.player,!!state.route.length):undefined;
+      const surveyId=survey?'fell-preview.'+survey.tree.id:'';
+      cameraAction=rest?'trail-rest.'+rest.id:sweeping?.id??(craft?.phase==='working'?craft.id:action?.phase==='performing'?action.actionId:ritual?.phase==='performing'?`prayer-${ritual.startedAt}`:logAction?.id??timber?.actionId??surveyId);
       const guidedCraft=craft?.phase==='working'&&!!craft.assembly;
       const inspection=characters.getInspection(),inspecting=inspection!==null;
       const wardrobeCamera=inspection==='wardrobe';
@@ -1257,8 +1268,10 @@ async function buildScene(
         releasedHousingId=state.selected??null;navigationTakenOver=true;
       }
       if(cameraOwner!=='navigation')navigationTakenOver=false;
-      framingTimber=!!framed&&!!timber&&timber.actionId===cameraAction;
-      const cameraKey=cameraOwner==='action'?`action:${cameraAction}${framingTimber&&!felling?':piles':''}`:cameraOwner==='housing'?`housing:${state.selected??(focusDoor?'cabin':'tent')}`:cameraOwner;
+      const preview=framed&&cameraAction===surveyId?survey:undefined;
+      framingTimber=!!preview||!!framed&&!!timber&&timber.actionId===cameraAction;
+      const shot=framingTimber&&timber?forestryShot(felling?state.time-felling.startedAt:null):null;
+      const cameraKey=cameraOwner==='action'?`action:${cameraAction}${preview?':'+preview.key:shot?':'+shot:''}`:cameraOwner==='housing'?`housing:${state.selected??(focusDoor?'cabin':'tent')}`:cameraOwner;
       const cut=!!scenePreset||inspecting||previousOwner==='scene'||previousOwner==='character'||previousOwner==='cabin'||previousOwner==='tent';
       const cameraChanged=cameraHandoff.begin(cameraKey,camera,target,cut);
       if(cameraChanged&&cut)optics.resetMotion();
@@ -1267,7 +1280,9 @@ async function buildScene(
       if(cameraChanged)cameraClearance.reset();
       const plucking=action?.phase==='performing'&&action.motionTag==='gather.pluck';
       const restFrame=rest&&framed?trailRestFraming(rest.yaw,host.clientWidth,host.clientHeight,mobile):null;
-      const timberFrame=framingTimber&&timber?forestryFraming(treeById.get(timber.slotId)!,timber.fallDirection,state.player,yaw,elevation,host.clientWidth,host.clientHeight,!felling):null;
+      const timberFrame=preview?fellingSurvey.frame(preview,state.player,host.clientWidth,host.clientHeight):
+        shot&&timber?forestryCamera(cameraAction,treeById.get(timber.slotId)!,timber.fallDirection,state.player,
+        travelAccess(state),host.clientWidth,host.clientHeight,shot,felling?.side):null;
       const actionDistance=timberFrame?timberFrame.distance:restFrame?restFrame.distance:plucking?(mobile?7.3:6.1):guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
       const fittingPanel=inspection==='fitting'?fitting:null;
       const detail=fittingPanel?.side==='detail';
@@ -1286,7 +1301,7 @@ async function buildScene(
       if(framed){
         desired.copy(player.position).add(new THREE.Vector3(0,branchView?1.25+branchView.lift*.85:1,0));
         if(timberFrame){
-          viewElevation=timberFrame.elevation;desired.copy(timberFrame.target);
+          viewYaw=timberFrame.yaw;viewElevation=timberFrame.elevation;desired.copy(timberFrame.target);
         }else if(restFrame){
           // Keep the cup and both hands in view above the route choices.
           // An orbit gesture releases the ordinary action camera immediately.
@@ -1348,7 +1363,8 @@ async function buildScene(
       if(['wildlife','stagVista','goatVista','creekBank'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
       camera.fov=40;
       if(cameraOwner==='navigation')applyNavigationOptics(camera,cameraPlan.current,mobile);
-      cameraHandoff.apply(camera,target,presentationDt,framingTimber||!!rest&&!!framed);
+      cameraHandoff.apply(camera,target,presentationDt,framingTimber||!!rest&&!!framed,
+        framingTimber?(felling?forestryShotAge(state.time-felling.startedAt):0):undefined);
       if(!scenePreset&&!inspecting)cameraClearance.update(camera,target,presentationDt,cut,plucking?.72:1.5);
       // The timber camera looks over a work area. Keep nearer foreground
       // trees out of the way without dissolving the cut trunk at the feet.

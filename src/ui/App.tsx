@@ -421,9 +421,11 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
                     ? "树桩还在，过些日子这里会长出幼树。细枝和叶子留在林下。采下的原木要先运回营地，才能在同一片林里继续伐木。"
                     : treeAction?.status === "sapling"
                       ? "新树正在这片林地里生长，先让它慢慢长大。"
-                      : selectedTree.kind === "pine"
-                    ? "针叶枝冠随树形舒展，在山坡上为新家挡风。"
-                    : "枝叶在春光里铺展开。沿小路走近，看看它粗壮的树干。",
+                      : treeAction?.plan
+                        ? "选好倒向，走近后点「砍树」。林工会先用斧头开口，再换手锯，收锯后退到脚印处。等树倒稳，就开始去枝、截段和分堆。"
+                        : selectedTree.kind === "pine"
+                          ? "针叶枝冠随树形舒展，在山坡上为新家挡风。"
+                          : "枝叶在春光里铺展开。沿小路走近，看看它粗壮的树干。",
             }
           : null);
   const upgradeAccess=snapshot.workshop.upgradeOptions[0]??snapshot.workshop.upgrade;

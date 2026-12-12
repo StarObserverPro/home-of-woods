@@ -1,4 +1,5 @@
-import { CAMP_TREE_SPECIES } from '../content/camp-woodland.ts';
+import { LOG_HARVEST_LENGTH_MM } from '../content/wood-uses.ts';
+import { CAMP_WOODLAND_DIMENSIONS, CAMP_TREE_SPECIES } from '../content/camp-woodland.ts';
 import type { CampTreeForm } from '../content/camp-woodland.ts';
 import type { Tree } from './layout.ts';
 
@@ -39,3 +40,13 @@ export function treeFootRadius(tree: Tree) {
 }
 
 export const usesActionTree = (tree: Tree) => !tree.woodland || tree.woodland.layer === 'pole';
+
+/** Usable stem lengths determine both quota and the width of the finished pile. */
+export function volumePoints(tree: Tree) {
+  if (tree.regeneration && tree.woodland) {
+    const h = campTreeDimensions(tree.woodland).height * tree.scale;
+    const usableLengthMm = h * .72 * 1000 / CAMP_WOODLAND_DIMENSIONS.worldUnitsPerMetre;
+    return Math.max(1, Math.floor(usableLengthMm / LOG_HARVEST_LENGTH_MM));
+  }
+  return Math.max(1, Math.ceil(tree.scale * tree.scale * 1.6));
+}

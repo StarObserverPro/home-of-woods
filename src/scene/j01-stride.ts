@@ -17,6 +17,7 @@ type Gait={
 export type StrideSample={
   mode:'idle'|'walk'|'run';
   distance:number;
+  backward?:boolean;
   seconds:number;
   reset?:boolean;
   groundAt?:Terrain;
@@ -373,7 +374,8 @@ export function createJ01Stride(actor:THREE.Object3D,root:THREE.Group,player:THR
       const goalStride=1-lerp(.38,.23,runAmount)*ease(Math.abs(grade),.12,.72);
       strideScale=lerp(strideScale,goalStride,1-Math.exp(-12*seconds));
       const stride=lerp(profiles.walk.stride,profiles.run.stride,ease(runAmount,0,1))*strideScale;
-      phase=(phase+sample.distance/(stride*worldScale))%1;
+      const step=sample.distance/(stride*worldScale);
+      phase=sample.backward?THREE.MathUtils.euclideanModulo(phase-step,1):(phase+step)%1;
       if(seconds>0)speed=lerp(speed,Math.min(sample.distance/seconds,runSpeed),1-Math.exp(-14*seconds));
     }else if(settle){
       settle.elapsed=Math.min(settle.duration,settle.elapsed+seconds);

@@ -18,13 +18,13 @@ import type { GameState } from '../src/domain/state.ts';
 import { isAvailableMaterial, transportLocation } from '../src/domain/transport-location.ts';
 import { serializeWorldSave, prepareWorldSave } from '../src/domain/world-save.ts';
 import { makeTrees, makeColliders } from '../src/world/layout.ts';
-import { fellingSpaceIsClear, fellingStandCandidates } from '../src/world/tree-felling-space.ts';
+import { fellingOptions, fellingSpaceIsClear, fellingStandCandidates } from '../src/world/tree-felling-space.ts';
 
 const trees=makeTrees(), blockers=makeColliders(trees), context=createSaveContext(trees);
 const tree=trees.find(t=>canFellTree(t)&&t.regionId!=='east-woodland'&&volumePoints(t)>1)!;
 function atTree(){
   const state=createState(trees);
-  const stand=fellingStandCandidates(tree,0).find(p=>canStand(p,blockers)&&fellingSpaceIsClear(tree,p,blockers,{openLinks:[]}));
+  const stand=fellingOptions(tree,blockers,{openLinks:[]},trees)[0]?.stand;
   assert.ok(stand);
   Object.assign(state.player,stand);
   state.selected=tree.id;

@@ -73,8 +73,8 @@ import { TENT_ENTRY, TENT_PORTAL, TENT_ROOM } from '../content/tent-room.ts';
 import type { Point } from "../content/world.ts";
 import { createStarterState } from "../domain/state.ts";
 import type {GameState} from '../domain/state.ts';
-import {canFellTree,startChop,cancelChop,advanceForestry,forestrySnapshot,forestryColliders} from '../domain/forestry.ts';
-import {fellingSpaceIsClear,fellingStandCandidates} from '../world/tree-felling-space.ts';
+import {canFellTree,cancelChop,advanceForestry,forestrySnapshot,forestryColliders} from '../domain/forestry.ts';
+import {createFellingPlanner} from '../domain/felling-plan.ts';
 import type {ForestrySnapshot} from '../domain/forestry.ts';
 import { findPath, planNavigation, move,canStand } from "../domain/navigation.ts";
 import {movementOffset,routeSteering,movementFacing} from '../domain/movement.ts';
@@ -236,6 +236,7 @@ export async function createRuntime(
   if(state.selected===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===state.selected))woodcraft.activate();
   const trailLogs=trailRestColliders();
   const activeColliders=()=>[...((state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0?[{id:CAMP_PROPS.dryer.id,x:CAMP_PROPS.dryer.x,z:CAMP_PROPS.dryer.z,radius:.95}]:[]),{id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2},...forestryColliders(colliders,treeById,state.forestry,state.time),...workstationColliders(),...furnitureColliders(state),...seatingColliders(),...trailLogs];
+  const fellingPlanner=createFellingPlanner(state,trees,activeColliders);
   const neighbour=createNpcSession(state,activeColliders,value=>{message=value;});
   const cabinSnapshot=()=>({inside:!!cabin,atDoor:!indoors()&&atCabinEntrance(state.player),crossing:crossing?.space==='cabin',lampOn:view.cabinLampOn()});
   const tentSnapshot=()=>({inside:!!tent,atDoor:!indoors()&&atTentEntrance(state.player),crossing:crossing?.space==='tent',doorOpen:tentDoorOpen});
@@ -833,7 +834,7 @@ export async function createRuntime(
       woodMilling:state.selected===CAMP_PROPS.logs.id?woodMillingSnapshot(state.inventory):undefined,
       wildlifeState: state.wildlife,
       wildlifeViews: wildlifeViews(state.wildlife, state.time),
-      forestry:forestrySnapshot(state,treeById,registry.catalog),
+      forestry:forestrySnapshot(state,treeById,registry.catalog,fellingPlanner.read()),
       gathering: gatheringSnapshot(state,registry,activeColliders()),
       gatheringSources: state.gathering.sources,
       warehouse: warehouseSnapshot(state, registry),
@@ -857,6 +858,8 @@ export async function createRuntime(
     };
   };
   function publishSnapshot() {
+    const fall=fellingPlanner.read();
+    view.setFellingPreview(fall&&state.selected?treeById.get(state.selected):undefined,fall);
     if(!inForest())persistence.observe(state);
     const pose=cabin?.player??tent?.player??state.player;
     publish({
@@ -880,7 +883,7 @@ export async function createRuntime(
       message,
       navigationHint:navigationPreview?(navigationPreview.status==='reachable'?'可以到达 · 点击沿箭头行走':navigationPreview.reason):undefined,
       stats: stats(),
-      forestry:forestrySnapshot(state,treeById,registry.catalog),
+      forestry:forestrySnapshot(state,treeById,registry.catalog,fall),
       gathering: gatheringSnapshot(state,registry,activeColliders()),
       warehouse: warehouseSnapshot(state, registry),
       wardrobe:wardrobeSnapshot(state.inventory),
@@ -1399,23 +1402,38 @@ export async function createRuntime(
       state.route = [];
       publishSnapshot();
     },
+    cycleFallDirection(){
+      if(blocked()||state.forestry.active||gatheringBusy(state.gathering))return;
+      const walking=!!state.route.length;
+      const option=fellingPlanner.cycle();
+      if(!option)return;
+      message=walking?fellingPlanner.approach():'已换倒向，确认箭头和脚印后再走近。';
+      view.setFellingPreview(state.selected?treeById.get(state.selected):undefined,option);
+      view.render(state,0);publishSnapshot();
+    },
     approachSelected(){
       if(blocked())return;
       const tree=state.selected?treeById.get(state.selected):undefined;
       const life=tree?state.forestry.slots[tree.id]:undefined;
       if(!canFellTree(tree)||life?.status!=='standing'||state.forestry.active||gatheringBusy(state.gathering)){message='当前目标不能走近采伐。';publishSnapshot();return;}
-      // A visible front quarter gives both the ranger and the falling silhouette room.
-      const direction=Math.atan2(Math.cos(view.getYaw()),Math.sin(view.getYaw()))+Math.PI/4;
-      const blockers=activeColliders(),access=travelAccess(state);let route:ReturnType<typeof findPath>=[];
-      for(const p of fellingStandCandidates(tree,direction)){
-        if(!canStand(p,blockers,undefined,access)||!fellingSpaceIsClear(tree,p,blockers,access))continue;
-        route=findPath(state.player,p,blockers,access);if(route.length)break;
-      }
-      state.route=route;message=route.length?'走近树干后，按“砍树”开始挥斧。':'这棵树附近暂时没有可到达的立足点。';publishSnapshot();
+      message=fellingPlanner.approach();
+      clickDestination=null;navigationPreview=null;navigationNotice=null;
+      publishSnapshot();
     },
     chopSelected(){
       if(blocked())return;
-      const result=startPlayerChop(state,state.selected?treeById.get(state.selected):undefined,activeColliders());message=result.message;publishSnapshot();
+      const tree=state.selected?treeById.get(state.selected):undefined;
+      const blockers=activeColliders();
+      if(!tree||!fellingPlanner.confirm(tree,blockers)){
+        message='先确认倒向和退路，走到标好的位置再动手。';publishSnapshot();return;
+      }
+      const result=startPlayerChop(state,tree,blockers);
+      if(result.ok){
+        resetMovementInput();
+        if(state.clock.speed===0)state.clock={speed:1};
+        view.setFellingPreview(undefined,null);
+      }
+      message=result.message;publishSnapshot();
     },
     cancelChop(){
       if(destroyed)return;const result=cancelChop(state);if(result.message)message=result.message;publishSnapshot();

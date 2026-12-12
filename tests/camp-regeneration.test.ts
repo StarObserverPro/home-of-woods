@@ -17,7 +17,7 @@ import { bankDistance, bridgeClearance } from '../src/world/camp-woodland.ts';
 import { makeGatheringSources } from '../src/world/gathering-layout.ts';
 import { pathDistance, layoutBaseSlopeAt } from '../src/world/surface.ts';
 import { campTreeDimensions, treeTrunkRadius } from '../src/world/tree-dimensions.ts';
-import { fellingSpaceIsClear, fellingStandCandidates } from '../src/world/tree-felling-space.ts';
+import { fellingOptions, fellingSpaceIsClear, fellingStandCandidates } from '../src/world/tree-felling-space.ts';
 
 const trees = makeTrees(), byId = new Map(trees.map(t=>[t.id,t])), colliders = makeColliders(trees);
 const small = trees.filter(t=>t.regeneration), candidates = small.filter(canFellTree);
@@ -83,7 +83,9 @@ test('a small permitted pole completes the existing transaction once and keeps i
   assert.match(chopReason(state,reserve),/保留木/);
   assert.equal(startChop(state,reserve,colliders).ok,false);
   assert.deepEqual(state.inventory,before);
-  const stand=fellingStandCandidates(tree,0).find(p=>canStand(p,colliders)&&fellingSpaceIsClear(tree,p,colliders,{openLinks:[]}))!;
+  const [plan]=fellingOptions(tree,colliders,{openLinks:[]},trees);
+  assert.ok(plan,tree.id);
+  const {stand}=plan;
   Object.assign(state.player,stand);
   const obstruction=[...colliders,{id:'blocked-fall',x:tree.x+(tree.x-stand.x)*2,z:tree.z+(tree.z-stand.z)*2,radius:1}];
   assert.equal(startChop(state,tree,obstruction).ok,false);

@@ -9,12 +9,14 @@ import {Resources} from '../src/scene/resources.ts';
 import {createForestryPresentation} from '../src/scene/forestry-presentation.ts';
 import {createState} from '../src/domain/state.ts';
 import {startChop,advanceForestry,chopRange} from '../src/domain/forestry.ts';
-import {FORESTRY} from '../src/content/forestry.ts';
+import {FORESTRY,FORESTRY_TIMING as timing} from '../src/content/forestry.ts';
 import {createHaulPresentation} from '../src/scene/haul-presentation.ts';
-import {trimBeat,crosscutBeat} from '../src/scene/forestry-trim.ts';
+import {CHARACTER} from '../src/content/characters.ts';
+import {trimBeat,crosscutBeat,workTargets} from '../src/scene/forestry-trim.ts';
 import type {Tree} from '../src/world/layout.ts';
 import {makeColliders,makeTrees} from '../src/world/layout.ts';
-import {fellingStandCandidates,fellingSpaceIsClear} from '../src/world/tree-felling-space.ts';
+import {heightAt} from '../src/world/surface.ts';
+import {fellingOptions,fellingStandCandidates,fellingSpaceIsClear} from '../src/world/tree-felling-space.ts';
 import {canStand} from '../src/domain/navigation.ts';
 import {CLOSED_ACCESS} from '../src/world/regions.ts';
 import {createCharacters} from '../src/scene/characters.ts';
@@ -46,6 +48,30 @@ test('production tree GLBs tip after commit, preserve a pickable stump and never
   const unchanged=JSON.stringify(state);
   for(let i=0;i<100;i++)presenter.update(state);
   assert.equal(JSON.stringify(state),unchanged,'animation does not mutate state or create rewards');assert.deepEqual(resources.stats(),allocations,'fixed shared allocations');
+  const collar=parts.root.getObjectByName('cut-collar');
+  const ring=parts.root.getObjectByName('upper-cut-ring').geometry.getAttribute('position') as THREE.BufferAttribute;
+  const gap=(side:number)=>{
+    let opening=0;
+    for(let i=0;i<ring.count;i++)if(side*ring.getX(i)>0&&ring.getY(i)<1.1)opening=Math.max(opening,ring.getY(i)-.88);
+    return opening;
+  };
+  const check=(time:number)=>{
+    state.time=time;advanceForestry(state,byId);presenter.update(state);
+    assert.ok(Number.isFinite(parts.upper.quaternion.w));
+  };
+  const period=timing.notch.seconds/timing.notch.count;
+  const firstHit=timing.notch.start+period*CHARACTER.strikePhase;
+  check(firstHit-.01);assert.ok(collar.visible&&gap(1)<.001&&gap(-1)<.001);
+  let last=0;
+  for(let i=0;i<timing.notch.count;i++){
+    check(firstHit+period*i+.12);
+    assert.ok(!collar.visible&&gap(1)>last&&gap(-1)<.001,'each axe contact widens the face alone');
+    last=gap(1);
+    check(firstHit+period*i+.4);assert.equal(gap(1),last,'the notch holds while the axe is raised');
+  }
+  check(timing.saw.start);assert.equal(gap(1),last);assert.ok(gap(-1)<.001);
+  check(timing.saw.start+timing.saw.seconds*.51);
+  assert.ok(gap(-1)>.035&&gap(1)===last,'the back cut advances independently from the other side');
   state.time=FORESTRY.chopSeconds+.7;advanceForestry(state,byId);presenter.update(state);
   assert.ok(parts.upper.quaternion.angleTo(original)>.1,'upper tree rotates about cut hinge');assert.equal(root.visible,false);assert.deepEqual(parts.root.position,fixedStump,'root stump remains fixed');
   assert.ok(!presenter.getPickTargets().includes(root));
@@ -74,17 +100,34 @@ test('production tree GLBs tip after commit, preserve a pickable stump and never
   sample(trimBeat-.025);assert.equal(parts.upper.visible,true);
   assert.ok(parts.upper.quaternion.angleTo(landedPose)<1e-7,'the landed tree holds until the first strike');
   assert.equal(chips.visible,false);assert.equal(haul.stats().hits,0,'no pickup while the raw tree is visible');
-  sample(trimBeat+.04);assert.ok(parts.crown.scale.x<1);assert.equal(chips.visible,true);
+  const sprays=parts.crown.children as THREE.Mesh[];
+  const shape=()=>sprays.map(mesh=>Array.from(mesh.geometry.getAttribute('position').array));
+  const intact=shape();
+  sample(trimBeat+.21/FORESTRY.sortSeconds);
+  assert.equal(chips.visible,true);
+  const first=shape();
+  assert.ok(first.some((vertices,i)=>vertices.some((x,j)=>Math.abs(x-intact[i][j])>.02)),'the first strike peels part of the canopy');
+  assert.ok(parts.crown.scale.equals(new THREE.Vector3(1,1,1))&&sprays.some(mesh=>mesh.visible),'remaining pads retain their own size');
   const brush=forest.group.getObjectByName('forestry-brush')!;assert.ok(brush);
   const sorting=forest.group.getObjectByName('forestry-sorting')!;
   const logs=sorting.getObjectByName('sorting-wood')!,poles=sorting.getObjectByName('sorting-branch')!;
   const scrap=sorting.getObjectByName('sorting-scrap-fuel')!;
   assert.equal(logs.children.length,wood);assert.equal(logs.children[0].visible,false);
   assert.equal(poles.children[0].visible,true);assert.equal(scrap.children[0].visible,false);
+  const brushStems=brush.children[0] as THREE.InstancedMesh;
+  const fallenBrush=brushStems.count;
+  sample(trimBeat+1.45/FORESTRY.sortSeconds);
+  assert.ok(brushStems.count>fallenBrush&&parts.upper.visible,'the second hit releases more brush while the top remains');
+  const kerf=sorting.getObjectByName('buck-kerf') as THREE.InstancedMesh;
+  sample(crosscutBeat-timing.buck.seconds*.48/FORESTRY.sortSeconds);
+  const halfCut=kerf.count;assert.ok(kerf.visible&&halfCut>0&&chips.visible);
+  const station=workTargets(tree,state.forestry.slots[tree.id].fallDirection).buck;
+  assert.ok(kerf.position.distanceTo(new THREE.Vector3(station.x,station.y-station.radius,station.z))<1e-7);
   sample(crosscutBeat-.015);
+  assert.ok(kerf.visible&&kerf.count>halfCut,'the kerf extends down the log with the saw');
   assert.equal(parts.upper.visible,false,'the bare logs replace the original uncut bole');
   assert.equal(logs.children[0].visible,true);assert.equal(scrap.children[0].visible,false);
-  sample(crosscutBeat+.03);assert.equal(scrap.children[0].visible,true);assert.equal(chips.visible,true);
+  sample(crosscutBeat+.03);assert.equal(scrap.children[0].visible,true);assert.equal(kerf.visible,false);assert.equal(chips.visible,false);
   assert.equal(haul.stats().batches,0,'a single presenter owns the lot');
   sample(.99);assert.equal(chips.visible,false);
   const positions=(parent:THREE.Group)=>{
@@ -120,6 +163,51 @@ test('production tree GLBs tip after commit, preserve a pickable stump and never
   assert.deepEqual(resources.stats(),{geometries:0,materials:0,extras:0,disposed:true});
 });
 
+test('a one-log pole rests on the slope and keeps the small end attached until bucking completes',()=>{
+  const trees=makeTrees(),blockers=makeColliders(trees);
+  const tree=trees.find(t=>t.id==='camp-regeneration:camp-edge:8')!;
+  const option=fellingOptions(tree,blockers,CLOSED_ACCESS,trees)[0];assert.ok(option);
+  const resources=new Resources(),models=new Models(resources),forest=models.createForest([tree]);
+  const presenter=createForestryPresentation({models,resources,forestGroup:forest.group,trees:[tree],selections:forest.selections});
+  const state=createState([tree]),byId=new Map([[tree.id,tree]]);
+  state.selected=tree.id;Object.assign(state.player,option.stand);
+  assert.ok(startChop(state,tree,blockers).ok);
+  const sample=(time:number)=>{
+    state.time=time;advanceForestry(state,byId);presenter.update(state);
+    forest.group.updateMatrixWorld(true);
+  };
+  sample(timing.limb.start);
+  assert.equal(inventoryCount(state.inventory,'wood'),1);
+  const parts=forest.selections.get(tree.id)!.userData.actionTree;
+  const bole=parts.upper.getObjectByName('exposed-bole') as THREE.Mesh;
+  const p=workTargets(tree,option.direction).limb;
+  const ray=new THREE.Raycaster(new THREE.Vector3(p.x,p.y+1,p.z),new THREE.Vector3(0,-1,0));
+  const contact=ray.intersectObject(bole,false)[0].point;
+  assert.ok(Math.abs(parts.limbY-contact.y)<1e-5,'the cutting height comes from the actual tapered stem');
+  const positions=bole.geometry.getAttribute('position'),point=new THREE.Vector3();
+  let clearance=Infinity;
+  for(let i=0;i<positions.count;i++){
+    point.fromBufferAttribute(positions,i).applyMatrix4(bole.matrixWorld);
+    clearance=Math.min(clearance,point.y-heightAt(point.x,point.z));
+  }
+  assert.ok(clearance>0&&clearance<.035,'the bole rests just clear of the ground');
+  sample(timing.buck.start+timing.buck.seconds*.7);
+  const kerf=forest.group.getObjectByName('buck-kerf') as THREE.InstancedMesh;
+  const log=forest.group.getObjectByName('camp-haul-log')!;
+  const pole=forest.group.getObjectByName('ground-trimmed-pole')!;
+  for(const segment of [log,pole]){
+    assert.ok(segment.visible);
+    const gap=(y:number)=>new THREE.Vector3(0,y,0).applyMatrix4(segment.matrixWorld).distanceTo(kerf.position);
+    assert.ok(Math.min(gap(.5),gap(-.5))<1e-5,'both cross sections meet at the blade centre');
+  }
+  let disposed=0;kerf.addEventListener('dispose',()=>disposed++);
+  sample(timing.gather.end+.01);
+  assert.equal(kerf.visible,false);assert.ok(pole.scale.y<log.scale.y);
+  sample(timing.return.end+.01);presenter.dispose();
+  assert.equal(disposed,1,'the temporary kerf releases exactly one instance buffer');
+  resources.dispose();
+});
+
 test('a saved crosscut restores the same J01 stance, fallen axis and three piles before the pickup handoff',async()=>{
   const trees=makeTrees(),blockers=makeColliders(trees),ctx=createSaveContext(trees);
   const tree=trees.find(t=>t.id==='tree-slot-r3-hero-0')!;
@@ -144,19 +232,19 @@ test('a saved crosscut restores the same J01 stance, fallen axis and three piles
         pieces?.traverseVisible(o=>{if(o instanceof THREE.Mesh)placements.push(o.matrixWorld.toArray());});
         return {standing:actor.player.position.toArray(),facing:actor.player.rotation.y,upper:action.upper.visible,
           axis:action.upper.quaternion.toArray(),mode:actor.stats().mode,impact:actor.getImpact()?.point.toArray(),
-          grip:actor.stats().localPlayer?.gripGap,placements};
+          grip:actor.stats().forestryWork?.gripGap,placements};
       },
       dispose(){presenter.dispose();actor.dispose();},
     };
   }
   const uninterrupted=view();
-  for(const progress of [0,.19,trimBeat,crosscutBeat+.015]){
+  for(const progress of [0,.19,trimBeat,crosscutBeat-timing.buck.seconds*.48/FORESTRY.sortSeconds]){
     state.time=landed+FORESTRY.sortSeconds*progress;
     advanceForestry(state,ctx.trees);synchronizeGatheringHosts(state,ctx.registry);
     if(progress<=trimBeat)uninterrupted.pose(state);
   }
   const original=uninterrupted.pose(state);
-  assert.equal(original.mode,'vertical');assert.ok(original.impact);assert.ok((original.grip??Infinity)<.02);
+  assert.equal(original.mode,'saw');assert.ok(original.impact);assert.ok((original.grip??Infinity)<.02);
   assert.equal(original.upper,false);assert.ok(original.placements.length>=3);
   const raw=await serializeWorldSave(state,ctx,{sequence:1,savedAt:state.time});
   uninterrupted.dispose();

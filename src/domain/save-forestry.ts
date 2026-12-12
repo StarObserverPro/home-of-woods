@@ -55,7 +55,8 @@ export function validateSavedForestry(raw: unknown, context: SaveContext, time: 
   if (f.active === null) requireValue(working.length === 0 && reserved === 0, 'forestry', '悬空动作或预留');
   else {
     const a = object(f.active, 'forestry.active');
-    fields(a, ['id', 'treeId', 'individualId', 'year', 'cost', 'yield', 'reward', 'startedAt', 'committedAt', 'phase'], 'forestry.active');
+    fields(a, ['id', 'treeId', 'individualId', 'year', 'cost', 'yield', 'reward', 'startedAt', 'committedAt', 'phase', ...(Object.hasOwn(a,'side')?['side']:[])], 'forestry.active');
+    if(Object.hasOwn(a,'side')) requireValue(a.side===1||a.side===-1,'forestry.active.side','绕树方向无效');
     const treeId = id(a.treeId, 'forestry.active.treeId'), life = object(slots[treeId], 'forestry.active.tree');
     const tree=context.trees.get(treeId);
     requireValue(canFellTree(tree) && a.individualId === life.individualId && a.id === life.actionId, 'forestry.active', '动作与树木冲突');

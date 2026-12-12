@@ -11,7 +11,7 @@ import {harvestBatchId,pendingHarvest} from '../src/domain/harvest.ts';
 import {workstationColliders} from '../src/domain/furniture-placement.ts';
 import {seatingColliders} from '../src/domain/housing.ts';
 import {trailRestColliders} from '../src/domain/trail-rest.ts';
-import {canStand,canWalkSegment} from '../src/domain/navigation.ts';
+import {canWalkSegment} from '../src/domain/navigation.ts';
 import {createSaveContext} from '../src/domain/save-context.ts';
 import {createState} from '../src/domain/state.ts';
 import type {GameState} from '../src/domain/state.ts';
@@ -22,14 +22,14 @@ import {placeableWood} from '../src/domain/woodcraft.ts';
 import {millStoredLog,woodMillingSnapshot} from '../src/domain/wood-milling.ts';
 import {prepareWorldSave,serializeWorldSave} from '../src/domain/world-save.ts';
 import {makeTrees,makeColliders} from '../src/world/layout.ts';
-import {fellingStandCandidates,fellingSpaceIsClear} from '../src/world/tree-felling-space.ts';
+import {availableFalls} from '../src/domain/felling-plan.ts';
 
 const trees=makeTrees(),context=createSaveContext(trees);
 const blockers=[...makeColliders(trees),...workstationColliders(),...seatingColliders(),...trailRestColliders(),
   {id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2}];
 function fell(id:string){
   const s=createState(trees),tree=context.trees.get(id)!;
-  const stand=fellingStandCandidates(tree,2.45).find(p=>canStand(p,blockers)&&fellingSpaceIsClear(tree,p,blockers,{openLinks:[]}));
+  const stand=availableFalls(s,tree,blockers,trees)[0]?.stand;
   assert.ok(stand);Object.assign(s.player,stand);s.selected=id;
   assert.equal(startChop(s,tree,blockers).ok,true);
   const batch=s.forestry.active!.id;

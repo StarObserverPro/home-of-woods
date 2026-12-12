@@ -18,6 +18,14 @@
   .game-shell[data-how-ui] .haul-progress strong {display:block;font-size:14px;}
   .game-shell[data-how-ui] .haul-progress .work-progress {margin-top:var(--how-space-1);}
   .game-shell[data-how-ui] .haul-progress button {font-size:13px;}
+  .game-shell[data-how-ui] .hud-notices>.forestry-progress {width:min(100%,352px);}
+  .game-shell[data-how-ui] .forestry-status {
+    display:flex;align-items:center;justify-content:space-between;gap:var(--how-space-1);
+  }
+  .game-shell[data-how-ui] :is(.felling-legend,.forestry-status)>span {
+    font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--how-focus);font-size:13px;
+  }
+  .game-shell[data-how-ui] .forestry-progress .scene-action {white-space:nowrap;}
   .game-shell[data-how-ui] .hud-notices .haul-home {justify-self:start;}
   .game-shell[data-how-ui] .haul-rack:has(.haul-mill>[aria-expanded=true])>:is(.scene-summary,.scene-pair,.haul-pending) {display:none;}
   @media(min-width:660px) and (max-height:520px){
@@ -33,6 +41,8 @@
     .game-shell[data-how-ui] .carrying-panel:has(.haul-pending)>.item-browser {grid-column:1/-1;}
   }
   @media(orientation:landscape) and (max-height:520px){
+    .game-shell[data-how-ui] .target-card:has(.felling-legend) .target-top {margin-bottom:var(--how-gap);}
+    .game-shell[data-how-ui] .tree-work:has(.felling-legend) {gap:var(--how-gap);}
     .game-shell[data-how-ui] .hud-notices>.active-work.haul-progress {
       width:min(256px,40vw);padding:var(--how-gap) var(--how-section-gap);
     }

@@ -15,6 +15,8 @@ export type ActionFooting={
   seat?:ActionStep & {rising:boolean;meal?:boolean;trail?:import('./trail-rest-presentation.ts').TrailCupPose};
   step?:ActionStep & {bench?:boolean};
   groundReach?:number;
+  toolGrip?:Side|'both';
+  workSeconds?:number;
   inspection?:boolean;
 };
 

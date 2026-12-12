@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {FORESTRY} from '../content/forestry.ts';
+import {FORESTRY,FORESTRY_TIMING as timing} from '../content/forestry.ts';
 import type {TreeLife} from '../domain/forestry.ts';
 import {harvestBatchId} from '../domain/harvest.ts';
 import type {InventoryState} from '../domain/inventory.ts';
@@ -8,14 +8,20 @@ import {transportLocation} from '../domain/transport-location.ts';
 import {woodShape} from '../domain/woodcraft.ts';
 import type {Tree} from '../world/layout.ts';
 import {heightAt} from '../world/surface.ts';
+import {campTreeDimensions} from '../world/tree-dimensions.ts';
 import {ramp} from './actions/motion.js';
 import {supportedWood} from './camp-ground-wood.ts';
-import {crosscutBeat,endOffset,onStem,trimBeat} from './forestry-trim.ts';
+import {axeProgress,sawDepth} from './forestry-cut.ts';
+import {crosscutBeat,endOffset,onStem,trimBeat,workTargets} from './forestry-trim.ts';
 import type {Resources} from './resources.ts';
 import {createWoodPile} from './wood-piles.ts';
 
 const up=new THREE.Vector3(0,1,0);
-export const crownGone=trimBeat+.085;
+const at=(p:number)=>timing.settle.start+p*FORESTRY.sortSeconds;
+const fraction=(seconds:number)=>(seconds-timing.settle.start)/FORESTRY.sortSeconds;
+export const crownGone=fraction(timing.limb.end);
+const gatherEnd=fraction(timing.gather.end);
+const strikeInterval=timing.limb.seconds/timing.limb.count/FORESTRY.sortSeconds;
 
 // Like the stump and chip pool, the two shared shapes belong to the scene.
 // Only their instance buffers are short-lived when a forest chunk unloads.
@@ -30,7 +36,11 @@ function brushAssets(r:Resources){
  * The two small instance sets are scenery and never become another pickup. */
 function brush(assets:ReturnType<typeof brushAssets>,tree:Tree,life:TreeLife){
   const group=new THREE.Group(),count=7;
-  const stems=new THREE.InstancedMesh(assets.twig,assets.bark,count);
+  const topStart=endOffset(tree)+5;
+  const reach=(tree.woodland?campTreeDimensions(tree.woodland).height:6.5)*tree.scale;
+  const topLength=Math.max(0,reach*.92-topStart);
+  const pieces=Math.ceil(topLength/1.3);
+  const stems=new THREE.InstancedMesh(assets.twig,assets.bark,count+pieces);
   const greens=new THREE.InstancedMesh(assets.leaf,assets.foliage,count*6);
   const season=calendarAt(life.felledAt!).seasonIndex;
   const palette=tree.kind==='pine'?['#54723d','#72863a','#415b30']:season>=2?
@@ -58,7 +68,58 @@ function brush(assets:ReturnType<typeof brushAssets>,tree:Tree,life:TreeLife){
       greens.setColorAt(i*6+j,new THREE.Color(palette[(i+j)%3]));
     }
   }
-  return {group,dispose(){group.removeFromParent();stems.dispose();greens.dispose();}};
+  // A long crown has a woody leader beyond the usable sections. Keep
+  // its broken taper on the same line as the top that just came down.
+  for(let i=0;i<pieces;i++){
+    const segment=topLength/pieces;
+    const point=(n:number)=>onStem(tree,dir,topStart+segment*n,.19*Math.sin(n*1.57));
+    const a=point(i),b=point(i+1),radius=.095-.066*i/pieces;
+    const ay=heightAt(a.x,a.z),by=heightAt(b.x,b.z);
+    const axis=new THREE.Vector3(b.x-a.x,by-ay,b.z-a.z);
+    dummy.position.set((a.x+b.x)*.5,(ay+by)*.5+radius*.72,(a.z+b.z)*.5);
+    dummy.scale.set(radius,axis.length(),radius);
+    dummy.quaternion.setFromUnitVectors(up,axis.normalize());
+    dummy.updateMatrix();stems.setMatrixAt(count+i,dummy.matrix);
+  }
+  // Bounds must include later strikes even when the first frame draws a subset.
+  stems.computeBoundingSphere();greens.computeBoundingSphere();
+  return {
+    group,
+    pose(progress:number){
+      const released=Math.ceil(axeProgress(at(progress),'limb',false).cuts*count);
+      stems.count=released+(progress>=crownGone?pieces:0);
+      greens.count=6*released;
+    },
+    dispose(){group.removeFromParent();stems.dispose();greens.dispose();},
+  };
+}
+
+/** Two arcs grow down opposite sides of the log as the blade descends.
+ * Only the active lot owns an instance buffer. Shared geometry never changes. */
+function buckKerf(r:Resources,tree:Tree,life:TreeLife){
+  const dir=life.fallDirection,cut=workTargets(tree,dir).buck;
+  const centre=new THREE.Vector3(cut.x,cut.y-cut.radius,cut.z);
+  const half=16,step=Math.PI/half;
+  const mark=new THREE.InstancedMesh(r.geometry('buck-notch',()=>new THREE.BoxGeometry()),r.material('#513521',.9),2*half);
+  mark.name='buck-kerf';mark.position.copy(centre);
+  mark.rotation.y=Math.atan2(-dir.z,dir.x);
+  const seat=new THREE.Object3D();
+  for(let i=0;i<half;i++)for(const side of [1,-1]){
+    const angle=side*(i+.5)*step;
+    seat.position.set(0,cut.radius*Math.cos(angle),cut.radius*Math.sin(angle));
+    seat.rotation.x=angle;
+    seat.scale.set(.031,.039,step*cut.radius*1.16);
+    seat.updateMatrix();mark.setMatrixAt(i*2+Number(side<0),seat.matrix);
+  }
+  mark.computeBoundingSphere();
+  return {
+    mark,centre,
+    pose(progress:number){
+      const depth=sawDepth((at(progress)-timing.buck.start)/timing.buck.seconds);
+      mark.visible=depth>0&&progress<crosscutBeat;
+      mark.count=Math.ceil(Math.acos(1-2*depth)/step)*2;
+    },
+  };
 }
 
 /** The same admitted pieces as the final ground piles. Work backwards from their
@@ -67,8 +128,11 @@ function loosePieces(r:Resources,tree:Tree,life:TreeLife,inventory:InventoryStat
   const group=new THREE.Group(),moves:((progress:number)=>void)[]=[];
   group.name='forestry-sorting';
   const dir=life.fallDirection;
-  for(const stack of inventory.stacks){
-    if(harvestBatchId(stack)!==life.actionId)continue;
+  const stacks=inventory.stacks.filter(s=>harvestBatchId(s)===life.actionId);
+  const single=stacks.find(s=>s.itemId==='wood')?.quantity===1;
+  const kerf=buckKerf(r,tree,life);
+  group.add(kerf.mark);
+  for(const stack of stacks){
     const point=transportLocation(stack);
     if(point?.kind!=='ground')continue;
     const pile=createWoodPile(r,stack,point);
@@ -79,37 +143,65 @@ function loosePieces(r:Resources,tree:Tree,life:TreeLife,inventory:InventoryStat
       if(!(mesh instanceof THREE.Mesh))return;
       if(mesh.name==='pole-lashing'){
         const scale=mesh.scale.clone();
-        moves.push(p=>{const tie=ramp(p,.8,.88);mesh.visible=tie>0;mesh.scale.copy(scale);mesh.scale.x*=tie;});
+        moves.push(p=>{
+          const tie=ramp(at(p),timing.gather.end-.35,timing.gather.end);
+          mesh.visible=tie>0;mesh.scale.copy(scale);mesh.scale.x*=tie;
+        });
         return;
       }
-      const along=log?endOffset(tree)+length*(i+.5):scrap?FORESTRY.pileOffsets.scraps-.6+i*.28:FORESTRY.pileOffsets.branches+i*.5;
-      const offset=log?0:(i%2?-1:1)*(scrap?.32:.51);
-      const start=onStem(tree,dir,along,offset);
-      const axis=new THREE.Vector3(dir.x,0,dir.z).applyAxisAngle(up,offset*.9);
-      if(axis.dot(up.clone().applyQuaternion(mesh.quaternion))<0)axis.negate();
-      const rest=mesh.position.clone(),rotation=mesh.quaternion.clone();
-      const from=new THREE.Vector3(),initial=new THREE.Quaternion();
-      supportedWood(mesh.geometry,start,new THREE.Quaternion().setFromUnitVectors(up,axis),mesh.scale,heightAt)
-        .decompose(from,initial,new THREE.Vector3());
+      // When there is only one sawlog, the distal end yields a small pole.
+      // Keep it attached to the same cut plane until the saw breaks through.
+      const tip=single&&!log&&!scrap&&i===stack.quantity-1;
+      const stem=log||tip;
+      const rest=mesh.position.clone(),rotation=mesh.quaternion.clone(),scale=mesh.scale.clone();
+      const from=new THREE.Vector3(),initial=new THREE.Quaternion(),size=scale.clone();
+      const axis=new THREE.Vector3(dir.x,0,dir.z);
+      if(stem){
+        const station=tip?1:i;
+        const end=onStem(tree,dir,endOffset(tree)+(station===0?0:5));
+        axis.y=(heightAt(end.x,end.z)+.19-kerf.centre.y)/(station===0?-2.5:2.5);
+        axis.normalize();
+        from.copy(kerf.centre).addScaledVector(axis,(station-.5)*2.5);
+        if(tip)size.set(.18,2.5,.18);
+        if(axis.dot(up.clone().applyQuaternion(rotation))<0)axis.negate();
+        initial.setFromUnitVectors(up,axis);
+      }else{
+        const along=scrap?FORESTRY.pileOffsets.scraps-.6+i*.28:FORESTRY.pileOffsets.branches+i*.5;
+        const offset=(i%2?-1:1)*(scrap?.32:.51);
+        const start=onStem(tree,dir,along,offset);
+        axis.applyAxisAngle(up,offset*.9);
+        if(axis.dot(up.clone().applyQuaternion(rotation))<0)axis.negate();
+        supportedWood(mesh.geometry,start,new THREE.Quaternion().setFromUnitVectors(up,axis),scale,heightAt)
+          .decompose(from,initial,new THREE.Vector3());
+      }
       from.sub(pile.position);
-      const first=log?crownGone:scrap?crosscutBeat:trimBeat;
-      const depart=(log||scrap?crosscutBeat:trimBeat+.035)+i*.025;
-      const settle=log?.93:scrap?.96:.81;
+      const first=stem?crownGone:scrap?crosscutBeat:trimBeat+i*strikeInterval;
+      const depart=crosscutBeat+((log?0:scrap?.28:.61)+i*.09)/FORESTRY.sortSeconds;
       moves.push(p=>{
         mesh.visible=p>=first;if(!mesh.visible)return;
-        const slide=ramp(p,depart,settle);
+        const slide=ramp(p,depart,gatherEnd);
         mesh.position.lerpVectors(from,rest,slide);
         mesh.quaternion.slerpQuaternions(initial,rotation,slide);
+        mesh.scale.lerpVectors(size,scale,slide);
+        if(!stem){
+          const release=ramp((p-first)*FORESTRY.sortSeconds,0,.36);
+          mesh.position.y+=(1-release)*(scrap?.07:.32);
+          mesh.scale.multiplyScalar(.16+.84*release);
+        }
         if(slide<=0||slide>=1)return;
         // Keep the roll close to the soil, including the two ends crossing a ridge.
-        axis.copy(up).applyQuaternion(mesh.quaternion).multiplyScalar(length*.5);
+        axis.copy(up).applyQuaternion(mesh.quaternion).multiplyScalar((tip?mesh.scale.y:length)*.5);
         const x=mesh.position.x+pile.position.x,z=mesh.position.z+pile.position.z;
         const floor=Math.max(heightAt(x,z),heightAt(x+axis.x,z+axis.z)-axis.y,heightAt(x-axis.x,z-axis.z)+axis.y);
-        mesh.position.y=Math.max(mesh.position.y,floor+radius-pile.position.y)+Math.sin(slide*Math.PI)*(log?.045:.18);
+        mesh.position.y=Math.max(mesh.position.y,floor+(tip?mesh.scale.x:radius)-pile.position.y)+Math.sin(slide*Math.PI)*(log?.045:.18);
       });
     });
   }
-  return {group,pose(p:number){for(const move of moves)move(p);}};
+  return {
+    group,
+    pose(p:number){kerf.pose(p);for(const move of moves)move(p);},
+    dispose(){group.removeFromParent();kerf.mark.dispose();},
+  };
 }
 
 /** At most one active pile animation. Its last frame belongs to the normal haul
@@ -126,11 +218,11 @@ export function createSorting(r:Resources,parent:THREE.Group){
       if(progress<trimBeat){forget(tree.id);return;}
       let item=litter.get(tree.id);
       if(!item){item=brush(assets,tree,life);litter.set(tree.id,item);parent.add(item.group);}
-      item.group.position.y=(1-ramp(progress,trimBeat,.6))*.28;
+      item.pose(progress);
     },
     pieces(tree:Tree|undefined,life:TreeLife|undefined,progress:number,inventory:InventoryState){
       if(!tree||!life||progress<trimBeat||transient?.group.userData.lot!==life.actionId){
-        transient?.group.removeFromParent();transient=null;
+        transient?.dispose();transient=null;
       }
       if(!tree||!life||progress<trimBeat)return;
       if(!transient){
@@ -138,8 +230,9 @@ export function createSorting(r:Resources,parent:THREE.Group){
         transient.group.userData.lot=life.actionId;
       }
       transient.pose(progress);
+      return transient.group;
     },
     prune(keep:(id:string)=>boolean){for(const id of litter.keys())if(!keep(id))forget(id);},
-    dispose(){transient?.group.removeFromParent();transient=null;for(const id of litter.keys())forget(id);},
+    dispose(){transient?.dispose();transient=null;for(const id of litter.keys())forget(id);},
   };
 }

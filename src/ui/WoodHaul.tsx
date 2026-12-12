@@ -60,15 +60,19 @@ export function HaulProgress({view,onStop}:{view:CarryingSnapshot;onStop:()=>voi
 }
 
 export function ForestryProgress({active,onStop}:{active:NonNullable<Snapshot['forestry']['active']>;onStop:()=>void}){
-  return <aside className="active-work haul-progress" aria-label="当前林业动作">
+  const percent=Math.floor(active.progress*100);
+  return <aside className="active-work haul-progress forestry-progress" aria-label="当前林业动作">
     <div>
-      <strong>{active.stepLabel}</strong>
-      <div className="work-progress" role="progressbar" aria-label={active.stepLabel}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(active.progress*100)}>
+      <div className="forestry-status">
+        <strong>{active.stepLabel}</strong>
+        <span aria-hidden="true">{percent}%</span>
+      </div>
+      <div className="work-progress" role="progressbar" aria-label="采伐与分料" aria-valuetext={active.stepLabel+'，'+percent+'%'}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <span style={{width:`${active.progress*100}%`}}/>
       </div>
     </div>
-    {active.phase==='chopping'&&<SceneAction emphasis="quiet" onClick={onStop}>停止挥斧</SceneAction>}
+    {active.phase==='chopping'&&<SceneAction emphasis="quiet" onClick={onStop}>取消采伐</SceneAction>}
   </aside>;
 }
 
@@ -77,6 +81,8 @@ export function TreeWork({snapshot,runtime}:{snapshot:Snapshot;runtime:Runtime|n
   const tree=forestry.selectedTree;
   if(!tree)return null;
   const mayFell=tree.cost>0&&tree.status==='standing';
+  const plan=mayFell?tree.plan:null;
+  const atStand=plan?.atStand??tree.near;
   const lot=tree.status==='stump'&&carrying.lots.find(item=>item.batchId===tree.batchId);
   const piles=lot?carrying.ground.filter(item=>item.batchId===lot.batchId):[];
   return <div className="tree-work scene-stack" data-ui-grid="content">
@@ -88,7 +94,10 @@ export function TreeWork({snapshot,runtime}:{snapshot:Snapshot;runtime:Runtime|n
         <strong>预计出料</strong><span>耗 {tree.cost} 点 · 可用 {forestry.points.available} 点</span>
       </div>
       <WoodCounts label="预计出料" counts={{wood:tree.yield,branch:tree.branches,scrap:tree.scraps}}/>
-      <p className="wood-note">树倒后自动去枝、截段，分堆放好。细枝和叶子留在林里。</p>
+      {plan&&<div className="scene-summary felling-legend" data-ui-grid="row">
+        <p>虚线箭头标出预计落点，人退到脚印处。</p>
+        <span aria-live="polite">{plan.count===1?'仅此倒向':`倒向 ${plan.index+1} / ${plan.count}`}</span>
+      </div>}
     </>}
     {lot?<section className="scene-stack" aria-label="这棵树的待运木料" data-ui-grid="content">
       <WoodCounts label="待入库" counts={lot}/>
@@ -101,10 +110,14 @@ export function TreeWork({snapshot,runtime}:{snapshot:Snapshot;runtime:Runtime|n
         })}
       </div>}
     </section>:<>
-      {!tree.canChop&&(tree.near||!tree.canApproach)&&tree.reason&&<p className="action-reason">{tree.reason}</p>}
-      {mayFell&&!food.heavyWork&&!tree.near&&<p className="action-reason">今天先采菌拾枝。吃顿正餐，明早就能干重活了。</p>}
-      {tree.canApproach&&!tree.near&&<SceneAction icon="approach" onClick={()=>runtime?.approachSelected()}>{moving?'正在走近…':'走近'}</SceneAction>}
-      {mayFell&&tree.near&&<SceneAction icon="axe" disabled={!tree.canChop||!food.heavyWork} onClick={()=>runtime?.chopSelected()}>砍树</SceneAction>}
+      {!tree.canChop&&(!plan||atStand||!tree.canApproach)&&tree.reason&&<p className="action-reason">{tree.reason}</p>}
+      {mayFell&&!food.heavyWork&&!atStand&&tree.canApproach&&<p className="action-reason">今天先采菌拾枝。吃顿正餐，明早就能干重活了。</p>}
+      {mayFell&&plan&&<div className={plan.count>1?'scene-pair':'scene-stack'} data-ui-grid="row">
+        {plan.count>1&&<SceneAction emphasis="quiet" onClick={()=>runtime?.cycleFallDirection()}>换个倒向</SceneAction>}
+        {!atStand&&tree.canApproach?
+          <SceneAction icon="approach" onClick={()=>runtime?.approachSelected()}>{moving?'正在走近…':'走近'}</SceneAction>:
+          <SceneAction icon="axe" disabled={!tree.canChop||!atStand||!food.heavyWork} onClick={()=>runtime?.chopSelected()}>砍树</SceneAction>}
+      </div>}
     </>}
   </div>;
 }
