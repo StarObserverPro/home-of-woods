@@ -35,7 +35,7 @@ export function Warehouse({open,view,woodcraft,onClose,onApproach,onFocus,onThro
     {category==='all'&&<ItemBrowser items={items} label="营地材料" canDragItem={item=>!!item.movableWood} onItemPointerDown={(event,item)=>onDragStart(event,{kind:'material',key:item.key,name:item.name})} renderDetail={item=><>
       <ItemHeading name={item.name} icon={item.icon} subtitle={`${item.qualityName} · ${item.quantity} 份`}/>
       <ItemNotes text={`${item.description} ${item.specification??''} ${item.uses.join('、')}`}><div className="wood-actions">
-      {item.recognized&&<MenuAction icon="small-pack" onClick={()=>storageNear?onWithdraw(item.key,transferAmount(amount,item.quantity)):onApproachStore()}>{storageNear?'取出所选数量':'走近取出'}</MenuAction>}
+      {item.recognized&&<MenuAction icon="small-pack" onClick={()=>storageNear?onWithdraw(item.key,transferAmount(amount,item.quantity)):onApproachStore()}>{storageNear?'取出':'走近取出'}</MenuAction>}
       {woodcraftItem(item.itemId)&&<MenuAction icon={item.icon??undefined} disabled={woodcraft.near&&(!item.movableWood||!woodcraft.ready||woodcraft.count>=WOODCRAFT.maxPieces)} onClick={()=>woodcraft.near?onThrow(item.key):onApproach()}>{woodcraft.near?'投放 1 份':'走近木料区'}</MenuAction>}
       </div></ItemNotes>
     </>}/>}

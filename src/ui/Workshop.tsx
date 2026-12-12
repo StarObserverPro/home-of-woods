@@ -9,6 +9,7 @@ import type {WorkshopSnapshot} from '../domain/workshop.ts';
 import type {PlacementDraft} from '../domain/furniture-placement.ts';
 export {Hourglass} from './ClockControls.tsx';
 import './workshop.css';
+import {ActionLine,SceneAction} from './SceneActions.tsx';
 import {GameIcon} from './GameIcon.tsx';
 import {ownedIcon} from './art-icons.ts';
 const STUMP_BLUEPRINTS=CRAFT_BLUEPRINTS.filter(plan=>plan.definitionId===SEAT_DEFINITION);
@@ -19,13 +20,20 @@ export function workshopDetails(selected:string|null,view:WorkshopSnapshot){
   const item=view.items.find(i=>i.instanceId===selected);
   return item?{title:findBlueprint(item.blueprintId)?.name??'待识别家具',tag:`${itemRarity(item).name} · ${item.location.kind==='inventory'?'在库木作':'已摆放的木作'}`,detail:itemProperties(item).traits.map(t=>`${traitLabel(t.id)} ${t.value}`).join(' · ')}:null;
 }
-export function WorkshopControls({selected,view,access,message,disabled,onOffer,onCraft,onTrade,onSupply,onApproach,onCancel,onPlace,onPack}:{selected:string|null;view:WorkshopSnapshot;access:InteractionAccess|null;message:string;disabled:boolean;onOffer:()=>void;onCraft:(id:string)=>void;onTrade:(id:string)=>void;onSupply:(id:string)=>void;onApproach:()=>void;onCancel:()=>void;onPlace:(id:string)=>void;onPack:(id:string)=>void}){
+export function WorkshopControls({selected,view,access,message,disabled,onPray,onOffer,onCraft,onTrade,onSupply,onApproach,onCancel,onPlace,onPack}:{selected:string|null;view:WorkshopSnapshot;access:InteractionAccess|null;message:string;disabled:boolean;onPray:()=>void;onOffer:()=>void;onCraft:(id:string)=>void;onTrade:(id:string)=>void;onSupply:(id:string)=>void;onApproach:()=>void;onCancel:()=>void;onPlace:(id:string)=>void;onPack:(id:string)=>void}){
   const altar=['grove-altar','grove-altar:oracle'].includes(selected??''),bench=selected===WORKBENCH.id,merchant=selected===CAMP_VISITOR.id,item=view.items.find(i=>i.instanceId===selected);
   if(!altar&&!bench&&!merchant&&!item)return null;
   const busy=!!view.job;
-  if(access&&!access.near&&!busy)return <section className="workshop-controls" aria-label="木作与图纸"><p>距你 {access.distance.toFixed(1)} · 走近后可以操作。</p><button className="context-button" disabled={disabled} onClick={onApproach}>走近{access.name}</button></section>;
-  return <section className="workshop-controls" aria-label="木作与图纸">
-    {altar&&<><p>献上一份蘑菇，森林之母会随机回应；不一定带来新图纸。</p><button className="context-button" disabled={disabled||busy||!view.inputs.offering} onClick={onOffer}>献上蘑菇 · 祈求神谕</button>{!view.inputs.offering&&<p>需要一份蘑菇。</p>}</>}
+  if(access&&!access.near&&!busy)return <section className="workshop-controls" aria-label={altar?'祈祷与供奉':'木作与图纸'}><p>距你 {access.distance.toFixed(1)} · 走近后可以操作。</p><button className="context-button" disabled={disabled} onClick={onApproach}>走近{access.name}</button></section>;
+  return <section className="workshop-controls" aria-label={altar?'祈祷与供奉':'木作与图纸'}>
+    {altar&&<div className="scene-stack">
+      <ActionLine icon="oracle" title="合掌祈祷" detail="不需要供品。">
+        <SceneAction emphasis="quiet" disabled={disabled||busy} onClick={onPray}>祈祷</SceneAction>
+      </ActionLine>
+      <ActionLine icon="mushroom" title="献上一份蘑菇" detail={view.inputs.offering?'森林之母会回应，有时会送来图纸。':'还缺一份蘑菇。'}>
+        <SceneAction aria-label="供奉一份蘑菇" disabled={disabled||busy||!view.inputs.offering} onClick={onOffer}>供奉</SceneAction>
+      </ActionLine>
+    </div>}
     {bench&&<details className="context-details" name="workbench-section"><summary><GameIcon name="stump-seat" size={27}/>整木坐墩</summary>{STUMP_BLUEPRINTS.map(p=><div className="recipe-row" key={p.id}><div><strong>{p.name}</strong><small>{p.traitName} {p.value} · 消耗木料 1 份</small></div><button className="context-button" disabled={disabled||busy||!view.availableBlueprints.includes(p.id)||!view.inputs.craft} onClick={()=>onCraft(p.id)}>{view.availableBlueprints.includes(p.id)?`制作${p.name}`:'尚未学会'}</button></div>)}{!STUMP_BLUEPRINTS.some(p=>view.availableBlueprints.includes(p.id))&&<p>先向行商换图纸，或在祭坛献上蘑菇。</p>}{!view.inputs.craft&&<p>需要一份未预留的木料。</p>}</details>}
     {merchant&&null}
     {item&&<div className="tree-actions"><button className="context-button" disabled={disabled||busy||item.definitionId!==SEAT_DEFINITION} onClick={()=>onPlace(item.instanceId)}>移动摆放</button><button className="context-button" disabled={disabled||busy||item.definitionId!==SEAT_DEFINITION||item.location.kind!=='world'} onClick={()=>onPack(item.instanceId)}>收回仓库</button></div>}
