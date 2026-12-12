@@ -2,11 +2,8 @@ import {ItemBrowser,ItemHeading,MenuAction,MaterialCounts} from './ItemBrowser.t
 import {useState} from 'react';
 import {GameIcon} from './GameIcon.tsx';
 import {WORKBENCH} from '../content/workshop.ts';
-import {CAMP_PROPS} from '../content/scene-props.ts';
-import {ALTAR_LAYOUT} from '../content/altar.ts';
 import type {BroomSnapshot} from '../domain/broom.ts';
 import {broomHasMark,broomHasWillful} from '../domain/broom.ts';
-import type {ItemOracleSnapshot} from '../domain/item-oracle.ts';
 import {itemRarity} from '../domain/item-properties.ts';
 import {rarityStyle} from './rarity.ts';
 import {rarityDefinition} from '../content/rarities.ts';
@@ -62,10 +59,4 @@ export function BroomControls({selected,view,disabled,busy,playing,onLearn,onCra
 
     <button className="context-button" disabled={disabled||busy||playing} onClick={()=>onPlace(item.instanceId)}>把扫帚摆在营地</button>
   </section>;
-}
-
-export function ItemOracleControls({selected,view,disabled,onApproach,onOffer}:{selected:string|null;view:ItemOracleSnapshot;disabled:boolean;onApproach:()=>void;onOffer:(id:string,riteId:string)=>void}){
-  if(![CAMP_PROPS.altar.id,ALTAR_LAYOUT.oracle.id].includes(selected as typeof CAMP_PROPS.altar.id))return null;
-  if(!view.targets.length)return null;
-  return <ItemBrowser label="原物神谕" items={view.targets.map(target=>({...target,id:target.instanceId+target.riteId,icon:'oracle' as const}))} renderDetail={target=><><ItemHeading name={target.name} icon="oracle" subtitle={target.riteName}/><MaterialCounts items={[{name:target.cost.name,quantity:target.cost.quantity}]}/>{target.hasTrait?<p className="wood-note">已获得回应</p>:<MenuAction disabled={disabled||view.near&&!target.canStart} onClick={()=>view.near?onOffer(target.instanceId,target.riteId):onApproach()}>{view.near?'供奉':'走近祭坛'}</MenuAction>}</>}/>;
 }

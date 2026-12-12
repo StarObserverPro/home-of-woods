@@ -1,3 +1,4 @@
+import {ALTAR_STAND} from '../src/content/altar.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState} from '../src/domain/state.ts';
@@ -29,7 +30,7 @@ function withAction(kind:'gather'|'ritual',phase:Phase):GameState{
     if(phase==='cancelled')assert.equal(cancelGather(state),true);
     assert.equal(state.gathering.action!.phase,phase);
   }else{
-    Object.assign(state.player,{x:CAMP_PROPS.altar.x,z:CAMP_PROPS.altar.z+5});state.selected=CAMP_PROPS.altar.id;
+    Object.assign(state.player,ALTAR_STAND);state.selected=CAMP_PROPS.altar.id;
     assert.equal(beginRitual(state,[],'prayer').ok,true);
     if(phase==='performing'||phase==='completed')advanceRitual(state);
     if(phase==='completed'){state.time+=6;advanceRitual(state);}

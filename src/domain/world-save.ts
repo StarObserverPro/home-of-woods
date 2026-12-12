@@ -1,3 +1,4 @@
+import {isAltar} from '../content/altar.ts';
 import { validateCampExpedition } from './camp-expedition.ts';
 import {groundItem} from './carrying.ts';
 import {validateNpcs} from './npcs.ts';
@@ -81,7 +82,7 @@ export function validateWorldState(raw: unknown, context: SaveContext, mode: 'ru
     requireValue(a.kind==='prayer' && ['approaching','performing','completed','cancelled'].includes(a.phase as string),'ritual','未知祈祷动作');
     if(a.startedAt!==null)requireValue(finite(a.startedAt,'ritual.startedAt')<=time,'ritual','未来动作时间');
     if(a.phase==='performing'||a.phase==='completed')requireValue(a.startedAt!==null,'ritual','缺少开始时间');
-    if(a.phase==='approaching'||a.phase==='performing')requireValue(forestry.active===null && !['approaching','performing'].includes(gathering.action?.phase??'') && ['grove-altar','grove-altar:oracle'].includes(world.selected as string),'ritual','进行中祈祷与世界冲突');
+    if(a.phase==='approaching'||a.phase==='performing')requireValue(forestry.active===null && !['approaching','performing'].includes(gathering.action?.phase??'') && isAltar(world.selected as string),'ritual','进行中祈祷与世界冲突');
   }
   if(workshop.job)requireValue(world.selected===workshopTargetId(workshop.job.kind,workshop.job.targetId)&&!forestry.active&&!['approaching','performing'].includes(gathering.action?.phase??'')&&!(world.ritual&&['approaching','performing'].includes((world.ritual as {phase:string}).phase)),'workshop.job','操作状态冲突');
   const expedition = world.expedition === undefined ? {} : {expedition: validateCampExpedition(world.expedition, inventory)};

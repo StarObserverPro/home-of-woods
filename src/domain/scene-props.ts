@@ -3,7 +3,7 @@ import type {InventoryState} from './inventory.ts';
 import {inventoryCount} from './inventory.ts';
 import {VISUAL_DAY_SECONDS,CAMP_PROPS} from '../content/scene-props.ts';
 import type {SceneAppearance} from '../content/scene-props.ts';
-import {ALTAR_LAYOUT,oracleFor} from '../content/altar.ts';
+import {ALTAR_LAYOUT,oracleFor,LETTERS} from '../content/altar.ts';
 export function logPresentation(inventory:InventoryState){
   const quantity=inventoryCount({...inventory,stacks:inventory.stacks.filter(isStored)},'wood');
   return {quantity,visible:Math.min(18,quantity),overflow:Math.max(0,quantity-18)};
@@ -21,7 +21,11 @@ export function scenePropDetails(id:string|null,appearance:SceneAppearance,wood:
   if(id===CAMP_PROPS.fire.id)return {title:'营地篝火',tag:appearance.fire?'夜间营火':'白昼炭堆',detail:appearance.fire?'火舌照亮石圈与营地。':'灰黑的焦木与炭头留在石圈中，白天没有火光。'};
   if(id===CAMP_PROPS.dryer.id)return {title:'蘑菇晾晒架',tag:'营地食材加工',detail:'备好中小料，按图纸搭起木架，就可以把鲜蘑菇挂上晾干。'};
   if(id===CAMP_PROPS.logs.id)return {title:'原木架',tag:'营地木料 · 已入库',detail:`架上存有 ${wood} 根原木。中小料另架码放，碎柴堆在一旁。到这里卸货，也能选一根原木开料。`};
-  if(id===CAMP_PROPS.altar.id)return {title:'林间祭坛',tag:'盖亚的供奉台',detail:'石盘边悬着一页神谕。走近祭坛，可以合掌祈祷，也可以献上一份蘑菇，等候森林之母的回应。'};
-  if(id===ALTAR_LAYOUT.oracle.id){const text=oracleFor(appearance.altar,appearance.offering);return {title:text.title,tag:'悬浮神谕',detail:text.lines.join('，')+'。'};}
+  if(id===CAMP_PROPS.altar.id)return {title:'林间祭坛',tag:'盖亚的种子',detail:'点种子合掌祈祷，或点供盘挑一份鲜菌。献上鲜菌，有时能得到暖木墩或稳木墩的图纸。卷轴上留着盖亚最近的回信。祭坛目前守护营地，扩大赐福范围的改造尚未开放。'};
+  if(id===ALTAR_LAYOUT.basinId)return {title:'祭坛供盘',tag:'献一份鲜菌',detail:'挑一份随身带着或存进仓库的鲜菌。盖亚有时会送来木墩图纸。要是已经学过，供品照收。'};
+  if(id===ALTAR_LAYOUT.oracle.id){
+    const text=oracleFor(appearance.altar,appearance.offering,appearance.letter);
+    return {title:text.title,tag:text.lines.join(' · '),detail:appearance.letter?LETTERS[appearance.letter].message:'合掌祈祷，读一封当季的来信。带上木碗或枝扫帚，也可以请盖亚为它添点灵气。'};
+  }
   return null;
 }

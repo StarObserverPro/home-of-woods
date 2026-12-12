@@ -1,3 +1,4 @@
+import {ALTAR_STAND} from '../src/content/altar.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState} from '../src/domain/state.ts';
@@ -26,7 +27,7 @@ function craftBowl(){
 function bless(state:ReturnType<typeof createState>,id:string){
   const bowl=state.inventory.instances!.find(item=>item.instanceId===id)!,rarity=bowl.rarityId;
   bowl.keepsake={engraving:'小山',revision:2};grant(state,'mushroom');
-  state.selected=CAMP_PROPS.altar.id;state.player.x=CAMP_PROPS.altar.x;state.player.z=CAMP_PROPS.altar.z+5;
+  state.selected=CAMP_PROPS.altar.id;Object.assign(state.player,ALTAR_STAND);
   assert.match(beginItemOracle(state,id,'oracle.meal-curtain'),/神谕/);
   state.time+=3.01;advanceWorkshop(state);
   const changed=state.inventory.instances!.find(item=>item.instanceId===id)!;

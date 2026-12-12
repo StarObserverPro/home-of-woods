@@ -431,7 +431,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       }
       if(state.workshop.job?.phase==='working'){
         const job=state.workshop.job,elapsed=state.time-job.startedAt!;
-        if(job.kind==='offering')procedural.update('pray',4.8*elapsed/job.durationSeconds);
+        if(job.kind==='offering')procedural.update('offer',4.8*elapsed/job.durationSeconds);
         else{
           const target=job.kind==='upgrade'?findUpgradeProfile(job.targetId??''):null;
           let surface:THREE.Vector3|undefined;

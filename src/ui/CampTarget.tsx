@@ -5,7 +5,7 @@ import {CAMP_PROPS} from '../content/scene-props.ts';
 import {WORKBENCH,WORKBENCH_STOOL} from '../content/workshop.ts';
 import {WOODCRAFT} from '../content/woodcraft.ts';
 import {CREEK_BRIDGE} from '../content/regions.ts';
-import {ALTAR_LAYOUT} from '../content/altar.ts';
+import {ALTAR_LAYOUT,isAltar} from '../content/altar.ts';
 import {ownedIcon,itemIcon} from './art-icons.ts';
 import {PendingLoads,WoodCounts} from './WoodHaul.tsx';
 import {WoodMilling} from './WoodMilling.tsx';
@@ -20,7 +20,7 @@ import {TimberButton} from './timber/components.tsx';
 const symbols:Record<string,ArtIconName>={
   tent:'tent',cabin:'cabin',[WORKBENCH.id]:'workbench',[WORKBENCH_STOOL.id]:'stump-seat',
   [CAMP_PROPS.fire.id]:'campfire',[CAMP_PROPS.logs.id]:'log-rack',[WOODCRAFT.id]:'wood-log',
-  [CAMP_PROPS.dryer.id]:'drying-rack',[CAMP_PROPS.altar.id]:'altar',[ALTAR_LAYOUT.oracle.id]:'oracle',
+  [CAMP_PROPS.dryer.id]:'drying-rack',[CAMP_PROPS.altar.id]:'altar',[ALTAR_LAYOUT.oracle.id]:'oracle',[ALTAR_LAYOUT.basinId]:'mushroom',
   [CAMP_VISITOR.id]:'trade',[RIDGE_NEIGHBOUR.id]:'small-pack',[CREEK_BRIDGE.id]:'repair',
 };
 
@@ -32,7 +32,7 @@ type HeadingProps={
 export function TargetHeading({snapshot,name,tag,page,onPage,onClose,owned,tree}:HeadingProps){
   const id=snapshot.selected!;
   const neighbour=id===RIDGE_NEIGHBOUR.id,merchant=id===CAMP_VISITOR.id;
-  const upgrades=id!==CREEK_BRIDGE.id&&!!(snapshot.workshop.upgradeOptions.length||snapshot.workshop.upgrade);
+  const upgrades=!isAltar(id)&&id!==CREEK_BRIDGE.id&&!!(snapshot.workshop.upgradeOptions.length||snapshot.workshop.upgrade);
   const ground=snapshot.carrying.ground.find(item=>item.id===id);
   const symbol=ground?itemIcon(ground.itemId):owned?ownedIcon(owned.definitionId,itemRarity(owned).id):symbols[id]??
     (tree?'forest-leaf':snapshot.gathering.selectedTarget?'gather':'inventory');

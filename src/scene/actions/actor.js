@@ -88,10 +88,19 @@ export function createActor(model,motions){
         :v(-.12-.03*press,.15-.124*press,.025+.056*press));
       hand('l',restingHands.l.clone().lerp(support,brace));
       hand('r',restingHands.r.clone().lerp(working,work));
-    }else if(action==='pray'){
+    }else if(action==='pray'||action==='offer'){
       root.position.set(0,0,1.3);root.rotation.y=Math.PI;
-      const fold=ramp(t,.15,1.1)*(1-ramp(t,3.75,4.65));bones.head.rotation.x+=.27*fold;bones.chest.rotation.x+=.06*fold;
-      hand('l',v(.29*(1-fold)+.035*fold,.63+.28*fold,.07+.26*fold));hand('r',v(-.29*(1-fold)-.035*fold,.63+.28*fold,.07+.26*fold));
+      const offer=action==='offer';
+      const fold=ramp(t,.10,1.12)*(1-ramp(t,3.65,4.76));
+      const present=offer?ramp(t,.86,2.18)*(1-ramp(t,2.73,3.98)):0;
+      const bow=ramp(t,.77,2.21)*(1-ramp(t,2.96,4.48));
+      bones.head.rotation.x+=.21*bow+.05*fold;
+      bones.chest.rotation.x+=.07*bow+.13*present;
+      for(const side of ['l','r']){
+        const spread=(offer?.077:.035)+.082*present;
+        const goal=v(side==='l'?spread:-spread,.91-.096*present,.33+.146*present);
+        hand(side,restingHands[side].clone().lerp(goal,fold));
+      }
     }else if(action==='climb'){
       const hold=ramp(t,.08,.88)*(1-ramp(t,7.06,7.87));
       const step=5*ramp(t,.86,3.88)*(1-ramp(t,4.80,7.18)),rise=.42;

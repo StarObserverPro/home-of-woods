@@ -1,5 +1,5 @@
 import {CABIN,TENT} from './world.ts';
-import type {OfferingMode} from './altar.ts';
+import {ALTAR_SITE,ALTAR_YAW,type AltarDisplay,type OfferingMode} from './altar.ts';
 import {runtimeModelEnabled} from './assets.ts';
 import {ROCK_VIEWS} from './rocks.ts';
 export const CAMP_PROPS = {
@@ -7,12 +7,12 @@ export const CAMP_PROPS = {
   fire: {id:'camp-fire',x:-35,z:14,radius:1.6},
   logs: {id:'camp-log-store',x:-25,z:-3,radius:2.1},
   dryer: {id:'camp-drying-rack',x:-40,z:18,radius:1.3},
-  altar: {id:'grove-altar',x:-10,z:45,radius:3.35},
+  altar: ALTAR_SITE,
 } as const;
 export const DINING_SEAT = {x:CAMP_PROPS.fire.x+2.6,z:CAMP_PROPS.fire.z+2.1,height:.64,facing:2.85} as const;
 export const ALTAR_STATES = ['dormant','ready','answering','resting'] as const;
 export type AltarState = typeof ALTAR_STATES[number];
-export type SceneAppearance = {hour:number;fire:boolean;altar:AltarState;offering:OfferingMode;reflections:boolean};
+export type SceneAppearance = AltarDisplay & {hour:number;fire:boolean;altar:AltarState;offering:OfferingMode;reflections:boolean};
 /** Visual candidate only; the M2 calendar and resource renewal use their own explicit rules. */
 export const VISUAL_DAY_SECONDS=1200;
 export const VIEWS = {
@@ -53,8 +53,8 @@ export const VIEWS = {
   camp:{label:'营地篝火',target:[-35,22,3],yaw:-.75,elevation:.38,distance:38,zoom:1},
   meal:{label:'篝火边读故事',target:[DINING_SEAT.x,22.5,DINING_SEAT.z],yaw:-.55,elevation:.30,distance:11,zoom:1},
   fire:{label:'火焰近景',target:[CAMP_PROPS.fire.x,22.6,CAMP_PROPS.fire.z],yaw:-.75,elevation:.30,distance:11,zoom:1},
-  altar:{label:'林间祭坛',target:[-10,9.5,45],yaw:-.25,elevation:.54,distance:27,zoom:1},
-  ritual:{label:'祭品与神谕',target:[-9.7,13,45.1],yaw:-.30,elevation:.30,distance:16,zoom:1.05},
+  altar:{label:'林间祭坛',target:[-10,9.5,45],yaw:ALTAR_YAW+.58,elevation:.53,distance:18,zoom:1},
+  ritual:{label:'祭品与神谕',target:[-10,13,45],yaw:ALTAR_YAW+.36,elevation:.24,distance:10,zoom:1.05},
   cliffs:{label:'折面山崖',target:[32,18,18],yaw:.42,elevation:.50,distance:86,zoom:.9},
   rim:{label:'崖顶接缝',target:[82,35.4,0],yaw:-.85,elevation:.30,distance:42,zoom:1.05},
   edge:{label:'地形封边',target:[105,8,90],yaw:1.1,elevation:.22,distance:130,zoom:.7},
