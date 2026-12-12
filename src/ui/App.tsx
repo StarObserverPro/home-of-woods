@@ -74,7 +74,9 @@ import {CAMP_PROPS} from '../content/scene-props.ts';
 import {GameIcon} from './GameIcon.tsx';
 import type {ArtIconName} from './art-icons.ts';
 import {HousingControls,housingDetails,isHousingItem} from './Housing.tsx';
-import {BroomControls,broomDetails,ItemOracleControls} from './Household.tsx';
+import {ALTAR_STAND,isAltar,LETTERS} from '../content/altar.ts';
+import {AltarControls} from './Altar.tsx';
+import {BroomControls,broomDetails} from './Household.tsx';
 import type { EntryAttempt, GameEntry } from './entry-screen.ts';
 
 const HUD_ART={pause:'pause',home:'cabin',map:'route',warehouse:'inventory',axe:'axe',help:'settings',camera:'camera',walk:'approach',reset:'camera-reset'} as const satisfies Record<string,ArtIconName>;
@@ -108,7 +110,7 @@ const empty: Snapshot = {
   potFoundation:{near:false,plans:[]},
   mealVessels:{nearWorkbench:false,plans:[],bowls:[]},
   broom:{blueprint:{id:'blueprint.branch-broom',name:'枝扫帚',learned:false,canCraft:false,reason:'场景正在准备。',costs:[]},workbenchNear:false,items:[],selectedItemId:null,patches:[]},
-  itemOracle:{near:false,stand:{x:-10,z:50},targets:[]},
+  itemOracle:{near:false,stand:ALTAR_STAND,choices:[],targets:[]},
   life:{mealPlaying:false,broomPlaying:false},
   trailRest:null,forestActive:false,
   placement:null,
@@ -488,17 +490,22 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   const guestMessage=snapshot.message.startsWith(guestPrefix);
   const repeatedLine=guestMessage&&snapshot.message.slice(guestPrefix.length)===snapshot.neighbour.line;
   const recentMessage=messageVisible&&snapshot.message!==empty.message;
-  const targetMessage=recentMessage&&(!guestMessage||(neighbourSelected&&!repeatedLine));
+  const altarInput=isAltar(snapshot.selected)&&targetMenuOpen&&!warehouseOpen&&!snapshot.paused&&!readerOpen&&!mapOpen&&!help&&!resting;
+  const ritualFeedback=isAltar(snapshot.selected)&&!farFacility&&(
+    snapshot.appearance.activity&&snapshot.appearance.activity.phase!=='answered'||
+    snapshot.appearance.letter&&snapshot.message===LETTERS[snapshot.appearance.letter].message);
+  const targetMessage=recentMessage&&snapshot.message&&!ritualFeedback&&(!guestMessage||(neighbourSelected&&!repeatedLine));
   const fireMountReason=snapshot.food.cookingMethod==='grill'
     ?`${snapshot.food.cookingSeries===FOOD_GRILLED_MUSHROOMS_ITEM_ID?'鲜菌':'燕麦饼'}还在烤，烤好后再更换配件。`
     :snapshot.food.cookingMethod==='pot'?'汤锅还在煮饭，做好这一锅后再更换配件。':'';
   return (
     <>
-    <main inert={!!forestTrip || (!!entry && !ready)} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-felling={showFelling||undefined} data-reduced-motion={reduced||undefined} data-ui-grid-root="viewport" className={`game-shell${resting?' trail-resting menu-is-open':''}${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected&&targetMenuOpen)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
+    <main inert={!!forestTrip || (!!entry && !ready)} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-altar-active={altarInput||undefined} data-felling={showFelling||undefined} data-reduced-motion={reduced||undefined} data-ui-grid-root="viewport" className={`game-shell${resting?' trail-resting menu-is-open':''}${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected&&targetMenuOpen)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
       swallowedPointer.current=false;
       if(resting&&!snapshot.paused)return;
       const target=event.target;
       if(!(target instanceof Element)||snapshot.placement||snapshot.woodcraft.dropping||itemDrag.drag)return;
+      if(target instanceof HTMLCanvasElement&&altarInput&&runtime.current?.altarHitAt(event.clientX,event.clientY))return;
       if(target instanceof HTMLCanvasElement&&!readerOpen&&!snapshot.paused&&!indoors&&!roomCrossing){
         const item=runtime.current?.worldTransferItem(event.clientX,event.clientY);
         if(item&&item.kind!=='material'){
@@ -763,14 +770,14 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
             onHome={()=>runtime.current?.approachTarget(CAMP_PROPS.logs.id)}/>
           <WoodcraftControls selected={snapshot.selected} view={snapshot.woodcraft} message={snapshot.message} disabled={!ready||snapshot.paused||!!snapshot.placement}
             onOpen={()=>runtime.current?.openWoodcraft()} onWarehouse={()=>setWarehouseOpen(true)} onPrepare={()=>runtime.current?.transferAllWood()} onCollectAll={()=>runtime.current?.transferAllWood(true)} onThrow={()=>runtime.current?.beginWoodDrop()} onCollect={id=>runtime.current?.collectWood(id)} onClose={()=>runtime.current?.closeWoodcraft()}/>
-          {snapshot.selected!==RIDGE_NEIGHBOUR.id&&snapshot.selected!==WORKBENCH.id&&snapshot.selected!==CAMP_VISITOR.id&&!isHousingItem(selectedOwnedItem?.definitionId??'')&&selectedOwnedItem?.definitionId!=='tool.branch-broom'&&<WorkshopControls selected={snapshot.selected} view={snapshot.workshop} access={snapshot.interaction} message={snapshot.message} disabled={!ready||snapshot.paused||!!snapshot.placement}
-            onPray={()=>runtime.current?.ritual('prayer')} onOffer={()=>runtime.current?.offer()} onCraft={id=>runtime.current?.craft(id)} onTrade={id=>runtime.current?.trade(id)} onSupply={id=>runtime.current?.tradeSupply(id)} onApproach={()=>runtime.current?.approachTarget(snapshot.selected!)} onCancel={()=>runtime.current?.cancelAction()} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)}/>}
+          {isAltar(snapshot.selected)&&<AltarControls runtime={runtime.current} snapshot={snapshot} disabled={!ready||snapshot.paused||!!snapshot.placement}/>}
+          {!isAltar(snapshot.selected)&&snapshot.selected!==RIDGE_NEIGHBOUR.id&&snapshot.selected!==WORKBENCH.id&&snapshot.selected!==CAMP_VISITOR.id&&!isHousingItem(selectedOwnedItem?.definitionId??'')&&selectedOwnedItem?.definitionId!=='tool.branch-broom'&&<WorkshopControls selected={snapshot.selected} view={snapshot.workshop} access={snapshot.interaction} message={snapshot.message} disabled={!ready||snapshot.paused||!!snapshot.placement}
+            onCraft={id=>runtime.current?.craft(id)} onTrade={id=>runtime.current?.trade(id)} onSupply={id=>runtime.current?.tradeSupply(id)} onApproach={()=>runtime.current?.approachTarget(snapshot.selected!)} onCancel={()=>runtime.current?.cancelAction()} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)}/>}
           <HousingControls selected={snapshot.selected===WORKBENCH.id?null:snapshot.selected} view={snapshot.housing} workshop={snapshot.workshop} disabled={!ready||snapshot.paused||!!snapshot.placement}
             onLearn={id=>runtime.current?.learnHousing(id)} onCraft={id=>runtime.current?.craft(id)} onMount={id=>runtime.current?.mountHousing(id)} onDetach={id=>runtime.current?.detachHousing(id)} onRing={id=>runtime.current?.ringHousing(id)} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)} onApproach={id=>runtime.current?.approachTarget(id)} onRead={id=>openReader(id)}/>
           {snapshot.selected===WORKBENCH.id&&<><WeatherWorkNotice view={snapshot.weather} moisture={snapshot.workshop.job?.woodMoisture}/><CraftingMenu snapshot={snapshot} runtime={runtime.current} disabled={!ready||snapshot.paused} onUpgrade={()=>setTargetPage('upgrade')}/></>}
           <BroomControls selected={snapshot.selected===WORKBENCH.id?null:snapshot.selected} view={snapshot.broom} disabled={!ready||snapshot.paused||!!snapshot.placement} busy={!!snapshot.workshop.job} playing={snapshot.life.broomPlaying}
             onLearn={()=>runtime.current?.learnBroom()} onCraft={mark=>runtime.current?.craftBroom(mark)} onApproach={id=>runtime.current?.approachBroomPatch(id)} onSweep={(id,patchId)=>runtime.current?.sweepBroom(id,patchId)} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)}/>
-          <ItemOracleControls selected={snapshot.selected} view={snapshot.itemOracle} disabled={!ready||snapshot.paused||!!snapshot.placement} onApproach={()=>runtime.current?.approachTarget(CAMP_PROPS.altar.id)} onOffer={(id,riteId)=>runtime.current?.offerItemOracle(id,riteId)}/>
           {neighbourSelected&&<NeighbourControls view={snapshot.neighbour} disabled={!ready||snapshot.paused||!!snapshot.placement} onApproach={()=>runtime.current?.approachNeighbour()} onAction={(action,id)=>runtime.current?.neighbourAction(action,id)} onTalk={input=>runtime.current?.talkToNeighbour(input)} onPromise={()=>runtime.current?.promiseNeighbourWoodwork()}/>}
           {snapshot.selected===CAMP_VISITOR.id&&(
             snapshot.merchant.parked?(snapshot.interaction?.near?

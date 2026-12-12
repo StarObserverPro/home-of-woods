@@ -18,6 +18,8 @@ import type {Resources} from './resources.ts';
 import {createFlames} from './fire.ts';
 import {planStoneFoundation} from '../world/prop-foundation.ts';
 import {createStoneFoundation} from './stone-foundation.ts';
+import {buildTerrace} from './altar-stonework.ts';
+import {ALTAR_YAW} from '../content/altar.ts';
 import {createAltarCrown} from './altar.ts';
 import {supportedWood} from './camp-ground-wood.ts';
 import {createCampStockBays} from './camp-stock-bays.ts';
@@ -233,14 +235,17 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     logs.computeBoundingSphere();caps.computeBoundingSphere();
     return stock.quantity;
   }
-  // The accepted lower octagonal stonework stays beneath the separate floating crown.
-  mesh(altar,new THREE.CylinderGeometry(2.6,2.8,.25,8),'#6f8179',0,.12);
-  mesh(altar,new THREE.CylinderGeometry(1.9,2.2,.34,8),'#9baa99',0,.38);
-  mesh(altar,new THREE.CylinderGeometry(1.3,1.5,.38,8),'#b9bfa9',0,.72);
-  const crown=createAltarCrown(r);altar.add(crown.group);
-  const moss:THREE.BufferGeometry[]=[];for(let i=0;i<7;i++)moss.push(new THREE.IcosahedronGeometry(.4,0).scale(1.6,.3,1).translate(Math.cos(i*2)*2.1,.32,Math.sin(i*2)*1.7));merge(altar,moss,'#6e914d');
-  const hits:THREE.Object3D[]=[crown.oracleHit];
-  for(const [id,root] of roots){const s=Object.values(CAMP_PROPS).find(s=>s.id===id)!,h=id===CAMP_PROPS.altar.id?1.7:3.3,m=new THREE.Mesh(r.own(new THREE.CylinderGeometry(s.radius,s.radius,h,8)),r.own(new THREE.MeshBasicMaterial({visible:false})));m.position.y=h/2;m.userData.propId=id;root.add(m);hits.push(m);}
+  // Footings follow the sampled slope. The table and the interactive crown face the path.
+  const frontage=new THREE.Group();frontage.rotation.y=ALTAR_YAW;altar.add(frontage);
+  const crown=createAltarCrown(r);frontage.add(buildTerrace(r),crown.group);
+  const hits:THREE.Object3D[]=[...crown.hits];
+  for(const [id,root] of roots){
+    const s=Object.values(CAMP_PROPS).find(s=>s.id===id)!;
+    const base=id===CAMP_PROPS.altar.id?foundation.low-foundation.levelY:0;
+    const top=id===CAMP_PROPS.altar.id?.77:3.3;
+    const m=new THREE.Mesh(r.own(new THREE.CylinderGeometry(s.radius,s.radius,top-base,16)),r.own(new THREE.MeshBasicMaterial({visible:false})));
+    m.position.y=(top+base)/2;m.userData.propId=id;root.add(m);hits.push(m);
+  }
   let lastStock:InventoryStack[]|undefined,lastQuantity=-1,lastMask:string|null=null,disposed=false;
   return {group,hits,roots,foundation,logPlacement(key:string){
     const slot=rackLogSlots.get(key);
@@ -259,7 +264,7 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     fireLight.intensity=state.fire?(32+night*62)*(1+(reduced?0:.075*Math.sin(t*8))):0;
     for(let i=0;i<16;i++){const p=(t*.22+i*.618)%1;dummy.position.set(Math.sin(i*2.4+p)*.5,.8+p*2.8,Math.cos(i*2.4)*.4);dummy.scale.setScalar(1-p);dummy.updateMatrix();embers.setMatrixAt(i,dummy.matrix);}embers.instanceMatrix.needsUpdate=true;
     for(let i=0;i<6;i++){const p=(t*.1+i/6)%1;dummy.position.set(p*.7,1.2+p*4.3,Math.sin(i)*.25);dummy.scale.setScalar(.6+p*1.4);dummy.updateMatrix();smoke.setMatrixAt(i,dummy.matrix);}smoke.instanceMatrix.needsUpdate=true;smoke.computeBoundingSphere();embers.computeBoundingSphere();
-    crown.update(time,state,reduced);crown.oracleHit.userData.propActive=state.altar!=='dormant';
+    crown.update(time,state,reduced);
   },stats:()=>({stock:lastQuantity,...bays.stats(),logs:logs.count,logCaps:caps.count,hearth:flames.group.visible?'burning':'charcoal',flames:flames.stats(),altar:crown.stats(),foundation:{levelY:foundation.levelY,low:foundation.low,high:foundation.high,radius:foundation.radius},fireLights:1,altarLights:1,entities:[...roots.keys()],disposed}),dispose(){if(disposed)return;disposed=true;roots.clear();hits.length=0;group.removeFromParent();group.clear();}};
 }
 

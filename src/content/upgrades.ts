@@ -1,3 +1,4 @@
+import {ALTAR_STAND} from '../content/altar.ts';
 import {CABIN,TENT} from './world.ts';
 import {CREEK_BRIDGE} from './regions.ts';
 import type {Point} from './world.ts';
@@ -85,7 +86,7 @@ export const UPGRADE_PROFILES:readonly UpgradeProfile[]=[
       blueprintId:WORKBENCH_BRACING.blueprintId,durationSeconds:3,materials:[log(2),branch(2)]}],
     future:'支架与定位靠山已安装，量身长凳和备餐边桌可在这里装配。'},
   {id:WORKBENCH_STOOL.id,title:'工作台小凳',initialLevel:1,position:WORKBENCH_STOOL,stand:{x:WORKBENCH_STOOL.x,z:WORKBENCH_STOOL.z+1.7},paths:[],future:'后续可按图纸改良支撑与坐面，升级路径尚未开放。'},
-  {id:CAMP_PROPS.altar.id,title:'林间祭坛',initialLevel:1,position:CAMP_PROPS.altar,stand:{x:CAMP_PROPS.altar.x,z:CAMP_PROPS.altar.z+5},paths:[],future:'赐福范围目前限于营地；扩修祭坛后可覆盖近处林地，升级图纸尚未开放。'},
+  {id:CAMP_PROPS.altar.id,title:'林间祭坛',initialLevel:1,position:CAMP_PROPS.altar,stand:ALTAR_STAND,paths:[],future:'赐福范围目前限于营地；扩修祭坛后可覆盖近处林地，升级图纸尚未开放。'},
 ];
 export const findUpgradeProfile=(id:string)=>UPGRADE_PROFILES.find(p=>p.id===id);
 export const findUpgradePath=(targetId:string,pathId:string)=>findUpgradeProfile(targetId)?.paths.find(p=>p.id===pathId);

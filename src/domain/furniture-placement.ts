@@ -1,3 +1,4 @@
+import {ALTAR_STAND,ALTAR_REACH} from '../content/altar.ts';
 import {onBridge} from '../world/traversal.ts';
 import {travelAccess} from '../world/regions.ts';
 import type {GameState} from './state.ts';
@@ -62,7 +63,7 @@ export function placementReason(state:GameState,id:string,p:Point,blockers:Colli
   const samples=[...Array(8)].map((_,i)=>({x:p.x+Math.cos(i*Math.PI/4)*r,z:p.z+Math.sin(i*Math.PI/4)*r}));
   if(samples.some(q=>!canStand(q,[],0,travelAccess(state)))||Math.max(...samples.map(q=>heightAt(q.x,q.z)))-Math.min(...samples.map(q=>heightAt(q.x,q.z)))>.2)return '家具底面需要较平整的地面。';
   if(Math.hypot(p.x-state.player.x,p.z-state.player.z)<r+.5)return '这里会挡住你，请稍微挪开一点。';
-  // Keep the starter crafting/prayer approach usable; no physics simulation is involved.
+  if(Math.hypot(p.x-ALTAR_STAND.x,p.z-ALTAR_STAND.z)<r+ALTAR_REACH)return '请为祭坛留出站脚的地方。';
   if(Math.hypot(p.x-WORKBENCH.stand.x,p.z-WORKBENCH.stand.z)<r+.8)return '请为工作台留出操作位置。';
   return '';
 }

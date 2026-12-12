@@ -114,7 +114,8 @@ import type { SaveController, SaveStatus } from './save-controller.ts';
 import type { EntryWarmup } from './entry-warmup.ts';
 import type {SceneAppearance,SceneViewPreset} from '../content/scene-props.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
-import {ALTAR_LAYOUT} from '../content/altar.ts';
+import {altarAppearance} from '../domain/altar.ts';
+import {ALTAR_SITE,isAltar,atAltar} from '../content/altar.ts';
 import {advanceWeather,weatherSnapshot,setWeather as chooseWeather,setWeatherIntensity as changeWeatherIntensity,setWeatherAutomatic as changeWeatherAutomatic} from '../domain/weather.ts';
 export type Snapshot = {
   cabin: { inside: boolean; atDoor: boolean; crossing: boolean; lampOn: boolean };
@@ -277,7 +278,7 @@ export async function createRuntime(
       view.setNavigationFeedback(navigationPreview,navigationNotice);publishSnapshot();return;
     }
     if(settlingTree()||forestryPrompt(state))return;
-    const propSelection=inspectionOpen&&event.kind==='select'&&(Object.values(CAMP_PROPS).some(p=>p.id===event.id)||event.id===ALTAR_LAYOUT.oracle.id);
+    const propSelection=inspectionOpen&&event.kind==='select'&&(Object.values(CAMP_PROPS).some(p=>p.id===event.id)||isAltar(event.id));
     if ((manualPause || inspectionOpen)&&!propSelection || interfaceOpen || contextLost || destroyed || crossing || inForest()) return;
     interruptTrip();
     navigationPreview=null;navigationNotice=null;clickDestination=null;routeProgress.reset();
@@ -304,6 +305,8 @@ export async function createRuntime(
     if(event.kind==='wood-drop'){woodcraft.drop(event);view.setWoodcraftDrop(woodcraft.isDropping());publishSnapshot();return;}
     if(placement){if(event.kind==='move'){const point={x:event.x,z:event.z};placement={...placement,point,reason:placementReason(state,placement.instanceId,point,activeColliders())};view.setPlacement(placement);publishSnapshot();}return;}
     if (event.kind === "select") {
+      // Tapping a second feature of this altar never interrupts an ongoing rite.
+      if(isAltar(state.selected)&&isAltar(event.id)&&(ritualBusy(state)||state.workshop.job?.kind==='offering'))return;
       const rest=TRAIL_RESTS.find(site=>event.id==='trail-rest.'+site.id);
       if(rest){requestTrailRest(rest.id);return;}
       tentApproach=false;
@@ -313,7 +316,7 @@ export async function createRuntime(
       state.gatherPatch=event.patch===undefined?undefined:{sourceId:event.id,index:event.patch};
       if(event.id===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===event.id))woodcraft.activate();
       state.route = [];
-      message = "已选中目标，可以查看详情。";
+      message = isAltar(event.id)?'':"已选中目标，可以查看详情。";
     } else {
       neighbour.closeConversation();
       state.selected = null;
@@ -737,6 +740,10 @@ export async function createRuntime(
             }
           }
         }
+        if(!sx&&!sz&&old.moving&&!state.player.moving&&!state.route.length&&isAltar(state.selected)&&atAltar(p)){
+          state.player.facing=Math.atan2(ALTAR_SITE.x-p.x,ALTAR_SITE.z-p.z);
+          message='';
+        }
         if(clickDestination){
           const goal=state.route[state.route.length-1];
           if(goal&&Math.hypot(goal.x-clickDestination.x,goal.z-clickDestination.z)>.01)clickDestination=null;
@@ -915,7 +922,7 @@ export async function createRuntime(
       trailRest:trail.snapshot(),forestActive:!!state.expedition?.active,
       placement:placement?structuredClone(placement):null,
       save: persistence.status(),
-      appearance:view.getAppearance(),
+      appearance:isAltar(state.selected)&&!inspectionOpen?{...view.getAppearance(),...altarAppearance(state)}:view.getAppearance(),
     });
   }
   const desiredFrameMode=()=>requiredFrameMode(
@@ -1259,6 +1266,8 @@ export async function createRuntime(
       view.render(state,0);publishSnapshot();
     },
     previewTransfer:itemTransfers.preview,
+    altarHitAt:view.altarHitAt,
+    previewAltar:view.previewAltar,
     worldTransferItem(x:number,y:number){
       const item=itemTransfers.worldItem(x,y);
       if(item){state.route=[];resetMovementInput();state.player.moving=false;publishSnapshot();}
@@ -1336,7 +1345,12 @@ export async function createRuntime(
       }else if(reading){reading=false;view.setReading(false);}
       view.render(state,0);publishSnapshot();return true;
     },
-    offer(){if(blocked()||placement)return;message=beginWorkshop(state,'offering',activeColliders());publishSnapshot();},
+    offer(key?:string){
+      if(blocked()||placement)return;
+      message=beginWorkshop(state,'offering',activeColliders(),null,key);
+      if(state.workshop.job?.kind==='offering'&&state.clock.speed===0)state.clock={speed:1};
+      publishSnapshot();
+    },
     learnHousing(id:string){if(blocked()||placement)return;message=learnHousingBlueprint(state,id);publishSnapshot();},
     learnWorkshopPlan(id:string){if(blocked()||placement)return;message=learnWorkshopPlan(state,id);publishSnapshot();},
     learnPotFoundation(id:string){if(blocked()||placement)return;message=learnPotFoundation(state,id);publishSnapshot();},
@@ -1346,7 +1360,7 @@ export async function createRuntime(
     craftBroom(mark:boolean){if(blocked()||placement)return;message=beginBroomCraft(state,{mark:mark?'leaf':null});if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
     approachBroomPatch(patchId:string){if(blocked()||placement||view.isBroomPlaying())return;message=approachBroomPatch(state,patchId,activeColliders());publishSnapshot();},
     sweepBroom(id:string,patchId:string){if(blocked()||placement||view.isBroomPlaying()||view.isMealPlaying())return;const result=useBroom(state,id,patchId,activeColliders());message=result.message;if(result.ok&&result.event)view.presentBroom(result.event);view.render(state,0);publishSnapshot();},
-    offerItemOracle(id:string,riteId:string){if(blocked()||placement)return;message=beginItemOracle(state,id,riteId);if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
+    offerItemOracle(id:string,riteId:string,key?:string){if(blocked()||placement)return;message=beginItemOracle(state,id,riteId,key);if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
     braceWorkbench(){if(blocked()||placement)return;message=beginUpgrade(state,WORKBENCH_BRACING.id);if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};publishSnapshot();},
     beginGuidedCraft(id:string,parameters:Readonly<Record<string,unknown>>={}){if(blocked()||placement)return;message=beginGuidedCraft(state,id,parameters);if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
     setGuidedCraftDimensions(parameters:Readonly<Record<string,unknown>>){if(blocked()||placement)return;message=setGuidedCraftDimensions(state,parameters);view.render(state,0);publishSnapshot();},
@@ -1405,6 +1419,7 @@ export async function createRuntime(
     },
     select(id: string | null) {
       if(destroyed||indoors()||crossing||inForest()||trail.locked()||settlingTree())return;
+      if(isAltar(id)&&isAltar(state.selected)&&(ritualBusy(state)||state.workshop.job?.kind==='offering'))return;
       interruptTrip();
       trail.cancelApproach();
       if(id!==RIDGE_NEIGHBOUR.id)neighbour.closeConversation();
@@ -1413,6 +1428,7 @@ export async function createRuntime(
       const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
       woodcraft.cancelRequest();view.setWoodcraftDrop(false);if(id===null)view.inspectScene(null);
       state.selected = id;state.gatherPatch=undefined;
+      if(isAltar(id))message='';
       if(id===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===id))woodcraft.activate();
       state.route = [];
       publishSnapshot();
@@ -1470,7 +1486,9 @@ export async function createRuntime(
     ritual(kind:'prayer'|'offering'){
       if(blocked())return;
       if(placement)return;
-      message=kind==='offering'?beginWorkshop(state,'offering',activeColliders()):beginRitual(state,activeColliders(),kind).message;publishSnapshot();
+      message=kind==='offering'?beginWorkshop(state,'offering',activeColliders()):beginRitual(state,activeColliders(),kind).message;
+      if((ritualBusy(state)||state.workshop.job?.kind==='offering')&&state.clock.speed===0)state.clock={speed:1};
+      publishSnapshot();
     },
     cancelAction(){const result=cancelPlayerAction(state);if(result)message=result;publishSnapshot();},
     selectTreeBranches(){

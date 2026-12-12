@@ -17,7 +17,7 @@ const routes:Route[]=[
   {id:WOODCRAFT.id,name:'木料堆',icon:'wood-log',category:'camp',note:'在围框里摆放已入库的木料，也能把它们收回仓库。'},
   {id:WORKBENCH.id,name:'工作台',icon:'workbench',category:'camp',note:'学图纸，做家具和日用品。'},
   {id:CAMP_VISITOR.id,name:'行商',icon:'trade',category:'camp',note:'看看货车上有什么，听听路上的见闻。'},
-  {id:CAMP_PROPS.altar.id,name:'祭坛',icon:'altar',category:'camp',note:'可以在这里祈祷，或献上蘑菇。'},
+  {id:CAMP_PROPS.altar.id,name:'祭坛',icon:'altar',category:'camp',note:'空手祈祷，或带一份鲜菌求图纸。也可以为木碗和枝扫帚祈愿。'},
   {id:'cabin',name:'旧木屋',icon:'cabin',category:'camp',note:'进屋看看，或按图纸修缮木屋。'},
   {id:CAMP_PROPS.fire.id,name:'火塘',icon:'campfire',category:'camp',note:'做顿饭，或坐下读个故事。'},
   {...CAMP_FOREST_TRAIL,icon:'forest-leaf',category:'view',note:'从小径走进山里的三片林地。'},

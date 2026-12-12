@@ -1,3 +1,5 @@
+import {ALTAR_STAND,atAltar,LETTERS,type ShrineNote} from '../content/altar.ts';
+import {offeringStack,validateShrineNote} from './altar.ts';
 import {travelAccess} from '../world/regions.ts';
 import {isAvailableMaterial} from './transport-location.ts';
 import {tradeFoodSack} from './food.ts';
@@ -16,7 +18,7 @@ import {advanceUpgrade,upgradeSnapshot,upgradeOptions,validateUpgrades,validateM
 import type {UpgradeLedger} from './upgrades.ts';
 import {calendarAt} from './local-clock.ts';
 import {ITEM_CATALOG,isStableId} from './item-catalog.ts';
-import {inventoryTransaction,inventoryTypeCount,recognizedStack,isRecord,exactKeys,stackIdentity} from './inventory.ts';
+import {inventoryTransaction,inventoryTypeCount,recognizedStack,isRecord,exactKeys,stackIdentity,stackKey} from './inventory.ts';
 import type {InventoryStack,InventoryDelta} from './inventory.ts';
 import {canonicalInstances} from './owned-items.ts';
 import {knowsBlueprint,consumeBlueprintUse,blueprintCopyUses} from './blueprint-copies.ts';
@@ -39,16 +41,17 @@ import type {SweptLeaves} from './leaf-patches.ts';
 import {validateAffixComposition} from '../content/affix-vfx-library.ts';
 import {HOUSEHOLD_AFFIX_DEFINITIONS} from '../content/household-affixes.ts';
 
-export type WorkshopJob={id:string;kind:'offering'|'craft'|'upgrade';blueprintId:string|null;phase:'approaching'|'working';startedAt:number|null;durationSeconds:number;woodMoisture?:number;targetId?:string;pathId?:string;assembly?:GuidedAssembly;oracle?:ItemOracleJob;broomCraft?:{mark:'leaf'|null}};
-export type WorkshopState={nextAction:number;nextInstance:number;prayerCount:number;blueprints:string[];upgrades:UpgradeLedger;mounted:Record<string,string>;job:WorkshopJob|null;lastResponse:string;sweptLeaves?:SweptLeaves};
+export type WorkshopJob={id:string;kind:'offering'|'craft'|'upgrade';blueprintId:string|null;phase:'approaching'|'working';startedAt:number|null;durationSeconds:number;woodMoisture?:number;targetId?:string;pathId?:string;assembly?:GuidedAssembly;oracle?:ItemOracleJob;offeringKey?:string;broomCraft?:{mark:'leaf'|null}};
+export type WorkshopState={nextAction:number;nextInstance:number;prayerCount:number;blueprints:string[];upgrades:UpgradeLedger;mounted:Record<string,string>;job:WorkshopJob|null;lastResponse:string;altarNote?:ShrineNote;sweptLeaves?:SweptLeaves};
 export const createWorkshop=():WorkshopState=>({nextAction:1,nextInstance:1,prayerCount:0,blueprints:[...STARTER_BLUEPRINTS],upgrades:{},mounted:{},job:null,lastResponse:'',sweptLeaves:{}});
 export const workshopBusy=(host:Pick<GameState,'workshop'>)=>host.workshop.job!==null;
-export const workshopTarget=(kind:WorkshopJob['kind'],targetId?:string)=>kind==='upgrade'?findUpgradeProfile(targetId??'')!.stand:kind==='craft'?WORKBENCH.stand:{x:CAMP_PROPS.altar.x,z:CAMP_PROPS.altar.z+5};
+export const workshopTarget=(kind:WorkshopJob['kind'],targetId?:string)=>kind==='upgrade'?findUpgradeProfile(targetId??'')!.stand:kind==='craft'?WORKBENCH.stand:ALTAR_STAND;
 export const workshopTargetId=(kind:WorkshopJob['kind'],targetId?:string)=>kind==='upgrade'?upgradeHostId(targetId??''):kind==='craft'?WORKBENCH.id:CAMP_PROPS.altar.id;
 const busy=(host:GameState)=>!!host.forestry.active||gatheringBusy(host.gathering)||ritualBusy(host)||workshopBusy(host);
 export function workshopInput(host:GameState,kind:'offering'|'craft'|'trade'):InventoryStack|undefined{
+  if(kind==='offering')return offeringStack(host.inventory);
   return host.inventory.stacks.find(s=>isAvailableMaterial(s)&&s.quantity>0&&recognizedStack(s)&&!s.wood?.reserved&&
-    (kind==='offering'?ITEM_CATALOG.items.get(s.itemId)?.typeId==='fungus.fresh':['wood.log','wood.branch','wood.small-piece','wood.lumber'].includes(ITEM_CATALOG.items.get(s.itemId)?.typeId??'')));
+    (['wood.log','wood.branch','wood.small-piece','wood.lumber'].includes(ITEM_CATALOG.items.get(s.itemId)?.typeId??'')));
 }
 export function merchantStock(host:Pick<GameState,'seed'|'time'>){
   const day=calendarAt(host.time).day;
@@ -56,17 +59,20 @@ export function merchantStock(host:Pick<GameState,'seed'|'time'>){
   return [CRAFT_BLUEPRINTS[0].id,...(random(host.seed+day*7919)()>.2?[CRAFT_BLUEPRINTS[1].id]:[]),
     ...CAMP_EXTERIOR_BLUEPRINTS.filter(plan=>!new Set<string>(STARTER_BLUEPRINTS).has(plan.id)).map(plan=>plan.id)];
 }
-export function beginWorkshop(host:GameState,kind:'craft'|'offering',blockers:Collider[],blueprintId:string|null=null){
+export function beginWorkshop(host:GameState,kind:'craft'|'offering',blockers:Collider[],blueprintId:string|null=null,offeringKey?:string){
   if(busy(host))return '先完成或取消当前动作。';
   if(kind==='craft'&&(!blueprintId||!findCraftBlueprint(blueprintId)||!knowsBlueprint(host.inventory,host.workshop.blueprints,blueprintId)))return '先获得可在工作台制作的图纸。';
-  if(kind==='craft'?!craftMaterialDebits(host,blueprintId!):!workshopInput(host,kind))return kind==='offering'?'需要一份蘑菇。':'图纸所需材料不足，请先查看用料。';
-  const target=workshopTarget(kind),near=Math.hypot(host.player.x-target.x,host.player.z-target.z)<.65;
+  const fungus=kind==='offering'?offeringStack(host.inventory,offeringKey):null;
+  if(kind==='offering'&&!fungus)return offeringKey?'选中的鲜菌已不在手边，请重新挑选。':'需要一份鲜蘑菇。';
+  if(kind==='craft'&&!craftMaterialDebits(host,blueprintId!))return '图纸所需材料不足，请先查看用料。';
+  const target=workshopTarget(kind),near=kind==='offering'?atAltar(host.player):Math.hypot(host.player.x-target.x,host.player.z-target.z)<.65;
   const route=near?[]:findPath(host.player,target,blockers,travelAccess(host));
   if(!near&&!route.length)return '暂时无法到达操作位置。';
   if(!Number.isSafeInteger(host.workshop.nextAction+1))return '动作编号已用尽。';
   const job:WorkshopJob={id:`workshop-${host.workshop.nextAction}`,kind,blueprintId:kind==='craft'?blueprintId:null,phase:'approaching',startedAt:null,durationSeconds:kind==='craft'?WORKSHOP_RULES.craftSeconds:WORKSHOP_RULES.offeringSeconds};
+  if(fungus)job.offeringKey=stackKey(fungus);
   host.workshop={...host.workshop,nextAction:host.workshop.nextAction+1,job};host.selected=workshopTargetId(kind);host.route=route;
-  return kind==='craft'?'走到帐篷前的工作台制作。':'带一份蘑菇到祭坛前，向森林之母祈求回应。';
+  return kind==='craft'?'走到帐篷前的工作台制作。':'将一份鲜菌放进供盘。';
 }
 export function cancelWorkshop(host:GameState){
   if(!workshopBusy(host))return false;
@@ -80,23 +86,24 @@ export function advanceWorkshop(host:GameState):string|null{
   if(job.assembly)return advanceGuidedWorkshop(host);
   if(host.selected!==workshopTargetId(job.kind)||host.forestry.active||gatheringBusy(host.gathering)||ritualBusy(host)){cancelWorkshop(host);return '木作或供奉已取消，材料未扣除。';}
   const target=workshopTarget(job.kind);
+  const near=job.kind==='offering'?atAltar(host.player):Math.hypot(host.player.x-target.x,host.player.z-target.z)<=.8;
   if(job.phase==='approaching'){
     if(host.route.length)return null;
-    if(Math.hypot(host.player.x-target.x,host.player.z-target.z)>.8){cancelWorkshop(host);return '未能到达操作位置，材料未扣除。';}
+    if(!near){cancelWorkshop(host);return '未能到达操作位置，材料未扣除。';}
     const woodMoisture=job.kind==='craft'?craftWoodMoisture(host,job.blueprintId!):undefined;
     host.workshop={...host.workshop,job:{...job,phase:'working',startedAt:host.time,
       durationSeconds:job.durationSeconds*(woodMoisture===undefined?1:fineWorkMultiplier(woodMoisture)),
       ...(woodMoisture===undefined?{}:{woodMoisture})}};
     const face=job.kind==='craft'?WORKBENCH:CAMP_PROPS.altar;host.player.facing=Math.atan2(face.x-host.player.x,face.z-host.player.z);host.player.moving=false;return null;
   }
-  if(Math.hypot(host.player.x-target.x,host.player.z-target.z)>.8){cancelWorkshop(host);return '离开了操作位置，材料未扣除。';}
+  if(!near){cancelWorkshop(host);return '离开了操作位置，材料未扣除。';}
   if(job.kind==='craft'&&job.woodMoisture===undefined){
     const woodMoisture=craftWoodMoisture(host,job.blueprintId!);
     job={...job,woodMoisture,durationSeconds:job.durationSeconds*fineWorkMultiplier(woodMoisture)};
     host.workshop={...host.workshop,job};
   }
   if(host.time-job.startedAt!<job.durationSeconds)return null;
-  const input=job.kind==='offering'?workshopInput(host,'offering'):null;
+  const input=job.kind==='offering'?offeringStack(host.inventory,job.offeringKey):null;
   const debits=job.kind==='craft'?craftMaterialDebits(host,job.blueprintId!):input?[{...stackIdentity(input),delta:-1}]:null;
   if(!debits){cancelWorkshop(host);return '材料已不足，本次未扣料。';}
   let nextInventory=inventoryTransaction(host.inventory,debits);
@@ -105,8 +112,11 @@ export function advanceWorkshop(host:GameState):string|null{
     if(!Number.isSafeInteger(nextWorkshop.prayerCount+1)){cancelWorkshop(host);return '供奉计数已用尽，未扣料。';}
     const roll=random(host.seed+4051*(nextWorkshop.prayerCount+1))();nextWorkshop.prayerCount++;
     const plan=roll<.35?CRAFT_BLUEPRINTS[0]:roll<.7?CRAFT_BLUEPRINTS[1]:null;
-    if(plan&&!nextWorkshop.blueprints.includes(plan.id)){nextWorkshop.blueprints.push(plan.id);result=`神谕带来了「${plan.name}」图纸。`;}
-    else result=plan?'神谕再次提起熟悉的木作。图纸已经学会，没有新增图纸。':'树叶轻响，森林之母回应了祈愿；这次没有带来图纸。';
+    const known=plan&&nextWorkshop.blueprints.includes(plan.id);
+    if(plan&&!known)nextWorkshop.blueprints.push(plan.id);
+    const id=!plan?'leaves':plan.id==='blueprint.stump-cozy'?(known?'warmAgain':'warm'):(known?'sturdyAgain':'sturdy');
+    nextWorkshop.altarNote={id,at:host.time};
+    result=LETTERS[id].message;
   }else{
     const plan=findCraftBlueprint(job.blueprintId!);if(!plan||!knowsBlueprint(nextInventory,nextWorkshop.blueprints,plan.id)){cancelWorkshop(host);return '图纸不可用，未扣料。';}
     if(!Number.isSafeInteger(nextWorkshop.nextInstance+1)){cancelWorkshop(host);return '物品编号已用尽，未扣料。';}
@@ -161,21 +171,23 @@ export function validateWorkshop(raw:unknown,time:number,inventory?:InventorySta
   if(!isRecord(raw))throw new Error('Invalid workshop');
   const legacy=!Object.hasOwn(raw,'upgrades');
   const legacyMount=!Object.hasOwn(raw,'mounted');
-  exactKeys(raw,['nextAction','nextInstance','prayerCount','blueprints','job','lastResponse',...(legacy?[]:['upgrades']),...(legacyMount?[]:['mounted']),...(Object.hasOwn(raw,'sweptLeaves')?['sweptLeaves']:[])]);
+  exactKeys(raw,['nextAction','nextInstance','prayerCount','blueprints','job','lastResponse',...(legacy?[]:['upgrades']),...(legacyMount?[]:['mounted']),...(Object.hasOwn(raw,'altarNote')?['altarNote']:[]),...(Object.hasOwn(raw,'sweptLeaves')?['sweptLeaves']:[])]);
   for(const key of ['nextAction','nextInstance','prayerCount'])if(!Number.isSafeInteger(raw[key])||(raw[key] as number)<(key==='prayerCount'?0:1))throw new Error('Invalid workshop counter');
   if(!Array.isArray(raw.blueprints)||raw.blueprints.some(id=>!isStableId(id))||new Set(raw.blueprints).size!==raw.blueprints.length||typeof raw.lastResponse!=='string'||raw.lastResponse.length>500)throw new Error('Invalid blueprint knowledge');
+  if(Object.hasOwn(raw,'altarNote'))validateShrineNote(raw.altarNote,time);
   const upgrades=validateUpgrades(raw.upgrades,time),mounted=validateMounted(raw.mounted,upgrades);
   const sweptLeaves=validateSweptLeaves(raw.sweptLeaves,time);
   for(const targetId of Object.keys(upgrades)){
     const profile=findUpgradeProfile(targetId);
     if(profile?.requires?.some(id=>(upgrades[id]?.level??findUpgradeProfile(id)?.initialLevel??0)<1))throw new Error('Missing prerequisite for installed fitting');
   }
-  if(raw.job!==null){const j=raw.job;if(!isRecord(j))throw new Error('Invalid workshop job');exactKeys(j,['id','kind','blueprintId','phase','startedAt','durationSeconds',...(Object.hasOwn(j,'woodMoisture')?['woodMoisture']:[]),...(j.kind==='upgrade'?['targetId','pathId']:[]),...(Object.hasOwn(j,'assembly')?['assembly']:[]),...(Object.hasOwn(j,'oracle')?['oracle']:[]),...(Object.hasOwn(j,'broomCraft')?['broomCraft']:[])]);
+  if(raw.job!==null){const j=raw.job;if(!isRecord(j))throw new Error('Invalid workshop job');exactKeys(j,['id','kind','blueprintId','phase','startedAt','durationSeconds',...(Object.hasOwn(j,'woodMoisture')?['woodMoisture']:[]),...(j.kind==='upgrade'?['targetId','pathId']:[]),...(Object.hasOwn(j,'assembly')?['assembly']:[]),...(Object.hasOwn(j,'offeringKey')?['offeringKey']:[]),...(Object.hasOwn(j,'oracle')?['oracle']:[]),...(Object.hasOwn(j,'broomCraft')?['broomCraft']:[])]);
     if(!isStableId(j.id)||!['craft','offering','upgrade'].includes(j.kind as string)||!['approaching','working'].includes(j.phase as string)||typeof j.durationSeconds!=='number'||!Number.isFinite(j.durationSeconds)||j.durationSeconds<=0||j.durationSeconds>86400)throw new Error('Invalid workshop action');
     if(j.phase==='approaching'?j.startedAt!==null:typeof j.startedAt!=='number'||!Number.isFinite(j.startedAt)||j.startedAt<0||j.startedAt>time)throw new Error('Invalid workshop timestamp');
     if(j.kind==='offering'?j.blueprintId!==null:!isStableId(j.blueprintId)||!(raw.blueprints.includes(j.blueprintId)||inventory&&knowsBlueprint(inventory,raw.blueprints as string[],j.blueprintId as string)))throw new Error('Invalid workshop recipe');
     if(j.kind==='craft'&&findBlueprint(j.blueprintId as string)?.kind==='upgrade')throw new Error('Upgrade blueprint cannot craft a furniture item');
     if(Object.hasOwn(j,'woodMoisture')&&(j.kind!=='craft'||typeof j.woodMoisture!=='number'||!Number.isFinite(j.woodMoisture)||j.woodMoisture<0||j.woodMoisture>1))throw new Error('Invalid crafting wood moisture');
+    if(Object.hasOwn(j,'offeringKey')&&(j.kind!=='offering'||typeof j.offeringKey!=='string'||!j.offeringKey))throw new Error('Invalid offered stack');
     if(Object.hasOwn(j,'oracle')){
       if(!isRecord(j.oracle))throw new Error('Invalid item oracle job');exactKeys(j.oracle,['riteId','instanceId']);
       const oracle=j.oracle,rite=typeof oracle.riteId==='string'?itemOracleRite(oracle.riteId):undefined;

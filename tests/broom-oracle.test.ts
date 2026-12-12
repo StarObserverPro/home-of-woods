@@ -1,3 +1,4 @@
+import {ALTAR_STAND} from '../src/content/altar.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState} from '../src/domain/state.ts';
@@ -31,7 +32,7 @@ function crafted(mark:'leaf'|null=null){
 const owned=(state:GameState,id:string)=>state.inventory.instances!.find(item=>item.instanceId===id)!;
 const baseBlockers=()=>[...makeColliders(makeTrees()),...workstationColliders(),...seatingColliders(),{id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2}];
 function atPatch(state:GameState,index=0){Object.assign(state.player,CAMP_LEAF_PATCHES[index].stand);}
-function atAltar(state:GameState){Object.assign(state.player,{x:CAMP_PROPS.altar.x,z:CAMP_PROPS.altar.z+5});state.selected=CAMP_PROPS.altar.id;}
+function atAltar(state:GameState){Object.assign(state.player,ALTAR_STAND);state.selected=CAMP_PROPS.altar.id;}
 function bless(state:GameState,id:string){atAltar(state);assert.match(beginItemOracle(state,id,BROOM.oracleRiteId),/回应完成/);state.time+=3.01;assert.match(advanceWorkshop(state)??'',/神谕回应/);}
 
 test('two real branches create an ordinary broom; the optional handmade mark is a separate appearance trait',()=>{

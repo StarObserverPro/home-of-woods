@@ -1,3 +1,4 @@
+import {ALTAR_STAND} from '../src/content/altar.ts';
 import {findPath} from '../src/domain/navigation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,7 +55,7 @@ test('spec batches roundtrip losslessly; corrupt metadata is protected, legacy s
  assert.equal(prepareInventoryPersistence(JSON.stringify(corrupt)).decision,'protected');
 });
 test('prayer has one action owner, pauses with game time, cancels cleanly and awards no inventory',async()=>{
- const state=createState(),ctx=createSaveContext(),blockers=makeColliders(makeTrees());state.selected='grove-altar';state.player={x:-10,z:50,facing:0,moving:false};
+ const state=createState(),ctx=createSaveContext(),blockers=makeColliders(makeTrees());state.selected='grove-altar';state.player={...ALTAR_STAND,facing:0,moving:false};
  const before=JSON.stringify(state.inventory);assert.equal(beginRitual(state,blockers,'offering').ok,false);
  assert.ok(beginRitual(state,blockers,'prayer').ok);advanceRitual(state);
  assert.equal(startPlayerGather(state,[...ctx.registry.sources.keys()][0],ctx.registry,blockers).ok,false);

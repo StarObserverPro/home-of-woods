@@ -1,0 +1,16 @@
+@layer how-layout {
+  /* Let the existing canvas picker receive taps on the three shrine parts.
+     The dialog capture guard still consumes outside taps before they can move the player. */
+  .game-shell[data-altar-active] > .scene-host {pointer-events:auto;}
+}
+@layer how-timber {
+  .game-shell[data-how-ui] .altar-controls .wood-tabs {margin:0;}
+  .game-shell[data-how-ui] .altar-controls :is(.wood-note,.altar-letter) {margin:0;}
+  .game-shell[data-how-ui] .altar-letter {
+    font-size:var(--how-text);line-height:1.6;letter-spacing:.02em;text-wrap:pretty;user-select:text;
+  }
+  .game-shell[data-how-ui] .altar-controls progress {width:100%;height:12px;accent-color:var(--how-wood-light);}
+  @media(max-height:520px) and (orientation:landscape) {
+    .game-shell[data-how-ui] .target-card:has(.altar-controls) {width:min(408px,55vw);}
+  }
+}
