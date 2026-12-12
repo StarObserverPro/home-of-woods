@@ -3,6 +3,7 @@
 // TEST_ORIGIN reuses Vite; CHROMIUM_EXECUTABLE overrides Playwright's CI browser.
 // REVIEW_FLOW=all (default), desktop, mobile or mass-fallback selects independent evidence.
 import assert from 'node:assert/strict';
+import {assertForestSubmission} from './forest-submission.mjs';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -49,7 +50,7 @@ function checkScene(s, label) {
   assert.ok(s.drawCalls > 0 && s.triangles > 0, `${label}: actual geometry is drawn`);
   assert.equal(s.sceneSpace.active, 'outdoor');
   assert.equal(s.sceneSpace.outdoorCamera.owner, 'navigation');
-  assert.ok(s.streaming.detailTrees > 0 && s.streaming.sceneryInstances > 0, `${label}: main forest is populated`);
+  assertForestSubmission(s, label);
   assert.equal(s.characters.disposed, false);
   assert.equal(s.atmosphere.disposed, false);
   assert.ok(s.atmosphere.materials > 0 && s.atmosphere.lutUpdates > 0, `${label}: atmospheric materials and LUT are live`);
