@@ -3,6 +3,7 @@ import {unpackMountains} from './mountain-bake.ts';
 import type {StandRoster} from './stand-plan.ts';
 
 declare const __HOW_TRAIL_ASSETS__:Partial<Record<import('../content/forest-expedition.ts').ExpeditionId,string>>;
+declare const __HOW_TRAIL_LIGHT__:typeof __HOW_TRAIL_ASSETS__;
 declare const __HOW_STAND_ASSET__:string;
 declare const __HOW_RIDGE_ASSET__:string;
 
@@ -18,9 +19,14 @@ export function preloadMountains(signal?:AbortSignal,
   return preloadBake(url,signal,unpackMountains,batch=>batch.forEach(g=>g.dispose()));
 }
 
-export function preloadTrailNavigation(id:import('../content/forest-expedition.ts').ExpeditionId){
+export function preloadTrailNavigation(id:import('../content/forest-expedition.ts').ExpeditionId,signal?:AbortSignal){
   const file=typeof __HOW_TRAIL_ASSETS__==='object'?__HOW_TRAIL_ASSETS__[id]:undefined;
-  return preloadBake(file?import.meta.env.BASE_URL+file:undefined,undefined,bytes=>bytes);
+  return preloadBake(file?import.meta.env.BASE_URL+file:undefined,signal,bytes=>bytes);
+}
+
+export function preloadTrailLight(id:import('../content/forest-expedition.ts').ExpeditionId,signal?:AbortSignal){
+  const file=typeof __HOW_TRAIL_LIGHT__==='object'?__HOW_TRAIL_LIGHT__[id]:undefined;
+  return preloadBake(file?import.meta.env.BASE_URL+file:undefined,signal,bytes=>bytes);
 }
 
 function preloadBake<T>(url:string|undefined,signal:AbortSignal|undefined,decode:(buffer:ArrayBuffer)=>T|undefined,

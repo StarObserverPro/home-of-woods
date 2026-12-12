@@ -1,3 +1,4 @@
+import {bakeStandHorizon} from './stand-horizon.ts';
 import * as THREE from 'three';
 import {RAINIER_CAMP, RAINIER_TREE_ARCHETYPES} from '../content/rainier-ecology.ts';
 import type {CanopySeed} from '../world/occlusion.ts';
@@ -13,10 +14,7 @@ export {bindStandLod} from './stand-lod.ts';
 type Tile={i:number;j:number;data:StandMeshData;bands:ReturnType<typeof createStandBands>};
 const tileSpan=9;
 
-export function createOuterStands(r:Resources,sample:(x:number,z:number)=>number,existing:StandRoster,coverageDebug=false,baked?:StandPlan){
-  const start=performance.now(),plan=baked??planStands(sample,existing);
-  const group=new THREE.Group();group.name='scenery-only-altitude-forest';
-  const material=r.own(standMaterial());
+function standTiles(sample:(x:number,z:number)=>number,plan:StandPlan,coverageDebug=false){
   const tiles=new Map<string,Tile>(),canopySeeds:CanopySeed[]=[];
   // Each root and each group has one tile owner. Adjacent tiles sample the
   // same world-space habitat. Nothing here enters the tree roster.
@@ -26,7 +24,7 @@ export function createOuterStands(r:Resources,sample:(x:number,z:number)=>number
     if(!t){t={i:a,j:b,data:new StandMeshData(),bands:createStandBands()};t.data.debug=coverageDebug;tiles.set(key,t);}
     return t;
   }
-  let trees=0,cohortCrowns=0,meshes=0,solidTriangles=0,cheapTriangles=0,capacityTriangles=0,bytes=0,canopyArea=0,groves=0,groveTips=0,reliefGroups=0,reliefTriangles=0;
+  let trees=0,cohortCrowns=0;
   const species:Record<string,number>={},sectors:Record<string,{area:number;trees:number}>={};
   for(const p of plan.leaders){
     const tile=tileFor(p.i,p.j);
@@ -47,11 +45,33 @@ export function createOuterStands(r:Resources,sample:(x:number,z:number)=>number
     canopySeeds.push(addFringeCrown(tile.data,p));tile.bands.collect(tile.data,p);cohortCrowns++;
     species[p.kind]=(species[p.kind]??0)+1;
   }
+  return {tiles,trees,cohortCrowns,species,sectors,canopySeeds};
+}
+
+// The producer and consumer traverse the exact same stable batches, including
+// the seam where a sparse leader and the dense fringe share a tile.
+export function bakeOuterLight(plan:StandPlan,sample:(x:number,z:number)=>number){
+  const {tiles}=standTiles(sample,plan);
+  return bakeStandHorizon(Array.from(tiles.values(),tile=>tile.data));
+}
+
+export function createOuterStands(r:Resources,sample:(x:number,z:number)=>number,existing:StandRoster,coverageDebug=false,baked?:StandPlan){
+  const start=performance.now(),plan=baked??planStands(sample,existing);
+  const group=new THREE.Group();group.name='scenery-only-altitude-forest';
+  const material=r.own(standMaterial(!coverageDebug));
+  let meshes=0,solidTriangles=0,cheapTriangles=0,capacityTriangles=0,bytes=0,canopyArea=0,groves=0,groveTips=0,reliefGroups=0,reliefTriangles=0;
+  const {tiles,trees,cohortCrowns,species,sectors,canopySeeds}=standTiles(sample,plan,coverageDebug);
+  const batches=Array.from(tiles.values(),t=>t.data);
+  const vertices=batches.reduce((n,b)=>n+b.positions.length/3,0);
+  const reuse=plan.light?.length===vertices;
+  const light=reuse?plan.light!:bakeStandHorizon(batches);
+  let cursor=0;
   for(const tile of tiles.values()){
     const {data}=tile;
     if(!data.positions.length)continue;
     const starts=tile.bands.finish(data);
-    const geometry=r.own(data.finish()),mesh=new THREE.Mesh(geometry,material);
+    const geometry=r.own(data.finish(light.subarray(cursor,cursor+data.positions.length/3))),mesh=new THREE.Mesh(geometry,material);
+    cursor+=data.positions.length/3;
     const detailed=data.detailed.length,common=data.shared.length,cheap=data.cheap.length;
     const maximum=Math.max(detailed,cheap)+common,min=cheap+common;
     mesh.name=`horizon-stand-${tile.i}-${tile.j}`;mesh.userData.forestChannel='outer';
@@ -72,7 +92,7 @@ export function createOuterStands(r:Resources,sample:(x:number,z:number)=>number
   group.userData={canopySeeds,trees:trees+cohortCrowns,triangles:solidTriangles,geometryTriangles:solidTriangles,requestedMode:'stands',effectiveMode:'stands',
     biome:RAINIER_CAMP.id,species,speciesNames:Object.fromEntries(Object.entries(RAINIER_TREE_ARCHETYPES).map(([k,s])=>[k,s.name])),
     placement:'rendered-terrain',representation:'scenery-only',stands:{seed:RAINIER_CAMP.seed,fieldSamples:(2*STAND_RADIUS+1)**2,
-      source:baked?'prebaked':'generated',buildMs:Math.round((performance.now()-start)*100)/100,
+      source:baked?'prebaked':'generated',lightSource:reuse?'prebaked':'generated',lightBytes:light.byteLength,buildMs:Math.round((performance.now()-start)*100)/100,
       minXZ:-1580,maxXZ:1580,tiles:meshes,grossCanopyArea:Math.round(canopyArea),groves,groveTips,
       reliefGroups,reliefTriangles,sectors,treeAnchors:trees,cohortCrowns,richTriangles:solidTriangles,cheapTriangles,indexTriangleCapacity:capacityTriangles,
       geometryBytes:bytes,textureBytes:0,templateBytes:0,instanceBufferBytes:0,overlayDebug:coverageDebug,

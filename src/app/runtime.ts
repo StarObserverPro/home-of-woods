@@ -7,6 +7,8 @@ import type { ForestExpeditionState } from '../domain/forest-expedition.ts';
 import {TRAIL_RESTS} from '../content/trail-rest.ts';
 import type {TrailRestId} from '../content/trail-rest.ts';
 import {trailDepartureReason,trailRestColliders} from '../domain/trail-rest.ts';
+import {preloadTrailLight,preloadTrailNavigation} from '../scene/stand-preload.ts';
+import {hasCachedExpeditionLayout} from '../world/forest-expedition.ts';
 import {commitForestDeparture,createTrailRestSession} from './trail-rest-session.ts';
 import type {TrailChoice,TrailRestView} from './trail-rest-session.ts';
 import type {ExpeditionTerrainPrep} from '../scene/forest-expedition-scene.ts';
@@ -299,8 +301,14 @@ export async function createRuntime(
   view.setRarityVfxMode(initialRarityVfxMode);
   view.setWhimsyMode(initialWhimsyMode);
 
-  trail=createTrailRestSession(state,activeColliders,view,async()=>
-    (await import('../scene/forest-expedition-scene.ts')).createExpeditionTerrainPrep);
+  trail=createTrailRestSession(state,activeColliders,view,async(id,signal)=>{
+    // A quick layout can reach its one-shot navigation read on the very
+    // first simulation tick. Start both requests with the module import.
+    const graph=hasCachedExpeditionLayout(id)?undefined:preloadTrailNavigation(id,signal);
+    const light=preloadTrailLight(id,signal);
+    const {createExpeditionTerrainPrep}=await import('../scene/forest-expedition-scene.ts');
+    return ()=>createExpeditionTerrainPrep(id,graph?()=>graph:undefined,()=>light);
+  });
   let pendingTerrain:ExpeditionTerrainPrep|undefined;
   function takeForestTerrain(){
     const prepared=pendingTerrain;

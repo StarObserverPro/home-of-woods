@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {planStands,packStandPlan,unpackStandPlan} from '../src/scene/stand-plan.ts';
 import {preloadStandPlan} from '../src/scene/stand-preload.ts';
 import {bindStandLod,createStandBands} from '../src/scene/stand-lod.ts';
-import {createOuterStands} from '../src/scene/outer-stands.ts';
+import {bakeOuterLight,createOuterStands} from '../src/scene/outer-stands.ts';
 import {createStandField} from '../src/scene/outer-stand-field.ts';
 import {StandMeshData} from '../src/scene/outer-stand-geometry.ts';
 import {Resources} from '../src/scene/resources.ts';
@@ -18,6 +18,7 @@ test('baked valley and procedural fallback produce the same vertices, indices an
   const ground=buildClosedTerrain(),apron=buildApron(ground),trees=makeTrees(),r=new Resources();
   t.after(()=>{r.dispose();ground.dispose();apron.dispose();});
   const sample=createTerrainSampler([ground,apron]),plan=planStands(sample,trees);
+  plan.light=bakeOuterLight(plan,sample);
   const bytes=packStandPlan(plan,trees),url='data:application/octet-stream;base64,'+gzipSync(new Uint8Array(bytes)).toString('base64');
   const bake=preloadStandPlan(trees,undefined,url);
   await bake.settled;
@@ -26,22 +27,28 @@ test('baked valley and procedural fallback produce the same vertices, indices an
   assert.equal(bake.take(),undefined);
   const cached=createOuterStands(r,sample,trees,false,decoded),live=createOuterStands(r,sample,trees);
   assert.equal(cached.userData.stands.source,'prebaked');assert.equal(live.userData.stands.source,'generated');
+  assert.equal(cached.userData.stands.lightSource,'prebaked');
+  assert.equal(live.userData.stands.lightSource,'generated');
+  assert.equal(cached.userData.stands.lightBytes,plan.light.byteLength);
   assert.deepEqual(cached.userData.canopySeeds,live.userData.canopySeeds);
   assert.equal(cached.children.length,live.children.length);
   for(const [i,object] of cached.children.entries()){
     const a=object as THREE.Mesh,b=live.children[i] as THREE.Mesh;
     assert.equal(a.name,b.name);assert.deepEqual(a.geometry.index!.array,b.geometry.index!.array);
-    for(const name of ['position','color','normal'])assert.deepEqual(a.geometry.attributes[name].array,b.geometry.attributes[name].array);
+    for(const name of ['position','color','normal','standHorizon'])assert.deepEqual(a.geometry.attributes[name].array,b.geometry.attributes[name].array);
   }
   const moved=[{...trees[0],x:trees[0].x+1},...trees.slice(1)];
   assert.equal(unpackStandPlan(bytes,moved),undefined);
   assert.equal(unpackStandPlan(bytes.slice(0,-4),trees),undefined);
   for(const offset of [0,1,3,4]){
-    const stale=bytes.slice(0);new Uint32Array(stale)[offset]++;
+    const stale=bytes.slice(0);new Uint32Array(stale,0,8)[offset]++;
     assert.equal(unpackStandPlan(stale,trees),undefined);
   }
-  const invalid=bytes.slice(0);new Float32Array(invalid)[10]=NaN;
+  const invalid=bytes.slice(0);new Float32Array(invalid,0,11)[10]=NaN;
   assert.equal(unpackStandPlan(invalid,trees),undefined);
+  const badLight=bytes.slice(0);
+  new Uint16Array(badLight)[badLight.byteLength/2-1]|=0x8000;
+  assert.equal(unpackStandPlan(badLight,trees),undefined);
   const late=preloadStandPlan(trees,undefined,url);
   assert.equal(late.take(),undefined);await late.settled;assert.equal(late.take(),undefined);
   const abort=new AbortController(),entry=preloadStandPlan(trees,abort.signal,url);

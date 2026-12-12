@@ -10,7 +10,7 @@ import {expeditionCanStand,expeditionHeightAt,expeditionPathDistance,expeditionS
 import type {ExpeditionLayout} from '../world/forest-expedition.ts';
 import {Resources} from './resources.ts';
 import {expeditionMountainRange} from './mountain-range.ts';
-import {preloadMountains,preloadTrailNavigation} from './stand-preload.ts';
+import {preloadMountains,preloadTrailNavigation,preloadTrailLight} from './stand-preload.ts';
 import {createExpeditionActor} from './expedition-actor.ts';
 import type {ExpeditionAppearance} from './expedition-actor.ts';
 import {createExpeditionVegetation} from './expedition-vegetation.ts';
@@ -94,25 +94,28 @@ export function planExpeditionGrass(current:ExpeditionLayout){
 
 /** One visit owns all speculative CPU data. Only a chosen, matching map may
  * transfer the geometry to its scene. Never retire a borrowed layout. */
-export function createExpeditionTerrainPrep(id:ExpeditionId,load=preloadTrailNavigation) {
+export function createExpeditionTerrainPrep(id:ExpeditionId,load=preloadTrailNavigation,loadLight=preloadTrailLight) {
   // Overlap one small edge table with the trees and terrain grid. A slow
   // download never blocks the visit and can never change already used paths.
   let graph:Pick<ReturnType<typeof preloadTrailNavigation>,'take'|'cancel'>|undefined;
   const spatial=prepareExpeditionLayout(id,()=>graph?.take());
   if(!spatial.layout)graph=load(id);
+  // Only this route. Re-entered maps can share their layout but the fresh
+  // renderer will still need its own exterior vertices and light words.
+  const light=loadLight(id);
   let geometry:THREE.BufferGeometry|undefined,outer:ExpeditionApronData|undefined,forest:ExpeditionForestData|undefined;
   let disposed=false;
   function* prepare(){
     while(!spatial.layout){spatial.step();yield;}
     geometry=yield* terrainSteps(spatial.layout);
     outer=yield* expeditionApronSteps(spatial.layout,geometry);
-    forest=yield* expeditionForestSteps(spatial.layout,outer);
+    forest=yield* expeditionForestSteps(spatial.layout,outer,()=>light.take());
   }
   const steps=prepare();
   function step(){return disposed||!!steps.next().done;}
   function dispose(){
     if(disposed)return;
-    graph?.cancel();
+    graph?.cancel();light.cancel();
     steps.return();
     disposed=true;
     geometry?.dispose();geometry=undefined;
@@ -131,7 +134,7 @@ export function createExpeditionTerrainPrep(id:ExpeditionId,load=preloadTrailNav
     spatial.dispose(true);
     return result;
   }
-  return {id,step,activate:spatial.activate,take,dispose,get navigationBaked(){return spatial.navigationBaked;},get ready(){return !!forest;}};
+  return {id,step,activate:spatial.activate,take,dispose,get lightBaked(){return forest?.lightSource==='prebaked';},get navigationBaked(){return spatial.navigationBaked;},get ready(){return !!forest;}};
 }
 export type ExpeditionTerrainPrep=ReturnType<typeof createExpeditionTerrainPrep>;
 

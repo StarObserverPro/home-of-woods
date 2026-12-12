@@ -1,6 +1,7 @@
 // Replay the real per-frame CPU budget with an already available module.
 // No WebGL, layout publication, simulation advancement or display refresh.
 // The interval count and CPU distribution are diagnostics, not a timing gate.
+import {bakeTrailLight} from '../trail-light-bake.ts';
 import assert from 'node:assert/strict';
 import {createTrailRestSession} from '../../src/app/trail-rest-session.ts';
 import {TRAIL_RESTS} from '../../src/content/trail-rest.ts';
@@ -17,7 +18,7 @@ const trees=makeTrees();
 const report=[];
 const round=n=>Math.round(n*1000)/1000;
 for(const site of TRAIL_RESTS){
-  const bytes=bakeTrailNavigation(site.mapId);
+  const bytes=bakeTrailNavigation(site.mapId),light=bakeTrailLight(site.mapId);
   for(const baked of [false,true]){
     let candidate;
     const state=createStarterState(trees);
@@ -27,7 +28,8 @@ for(const site of TRAIL_RESTS){
       {id:WOODCRAFT.id,x:WOODCRAFT.x,z:WOODCRAFT.z,halfX:WOODCRAFT.halfX+.2,halfZ:WOODCRAFT.halfZ+.2}];
     const view={setTrailRest(){},resetTrailRest(){},trailRestReady:()=>false,trailRestBusy:()=>true};
     const session=createTrailRestSession(state,()=>colliders,view,async()=>id=>
-      candidate=createExpeditionTerrainPrep(id,()=>({cancel(){},take(){return baked?bytes:undefined;}})));
+      candidate=createExpeditionTerrainPrep(id,()=>({cancel(){},take(){return baked?bytes:undefined;}}),
+        ()=>({cancel(){},take(){return baked?light:undefined;}})));
     assert.equal(session.request(site.id),'');
     // The saved fixture is already at the destination.
     state.route=[];
@@ -47,6 +49,7 @@ for(const site of TRAIL_RESTS){
     }while(!session.snapshot().forestReady);
     assert.ok(session.snapshot().campReady);
     assert.equal(candidate.navigationBaked,baked);
+    assert.equal(candidate.lightBaked,baked);
     const routeMs=round(slices.shift());
     slices.sort((a,b)=>a-b);
     report.push({map:site.mapId,baked,routeMs,terrainSteps:previous,terrainSlices:slices.length,

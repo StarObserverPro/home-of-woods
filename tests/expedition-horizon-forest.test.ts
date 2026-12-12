@@ -7,7 +7,7 @@ import {EXPEDITIONS} from '../src/content/forest-expedition.ts';
 import {createExpeditionLayout,expeditionHabitatAt,expeditionPathDistance} from '../src/world/forest-expedition.ts';
 import {routeFrameAt} from '../src/world/ground-cover.ts';
 import {createExpeditionApron} from '../src/scene/expedition-apron.ts';
-import {createExpeditionHorizonForest,expeditionForestSteps,planExpeditionHorizon} from '../src/scene/expedition-horizon-forest.ts';
+import {bakeExpeditionLight,createExpeditionHorizonForest,expeditionForestSteps,planExpeditionHorizon} from '../src/scene/expedition-horizon-forest.ts';
 import {finishTerrain} from '../src/scene/expedition-terrain.ts';
 import {Resources} from '../src/scene/resources.ts';
 
@@ -73,18 +73,28 @@ test('an idle-built and directly entered forest have identical buffers with one 
   for(const geometry of abandoned.tiles.values())geometry.addEventListener('dispose',()=>discarded++);
   abandoned.dispose();abandoned.dispose();
   assert.ok(count>0&&discarded===count);
-  const steps=expeditionForestSteps(layout,apron);
+  const bytes=bakeExpeditionLight(layout,apron);
+  const wrong=bytes.slice(0);
+  new Uint32Array(wrong,0,2)[1]^=1;
+  for(const rejected of [wrong,bytes.slice(0,-1)]){
+    const fallback=finishTerrain(expeditionForestSteps(layout,apron,()=>rejected));
+    assert.equal(fallback.lightSource,'generated');
+    fallback.dispose();
+  }
+  const steps=expeditionForestSteps(layout,apron,()=>bytes);
   assert.equal(steps.next().done,false);
   const data=finishTerrain(steps);
   const warm=createExpeditionHorizonForest(resources,layout,apron,data);
   const direct=createExpeditionHorizonForest(resources,layout,apron);
   assert.equal(warm.userData.forest.prewarmed,true);
+  assert.equal(warm.userData.forest.lightSource,'prebaked');
+  assert.equal(direct.userData.forest.lightSource,'generated');
   assert.equal(data.tiles.size,0);
   assert.equal(warm.children.length,direct.children.length);
   let disposed=0;
   for(let i=0;i<warm.children.length;i++){
     const a=(warm.children[i] as THREE.Mesh).geometry,b=(direct.children[i] as THREE.Mesh).geometry;
-    for(const key of ['position','normal','color'])assert.deepEqual(a.attributes[key].array,b.attributes[key].array);
+    for(const key of ['position','normal','color','standHorizon'])assert.deepEqual(a.attributes[key].array,b.attributes[key].array);
     assert.deepEqual(a.index?.array,b.index?.array);
     a.addEventListener('dispose',()=>disposed++);
   }

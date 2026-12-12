@@ -3,16 +3,16 @@ import {bakeStandSky} from './stand-light.ts';
 import {createStandField,STAND_RADIUS} from './outer-stand-field.ts';
 import type {StandPoint,StandSpecies} from './outer-stand-field.ts';
 
-// Only accepted roots travel in the build asset. Ground contact for the
+// Accepted roots precede the optional packed visibility stream. Ground contact for the
 // individual tips still comes from the live rendered terrain triangles.
 const columns=['i','j','x','y','z','extent','habitat','closure','groveRadius','treeHeight',
   'treeWidth','angle','tone','wet','groveTone','opening','age','sky'] as const;
 const kinds=Object.keys(RAINIER_TREE_ARCHETYPES) as StandSpecies[];
 export type CrownSite=Pick<StandPoint,typeof columns[number]|'kind'>;
 export type StandRoster=readonly {x:number;z:number;role?:string}[];
-export type StandPlan={leaders:CrownSite[];groups:CrownSite[];fringe:CrownSite[]};
+export type StandPlan={light?:Uint16Array;leaders:CrownSite[];groups:CrownSite[];fringe:CrownSite[]};
 export const fringeSubdivisions=2.38;
-const header=7,stride=columns.length+1,format=0x48535702;
+const header=8,stride=columns.length+1,format=0x48535703;
 
 export function planStands(sample:(x:number,z:number)=>number,roster:StandRoster):StandPlan {
   const field=createStandField(sample,roster);
@@ -53,23 +53,25 @@ function footprintKey(trees:StandRoster){
 
 export function packStandPlan(plan:StandPlan,trees:StandRoster){
   const sets=[plan.leaders,plan.groups,plan.fringe],counts=sets.map(set=>set.length);
-  const buffer=new ArrayBuffer((header+stride*counts.reduce((n,k)=>n+k,0))*4);
-  new Uint32Array(buffer,0,header).set([format,RAINIER_CAMP.seed,footprintKey(trees),stride,...counts]);
-  const values=new Float32Array(buffer);
+  const light=plan.light,lightBytes=light?.byteLength??0;
+  const buffer=new ArrayBuffer((header+stride*counts.reduce((n,k)=>n+k,0))*4+lightBytes);
+  new Uint32Array(buffer,0,header).set([format,RAINIER_CAMP.seed,footprintKey(trees),stride,...counts,lightBytes]);
+  const values=new Float32Array(buffer,0,(buffer.byteLength-lightBytes)/4);
   let n=header;
   for(const entries of sets)for(const entry of entries){
     values[n++]=kinds.indexOf(entry.kind);
     for(const key of columns)values[n++]=entry[key];
   }
+  if(light)new Uint16Array(buffer,4*n).set(light);
   return buffer;
 }
 
 export function unpackStandPlan(buffer:ArrayBuffer,trees:StandRoster):StandPlan|undefined {
-  if(buffer.byteLength<header*4||buffer.byteLength%4)return;
-  const [version,seed,roster,width,a,b,c]=new Uint32Array(buffer,0,header);
+  if(buffer.byteLength<header*4)return;
+  const [version,seed,roster,width,a,b,c,lightBytes]=new Uint32Array(buffer,0,header);
   if(version!==format||seed!==RAINIER_CAMP.seed||roster!==footprintKey(trees)||width!==stride||
-    !a||!b||!c||buffer.byteLength!==(header+(a+b+c)*stride)*4)return;
-  const values=new Float32Array(buffer);
+    !a||!b||!c||lightBytes%2||buffer.byteLength!==(header+(a+b+c)*stride)*4+lightBytes)return;
+  const values=new Float32Array(buffer,0,(buffer.byteLength-lightBytes)/4);
   let n=header;
   const leaders:CrownSite[]=[],groups:CrownSite[]=[],fringe:CrownSite[]=[];
   for(let i=0;i<a+b+c;i++){
@@ -82,6 +84,13 @@ export function unpackStandPlan(buffer:ArrayBuffer,trees:StandRoster):StandPlan|
       entry[key]=value;
     }
     (i<a?leaders:i<a+b?groups:fringe).push(entry);
+  }
+  if(lightBytes){
+    // The render batches keep these words. Detach them from the larger
+    // placement payload so the rest of that buffer can be collected.
+    const light=new Uint16Array(buffer,n*4,lightBytes/2).slice();
+    for(const word of light)if(word&0x8000)return;
+    return {leaders,groups,fringe,light};
   }
   return {leaders,groups,fringe};
 }

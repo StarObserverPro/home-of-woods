@@ -1,6 +1,8 @@
+import {bakeOuterLight} from '../src/scene/outer-stands.ts';
 import type {Plugin} from 'vite';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
+import {bakeTrailLight} from './trail-light-bake.ts';
 import {bakeTrailNavigation} from '../src/world/forest-expedition.ts';
 import {TRAIL_RESTS} from '../src/content/trail-rest.ts';
 import {buildClosedTerrain} from '../src/world/closed-terrain.ts';
@@ -28,11 +30,15 @@ export function standBakePlugin():Plugin {
       assets.length=0;
       const terrain=buildClosedTerrain(),apron=buildApron(terrain),trees=makeTrees();
       try{
-        const plan=planStands(createTerrainSampler([terrain,apron]),trees);
+        const sample=createTerrainSampler([terrain,apron]),plan=planStands(sample,trees);
+        plan.light=bakeOuterLight(plan,sample);
+        const routes=[...new Set(TRAIL_RESTS.map(s=>s.mapId))];
         return {define:{
           __HOW_STAND_ASSET__:JSON.stringify(bake('stands',packStandPlan(plan,trees))),
           __HOW_RIDGE_ASSET__:JSON.stringify(bake('ridges',packMountains())),
-          __HOW_TRAIL_ASSETS__:JSON.stringify(Object.fromEntries([...new Set(TRAIL_RESTS.map(s=>s.mapId))]
+          __HOW_TRAIL_LIGHT__:JSON.stringify(Object.fromEntries(routes
+            .map(id=>[id,bake('light-'+id,bakeTrailLight(id))]))),
+          __HOW_TRAIL_ASSETS__:JSON.stringify(Object.fromEntries(routes
             .map(id=>[id,bake('trail-'+id,bakeTrailNavigation(id))]))),
         }};
       }finally{terrain.dispose();apron.dispose();}

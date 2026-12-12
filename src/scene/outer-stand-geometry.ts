@@ -37,12 +37,13 @@ export class StandMeshData{
     this.colors.push(Math.round(Math.min(1,color.r)*255),Math.round(Math.min(1,color.g)*255),Math.round(Math.min(1,color.b)*255));
     return i;
   }
-  finish(){
+  finish(light?:Uint16Array){
     const g=new THREE.BufferGeometry(),bytesPerColor=Uint8Array.from(this.colors);
     g.setAttribute('position',new THREE.Float32BufferAttribute(this.positions,3));
     g.setAttribute('normal',new THREE.BufferAttribute(Int8Array.from(this.normals,v=>Math.round(127*v)),3,true));
     g.setAttribute('color',new THREE.BufferAttribute(bytesPerColor,3,true));
 
+    if(light)g.setAttribute('standHorizon',new THREE.BufferAttribute(light,1));
     g.setIndex([...this.detailed,...this.shared,...this.cheap]);
     g.computeBoundingSphere();g.computeBoundingBox();
     return g;

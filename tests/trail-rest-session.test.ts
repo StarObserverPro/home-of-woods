@@ -124,9 +124,14 @@ test('downstream transfers only the chosen terrain after standing, without commi
 test('cancelled visits ignore late imports, partial work is released exactly once on reset',async()=>{
   type Factory=Awaited<ReturnType<Parameters<typeof createTrailRestSession>[3]>>;
   const pending=Promise.withResolvers<Factory>();
-  const {session,terrain,sit,prep,actor}=setup(()=>pending.promise);
+  let stop:AbortSignal|undefined;
+  const {session,terrain,sit,prep,actor}=setup((id,signal)=>{
+    assert.equal(id,'upper');stop=signal;return pending.promise;
+  });
   await sit('pass');
+  assert.ok(stop&&!stop.aborted);
   assert.equal(session.choose('leave'),true);
+  assert.ok(stop.aborted,'abandon pending downloads even before module resolution');
   pending.resolve(terrain);
   await Promise.resolve();
   actor.busy=false;

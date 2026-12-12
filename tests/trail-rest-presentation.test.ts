@@ -44,6 +44,9 @@ test('both trail logs are pickable and the actual seated J01 brings the same mug
     actors.player.updateMatrixWorld(true);rest.group.updateMatrixWorld(true);
     return rest.stats(camera,1080,760);
   }
+  const bone=(name:string)=>body.getObjectByName(name)!;
+  const at=(name:string)=>bone(name).getWorldPosition(new THREE.Vector3());
+  const headRotation=()=>bone('head').getWorldQuaternion(new THREE.Quaternion());
   for(const site of TRAIL_RESTS){
     const hit='trail-rest.'+site.id,log=rest.group.getObjectByName(hit)!;
     const cup=log.getObjectByName('trail-rest-mug') as THREE.Mesh;
@@ -57,10 +60,37 @@ test('both trail logs are pickable and the actual seated J01 brings the same mug
     assert.equal(rest.hits.resolve(ray.intersectObjects(rest.hits.objects(),true)[0].object),hit);
     const contact=new THREE.Box3().setFromObject(cup);
     assert.ok(Math.abs(contact.min.y-log.position.y)<.001,'the parked cup touches the sawn top');
+    function checkHands(shot:ReturnType<typeof frame>){
+      // A socket at the cylinder radius can put the fingers *inside* the cup.
+      // Test the deformed hands in the coordinate system of the enamel mesh.
+      const hands=posedMeshes(body,cup.matrixWorld.clone().invert()).flatMap(m=>m.vertices)
+        .filter(v=>/^(hand|index|middle|thumb)_/.test(v.bone));
+      assert.ok(hands.length>0);
+      const near=(side:string,distance:(p:THREE.Vector3)=>number)=>Math.min(...hands
+        .filter(v=>v.bone.endsWith('_'+side)).map(v=>distance(v.point)));
+      const wall=(p:THREE.Vector3)=>Math.max(Math.abs(p.y)-.09,Math.hypot(p.x,p.z)-.093);
+      const handle=(p:THREE.Vector3)=>Math.abs(Math.hypot(Math.hypot((p.x+.108)/.83,p.y/1.22)-.05,p.z)-.012);
+      const where=site.id+' '+shot.phase+' '+shot.elapsed;
+      const toSeat=log.matrixWorld.clone().invert().multiply(cup.matrixWorld);
+      for(const {point:p} of hands){
+        assert.ok(Math.abs(p.y)>=.093||Math.hypot(p.x,p.z)>=.079,'finger in mug at '+where);
+        const q=p.clone().applyMatrix4(toSeat);
+        assert.ok(q.y>=-.005||q.y<=-.145||Math.abs(q.x)>=LOG.halfLength||
+          Math.abs(q.z+LOG.behindSeat)>=LOG.halfDepth,'finger inside log at '+where);
+      }
+      if(shot.elapsed>.46&&shot.elapsed<2.39)assert.ok(near('r',handle)<.015,'lost handle at '+where);
+      if(shot.elapsed>1&&shot.elapsed<1.84)assert.ok(near('l',wall)<.013,'lost support at '+where);
+      if(shot.phase==='waiting')assert.ok(near('r',handle)>.1&&near('l',wall)>.1,'release the mug');
+      for(const side of ['l','r']){
+        const wrist=at('hand_'+side),palm=at('J01-hand-contact-'+side),elbow=at('lowerarm_'+side);
+        assert.ok(wrist.clone().sub(elbow).angleTo(palm.sub(wrist))<Math.PI*.45,'folded wrist at '+where);
+      }
+    }
     rest.set(site.id);
     let peak=false;
     for(let i=0;i<85&&!rest.ready();i++){
       const shot=frame(.05);
+      if(i%2===0||shot.sip>=.99&&!peak)checkHands(shot);
       if(shot.sip<.99||peak)continue;
       peak=true;
       assert.equal(shot.seatAmount,1);
@@ -100,16 +130,29 @@ test('both trail logs are pickable and the actual seated J01 brings the same mug
       const rimGap=Math.min(...head.map(p=>Math.hypot(Math.hypot(p.x,p.z)-.094,p.y-.095)));
       assert.ok(rimGap<.03,'visible head surface reaches the rolled rim');
       assert.ok(head.every(p=>Math.abs(p.y)>.093||Math.hypot(p.x,p.z)>.08));
-      for(const side of ['l','r']){
-        const p=cup.worldToLocal(body.getObjectByName('J01-hand-contact-'+side)!.getWorldPosition(new THREE.Vector3()));
-        assert.ok(Math.abs(Math.hypot(p.x,p.z)-.094)<.02&&Math.abs(p.y)<.076);
-      }
     }
     assert.ok(peak&&rest.ready()&&rest.busy());
     assert.ok(cup.position.distanceTo(park)<.001);
+    const ankle=at('foot_r'),hips=at('Pelvis'),head=headRotation(),right=at('J01-hand-contact-r');
+    for(let i=0;i<51;i++){
+      const shot=frame(.1);
+      if(i===21){
+        assert.ok(head.angleTo(headRotation())>.2,'looks along the trail');
+        const turned=headRotation();
+        assert.equal(frame(0).waiting,shot.waiting);
+        assert.ok(turned.angleTo(headRotation())<.001);
+      }
+      if(i%10===0)checkHands(shot);
+      assert.ok(at('foot_r').distanceTo(ankle)<.01&&at('Pelvis').distanceTo(hips)<.01);
+      assert.ok(cup.position.distanceTo(park)<.001);
+    }
+    assert.ok(at('J01-hand-contact-r').distanceTo(right)>.025,'the resting palm shifts');
     rest.set(null);
     assert.ok(!rest.ready()&&rest.busy());
-    for(let i=0;i<24&&rest.busy();i++)frame(.05);
+    for(let i=0;i<24&&rest.busy();i++){
+      const shot=frame(.05);
+      if(i%2===0)checkHands(shot);
+    }
     assert.ok(!rest.busy()&&!actors.seated());
     assert.deepEqual(actors.player.position.toArray(),[site.stand.x,heightAt(site.stand.x,site.stand.z),site.stand.z]);
     assert.deepEqual(state,before,'resting and drinking do not commit a meal or relocate the saved player');
@@ -122,7 +165,12 @@ test('both trail logs are pickable and the actual seated J01 brings the same mug
     assert.ok(cup.position.distanceTo(held)<.001,'cancelling a drink has no first-frame jump');
     for(let i=0;i<15&&rest.busy();i++)frame(.05,true);
     assert.ok(!rest.busy()&&cup.position.distanceTo(park)<.001);
-    rest.set(site.id);frame(.05,true);
+    rest.set(site.id);
+    for(let i=0;i<35;i++)frame(.1,true);
+    assert.ok(rest.ready());
+    const still=headRotation();
+    for(let i=0;i<28;i++)assert.equal(frame(.1,true).waiting,0);
+    assert.ok(still.angleTo(headRotation())<.001,'reduced motion skips idle gestures');
     rest.reset();
     assert.ok(!rest.busy()&&!actors.seated()&&cup.position.distanceTo(park)<.001);
   }

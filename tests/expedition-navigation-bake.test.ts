@@ -40,10 +40,12 @@ test('abandoning a trail cancels the pending edge table, while a completed table
   const buffer=bakeTrailNavigation('upper');
   let cancels=0,takes=0;
   const load=()=>({settled:undefined,cancel(){cancels++;},take(){takes++;return buffer;}});
-  const abandoned=createExpeditionTerrainPrep('upper',load);
+  let stopped=0;
+  const loadLight=()=>({settled:undefined,cancel(){stopped++;},take(){return undefined;}});
+  const abandoned=createExpeditionTerrainPrep('upper',load,loadLight);
   abandoned.step();
   abandoned.dispose();
-  assert.equal(cancels,1);
+  assert.equal(cancels,1);assert.equal(stopped,1);
   assert.equal(takes,0);
   const ready=createExpeditionTerrainPrep('upper',load);
   while(!ready.step()){}

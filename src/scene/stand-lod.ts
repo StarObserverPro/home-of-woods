@@ -72,9 +72,16 @@ export function bindStandLod(mesh:THREE.Mesh,detail:number,shared:number,cheap:n
 
 /** Use the rounded normals of the authored canopy, with a low-poly facet
  * contribution like the lobes on the camp trees. No duplicated vertices. */
-export function standMaterial(){
+export function standMaterial(sharedLight=true){
   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85});
+  material.userData.standHorizon=sharedLight;
   material.onBeforeCompile=shader=>{
+    if(sharedLight){
+      shader.vertexShader='attribute highp float standHorizon; varying vec3 vStandHorizon;\n'+shader.vertexShader;
+      shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vStandHorizon=mod(floor(standHorizon/vec3(1.,32.,1024.)),32.)/31.;');
+      shader.fragmentShader='varying vec3 vStandHorizon;\n'+shader.fragmentShader;
+    }
     const marker='#include <normal_fragment_begin>';
     if(!shader.fragmentShader.includes(marker))throw Error('Missing forest normal anchor');
     shader.fragmentShader=shader.fragmentShader.replace(marker,marker+`
@@ -83,10 +90,18 @@ export function standMaterial(){
       if(standLen2>1.e-14){
         float farStand=smoothstep(94.,354.,length(vViewPosition));
         normal=normalize(mix(normal,standFace*inversesqrt(standLen2),mix(.36,.075,farStand)));
-        normal=normalize(mix(normal,mat3(viewMatrix)*vec3(0.,1.,0.),.18*farStand));
+        ${sharedLight?`
+          // Neighbouring slopes share the open side of the sky. Let the
+          // crown normals converge in a hollow, retaining exposed tips.
+          vec2 skyTilt=vec2(.88,.47)*vStandHorizon.g-vec2(.57,.82)*vStandHorizon.b;
+          vec3 skyNormal=mat3(viewMatrix)*normalize(vec3(skyTilt.x,1.3,skyTilt.y));
+          float hollow=smoothstep(.02,.60,vStandHorizon.r);
+          float shelter=.18*farStand+(.20+.22*farStand)*hollow;
+          normal=normalize(mix(normal,skyNormal,shelter));
+        `:'normal=normalize(mix(normal,mat3(viewMatrix)*vec3(0.,1.,0.),.18*farStand));'}
         nonPerturbedNormal=normal;
       }`);
   };
-  material.customProgramCacheKey=()=>'how-stand-facets-2';
+  material.customProgramCacheKey=()=>sharedLight?'how-stand-horizon-2':'how-stand-facets-2';
   return material;
 }

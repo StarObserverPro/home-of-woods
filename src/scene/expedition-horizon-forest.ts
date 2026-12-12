@@ -1,3 +1,4 @@
+import {standHorizonSteps} from './stand-horizon.ts';
 import * as THREE from 'three';
 import type {ExpeditionTree,ExpeditionTreeKind} from '../content/forest-expedition.ts';
 import {RAINIER_TREE_ARCHETYPES} from '../content/rainier-ecology.ts';
@@ -110,6 +111,7 @@ class PlotStand extends StandMeshData{
 
 export type ExpeditionForestData={
   tiles:Map<string,THREE.BufferGeometry>;
+  lightSource:'prebaked'|'generated';
   reliefGroups:number;
   trees:number;
   groves:number;
@@ -118,7 +120,7 @@ export type ExpeditionForestData={
 
 // All steps are CPU-only. Each packed tile belongs to the preview until
 // the chosen map takes it. Cancelling mid-pack closes the generator.
-export function* expeditionForestSteps(current:ExpeditionLayout,apron:Apron):Generator<void,ExpeditionForestData>{
+function* buildStands(current:ExpeditionLayout,apron:Apron){
   const {leaders,groups}=yield* planHorizonSteps(current,apron);
   const batches=new Map<string,PlotStand>();
   function tile(p:Site){
@@ -137,6 +139,44 @@ export function* expeditionForestSteps(current:ExpeditionLayout,apron:Apron):Gen
     if(count++%24===0)yield;
     addStandGrove(tile(p),p,p.groveRadius,apron.heightAt);
   }
+  return {leaders,groups,batches};
+}
+
+// The ordered vertices, not a tree count alone, identify a light stream.
+// Millimetres avoid tiny differences in trigonometric functions across engines.
+function shapeKey(seed:number,plots:PlotStand[]){
+  let key=seed;
+  for(const plot of plots){
+    for(const x of plot.positions)key=Math.imul(key^Math.round(x*1000),16777619);
+    for(const v of plot.shared)key=Math.imul(key^v,16777619);
+  }
+  return key>>>0;
+}
+const lightFormat=0x484c5401;
+export function bakeExpeditionLight(current:ExpeditionLayout,apron:Apron){
+  const {batches}=finishTerrain(buildStands(current,apron));
+  const plots=Array.from(batches.values()),words=finishTerrain(standHorizonSteps(plots,true));
+  const buffer=new ArrayBuffer(8+words.byteLength);
+  new Uint32Array(buffer,0,2).set([lightFormat,shapeKey(current.definition.seed,plots)]);
+  new Uint16Array(buffer,8).set(words);
+  return buffer;
+}
+
+function readLight(buffer:ArrayBuffer,seed:number,plots:PlotStand[]){
+  if(buffer.byteLength!==8+2*plots.reduce((n,p)=>n+p.positions.length/3,0))return;
+  const [format,key]=new Uint32Array(buffer,0,2);
+  if(format!==lightFormat||key!==shapeKey(seed,plots))return;
+  const words=new Uint16Array(buffer,8);
+  for(const word of words)if(word&0x8000)return;
+  return words;
+}
+
+export function* expeditionForestSteps(current:ExpeditionLayout,apron:Apron,takeLight?:()=>ArrayBuffer|undefined):Generator<void,ExpeditionForestData>{
+  const {leaders,groups,batches}=yield* buildStands(current,apron);
+  const plots=Array.from(batches.values()),bytes=takeLight?.();
+  const saved=bytes&&readLight(bytes,current.definition.seed,plots);
+  const light=saved??(yield* standHorizonSteps(plots,true));
+  let cursor=0;
   const tiles=new Map<string,THREE.BufferGeometry>();
   function dispose(){
     for(const geometry of tiles.values())geometry.dispose();
@@ -146,12 +186,13 @@ export function* expeditionForestSteps(current:ExpeditionLayout,apron:Apron):Gen
   try{
     for(const [id,data] of batches){
       yield;
-      tiles.set(id,data.finish());
+      tiles.set(id,data.finish(light.subarray(cursor,cursor+data.positions.length/3)));
+      cursor+=data.positions.length/3;
       reliefGroups+=data.reliefGroups;
       batches.delete(id);
     }
     complete=true;
-    return {tiles,trees:leaders.length,groves:groups.length,reliefGroups,dispose};
+    return {tiles,trees:leaders.length,groves:groups.length,reliefGroups,dispose,lightSource:saved?'prebaked':'generated'};
   }finally{
     if(!complete)dispose();
   }
@@ -172,7 +213,7 @@ export function createExpeditionHorizonForest(resources:Resources,current:Expedi
     group.add(mesh);
   }
   group.userData.forest={trees:forest.trees,groves:forest.groves,reliefGroups:forest.reliefGroups,tiles:forest.tiles.size,triangles,
-    geometryBytes,prewarmed:!!prepared};
+    geometryBytes,lightSource:forest.lightSource,prewarmed:!!prepared};
   forest.tiles.clear();
   return group;
 }

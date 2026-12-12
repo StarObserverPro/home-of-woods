@@ -20,10 +20,12 @@ const browser=await chromium.launch({executablePath:process.env.HOW_BROWSER_EXEC
 const compact={width:384,height:256},size=phone?{width:390,height:844}:{width:1100,height:760};
 const context=await browser.newContext({viewport:compact,deviceScaleFactor:1,isMobile:phone,hasTouch:phone});
 const page=await context.newPage();page.setDefaultTimeout(240000);
-const record={id,phone,choice,frames:[],errors:[],navigationRequests:[]};
+const record={id,phone,choice,frames:[],errors:[],navigationRequests:[],lightRequests:[]};
 page.on('request',request=>{
  const match=new URL(request.url()).pathname.match(/valley-trail-(upper|lower|mixed)-/);
  if(match)record.navigationRequests.push(match[1]);
+ const light=new URL(request.url()).pathname.match(/valley-light-(upper|lower|mixed)-/);
+ if(light)record.lightRequests.push(light[1]);
 });
 const log=(...args)=>console.log(new Date().toISOString().slice(11,19),...args);
 const save=()=>writeFile(out+'/status.json',JSON.stringify(record,null,2));
@@ -63,6 +65,44 @@ const at=async(condition,limit=125,step=.1)=>{
  }
  throw Error('phase not reached '+JSON.stringify(await read()));
 };
+// Capture the actual game canvas at fixed simulation increments, with no
+// extra wall-clock ticks between frames even on a software WebGL device.
+async function motion(){
+ const fps=12;
+ await mkdir(out+'/sequence',{recursive:true});
+ await button('歇脚').waitFor();
+ let token=await button('歇脚').evaluate(b=>{b.click();return window.__HOW_CAPTURE_HOLD__.begin().token;});
+ let stood=false,idle=0;
+ try{
+  for(let i=0;i<fps*14;i++){
+   const leave=!stood&&(record.frames.at(-1)?.waiting??0)>=5.7;
+   const shot=await page.evaluate(({token,leave,dt})=>{
+    const hold=window.__HOW_CAPTURE_HOLD__;
+    if(!hold.end(token).released)throw Error('capture step');
+    if(leave){
+      const up=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='起身');
+      if(!up)throw Error('missing stand control');
+      up.click();
+    }
+    window.__HOW_ADVANCE_SIMULATION__(dt);
+    const next=hold.begin();
+    const current=JSON.parse(document.querySelector('#runtime-stats').textContent).current;
+    const t=current.trailRest.presentation;
+    const canvas=document.querySelector('canvas[aria-label="森林之家可玩山谷"]');
+    return {token:next.token,phase:t.phase,elapsed:t.elapsed,waiting:t.waiting,seat:t.seatAmount,sip:t.sip,
+      errors:current.shaderErrors,image:canvas.toDataURL('image/jpeg',.96).split(',')[1]};
+   },{token,leave,dt:1/fps});
+   token=shot.token;stood||=leave;
+   const {image,...sample}=shot;
+   assert.equal(sample.errors,0);
+   record.frames.push({i,...sample});
+   await writeFile(out+'/sequence/'+String(i).padStart(3,'0')+'.jpg',Buffer.from(image,'base64'));
+   if(i%6===0){log('frame',i,sample.phase,sample.elapsed,sample.waiting);await save();}
+   if(stood&&sample.phase==='idle'&&++idle===3)break;
+  }
+ }finally{await page.evaluate(t=>window.__HOW_CAPTURE_HOLD__.end(t),token);}
+ assert.ok(record.frames.some(f=>f.sip>.98)&&stood&&idle===3);
+}
 try{
  await page.route('**/__trail-save',r=>r.fulfill({contentType:'text/html',body:'<link rel="icon" href="data:,">'}));
  await page.goto(origin+'__trail-save');
@@ -83,6 +123,16 @@ try{
  await page.goto(origin+'?inspect=1&hour=14',{waitUntil:'domcontentloaded'});
  await button('回到山谷').waitFor();await page.locator('.game-entry').waitFor({state:'hidden'});
  await page.locator('details.diagnostics').evaluateAll(els=>els.forEach(e=>e.style.display='none'));
+ if(process.env.REST_MOTION==='1'){
+  await page.setViewportSize({width:720,height:510});
+  await button('回到山谷').click();
+  await motion();
+ }else await route();
+ assert.deepEqual(record.errors,[]);record.complete=true;log('finished');
+}catch(e){log('failed',e.message);record.failure=e.message;log('controls',await pauseState().catch(()=>[]));await page.screenshot({path:out+'/failure.png',timeout:25000}).catch(()=>{});throw e;}
+finally{await save();await browser.close();}
+
+async function route(){
  await button('回到山谷').click();await snap('arrive',false);
  log('controls',await pauseState());
  const site=(await read()).site;
@@ -147,8 +197,10 @@ try{
  }
  if(process.env.REST_CHECK_BAKE==='1'){
   assert.deepEqual(record.navigationRequests,[id==='pass'?'upper':'lower']);
-  if(choice==='forest')assert.equal(record.trip.terrainPreparation.navigationBaked,true);
+  assert.deepEqual(record.lightRequests,[id==='pass'?'upper':'lower']);
+  if(choice==='forest'){
+   assert.equal(record.trip.terrainPreparation.navigationBaked,true);
+   assert.equal(record.trip.terrain.forest.lightSource,'prebaked');
+  }
  }
- assert.deepEqual(record.errors,[]);record.complete=true;log('finished');
-}catch(e){log('failed',e.message);record.failure=e.message;log('controls',await pauseState().catch(()=>[]));await page.screenshot({path:out+'/failure.png',timeout:25000}).catch(()=>{});throw e;}
-finally{await save();await browser.close();}
+}

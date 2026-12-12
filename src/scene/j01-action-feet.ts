@@ -12,7 +12,7 @@ export type ActionFooting={
   groundAt:(x:number,z:number)=>number;
   lift:number;
   trunk?:{x:number;z:number;radius:number};
-  seat?:ActionStep & {rising:boolean;meal?:boolean};
+  seat?:ActionStep & {rising:boolean;meal?:boolean;trail?:import('./trail-rest-presentation.ts').TrailCupPose};
   step?:ActionStep & {bench?:boolean};
   groundReach?:number;
   inspection?:boolean;

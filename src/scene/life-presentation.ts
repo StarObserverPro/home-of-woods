@@ -86,16 +86,16 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
       reachHand(side,new THREE.Vector3(sign*halfWidth,y,z),new THREE.Vector3(sign*gripX,gripY,gripZ),weight);
     }
   }
-  // The right hand collects the handle. The left supports the bowl of the
-  // mug once it clears the player's knee. Use the same driver as meals so
-  // J01 can retarget wrist direction and keep both feet on the ground.
-  function poseTrailCup(pose:{x:number;y:number;z:number;centered:number;sip:number},seatAmount:number){
-    const {x,y,z,centered,sip}=pose;
-    const reach=THREE.MathUtils.smoothstep(seatAmount,.28,.89),mix=THREE.MathUtils.lerp;
-    reachHand('r',new THREE.Vector3(x-mix(.025,.152,centered)-.038*Math.sin(Math.PI*centered),y+mix(.126,-.012,centered),z-.059),
-      new THREE.Vector3(x-.093,y+.023*(1-centered),z),reach);
-    reachHand('l',new THREE.Vector3(mix(.158,.139,centered),mix(.201,y-.02,centered),mix(.178,z-.064,centered)),
-      new THREE.Vector3(mix(.113,.082,centered),mix(.15,y-.01,centered),mix(.233,z,centered)),reach);
+  // The fallback rig uses its own grip sockets. Both rigs share the same
+  // reach and release timing. J01 fits the visible fingers after retargeting.
+  function poseTrailCup(pose:import('./trail-rest-presentation.ts').TrailCupPose,seatAmount:number){
+    const {x,y,z,centered,sip,reach,support}=pose;
+    const amount=THREE.MathUtils.smoothstep(seatAmount,.28,.89),mix=THREE.MathUtils.lerp;
+    reachHand('r',new THREE.Vector3(-.158,.211,.178).lerp(new THREE.Vector3(
+      x-mix(.025,.152,centered)-.038*Math.sin(Math.PI*centered),y+mix(.126,-.012,centered),z-.059),reach),
+      new THREE.Vector3(-.113,.175,.233).lerp(new THREE.Vector3(x-.125,y+.023*(1-centered),z),reach),amount);
+    reachHand('l',new THREE.Vector3(mix(.158,.139,support),mix(.201,y-.02,support),mix(.178,z-.064,support)),
+      new THREE.Vector3(mix(.113,.094,support),mix(.15,y-.01,support),mix(.233,z,support)),amount);
     turn('head','x',.11*sip);
   }
   function restorePose(){

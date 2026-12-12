@@ -134,6 +134,20 @@ async function visit(name) {
     await page.locator('details.diagnostics').evaluate(e=>{e.style.display='none';});
     if(!i)await page.evaluate(t=>window.__HOW_CAPTURE_HOLD__.end(t),transfer.token);
     await wait(preset);await capture(preset);
+    if(process.env.LANDSCAPE_LIGHTS==='1'&&preset==='edge'){
+      // A bookmark restores the inspector's hour, overriding the URL.
+      for(const [button,hour,tag] of [['黄昏',18,'dusk'],['夜晚',23,'night'],['白昼',14,null]]){
+        await page.locator('.scene-inspector button').filter({hasText:button}).evaluate(b=>b.click());
+        await page.waitForFunction(h=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.appearance.hour===h,hour);
+        await wait(preset);
+        if(tag){
+          await capture(preset+'-'+tag);
+          const f=report.frames.at(-1);
+          assert.equal(f.appearance.hour,hour);
+          assert.equal(f.horizon.forest.stands.lightSource,'prebaked');
+        }
+      }
+    }
     if(detail?(preset==='rocksCamp'||name==='road'&&preset==='rocksDetail'):name==='desktop'&&['edge','rocksDetail','branches','regenerationTerrace'].includes(preset))await capture(preset,true);
   }
   await context.close();

@@ -25,7 +25,7 @@ type Visit = {
   phase:Exclude<TrailRestView['phase'],'nearby'>;
   route?:Point[]; factory?:TerrainFactory; terrain?:ExpeditionTerrainPrep;
   elapsed:number; steps:number; cold:boolean;
-  choice?:TrailChoice;
+  choice?:TrailChoice; pending?:AbortController;
 };
 type Departure =
   | {choice:'camp'; route:Point[]}
@@ -37,7 +37,7 @@ type Departure =
  * preparation and the scene clock is authoritative for drinking and rising. */
 export function createTrailRestSession(
   state:GameState, colliders:()=>Collider[], view:TrailView,
-  loadTerrain:()=>Promise<TerrainFactory>,
+  loadTerrain:(id:TrailRest['mapId'],signal:AbortSignal)=>Promise<TerrainFactory>,
 ) {
   let visit:Visit|undefined;
   function nearby() {
@@ -64,6 +64,7 @@ export function createTrailRestSession(
     return '';
   }
   function releaseTerrain(v:Visit) {
+    v.pending?.abort();v.pending=undefined;
     v.factory=undefined;
     v.terrain?.dispose();
     v.terrain=undefined;
@@ -87,12 +88,15 @@ export function createTrailRestSession(
       // No work is scheduled off-loop. A missing module may still retry via
       // the normal forest loading screen, which also offers a return path.
       v.elapsed+=Math.min(.1,dt);
-      if(v.elapsed>12)v.cold=true;
+      if(v.elapsed>12){v.cold=true;releaseTerrain(v);}
       return;
     }
     try {
       const deadline=performance.now()+2;
-      v.terrain??=v.factory(v.rest.mapId);
+      if(!v.terrain){
+        v.terrain=v.factory(v.rest.mapId);
+        v.pending=undefined; // the candidate now owns both outstanding requests
+      }
       for(let i=0;i<12;i++){
         v.steps++;
         if(v.terrain.step()||performance.now()>=deadline)break;
@@ -118,9 +122,10 @@ export function createTrailRestSession(
       view.setTrailRest(v.rest.id);
       // Resolution never starts work itself. Hidden, paused and superseded
       // visits cannot build a map in a completion handler.
-      void loadTerrain().then(factory=>{
+      v.pending=new AbortController();
+      void loadTerrain(v.rest.mapId,v.pending.signal).then(factory=>{
         if(visit===v&&needsTerrain(v))v.factory=factory;
-      },()=>{if(visit===v)v.cold=true;});
+      },()=>{if(visit===v){v.cold=true;releaseTerrain(v);}});
       return;
     }
     // Prepare on the same frame budget while drinking, deciding, rising or

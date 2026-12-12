@@ -350,6 +350,7 @@ function* layoutSteps(id: ExpeditionId,source?:NavigationInput): Generator<void,
 
 // Layouts are immutable after construction. Saving a trip and mounting its scene use the same anchors.
 const cachedExpeditions = new Map<ExpeditionId, ExpeditionLayout>();
+export function hasCachedExpeditionLayout(id:ExpeditionId){return cachedExpeditions.has(id);}
 export function cachedExpeditionLayout(id: ExpeditionId) {
   let layout = cachedExpeditions.get(id);
   if (!layout) {
