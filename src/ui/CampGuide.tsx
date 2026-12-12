@@ -1,5 +1,6 @@
 import {WAYPOINTS} from '../content/world.ts';
-import {CAMP_FOREST_TRAIL} from '../content/forest-expedition.ts';
+import {TRAIL_RESTS,type TrailRest} from '../content/trail-rest.ts';
+import {CAMP_FOREST_TRAIL,EXPEDITION_BY_ID} from '../content/forest-expedition.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {WORKBENCH} from '../content/workshop.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
@@ -9,7 +10,7 @@ import {ItemBrowser,ItemHeading,MenuAction} from './ItemBrowser.tsx';
 import type {ArtIconName} from './art-icons.ts';
 import type {MenuItem} from './ItemBrowser.tsx';
 
-type Route=MenuItem&{category:'camp'|'view';note:string};
+type Route=MenuItem&{category:'camp'|'view';note:string;rest?:TrailRest};
 const routes:Route[]=[
   {id:'tent',name:'帐篷',icon:'tent',category:'camp',note:'掀开门帘，进帐篷歇歇。'},
   {id:WOODCRAFT.id,name:'木料堆',icon:'log-rack',category:'camp',note:'放下木料，或把木料收回仓库。'},
@@ -19,6 +20,8 @@ const routes:Route[]=[
   {id:'cabin',name:'旧木屋',icon:'cabin',category:'camp',note:'进屋看看，或按图纸修缮木屋。'},
   {id:CAMP_PROPS.fire.id,name:'火塘',icon:'campfire',category:'camp',note:'做顿饭，或坐下读个故事。'},
   {...CAMP_FOREST_TRAIL,icon:'forest-leaf',category:'view',note:'从小径走进山里的三片林地。'},
+  ...TRAIL_RESTS.map(rest=>({id:'trail-rest.'+rest.id,name:rest.name,icon:'guest-bench' as const,category:'view' as const,
+    rest,note:'坐下歇一会儿，再决定回营地还是去'+EXPEDITION_BY_ID[rest.mapId].name+'。'})),
   ...WAYPOINTS.map(w=>({...w,icon:'route' as const,category:'view' as const,caption:w.id==='home'?'山麓营地':w.name})),
 ];
 
@@ -32,10 +35,10 @@ export function Routes({nearTrail,bridgeBuilt,onChoose}:{
     const note=item.id==='east-bank'&&!bridgeBuilt?'先修桥，再去东岸林地。':
       item.id==='bridge'&&bridgeBuilt?'过桥就到溪流东岸。':item.note;
     return <>
-      <ItemHeading name={item.name} icon={item.icon} subtitle={camp?'营地设施':trail?'林地入口':'沿路前往'}/>
+      <ItemHeading name={item.name} icon={item.icon} subtitle={item.rest?'林间歇脚':camp?'营地设施':trail?'林地入口':'沿路前往'}/>
       <p className="route-note">{note}</p>
       <div className="wood-actions"><MenuAction icon={camp?'read':'approach'} onClick={()=>onChoose(item)}>
-        {trail?(nearTrail?'进入林地':'走到小径'):camp?'查看':'前往'}
+        {item.rest?'去歇脚':trail?(nearTrail?'进入林地':'走到小径'):camp?'查看':'前往'}
       </MenuAction></div>
     </>;
   }}/>;

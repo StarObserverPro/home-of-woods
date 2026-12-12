@@ -42,9 +42,8 @@ function spray(leaves: VegetationBuilder, from: THREE.Vector3, tip: THREE.Vector
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
-  // The closed needle pads keep their thickness, with a rounded clay highlight
-  // in the near tier. The distant triangle/normal buffers are unchanged.
-  if (leaves.quality === 'near') geometry.computeVertexNormals();
+  // Compute before unindexing so the ridge stays rounded in both tiers.
+  geometry.computeVertexNormals();
   leaves.add(geometry, colour);
 }
 
@@ -108,15 +107,22 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
         const elbow = start.clone().add(point(a + .06, span * .50, dip * .29));
         if (!distant || i % 2 === 0) addLimb([start, elbow, end],
           [radius * (.22 - .135 * t), radius * .075 * (1 - .55 * t), radius * .012]);
-        const thickness = span * (oldFir ? .189 : .206) + height * .010;
-        const tip=end.clone();tip.y-=thickness*(.08+.27*rng(slot+156));
-        spray(leaves, start.clone().lerp(elbow, .37), tip, span * (cedar ? .47 : .41), thickness, tint(slot), rng(slot + 21));
+        // The branch path also locates gathering and action contacts. Extend
+        // only the needle pad beyond the wood. Its basal shoulder reaches the
+        // stem, so retiring the small side tips leaves the same full bough.
+        const overhang=1.15+.17*t+.095*rng(slot+332);
+        const padSpan=span*overhang;
+        const thickness=padSpan*(oldFir ? .245 : .265)+height*(hemlock ? .019 : .016);
+        const tip=start.clone().lerp(end,overhang);
+        tip.y-=thickness*(.10+.22*rng(slot+156));
+        const width=padSpan*(cedar ? .53 : .56)*(distant ? 1.08 : 1);
+        spray(leaves,start.clone().lerp(elbow,.10),tip,width,thickness,tint(slot),rng(slot+21));
         if (!distant && i < levels - 2) {
           for (const side of [-1, 1]) {
             const twig = start.clone().lerp(elbow, .74 + side * .11);
-            const tip = twig.clone().add(point(a + side * (.53 + rng(slot + 187 + side) * .24), span * (.45 + .19 * rng(slot + 204 + side)), -dip * .86));
+            const tip = twig.clone().add(point(a + side * (.53 + rng(slot + 187 + side) * .24), padSpan * (.55 + .18 * rng(slot + 204 + side)), -dip * 1.14));
             tip.y+=side*thickness*.29;
-            spray(leaves, twig, tip, span * .235, thickness * .62, tint(slot + 83 + side * 5), rng(slot + side));
+            spray(leaves, twig, tip, padSpan * .265, thickness * .66, tint(slot + 83 + side * 5), rng(slot + side));
           }
         }
       }
@@ -154,13 +160,13 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
       const tip = point(a + .14, reach, height * (.76 + rng(i + 37) * .13));
       const thick = radius * (maple ? .44 : .33) * (.86 + rng(i) * .29);
       addLimb([start, elbow, tip], [thick, thick * .49, thick * .075]);
-      const leafRadius = crown * (maple ? .355 : .32)*(.91+.18*rng(i+125));
+      const leafRadius = crown * (maple ? .355 : .32)*(.91+.18*rng(i+125))*(distant ? 1.085 : 1);
       const shoulder=tip.clone().add(point(a+1.1,leafRadius*(rng(i+68)-.5)*.42,height*(rng(i+77)-.5)*.028));
-      leaves.cluster(shoulder, V(leafRadius, height * (maple ? .096 : .114), leafRadius * (.8+.2*rng(i+98))), tint(i), seed + i * 11, distant ? 0 : 1);
+      leaves.cluster(shoulder, V(leafRadius, height * (maple ? .096 : .114)*(distant ? 1.12 : 1), leafRadius * (.8+.2*rng(i+98))), tint(i), seed + i * 11, distant ? 0 : 1);
       const side = i % 2 ? 1 : -1;
       const split = elbow.clone().lerp(tip, .47).add(point(a + side * 1.15, crown * .34, height * .037));
       addLimb([elbow, split], [thick * .37, thick * .045]);
-      leaves.cluster(split.clone().add(V(0, height * .009, 0)), V(leafRadius * .88, height * .079, leafRadius * .77),
+      leaves.cluster(split.clone().add(V(0, height * .009, 0)), V(leafRadius * .88, height * (distant ? .089 : .079), leafRadius * .77),
         tint(i + 21), seed + i * 15 + 7, distant ? 0 : 1);
       if (!distant) {
         const back = tip.clone().lerp(elbow, .32).add(point(a - side * .97, crown * .20, height * .044));
@@ -178,7 +184,7 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
   root.userData.woodSegments = segments;
   if (form.layer === 'pole') root.userData.cutRadius = dimensions.radius;
   const bark = new THREE.MeshStandardMaterial({ color: profile.bark, roughness: .94 });
-  const green = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .89, flatShading: distant });
+  const green = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .89 });
   for (const [name, builder, material] of [
     ['trunk', trunk, bark], ['wood-branch', branches, bark], ['roots', roots, bark], ['crown', leaves, green],
   ] as const) {

@@ -24,6 +24,21 @@ function surfaceGeometry(rings,cap=false){
   if(cap){const center=new T.Vector3();rings.at(-1).forEach(v=>center.add(v));center.divideScalar(N);const ci=positions.length/3;positions.push(...center);for(let i=0;i<N;i++)ids.push(ci,(rings.length-1)*N+(i+1)%N,(rings.length-1)*N+i);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(ids);g.computeVertexNormals();return g;
 }
+// The measured cut collar is shared with the original tree. Only selected
+// reserve trees extend above it. This runs once, before the pose is cached.
+function extendUpper(geometry,join,growth){
+  const {position,normal}=geometry.attributes,n=new T.Vector3();
+  for(let i=0;i<position.count;i++){
+    const y=position.getY(i);
+    if(y<=join)continue;
+    position.setY(i,join+(y-join)*growth);
+    n.set(normal.getX(i),normal.getY(i)/growth,normal.getZ(i)).normalize();
+    normal.setXYZ(i,n.x,n.y,n.z);
+  }
+  if(geometry.boundingSphere)geometry.computeBoundingSphere();
+  if(geometry.boundingBox)geometry.computeBoundingBox();
+}
+
 export function createTree(source,kind,{staticOnly=false}={}){
   const root=new T.Group(),upper=new T.Group(),crown=new T.Group(),stump=new T.Group(),fibers=new T.Group();root.add(stump,upper);upper.add(crown);root.add(fibers);
   const owned=new Set(),material=(color)=>{const m=new T.MeshStandardMaterial({color,roughness:.82,flatShading:true,side:T.DoubleSide});owned.add(m);return m;};
@@ -40,8 +55,11 @@ export function createTree(source,kind,{staticOnly=false}={}){
   section.sort((a,b)=>Math.atan2(a.z,a.x)-Math.atan2(b.z,b.x));
   const clean=section.filter((v,i)=>i===0||v.distanceTo(section[i-1])>1e-5);
   const radialScale=radius*.96/(clean.reduce((sum,v)=>sum+Math.hypot(v.x,v.z),0)/clean.length);
+  const growth=source.userData.upperGrowth??1;
   root.userData.woodSegments=(source.userData.woodSegments??[]).map(segment=>{
-    const transform=point=>{const v=new T.Vector3().fromArray(point).applyMatrix4(source.matrixWorld);v.x*=radialScale;v.z*=radialScale;return v.toArray();};
+    const transform=point=>{const v=new T.Vector3().fromArray(point).applyMatrix4(source.matrixWorld);v.x*=radialScale;v.z*=radialScale;
+      if(growth>1&&v.y>CUT.join)v.y=CUT.join+(v.y-CUT.join)*growth;
+      return v.toArray();};
     return {...segment,a:transform(segment.a),b:transform(segment.b),radius:segment.radius*.74*radialScale};
   });
   original.scale(radialScale,1,radialScale);clean.forEach(v=>{v.x*=radialScale;v.z*=radialScale;});
@@ -58,8 +76,11 @@ export function createTree(source,kind,{staticOnly=false}={}){
   cap(seamLower,stump);cap(seamUpper,upper,true);
   add(surfaceGeometry([seamUpper,ring(1.18,.96),clean]),bark,upper);
   const retained=clipAbove(original,CUT.join);original.dispose();add(retained,trunk.material,upper);
+  if(growth>1)extendUpper(retained,CUT.join,growth);
   const leafMeshes=[];
-  source.traverse(o=>{if(!o.isMesh||o===trunk)return;const c=o.clone();c.geometry=o.geometry;c.material=o.material;c.matrix.copy(o.matrixWorld);c.matrix.decompose(c.position,c.quaternion,c.scale);c.position.x*=radialScale;c.position.z*=radialScale;c.scale.x*=radialScale;c.scale.z*=radialScale;c.castShadow=c.receiveShadow=true;if(/crown|tier/.test(o.name)){c.geometry=o.geometry.clone();owned.add(c.geometry);leafMeshes.push({mesh:c,positions:c.geometry.attributes.position.array.slice(),normals:c.geometry.attributes.normal.array.slice(),deformed:false});crown.add(c);}else upper.add(c);});
+  source.traverse(o=>{if(!o.isMesh||o===trunk)return;const c=o.clone();c.geometry=o.geometry;c.material=o.material;c.matrix.copy(o.matrixWorld);c.matrix.decompose(c.position,c.quaternion,c.scale);c.position.x*=radialScale;c.position.z*=radialScale;c.scale.x*=radialScale;c.scale.z*=radialScale;c.castShadow=c.receiveShadow=true;if(/crown|tier/.test(o.name)){c.geometry=o.geometry.clone();owned.add(c.geometry);
+    if(growth>1)extendUpper(c.geometry,(CUT.join-c.position.y)/c.scale.y,growth);
+    leafMeshes.push({mesh:c,positions:c.geometry.attributes.position.array.slice(),normals:c.geometry.attributes.normal.array.slice(),deformed:false});crown.add(c);}else upper.add(c);});
   // Fine eccentric rings follow the cut plane; rough fibres only occupy the hinge band.
   if(!staticOnly)for(const [parent,flip] of [[stump,false],[upper,true]])for(const scale of [.25,.46,.67,.84]){
     const pts=Array.from({length:65},(_,i)=>{const a=i*Math.PI*2/64,r=radius*scale*(1+.035*Math.sin(a*3));const x=Math.cos(a)*r-.012*(1-scale);return new T.Vector3(x,(flip?CUT.height+.11*ramp(x/radius,.2,.95):cutY(x))+(flip?-.003:.003),Math.sin(a)*r*.94);});

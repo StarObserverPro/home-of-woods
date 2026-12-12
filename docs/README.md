@@ -32,7 +32,7 @@
 | 专题 | 说明与入口 |
 | --- | --- |
 | Rainier 地域与光学 | [生态参考](RAINIER_ECOLOGY.md)、[渲染实现](RAINIER_RENDERING.md)、[共享光照与阴影](SHADOW_RULES.md) |
-| 森林、树干与谷地 | [森林回接](FOREST_INTEGRATION.md)、[Blender 模型记录](FOREST_BLENDER_NOTES.md)、[树表面审查](TREE_SURFACE_AUDIT.md)、[山谷景观](VALLEY_HORIZON_INTEGRATION.md) |
+| 森林、树干与谷地 | [森林回接](FOREST_INTEGRATION.md)、[Blender 模型记录](FOREST_BLENDER_NOTES.md)、[树表面审查](TREE_SURFACE_AUDIT.md)、[山谷景观](VALLEY_HORIZON_INTEGRATION.md)、[俯瞰林冠、雪山与歇脚转场](scopes/aerial-forest-and-trail-rest.md)、[鸟瞰移轴](scopes/aerial-tilt.md) |
 | 木屋与林地检视 | [木屋工作经验](CABIN_WORKFLOW_LESSONS.md)、[室内展台](../sandbox/cabin-interior/README.md)、[独立林地](../sandbox/forest-expedition/README.md) |
 | UI 与人物检视 | [UI 参考](UI_DESIGN_REFERENCES.md)、[Timber UI 样板](../sandbox/timber-ui/README.md)、[J01 试衣间](../sandbox/j01-wardrobe/README.md) |
 | 远景树图集 | [导出工具说明](../tools/impostors/README.md) |

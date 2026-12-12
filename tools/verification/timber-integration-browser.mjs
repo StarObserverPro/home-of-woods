@@ -37,18 +37,34 @@ const mobile = { width: 390, height: 844 };
 const landscape = { width: 844, height: 390 };
 
 async function screenshot(page, name) {
-  const session = await page.context().newCDPSession(page);
-  let timer;
-  try {
-    const frame = await Promise.race([
-      session.send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false }),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Screenshot timed out: ${name}`)), 30000); }),
-    ]);
-    await writeFile(path.join(out, name + '.png'), Buffer.from(frame.data, 'base64'));
-    report.screenshots.push({ name, viewport: page.viewportSize() });
-  } finally {
-    clearTimeout(timer);
-    await session.detach().catch(() => {});
+  // After rotating or narrowing the viewport, Chromium can leave the first
+  // capture pending on the old surface. Retry only that read, never the UI flow.
+  const viewport = page.viewportSize();
+  const attempts = name.startsWith('failure-') ? 1 : 2;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const session = await page.context().newCDPSession(page);
+    const timeout = new Error(`Screenshot timed out: ${name}`);
+    let timer;
+    try {
+      const frame = await Promise.race([
+        session.send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(timeout), 30000); }),
+      ]);
+      const png = Buffer.from(frame.data, 'base64');
+      // All contexts use deviceScaleFactor 1. Reject a stale pre-resize frame.
+      assert.equal(png.toString('ascii', 12, 16), 'IHDR', name);
+      assert.equal(png.readUInt32BE(16), viewport.width, name);
+      assert.equal(png.readUInt32BE(20), viewport.height, name);
+      await writeFile(path.join(out, name + '.png'), png);
+      report.screenshots.push({ name, viewport, attempts: attempt });
+      return;
+    } catch (error) {
+      if (error !== timeout || attempt === attempts) throw error;
+      console.warn(`Retrying screenshot on a fresh Chromium session: ${name}`);
+    } finally {
+      clearTimeout(timer);
+      await session.detach().catch(() => {});
+    }
   }
 }
 

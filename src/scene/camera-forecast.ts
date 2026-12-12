@@ -18,10 +18,10 @@ export function positionNavigationCamera(output:THREE.PerspectiveCamera,pose:Orb
 
 /** The same projection, radius and terrain clearance as the ordinary outdoor rig. */
 export function updateNavigationForecast(output:THREE.PerspectiveCamera,actual:THREE.PerspectiveCamera,
-  pose:OrbitPose,target:CameraPoint,mobile:boolean){
+  pose:OrbitPose,target:CameraPoint,mobile:boolean,resolveTerrain=true){
   output.copy(actual);
   output.clearViewOffset();
-  positionNavigationCamera(output,pose,target);
+  positionNavigationCamera(output,pose,target,resolveTerrain);
   const lens=navigationOpticsProjection(pose,output.aspect,mobile);
   output.fov=lens.fov;output.zoom=lens.zoom;
   output.updateProjectionMatrix();

@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import {standBakePlugin} from './tools/stand-bake-plugin.ts';
 import react from "@vitejs/plugin-react";
 import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -8,7 +9,7 @@ import {LOCAL_CHARACTER_MODELS,LOCAL_CHARACTER_PREFIX} from './src/content/chara
 export default defineConfig({
   // A preview can share node_modules with the game while serving different modules.
   cacheDir:resolve(import.meta.dirname,'.cache/vite'),
-  plugins: [react(),sceneEvidencePlugin(),visitorAiPlugin(),{
+  plugins: [standBakePlugin(),react(),sceneEvidencePlugin(),visitorAiPlugin(),{
     name:'local-development-evidence',
     configureServer(server){
       const localModels=new Set(LOCAL_CHARACTER_MODELS.map(model=>`${model}.glb`));

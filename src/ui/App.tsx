@@ -1,9 +1,10 @@
-import { CAMP_FOREST_TRAIL } from '../content/forest-expedition.ts';
+import { CAMP_FOREST_TRAIL, EXPEDITION_BY_ID } from '../content/forest-expedition.ts';
 import { nearCampForestTrail } from '../domain/camp-expedition.ts';
+import CampForestTrip from './CampForestTrip.tsx';
 import type { CampExpeditionSession } from '../app/forest-expedition-runtime.ts';
 import {mountGameTimber} from './timber/game-adapter.ts';
 import {useWindowFocus} from './timber/use-window-focus.ts';
-import {TimberButton} from './timber/components.tsx';
+import {TimberButton,TimberPanel} from './timber/components.tsx';
 import './timber/theme.css';
 import './timber/game-layout.css';
 import {ItemBrowser,ItemHeading,MenuAction,IconTabs,TextPages} from './ItemBrowser.tsx';
@@ -38,7 +39,7 @@ import {WORKBENCH,findBlueprint} from '../content/workshop.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
 import {treeVisual} from '../world/tree-appearance.ts';
 import {canFellTree} from '../domain/forestry.ts';
-import { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { createRuntime } from "../app/runtime.ts";
 import type { Runtime, Snapshot } from "../app/runtime.ts";
@@ -108,6 +109,7 @@ const empty: Snapshot = {
   broom:{blueprint:{id:'blueprint.branch-broom',name:'枝扫帚',learned:false,canCraft:false,reason:'场景正在准备。',costs:[]},workbenchNear:false,items:[],selectedItemId:null,patches:[]},
   itemOracle:{near:false,stand:{x:-10,z:50},targets:[]},
   life:{mealPlaying:false,broomPlaying:false},
+  trailRest:null,forestActive:false,
   placement:null,
   zone: "山间营地",
   x: START.x,
@@ -132,7 +134,6 @@ const empty: Snapshot = {
   save: INITIAL_SAVE_STATUS,
   appearance:sceneAppearanceAt(0),
 };
-const CampForestTrip = lazy(() => import('./CampForestTrip.tsx'));
 export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;store:WorldSaveStore}}={}) {
   const host = useRef<HTMLDivElement>(null),
     runtime = useRef<Runtime | null>(null),
@@ -146,7 +147,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   const showForest = (owner:Runtime) => setForestTrip({
     initial:owner.readForestTrip(),context:owner.forestContext(),
     appearance:{instances:owner.getState().inventory.instances,reducedMotion:reduced},
-    checkpoint:owner.checkpointForest,finish:owner.leaveForest,
+    checkpoint:owner.checkpointForest,finish:owner.leaveForest,takeTerrain:owner.takeForestTerrain,
   });
   const [snapshot, setSnapshot] = useState(empty),
     [ready, setReady] = useState(false),
@@ -283,7 +284,6 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         runtime.current = owner;
         owner.setEnvironmentAudioVolume(environmentVolumeRef.current);
         sessionState.current = owner.getState();
-        if (sessionState.current.expedition?.active) showForest(owner);
         setReady(true);
       } catch (error) {
         if (cancelled) return;
@@ -306,6 +306,13 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     runtime.current?.enter();
     activeEntry.current?.finish();
   }, [ready]);
+  const trail=snapshot.trailRest;
+  const resting=trail?.phase==='resting'||trail?.phase==='ready'||trail?.phase==='rising'||trail?.phase==='preparing';
+  const trailDialog=resting&&trail.phase!=='rising';
+  useLayoutEffect(()=>{
+    const owner=runtime.current;
+    if(ready&&snapshot.forestActive&&!forestTrip&&owner?.getState().expedition?.active)showForest(owner);
+  },[ready,snapshot.forestActive,forestTrip]);
   useEffect(() => {
     if (ready && snapshot.paused && !forestTrip && !pauseDialog.current?.open)
       pauseDialog.current?.showModal();
@@ -333,12 +340,12 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if(e.code!=='KeyB'||e.repeat||e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable]'))return;
-      if(!ready||snapshot.paused||readerOpen||snapshot.cabin.inside||snapshot.tent.inside||snapshot.cabin.crossing||snapshot.tent.crossing)return;
+      if(!ready||resting||snapshot.forestActive||snapshot.paused||readerOpen||snapshot.cabin.inside||snapshot.tent.inside||snapshot.cabin.crossing||snapshot.tent.crossing)return;
       e.preventDefault();e.stopPropagation();setWarehouseOpen(v=>!v);
     };
     document.addEventListener('keydown',key,true);return()=>document.removeEventListener('keydown',key,true);
-  },[ready,snapshot.paused,readerOpen,snapshot.cabin.inside,snapshot.tent.inside,snapshot.cabin.crossing,snapshot.tent.crossing]);
-  useEffect(()=>{setCameraOpen(false);setMessageVisible(false);},[snapshot.selected]);
+  },[ready,resting,snapshot.forestActive,snapshot.paused,readerOpen,snapshot.cabin.inside,snapshot.tent.inside,snapshot.cabin.crossing,snapshot.tent.crossing]);
+  useEffect(()=>{setCameraOpen(false);setMessageVisible(false);},[snapshot.selected,resting]);
   useEffect(()=>{
     if(warehouseOpen){setMapOpen(false);setHelp(false);setCameraOpen(false);}
   },[warehouseOpen]);
@@ -363,7 +370,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     return()=>document.removeEventListener('keydown',close,true);
   },[mapOpen,help,cameraOpen,warehouseOpen,readerOpen,snapshot.paused,targetMenuOpen,snapshot.placement,snapshot.woodcraft.dropping]);
   useEffect(()=>mountGameTimber(host.current!.parentElement!),[]);
-  useWindowFocus(snapshot.paused||readerOpen?null:warehouseOpen?'.warehouse-dock':mapOpen?'.route-sheet':help?'.help-sheet':targetMenuOpen?'.target-card':null,warehouseOpen?'warehouse':mapOpen?'route':help?'help':snapshot.selected,!ready||snapshot.paused||readerOpen);
+  useWindowFocus(snapshot.paused||readerOpen?null:trailDialog?'.trail-rest-choice':warehouseOpen?'.warehouse-dock':mapOpen?'.route-sheet':help?'.help-sheet':targetMenuOpen?'.target-card':null,trailDialog?trail.id:warehouseOpen?'warehouse':mapOpen?'route':help?'help':snapshot.selected,!ready||snapshot.paused||readerOpen);
   const [targetPage,setTargetPage]=useState('use'),[helpPage,setHelpPage]=useState('move'),[pausePage,setPausePage]=useState('main');
   useEffect(()=>setTargetPage('use'),[snapshot.selected]);
   useEffect(()=>{if(!snapshot.paused)setPausePage('main');},[snapshot.paused]);
@@ -461,8 +468,8 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     return()=>{window.removeEventListener('blur',stickEnd);document.removeEventListener('visibilitychange',hidden);};
   },[]);
   useEffect(()=>{
-    if(warehouseOpen||readerOpen||mapOpen||help||snapshot.selected&&!fireMenuHiddenForMeal||snapshot.paused||snapshot.cabin.crossing||snapshot.tent.crossing)stickEnd();
-  },[warehouseOpen,readerOpen,mapOpen,help,snapshot.selected,fireMenuHiddenForMeal,snapshot.paused,snapshot.cabin.crossing,snapshot.tent.crossing]);
+    if(resting||warehouseOpen||readerOpen||mapOpen||help||snapshot.selected&&!fireMenuHiddenForMeal||snapshot.paused||snapshot.cabin.crossing||snapshot.tent.crossing)stickEnd();
+  },[resting,warehouseOpen,readerOpen,mapOpen,help,snapshot.selected,fireMenuHiddenForMeal,snapshot.paused,snapshot.cabin.crossing,snapshot.tent.crossing]);
   const {inside:inCabin,atDoor,lampOn}=snapshot.cabin;
   const {inside:inTent,atDoor:atTentDoor,doorOpen:tentDoorOpen}=snapshot.tent;
   const indoors=inCabin||inTent,roomCrossing=snapshot.cabin.crossing||snapshot.tent.crossing;
@@ -479,8 +486,9 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     :snapshot.food.cookingMethod==='pot'?'汤锅还在煮饭，做好这一锅后再更换配件。':'';
   return (
     <>
-    <main inert={!!forestTrip || (!!entry && !ready)} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-reduced-motion={reduced||undefined} data-ui-grid-root="viewport" className={`game-shell${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected&&targetMenuOpen)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
+    <main inert={!!forestTrip || (!!entry && !ready)} style={forestTrip?{visibility:'hidden'}:undefined} data-how-ui="timber" data-reduced-motion={reduced||undefined} data-ui-grid-root="viewport" className={`game-shell${resting?' trail-resting menu-is-open':''}${warehouseOpen?' warehouse-is-open':''}${(warehouseOpen||readerOpen||mapOpen||help||selected&&targetMenuOpen)&&!snapshot.placement&&!snapshot.woodcraft.dropping?' menu-is-open':''}`} onPointerDownCapture={event=>{
       swallowedPointer.current=false;
+      if(resting&&!snapshot.paused)return;
       const target=event.target;
       if(!(target instanceof Element)||snapshot.placement||snapshot.woodcraft.dropping||itemDrag.drag)return;
       if(target instanceof HTMLCanvasElement&&!readerOpen&&!snapshot.paused&&!indoors&&!roomCrossing){
@@ -684,7 +692,21 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
       <WoodDropControls active={snapshot.woodcraft.dropping} onCancel={()=>runtime.current?.cancelWoodDrop()}/>
       <PlacementControls draft={snapshot.placement} onRotate={()=>runtime.current?.rotatePlacement()} onConfirm={()=>runtime.current?.confirmPlacement()} onCancel={()=>runtime.current?.cancelPlacement()}/>
 
+      {trailDialog&&<TimberPanel role="dialog" aria-modal="true" aria-label={trail.name}
+        tabIndex={-1} className="trail-rest-choice" data-phase={trail.phase}>
+        <div className="trail-rest-heading" data-ui-grid="content">
+          <strong>{trail.phase==='preparing'?'正在前往'+EXPEDITION_BY_ID[trail.mapId].name+'…':trail.name}</strong>
+          <TimberButton emphasis="quiet" onClick={()=>runtime.current?.chooseTrailRoute('leave')}>{trail.phase==='preparing'?'取消':'起身'}</TimberButton>
+        </div>
+        {trail.phase==='preparing'?<progress aria-label="林地准备进度"/>:
+        <div className="trail-rest-actions" data-ui-grid="row" aria-busy={trail.phase==='resting'}>
+          <TimberButton disabled={trail.phase!=='ready'||!trail.campReady} onClick={()=>runtime.current?.chooseTrailRoute('camp')}>回营地</TimberButton>
+          <TimberButton disabled={trail.phase!=='ready'} onClick={()=>runtime.current?.chooseTrailRoute('forest')}>去{EXPEDITION_BY_ID[trail.mapId].name}</TimberButton>
+        </div>}
+      </TimberPanel>}
       <div className="hud-notices" data-ui-grid="hud">
+        {trail?.phase==='nearby'&&!snapshot.selected&&!snapshot.placement&&!snapshot.woodcraft.dropping&&!mapOpen&&!help&&!warehouseOpen&&!readerOpen&&
+          <TimberButton className="trail-rest-nearby" disabled={!ready||snapshot.paused} onClick={()=>runtime.current?.requestTrailRest(trail.id)}>歇脚</TimberButton>}
         {neighbourNotice&&<NeighbourNotice view={snapshot.neighbour} disabled={!ready||snapshot.paused}
           onOpen={()=>runtime.current?.select(RIDGE_NEIGHBOUR.id)}/>}
       {['protected','conflict','failed'].includes(snapshot.save.state) && <aside className="save-warning" role="alert">{snapshot.save.message}</aside>}
@@ -817,7 +839,8 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
               const owner=runtime.current;
               setMapOpen(false);
               if(!owner)return;
-              if(item.id===CAMP_FOREST_TRAIL.id){if(await owner.enterForest())showForest(owner);return;}
+              if(item.id===CAMP_FOREST_TRAIL.id){await owner.enterForest();return;}
+              if(item.rest){owner.requestTrailRest(item.rest.id);return;}
               if(item.category==='camp')owner.select(item.id);else owner.navigate(item.id);
             }}/>
         </aside>
@@ -921,7 +944,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         </div>
       )}
       {diagnostic && (
-        <details className="diagnostics">
+        <details className="diagnostics" hidden={mapOpen}>
           <summary>运行检查</summary>
           <button id="toggle-ambient-occlusion" aria-pressed={(snapshot.stats.occlusion as {enabled?:boolean}|undefined)?.enabled??true} onClick={()=>runtime.current?.setAmbientOcclusion(!((snapshot.stats.occlusion as {enabled?:boolean}|undefined)?.enabled??true))}>局部遮蔽 / 林间衰减：{(snapshot.stats.occlusion as {enabled?:boolean}|undefined)?.enabled===false?'关':'开'}</button>
           <SceneInspector key={mountVersion} runtime={()=>runtime.current} active={typeof snapshot.stats.scenePreset==='string'} audits={audit}/>
@@ -1000,9 +1023,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
       {dawnFlash>0 && <div className="sunrise-transition" key={dawnFlash} aria-live="polite"><span>晨光照进森林，新的一天开始了</span></div>}
       {diagnostic && <div className="build-mark">M0 · 山谷初见</div>}
     </main>
-    {forestTrip && <Suspense fallback={<div className="camp-forest-trip"><p className="camp-forest-loading" role="status">正在走进林地…</p></div>}>
-      <CampForestTrip session={forestTrip} onReturn={()=>setForestTrip(null)}/>
-    </Suspense>}
+    {forestTrip && <CampForestTrip session={forestTrip} returnLabel={trail?.phase==='nearby'?'回歇脚处':'回营地'} onReturn={()=>setForestTrip(null)}/>}
     </>
   );
 }

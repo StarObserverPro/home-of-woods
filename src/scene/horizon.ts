@@ -7,6 +7,7 @@ import {createGroundMaterial} from './ground-material.ts';
 import {paintSceneryTrails} from './trail-material.js';
 import {createOuterForest} from './outer-forest.js';
 import type {ForestVisualMode} from './outer-forest.js';
+import type {StandPlan} from './stand-plan.ts';
 import type {ImpostorAtlas} from './impostors/runtime.ts';
 import {createRocks,portalProps} from './landscape-props.js';
 import type {Resources} from './resources.ts';
@@ -14,7 +15,7 @@ import type {CanopySeed} from '../world/occlusion.ts';
 import type {Tree} from '../world/layout.ts';
 
 /** Decorative extension of the scene-owned terrain. No navigation, IDs or save state. */
-export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree[],visual:ForestVisualMode='mass',atlas?:ImpostorAtlas){
+export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree[],visual:ForestVisualMode='mass',atlas?:ImpostorAtlas,baked?:StandPlan){
   const group=new THREE.Group();group.name='continuous-valley-horizon';
   const geometry=r.own(buildApron(ground)),material=createGroundMaterial(r),compile=material.onBeforeCompile;
   const positions=geometry.getAttribute('position'),landforms=new Float32Array(positions.count*4);
@@ -34,7 +35,7 @@ export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree
   paintSceneryTrails(material);
   const apron=new THREE.Mesh(geometry,material);apron.name='continuous-exterior-apron';apron.receiveShadow=true;
   const sample=createTerrainSampler([ground,geometry]),params=new URLSearchParams(globalThis.location?.search);
-  const forest=createOuterForest(r,sample,trees,{mode:visual,atlas,coverageDebug:params.has('inspect')&&params.get('standDebug')==='coverage'});
+  const forest=createOuterForest(r,sample,trees,{mode:visual,atlas,baked,coverageDebug:params.has('inspect')&&params.get('standDebug')==='coverage'});
   const rocks=createRocks(r,sample),portals=portalProps(r,sample);
   group.add(apron,forest,rocks,portals);
   // Creek owns presentation of every segment and shares its reflection/lighting uniforms.
@@ -46,10 +47,10 @@ export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree
       const {meshes,triangles}=measure(group),components={apron:measure(apron),forest:measure(forest),rocks:measure(rocks),portals:measure(portals)};
       const {canopySeeds:_,...forestSummary}=forest.userData;
       if(forestSummary.stands){
-        const lod={changes:0,detailedSubmissions:0,cheapSubmissions:0};
+        const lod={changes:0,detailedSubmissions:0,cheapSubmissions:0,partialSubmissions:0};
         for(const mesh of forest.children){
           const s=mesh.userData.stand?.lod;if(!s)continue;
-          lod.changes+=s.changes;lod.detailedSubmissions+=s.detailedSubmissions;lod.cheapSubmissions+=s.cheapSubmissions;
+          lod.changes+=s.changes;lod.detailedSubmissions+=s.detailedSubmissions;lod.cheapSubmissions+=s.cheapSubmissions;lod.partialSubmissions+=s.partialSubmissions;
         }
         forestSummary.stands={...forestSummary.stands,lod};
       }

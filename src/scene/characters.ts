@@ -112,6 +112,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   let readingSeat:SeatContact|null=null;
   let seatPhase=0,seatWeight=0;
   let seatStep:ActionFooting['seat'];
+  let trailPose:import('./trail-rest-presentation.ts').TrailCupPose|undefined;
   let workStep:ActionFooting['step'];
   let retreatPhase=0,retreatX=0,retreatZ=0;
   const rangerStopSeconds=.18;
@@ -431,7 +432,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     const footing:ActionFooting|undefined=special&&strideSample.groundAt?{
       kind:seated?'seated':climbLift!==null?'climb':tool.visible?'cut':sweeping?'sweep':groundCrouch?'crouch':'ground',
       groundAt:strideSample.groundAt,lift:climbLift??0,step:workStep,
-      seat:seated&&seatStep?{...seatStep,meal:holding}:undefined,
+      seat:seated&&seatStep?{...seatStep,meal:holding,trail:trailPose}:undefined,
       groundReach:campWork?.sample.groundReach??logGroundReach,inspection:inspection!==null,
       trunk:campWork?.work.tree?{x:campWork.work.tree.x,z:campWork.work.tree.z,radius:treeTrunkRadius(campWork.work.tree)}:undefined,
     }:undefined;
@@ -468,7 +469,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     },
     resetLocomotion(){
       lastMoveSample=null;movementTime=locomotionSpeed=0;
-      seatPhase=seatWeight=retreatPhase=0;seatStep=undefined;setPackStowed(false);
+      seatPhase=seatWeight=retreatPhase=0;seatStep=undefined;trailPose=undefined;setPackStowed(false);
       if(rangerStoppedAt!==null){mixer.stopAllAction();actions[mode].reset().play();rangerStoppedAt=null;}
       localPlayer?.resetMotion();
     },
@@ -486,7 +487,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       if(mode==='walk')localWalkTime=time;
       present(ambientTime,reducedMotion,false);
     },
-    seatAmount:()=>seatWeight,
+    seatAmount:()=>seatWeight,seated:()=>seatPhase>0,
+    setTrailPose(pose:typeof trailPose){trailPose=pose;},
     setReading(value:boolean,seat?:SeatContact){reading=value;if(value)readingSeat=seat??diningReadingSpot().seat;},
     setInspection(value:CharacterInspection){inspection=value;reviewSeconds=null;cutKey='';stop=null;},
     setWardrobe(value:Partial<WardrobeLook>){previewLook=resolveWardrobe(value,previewLook);lastLookKey='';},

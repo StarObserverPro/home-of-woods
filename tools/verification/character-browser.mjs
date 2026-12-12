@@ -389,7 +389,8 @@ async function pauseFreeze() {
 async function wardrobeReview() {
   await enterPhase(flow.name + ': full-size sampled wardrobe');
   await elementEvaluate(page.locator('details.diagnostics'), 'set inspector panel visibility', element => { element.style.display = ''; element.open = true; });
-  await button('近景看穿搭').click();
+  // This diagnostic action switches the camera and prepares the wardrobe view.
+  await button('近景看穿搭').click({timeout: operationTimeout});
   await waitState(() => JSON.parse(document.querySelector('#runtime-stats').textContent).current.characters.inspection === 'wardrobe');
   await elementEvaluate(page.locator('details.diagnostics'), 'set inspector panel visibility', element => { element.style.display = 'none'; });
   await resize(flow.viewport);

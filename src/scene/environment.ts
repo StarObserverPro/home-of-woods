@@ -1,15 +1,16 @@
 import {createSkySample,sampleSkyLight} from './lighting/sky-light.ts';
 import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
-import { ENVIRONMENT_STYLE, MOUNTAINS } from "../content/environment.ts";
+import { ENVIRONMENT_STYLE } from "../content/environment.ts";
 import type { Resources } from "./resources.ts";
 import type {WeatherVisualState} from './weather-presentation.ts';
 
-import {buildMountainGeometry,mountainMaterial} from './mountain-geometry.js';
+import {addMountainRange} from './mountain-range.ts';
+import {mountainMaterial} from './mountain-geometry.js';
 export {buildMountainGeometry} from './mountain-geometry.js';
 const smooth=THREE.MathUtils.smoothstep;
 
-export function createEnvironment(resources:Resources,options:{renderer?:THREE.WebGLRenderer;sharedAtmosphere?:boolean}={}){
+export function createEnvironment(resources:Resources,options:{renderer?:THREE.WebGLRenderer;sharedAtmosphere?:boolean;ridges?:THREE.BufferGeometry[]}={}){
   const group=new THREE.Group();group.name='pnw-mountain-and-sky';
   const sunDirection=new THREE.Vector3().fromArray(ENVIRONMENT_STYLE.sunDirection).normalize();
   const sunAltitude=Math.asin(sunDirection.y)*180/Math.PI,cloud=ENVIRONMENT_STYLE.cloudCoverage;
@@ -31,10 +32,7 @@ export function createEnvironment(resources:Resources,options:{renderer?:THREE.W
   const mountains=resources.own(options.sharedAtmosphere
     ? new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96,metalness:0,flatShading:true})
     : mountainMaterial(mountainAir));
-  for(const spec of MOUNTAINS){
-    const geometry=resources.geometry(`valley-mountain-${spec.id}-r2`,()=>buildMountainGeometry(spec));
-    const mesh=new THREE.Mesh(geometry,mountains);mesh.name=spec.id;mesh.renderOrder=-5;group.add(mesh);
-  }
+  addMountainRange(group,resources,mountains,options.ridges);
   const sky=new Sky();sky.name='sky-porch-daylight';sky.scale.setScalar(10000);sky.frustumCulled=false;sky.renderOrder=-100;
   resources.own(sky.geometry);resources.own(sky.material);
   const u=sky.material.uniforms;
@@ -98,7 +96,7 @@ export function createEnvironment(resources:Resources,options:{renderer?:THREE.W
     stats(){
       let triangles=0,meshes=0;const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();
       group.traverse(o=>{if(o instanceof THREE.Mesh){meshes++;geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);triangles+=(o.geometry.index?.count??o.geometry.getAttribute('position').count)/3;}});
-      return{meshes,geometryTriangles:triangles,geometries:geometries.size,materials:materials.size,environmentMap:!!environmentTarget,pmremSize:environmentTarget?128:0,visualTime,weatherCloud,weatherRain,disposed};
+      return{meshes,mountainSource:options.ridges?'prebaked':'generated',geometryTriangles:triangles,geometries:geometries.size,materials:materials.size,environmentMap:!!environmentTarget,pmremSize:environmentTarget?128:0,visualTime,weatherCloud,weatherRain,disposed};
     },
     dispose(){if(disposed)return;disposed=true;group.removeFromParent();group.clear();},
   };

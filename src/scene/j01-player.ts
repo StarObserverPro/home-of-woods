@@ -1,3 +1,4 @@
+import {createTrailGrip} from './j01-trail-cup.ts';
 import * as THREE from 'three';
 import {LOCAL_PLAYER} from '../content/characters.ts';
 import type {WardrobeLook} from '../content/wardrobe-preview.ts';
@@ -246,6 +247,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   const stride=createJ01Stride(actor,root,player,mixer,clips,bones);
   const upperBody=createJ01UpperBody(actor,bones);
   const handPose=createJ01Hands(actor,bones);
+  const trailGrip=createTrailGrip(player,bones,contactBones);
   const actionFeet=createJ01ActionFeet(player,actor,pelvis,bones,actor.userData.j01Gait?.support);
   const p=new THREE.Vector3(),q=new THREE.Quaternion(),inverse=new THREE.Quaternion();
   let nativePose:'idle'|'walk'|'run'|null=null,shirt='shirt-indigo',wearingTop=false,wearingLegs=false,wearingHat=false;
@@ -349,6 +351,10 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
         alignSeatSkin(THREE.MathUtils.smoothstep(seatAmount,.75,1));
         actionFeet?.place(footing,source);
       }
+    }
+    if(seated&&footing?.seat?.trail){
+      trailGrip(footing.seat.trail,seatAmount);
+      return;
     }
     if(footing&&footing.groundReach===undefined&&(footing.kind==='crouch'||footing.kind==='ground'||footing.kind==='sweep'||footing.kind==='cut')){
       const spine=bones.get('spine_01')!;
@@ -474,7 +480,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     }
     // runWeight remembers the last walk/run ratio even after settling. Match
     // the mixer's actual running contribution so stopped hands relax too.
-    handPose?.apply(availableHands,locomotion?locomotion.weight*locomotion.runWeight:0);
+    handPose?.apply(availableHands,locomotion?locomotion.weight*locomotion.runWeight:0,footing?.seat?.trail);
     if(transition){
       const weight=THREE.MathUtils.smoothstep(time-transition.start,0,transition.seconds);
       if(reducedMotion||weight===1||time<transition.start)transition=null;
