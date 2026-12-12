@@ -333,8 +333,9 @@ async function installFixture(viewport, {missingAtlas = false, captureGround = t
   assert.equal(orbit(initial).groundReady, true);
   assert.equal(orbit(initial).current.elevation,0);
   assert.equal(orbit(initial).current.distance,14);
-  assert.equal(initial.optics.active, false);
-  assert.equal(initial.optics.targets, 0, 'Ground startup does not allocate the aerial HDR buffers');
+  assert.equal(initial.optics.active, true);
+  assert.ok(initial.optics.lensWeights.close>.95&&initial.optics.chromaticSeparationPx>0);
+  assert.equal(initial.optics.targets, 2, 'Close and panorama share one color/depth and one reduced target');
   flow.initial = {worldSha256:digest(JSON.stringify(initial.worldState)), camera:pose(initial), optics:initial.optics,
     atmosphere:initial.atmosphere, horizon:initial.horizon};
   if (captureGround) await modeGroup(flow.name + '-ground', false);
@@ -500,9 +501,10 @@ async function resizeAndReturn() {
   assert.equal(orbit(ground).mode, 'follow');
   assert.equal(orbit(ground).current.elevation,0);
   assert.equal(orbit(ground).current.distance,14);
-  assert.equal(ground.optics.active, false);
+  assert.equal(ground.optics.active, true);
+  assert.ok(ground.optics.lensWeights.close>.95&&ground.optics.astigmatismRadiusPx<.01);
   assert.equal(ground.optics.amount, 0);
-  assert.equal(ground.optics.extraFullscreenPasses, 0);
+  assert.equal(ground.optics.extraFullscreenPasses, 2);
   flow.returned = {camera:pose(ground), optics:ground.optics, worldSha256:digest(pausedWorld)};
   await page.evaluate(() => { window.__HOW_RAINIER_REVIEW__.stage = 'returned'; });
   await modeGroup(flow.name + '-returned', false);

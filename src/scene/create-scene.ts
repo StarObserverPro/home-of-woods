@@ -643,6 +643,7 @@ async function buildScene(
     const w = host.clientWidth,
       h = host.clientHeight;
     if (!w || !h || destroyed) return;
+    optics.resetMotion();
     renderer.setSize(w, h);
     const aspect = w / h;
     mobile = aspect < 0.8;
@@ -676,11 +677,17 @@ async function buildScene(
   function drawOutdoorFrame(pose: OrbitPose = overlook.plan().current) {
     renderer.info.reset();renderer.info.autoReset=false;
     frameAudit?.beginDraw();
+    const useActorLens=cameraOwner==='navigation'||cameraOwner==='action';
+    // Camera mode uses actual actor distance. Focus uses camera-space depth.
+    const focusPoint=cameraOwner==='action'?target:headWorld;
+    const m=camera.matrixWorldInverse.elements;
+    const focusDepth=Math.max(.5,-(m[2]*focusPoint.x+m[6]*focusPoint.y+m[10]*focusPoint.z+m[14]));
     forestPasses.beginDraw();
     try{
       optics.render(scene,camera,{amount:cameraOwner==='navigation'?overlookAmount(pose):0,
-        focusDistance:cameraOwner==='navigation'&&navigationFocus?navigationFocus:camera.position.distanceTo(target),
-        compact:host.clientWidth<600||host.clientHeight<500});
+        focusDistance:cameraOwner==='navigation'&&navigationFocus?navigationFocus:camera.position.distanceTo(target),compact:host.clientWidth<600||host.clientHeight<500,
+        actorDistance:useActorLens?camera.position.distanceTo(headWorld):undefined,nearFocusDistance:focusDepth,
+        motion:useActorLens&&!reducedMotion,historyKey:cameraOwner});
     }finally{forestPasses.endDraw();}
     weather.renderLens(renderer);
     frameAudit?.endDraw();
@@ -1198,6 +1205,7 @@ async function buildScene(
       const cameraKey=cameraOwner==='action'?`action:${cameraAction}`:cameraOwner==='housing'?`housing:${state.selected??(focusDoor?'cabin':'tent')}`:cameraOwner;
       const cut=!!scenePreset||inspecting||previousOwner==='scene'||previousOwner==='character'||previousOwner==='cabin'||previousOwner==='tent';
       const cameraChanged=cameraHandoff.begin(cameraKey,camera,target,cut);
+      if(cameraChanged&&cut)optics.resetMotion();
       // The handoff starts at an already collision-resolved eye. Do not apply
       // the previous owner's contraction fraction to that eye a second time.
       if(cameraChanged)cameraClearance.reset();
