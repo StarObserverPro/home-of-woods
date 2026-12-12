@@ -1,3 +1,5 @@
+import {createKitchenApproach} from '../domain/kitchen-approach.ts';
+import type {HearthRecipeId} from '../content/hearth-recipes.ts';
 import { CAMP_FOREST_TRAIL } from '../content/forest-expedition.ts';
 import {GROUND_DEBUG_MODES} from '../content/ground-surfaces.ts';
 import type {GroundDebugMode} from '../content/ground-surfaces.ts';
@@ -44,7 +46,7 @@ import type {WorkshopSnapshot} from '../domain/workshop.ts';
 import {CLOCK_SPEEDS} from '../domain/local-clock.ts';
 import {advanceToEveningStop,sleepUntilSunrise,dayCycleSnapshot,readingReason,campExitPoint} from '../domain/day-cycle.ts';
 import {
-  advanceFood,foodSnapshot,startDryMushrooms,startMushroomSoup,startGrainPorridge,startOatFlatbread,startGrilledMushrooms,
+  startHearthRecipe,advanceFood,foodSnapshot,startDryMushrooms,startMushroomSoup,startGrainPorridge,startOatFlatbread,startGrilledMushrooms,
   consumeMeal,waitForCooking,stopWaitingForCooking,
 } from '../domain/food.ts';
 import {FOOD_SOUP_ITEM_ID,FOOD_PORRIDGE_ITEM_ID,FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from '../content/food.ts';
@@ -193,6 +195,7 @@ export async function createRuntime(
   let navigationPreview:(NavigationCue&{reason:string})|null=null;
   let navigationNotice:NavigationCue|null=null, navigationNoticeRemaining=0;
   let clickDestination:Point|null=null;
+  const kitchen=createKitchenApproach();
   const routeProgress=createRouteProgressTracker();
   let trackedRoute=state.route;
   let captureHoldToken:number|null=null;
@@ -610,6 +613,8 @@ export async function createRuntime(
       }
       if(!indoors())neighbour.tick(MOVEMENT.fixedStep);
       const workshopMessage=advanceWorkshop(state);if(workshopMessage)message=workshopMessage;
+      const prepared=kitchen.advance(state,manual||indoors()||!!placement||view.isMealPlaying(),MOVEMENT.fixedStep);
+      if(prepared)message=prepared;
       const foodMessage=advanceFood(state);if(foodMessage)message=foodMessage;
       const ritualMessage=advanceRitual(state);if(ritualMessage)message=ritualMessage;
       const forestryMessage=advanceForestry(state,treeById);if(forestryMessage)message=forestryMessage;
@@ -880,6 +885,11 @@ export async function createRuntime(
     if(access.code==='ready')return true;
     message=access.code==='approach'?approachInteraction(state,CAMP_PROPS.fire.id,activeColliders(),'sit'):access.reason;
     publishSnapshot();return false;
+  };
+  const prepareFood=(start:()=>string,dryer=false)=>{
+    if(blocked()||placement||view.isMealPlaying())return;
+    message=kitchen.begin(state,activeColliders(),start,dryer);
+    view.render(state,0);publishSnapshot();
   };
   const performMeal=(itemId:string,bowlId?:string)=>{
     if(blocked()||placement||view.isMealPlaying()||!prepareDiningSeat())return;
@@ -1164,11 +1174,13 @@ export async function createRuntime(
     trade(id:string){if(blocked()||placement)return;message=tradeBlueprint(state,id);publishSnapshot();},
     tradeSupply(id:string){if(blocked()||placement)return;message=tradeSupply(state,id);publishSnapshot();},
     merchantCheckout(order:MerchantOrder){if(blocked()||placement)return false;const result=exchangeMerchant(state,order);message=result.message;publishSnapshot();return result.ok;},
-    dryMushrooms(){if(blocked()||placement)return;message=startDryMushrooms(state);view.render(state,0);publishSnapshot();},
-    cookSoup(grain:FoodGrain){if(blocked()||placement)return;message=startMushroomSoup(state,grain);view.render(state,0);publishSnapshot();},
-    cookPorridge(grain:FoodGrain){if(blocked()||placement)return;message=startGrainPorridge(state,grain);view.render(state,0);publishSnapshot();},
-    grillFlatbread(){if(blocked()||placement)return;message=startOatFlatbread(state);view.render(state,0);publishSnapshot();},
-    grillMushrooms(){if(blocked()||placement)return;message=startGrilledMushrooms(state);view.render(state,0);publishSnapshot();},
+    cookHearth(id:HearthRecipeId){prepareFood(()=>startHearthRecipe(state,id));},
+    eatHearth(id:HearthRecipeId,bowlId?:string){performMeal(id,bowlId);},
+    dryMushrooms(){prepareFood(()=>startDryMushrooms(state),true);},
+    cookSoup(grain:FoodGrain){prepareFood(()=>startMushroomSoup(state,grain));},
+    cookPorridge(grain:FoodGrain){prepareFood(()=>startGrainPorridge(state,grain));},
+    grillFlatbread(){prepareFood(()=>startOatFlatbread(state));},
+    grillMushrooms(){prepareFood(()=>startGrilledMushrooms(state));},
     waitForMealCooking(){
       if(blocked()||placement||state.selected!==CAMP_PROPS.fire.id||
         !interactionAccess(state,CAMP_PROPS.fire.id)?.near)return;

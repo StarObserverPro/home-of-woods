@@ -1,3 +1,4 @@
+import {hearthRecipe} from '../content/hearth-recipes.ts';
 import {VISUAL_DAY_SECONDS,CAMP_PROPS} from '../content/scene-props.ts';
 import {TENT,CAMP_EXIT,START} from '../content/world.ts';
 import type {Point} from '../content/world.ts';
@@ -64,6 +65,8 @@ export function sleepReason(host:GameState):string {
     return '先完成或取消当前劳动与交互。';
   if(host.food.cooking){
     const paused=host.clock.speed===0&&cookingWaitDeadline(host)===null;
+    const recipe=hearthRecipe(host.food.cooking.series);
+    if(recipe)return recipe.name+(paused?'还没做好。回火塘旁选择「等这份做好」，再回来休息。':'还没做好，稍后再休息。');
     if(host.food.cooking.series===FOOD_GRILLED_MUSHROOMS_ITEM_ID)return paused
       ?'烤鲜菌还没做好。可以回火塘旁选择「等这份烤好」，再回来休息。'
       :'鲜菌还在烤，做好后再休息。';

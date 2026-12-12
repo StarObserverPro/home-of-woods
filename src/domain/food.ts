@@ -1,3 +1,6 @@
+import {kitchenSide} from './kitchen-approach.ts';
+import {HEARTH_RECIPES,hearthRecipe,hearthEquipment} from '../content/hearth-recipes.ts';
+import type {HearthRecipe,HearthRecipeId} from '../content/hearth-recipes.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {MUSHROOM_DRYING} from '../content/processing.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
@@ -11,8 +14,9 @@ import {isAvailableMaterial} from './transport-location.ts';
 import type {GameState} from './state.ts';
 import {diningBowlReason,bowlMealCandidate} from './meal-vessels.ts';
 
-export type FoodJob = { startedAt:number; durationSeconds:number };
+export type FoodJob = { side?:1|-1; startedAt:number; durationSeconds:number };
 type CookingIngredients =
+  | {series:HearthRecipeId;grain:null;fungus:null}
   | {series?:'mushroom-grain-soup';grain:FoodGrain;fungus:'mushroom'|'dried-mushroom'}
   | {series:'grain-porridge';grain:FoodGrain;fungus:null}
   | {series:typeof FOOD_FLATBREAD_ITEM_ID;grain:typeof OAT_FLATBREAD_RECIPE.itemId;fungus:null}
@@ -26,7 +30,7 @@ export type FoodState = {
   mealsEaten:number; sacksBought:number; drying:FoodJob|null; cooking:CookingJob|null;
 };
 export type MealCommitted={
-  id:string;mealSequence:number;at:number;day:number;itemId:string;kind:'soup'|'bread'|'flatbread'|'grilled-mushrooms';bowlId:string|null;
+  id:string;grain?:FoodGrain;mealSequence:number;at:number;day:number;itemId:string;kind:'soup'|'bread'|'flatbread'|'grilled-mushrooms';bowlId:string|null;
   curtain:null|{ownerId:string;potId:'camp-fire:pot';hookId:'camp-fire:hook';spoonTableId:string|null;durationSeconds:1.4};
 };
 export type MealConsumption={ok:boolean;message:string;committed?:MealCommitted};
@@ -44,10 +48,12 @@ export function validateFoodState(raw:unknown,time:number):FoodState {
     if(value===null)return;
     if(!isRecord(value)||typeof value.startedAt!=='number'||!Number.isFinite(value.startedAt)||value.startedAt<0||value.startedAt>time||
        typeof value.durationSeconds!=='number'||!Number.isFinite(value.durationSeconds)||value.durationSeconds<=0)throw new Error('Invalid food job');
+    if(value.side!==undefined&&value.side!==1&&value.side!==-1)throw new Error('Invalid working side');
     if(Object.hasOwn(value,'finishWhileStopped')&&(!cooking||value.finishWhileStopped!==true))throw new Error('Invalid cooking wait');
     if(cooking){
       const series=value.series??'mushroom-grain-soup';
-      const valid=series===FOOD_GRILLED_MUSHROOMS_ITEM_ID?value.grain===null&&value.fungus===GRILLED_MUSHROOMS_RECIPE.itemId:
+      const valid=hearthRecipe(series)?value.grain===null&&value.fungus===null:
+        series===FOOD_GRILLED_MUSHROOMS_ITEM_ID?value.grain===null&&value.fungus===GRILLED_MUSHROOMS_RECIPE.itemId:
         series===FOOD_FLATBREAD_ITEM_ID?value.grain===OAT_FLATBREAD_RECIPE.itemId&&value.fungus===null:
           FOOD_GRAINS.includes(value.grain as FoodGrain)&&POT_MEAL_SERIES.includes(series as PotMealSeries)&&
             (series==='grain-porridge'?value.fungus===null:['mushroom','dried-mushroom'].includes(value.fungus as string));
@@ -129,7 +135,7 @@ export function startDryMushrooms(host:GameState):string{
   const reason=dryingReason(host);if(reason)return reason;
   const debit=take(host.inventory,MUSHROOM_DRYING.inputs[0].itemId,MUSHROOM_DRYING.inputs[0].quantity)!;
   const inventory=inventoryTransaction(host.inventory,debit);
-  host.inventory=inventory;host.food={...host.food,drying:{startedAt:host.time,durationSeconds:MUSHROOM_DRYING.durationSeconds}};
+  host.inventory=inventory;host.food={...host.food,drying:{side:kitchenSide(host.player,true),startedAt:host.time,durationSeconds:MUSHROOM_DRYING.durationSeconds}};
   return '已把两份鲜蘑菇挂上晾晒架。';
 }
 function hearthCookingReason(host:GameState):string{
@@ -137,6 +143,8 @@ function hearthCookingReason(host:GameState):string{
   if(busy(host))return '先完成当前动作。';
   const job=host.food.cooking;
   if(!job)return '';
+  const recipe=hearthRecipe(job.series);
+  if(recipe)return recipe.name+'还没做好。';
   if(job.series===FOOD_GRILLED_MUSHROOMS_ITEM_ID)return '烤网上还有一份鲜菌。';
   if(job.series===FOOD_FLATBREAD_ITEM_ID)return '烤网正在烤上一张饼。';
   return '汤锅正在煮上一份食物。';
@@ -160,11 +168,34 @@ function grillCookingReason(host:GameState,recipe:typeof OAT_FLATBREAD_RECIPE|ty
     `需要 ${quantity} 份普通鲜蘑菇。可以去营地附近或斑荫横岭的菌圈采集。`;
 }
 /** Pot and grill jobs commit their ingredients into the same cooking slot. */
-function commitCooking(host:GameState,ingredients:CookingIngredients,deltas:InventoryDelta[]):void{
+function commitCooking(host:GameState,ingredients:CookingIngredients,deltas:InventoryDelta[],seconds:number=FOOD_RULES.cookSeconds):void{
   const inventory=inventoryTransaction(host.inventory,deltas);
-  const cooking:CookingJob={...ingredients,startedAt:host.time,durationSeconds:FOOD_RULES.cookSeconds,
+  const cooking:CookingJob={...ingredients,side:kitchenSide(host.player,false),startedAt:host.time,durationSeconds:seconds,
     ...(host.clock.speed===0?{finishWhileStopped:true as const}:{})};
   Object.assign(host,{inventory,food:{...host.food,cooking}});
+}
+function batchPlan(host:GameState,recipe:HearthRecipe):{reason:string;debits:InventoryDelta[]}{
+  const reason=hearthCookingReason(host);
+  const debits:InventoryDelta[]=[];
+  if(reason)return {reason,debits};
+  const fitting=recipe.method==='pot'?'camp-fire:pot':'camp-fire:smoker';
+  const top=recipe.method==='pot'?'camp-fire:hook':fitting;
+  if(host.workshop.mounted[FIRE_TOP_SLOT]!==top||!(host.workshop.upgrades[fitting]?.level>=1)||!(host.workshop.upgrades[top]?.level>=1))
+    return {reason:'先装好'+hearthEquipment(recipe.method)+'。',debits};
+  for(const [itemId,label,quantity] of recipe.inputs){
+    const lines=take(host.inventory,itemId,quantity);
+    if(!lines)return {reason:'需要 '+quantity+' 份'+label+'。',debits:[]};
+    debits.push(...lines);
+  }
+  return {debits,reason:''};
+}
+export function startHearthRecipe(host:GameState,id:HearthRecipeId):string{
+  const recipe=hearthRecipe(id);
+  if(!recipe)return '没有这道食物。';
+  const {reason,debits}=batchPlan(host,recipe);
+  if(reason)return reason;
+  commitCooking(host,{series:recipe.id,grain:null,fungus:null},debits,recipe.seconds);
+  return recipe.name+'已放进'+hearthEquipment(recipe.method)+'。';
 }
 function startPotMeal(host:GameState,series:PotMealSeries,grain:FoodGrain):string{
   const reason=potCookingReason(host,series,grain);if(reason)return reason;
@@ -190,13 +221,18 @@ export function startGrilledMushrooms(host:GameState):string{
 export function isGrillMeal(series:CookingJob['series']):series is typeof FOOD_FLATBREAD_ITEM_ID|typeof FOOD_GRILLED_MUSHROOMS_ITEM_ID{
   return series===FOOD_FLATBREAD_ITEM_ID||series===FOOD_GRILLED_MUSHROOMS_ITEM_ID;
 }
+export function cookingMethod(series:CookingJob['series']){
+  return hearthRecipe(series)?.method??(isGrillMeal(series)?'grill' as const:'pot' as const);
+}
 function cookingName(job:CookingJob):string{
+  if(job.grain===null&&job.fungus===null)return hearthRecipe(job.series)!.name;
   if(job.series===FOOD_GRILLED_MUSHROOMS_ITEM_ID)return GRILLED_MUSHROOMS_NAME;
   if(job.series===FOOD_FLATBREAD_ITEM_ID)return OAT_FLATBREAD_NAME;
   return potMealName(job.series??'mushroom-grain-soup',job.grain);
 }
 function cookingOutput(job:CookingJob):InventoryDelta{
   const serving={qualityId:'ordinary',delta:1};
+  if(job.grain===null&&job.fungus===null)return {...serving,itemId:job.series};
   if(job.series===FOOD_FLATBREAD_ITEM_ID)return {...serving,itemId:FOOD_FLATBREAD_ITEM_ID};
   if(job.series===FOOD_GRILLED_MUSHROOMS_ITEM_ID)return {...serving,itemId:FOOD_GRILLED_MUSHROOMS_ITEM_ID};
   if(job.series==='grain-porridge')return {...serving,itemId:FOOD_PORRIDGE_ITEM_ID,food:{series:job.series,grain:job.grain}};
@@ -213,10 +249,13 @@ export function advanceFood(host:GameState):string|null{
   const inventory=inventoryTransaction(host.inventory,deltas);
   host.inventory=inventory;host.food={...host.food,drying:dryDone?null:drying,cooking:cookDone?null:cooking};
   if(!cookDone||!cooking)return '蘑菇晒成干货，已经收入仓库。';
-  const name=cookingName(cooking),finished=isGrillMeal(cooking.series)?'出炉了':'煮好了';
+  const name=cookingName(cooking),finished=hearthRecipe(cooking.series)?'做好了':isGrillMeal(cooking.series)?'出炉了':'煮好了';
   return dryDone?`干蘑菇收好了，${name}也${finished}。`:`${name}${finished}，可以在火塘旁享用。`;
 }
 const MEALS=new Map<string,{kind:MealCommitted['kind'];message:string}>([
+  ...HEARTH_RECIPES.map(({id,form,name}):[string,{kind:MealCommitted['kind'];message:string}]=>[
+    id,{kind:form==='drink'?'soup':form,message:form==='drink'?'喝完了热果饮，还可以再吃一顿正餐。':
+      '吃完了'+name+'，下次日出可以做重活。'}]),
   [FOOD_SOUP_ITEM_ID,{kind:'soup',message:'喝完了热汤，下次日出后可以从容地做重体力活。'}],
   [FOOD_PORRIDGE_ITEM_ID,{kind:'soup',message:'吃完了一碗热粥，下次日出后可以从容地做重体力活。'}],
   ['food-black-bread',{kind:'bread',message:'吃了一份扎实的黑面包，下次日出后可以正常干重体力活。'}],
@@ -232,14 +271,16 @@ export function consumeMeal(host:GameState,itemId:string,bowlId?:string):MealCon
   if(bowlId!==undefined){const reason=diningBowlReason(host,bowlId,itemId);if(reason)return fail(reason);}
   const item:InventoryStack|undefined=available(host.inventory,itemId)[0];
   if(!item)return fail(itemId==='food-black-bread'?'没有可以吃的黑面包。':'还没有做好的正餐。');
-  const mealSequence=host.food.mealsEaten+1;
+  const drink=hearthRecipe(itemId)?.form==='drink';
+  const mealSequence=host.food.mealsEaten+(drink?0:1);
   if(!Number.isSafeInteger(mealSequence))return fail('用餐计数已用尽。');
   let inventory=inventoryTransaction(host.inventory,[{...stackIdentity(item),delta:-1}]);
   let curtain:MealCommitted['curtain']=null;
   if(bowlId!==undefined){const candidate=bowlMealCandidate(host,inventory,bowlId,mealSequence);inventory=candidate.inventory;curtain=candidate.curtain;}
-  const food=recordMeal(host.food,host.time);
+  const food=drink?host.food:recordMeal(host.food,host.time);
   Object.assign(host,{inventory,food});
-  const committed:MealCommitted={id:`meal-${host.seed}-${mealSequence}`,mealSequence,at:host.time,day:lifeDayAt(host.time),
+  const grain=(item.food as {grain?:FoodGrain}|undefined)?.grain;
+  const committed:MealCommitted={...(grain&&FOOD_GRAINS.includes(grain)?{grain}:{}),id:drink?`drink-${host.seed}-${inventory.revision}`:`meal-${host.seed}-${mealSequence}`,mealSequence,at:host.time,day:lifeDayAt(host.time),
     itemId,kind:meal.kind,bowlId:bowlId??null,curtain};
   return {ok:true,message:meal.message,committed};
 }
@@ -255,13 +296,14 @@ export function foodSnapshot(host:GameState){
   const grilledMushroomsReason=grillCookingReason(host,GRILLED_MUSHROOMS_RECIPE);
   const progress=(j:FoodJob|null)=>j?Math.min(1,Math.max(0,(host.time-j.startedAt)/j.durationSeconds)):null;
   return {today,heavyWork:heavyLaborAllowed(host.food,host.time),nextDayReady:host.food.lastMealDay===today,
-    counts:Object.fromEntries(['trail-rations','mushroom','dried-mushroom','food-beans','food-oats','food-rice','food-black-bread','food-salt','food-spice',FOOD_SOUP_ITEM_ID,FOOD_PORRIDGE_ITEM_ID,FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID].map(id=>[id,count(id)])) as Record<string,number>,
+    hearthOptions:HEARTH_RECIPES.map(recipe=>({recipe,reason:batchPlan(host,recipe).reason})),
+    counts:Object.fromEntries([...HEARTH_RECIPES.flatMap(recipe=>[recipe.id,...recipe.inputs.map(i=>i[0])]),'trail-rations','mushroom','dried-mushroom','food-beans','food-oats','food-rice','food-black-bread','food-salt','food-spice',FOOD_SOUP_ITEM_ID,FOOD_PORRIDGE_ITEM_ID,FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID].map(id=>[id,count(id)])) as Record<string,number>,
     cookingOptions:POT_MEAL_SERIES.flatMap(series=>FOOD_GRAINS.map(grain=>{const reason=potCookingReason(host,series,grain);return {series,grain,name:potMealName(series,grain),canStart:!reason,reason};})),
     grillOption:{name:OAT_FLATBREAD_NAME,canStart:!flatbreadReason,reason:flatbreadReason},
     grilledMushroomsOption:{name:GRILLED_MUSHROOMS_NAME,canStart:!grilledMushroomsReason,reason:grilledMushroomsReason},
     cookingName:cooking?cookingName(cooking):null,
     cookingSeries:cooking?(cooking.series??'mushroom-grain-soup'):null,
-    cookingMethod:cooking?(isGrillMeal(cooking.series)?'grill' as const:'pot' as const):null,
+    cookingMethod:cooking?cookingMethod(cooking.series):null,
     waitingForCooking:cookingWaitDeadline(host)!==null,
     dryingReason:dryingReason(host),dryingProgress:progress(host.food.drying),cookingProgress:progress(cooking),sacksBought:host.food.sacksBought,mealsEaten:host.food.mealsEaten};
 }

@@ -1,6 +1,8 @@
+import {hearthRecipe} from '../content/hearth-recipes.ts';
+import type {HearthRecipeId} from '../content/hearth-recipes.ts';
 import {ItemBrowser,ItemHeading,MaterialCounts,MenuAction} from './ItemBrowser.tsx';
 import type {MaterialCount,MenuItem} from './ItemBrowser.tsx';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {
   FOOD_FLATBREAD_ITEM_ID,FOOD_GRAIN_NAMES,FOOD_PORRIDGE_ITEM_ID,OAT_FLATBREAD_NAME,OAT_FLATBREAD_RECIPE,
@@ -26,14 +28,17 @@ const fireFoodTabs=[
   {id:'cook',name:'烹煮',icon:'soup-pot'},
   {id:'grill',name:'烤食',icon:'grill'},
 ] as const;
-export function FoodControls({selected,view,workshop,access,disabled,mealPlaying=false,vessels,onApproach,onDry,onCook,onCookPorridge,onGrill,onGrillMushrooms,onWaitForCooking,onEat,onEatPorridge,onBread,onEatFlatbread,onEatGrilledMushrooms,onUnpack,onRead}:{
+export function FoodControls({selected,view,workshop,access,disabled,mealPlaying=false,vessels,onApproach,onDry,onPrepare,onServe,onCook,onCookPorridge,onGrill,onGrillMushrooms,onWaitForCooking,onEat,onEatPorridge,onBread,onEatFlatbread,onEatGrilledMushrooms,onUnpack,onRead}:{
   selected:string|null;view:FoodView;workshop:WorkshopSnapshot;access:InteractionAccess|null;disabled:boolean;
   mealPlaying?:boolean;
   vessels?:MealVesselsSnapshot;
+  onPrepare:(id:HearthRecipeId)=>void;onServe:(id:HearthRecipeId,bowl?:string)=>void;
   onApproach:()=>void;onDry:()=>void;onCook:(grain:FoodGrain)=>void;onEat:(bowlId?:string)=>void;onBread:()=>void;onUnpack:()=>void;onRead:()=>void;
   onCookPorridge:(grain:FoodGrain)=>void;onEatPorridge:(bowlId?:string)=>void;onWaitForCooking:()=>void;
   onGrill:()=>void;onEatFlatbread:()=>void;onGrillMushrooms:()=>void;onEatGrilledMushrooms:()=>void;
 }){
+  const [browseWhileCooking,setBrowseWhileCooking]=useState(false);
+  useEffect(()=>setBrowseWhileCooking(false),[view.cookingSeries]);
   const [chosenBowl,setChosenBowl]=useState('');
   const availableBowls=vessels?.bowls.filter(bowl=>bowl.available)??[];
   const bowlId=availableBowls.some(bowl=>bowl.instanceId===chosenBowl)?chosenBowl:undefined;
@@ -45,11 +50,12 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
   const rackBuilt=(workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0;
   const locked=disabled||mealPlaying;
   const cookingPaused=workshop.speed===0&&!view.waitingForCooking;
-  const grilling=view.cookingMethod==='grill';
+  const dish=hearthRecipe(view.cookingSeries);
+  const grilling=view.cookingMethod==='grill'||view.cookingMethod==='smoker';
   const grillingMushrooms=view.cookingSeries===FOOD_GRILLED_MUSHROOMS_ITEM_ID;
   const cookingSubject=grillingMushrooms?'鲜菌':view.cookingName;
-  const cookingVerb=grilling?'烤':'煮';
-  const waitLabel=grillingMushrooms?'等这份烤好':grilling?'等烤饼做好':'等这锅煮好';
+  const cookingVerb=dish?.verb??(grilling?'烤':'煮');
+  const waitLabel=dish?'等这份做好':grillingMushrooms?'等这份烤好':grilling?'等烤饼做好':'等这锅煮好';
   const mealStatus=mealPlaying?'正在用餐':view.nextDayReady?'下次日出可做重活':'正餐为下次日出补充体力';
   const meals:FoodMenuItem[]=[
     {id:'soup',name:'菌菇汤',icon:'forest-soup',quantity:c['forest-soup']??0,category:'eat',
@@ -65,6 +71,11 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
       quantity:c[FOOD_FLATBREAD_ITEM_ID]??0,category:'eat',action:'坐下吃',run:onEatFlatbread,blocked:!(c[FOOD_FLATBREAD_ITEM_ID]>0)},
     {id:FOOD_GRILLED_MUSHROOMS_ITEM_ID,name:GRILLED_MUSHROOMS_NAME,icon:itemIcon(FOOD_GRILLED_MUSHROOMS_ITEM_ID),
       quantity:c[FOOD_GRILLED_MUSHROOMS_ITEM_ID]??0,category:'eat',action:'坐下吃',run:onEatGrilledMushrooms,blocked:!(c[FOOD_GRILLED_MUSHROOMS_ITEM_ID]>0)},
+    ...view.hearthOptions.map(({recipe}):FoodMenuItem=>({
+      id:'serve-'+recipe.id,name:recipe.name,icon:itemIcon(recipe.id),quantity:c[recipe.id]??0,category:'eat',
+      action:recipe.form==='drink'?'坐下喝':'坐下吃',blocked:!c[recipe.id],bowlChoice:recipe.form==='soup',
+      run:()=>onServe(recipe.id,recipe.form==='soup'?bowlId:undefined),
+    })),
     ...view.cookingOptions.map((option):FoodMenuItem=>{
       const porridge=option.series==='grain-porridge';
       const ingredients=[{name:FOOD_GRAIN_NAMES[option.grain],available:c[option.grain]??0,quantity:1}];
@@ -79,6 +90,12 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
     {id:'grill-mushrooms',name:view.grilledMushroomsOption.name,icon:itemIcon(FOOD_GRILLED_MUSHROOMS_ITEM_ID),category:'grill',action:'烤一份',run:onGrillMushrooms,
       blocked:!view.grilledMushroomsOption.canStart,reason:view.grilledMushroomsOption.reason,stoppedHint:'鲜菌烤好后，沙漏会停下。',
       ingredients:[{name:'普通鲜蘑菇',icon:'mushroom',available:c[GRILLED_MUSHROOMS_RECIPE.itemId]??0,quantity:GRILLED_MUSHROOMS_RECIPE.quantity}]},
+    ...view.hearthOptions.map(({recipe,reason}):FoodMenuItem=>({
+      id:'cook-'+recipe.id,name:recipe.name,icon:itemIcon(recipe.id),category:recipe.method==='smoker'?'grill':'cook',
+      action:recipe.verb+(recipe.form==='drink'?'一杯':'一份'),blocked:!!reason,reason,
+      run:()=>onPrepare(recipe.id),stoppedHint:'做好后沙漏会停下。',
+      ingredients:recipe.inputs.map(([id,name,quantity])=>({name,quantity,available:c[id]??0,icon:itemIcon(id)??undefined})),
+    })),
   ];
   return <section aria-label="营地食物">
     {fire&&<>
@@ -88,10 +105,12 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
             `${cookingSubject}正在${cookingVerb}${view.waitingForCooking?`，${cookingVerb}好后沙漏会停下。`:'。'}`}</p>
           <progress aria-label={grilling?'烤制进度':'烹煮进度'} value={view.cookingProgress} max={1}/>
         </div>
+        {!cookingPaused&&<MenuAction secondary onClick={()=>setBrowseWhileCooking(open=>!open)}>{browseWhileCooking?'看火候':'看菜单'}</MenuAction>}
         {cookingPaused&&<MenuAction secondary disabled={locked} onClick={onWaitForCooking}>{waitLabel}</MenuAction>}
       </div>}
+      <div hidden={!!cookingSubject&&!cookingPaused&&!browseWhileCooking}>
       <ItemBrowser label="火塘" items={meals} categories={fireFoodTabs} renderDetail={item=><>
-        <ItemHeading name={item.name} icon={item.icon} subtitle={item.action==='坐下吃'?mealStatus:undefined}/>
+        <ItemHeading name={item.name} icon={item.icon} subtitle={item.action==='坐下吃'?mealStatus:item.action==='坐下喝'?'热饮不计作正餐':undefined}/>
         {item.ingredients&&<>
           <MaterialCounts items={item.ingredients}/>
           {item.reason?<p className="wood-reason">{item.reason}</p>:
@@ -100,6 +119,7 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
         {item.bowlChoice&&availableBowls.length>0&&<select aria-label="盛饭的碗" value={bowlId??''} onChange={e=>setChosenBowl(e.target.value)}><option value="">借用碗</option>{availableBowls.map(bowl=><option key={bowl.instanceId} value={bowl.instanceId}>{bowl.name}</option>)}</select>}
         <MenuAction disabled={locked||item.blocked} onClick={item.run}>{item.action}</MenuAction>
       </>}/>
+      </div>
     </>}
     {dryer&&<><ItemHeading name="晾晒蘑菇" icon="drying-rack"/><MaterialCounts items={[{name:'菌菇',available:c.mushroom??0,quantity:MUSHROOM_DRYING.inputs[0].quantity}]}/>{!rackBuilt?<p className="wood-reason">先在改造页搭好晾晒架</p>:view.dryingProgress!==null?<progress aria-label="晾晒进度" value={view.dryingProgress} max={1}/>:<MenuAction disabled={disabled||!!view.dryingReason} onClick={onDry}>开始晾晒</MenuAction>}{view.dryingReason&&<p className="wood-reason">{view.dryingReason}</p>}</>}
   </section>;

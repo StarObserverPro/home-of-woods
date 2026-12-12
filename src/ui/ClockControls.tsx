@@ -1,3 +1,4 @@
+import {hearthRecipe} from '../content/hearth-recipes.ts';
 import {CLOCK_SPEEDS} from '../domain/local-clock.ts';
 import type {ClockSpeed} from '../domain/local-clock.ts';
 import {FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from '../content/food.ts';
@@ -9,7 +10,8 @@ export function Hourglass({view,onSpeed,disabled,disabledReason,speedReasons,wai
   view:{speed:ClockSpeed};onSpeed:(speed:ClockSpeed)=>void;disabled:boolean;disabledReason?:string;speedReasons?:Partial<Record<ClockSpeed,string>>;
   waitingForCooking:boolean;cookingSeries:ReturnType<typeof foodSnapshot>['cookingSeries'];
 }){
-  const [waitingLabel,waitingHint]=cookingSeries===FOOD_GRILLED_MUSHROOMS_ITEM_ID?['烤制中','鲜菌烤好后，沙漏会停下。']:
+  const dish=hearthRecipe(cookingSeries);
+  const [waitingLabel,waitingHint]=dish?[dish.status,dish.name+'做好后，沙漏会停下。']:cookingSeries===FOOD_GRILLED_MUSHROOMS_ITEM_ID?['烤制中','鲜菌烤好后，沙漏会停下。']:
     cookingSeries===FOOD_FLATBREAD_ITEM_ID?['烤饼中','烤饼做好后，沙漏会停下。']:['煮饭中','这一锅煮好后，沙漏会停下。'];
   const speedLabel=waitingForCooking?waitingLabel:view.speed===0?'已停':`${view.speed}×`;
   const clockHint=waitingForCooking?waitingHint:

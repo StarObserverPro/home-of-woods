@@ -28,6 +28,7 @@ export function artIconFolder(name:ArtIconName) {
   return Object.hasOwn(NEW_ART_ICONS,name)?'ui-r3':'ui-r1';
 }
 const ITEM_ICONS:Record<string,ArtIconName>={
+  'bean-stew':'beans','fruit-oats':'grain-porridge','berry-brew':'copper-kettle','nut-bake':'oat-flatbread','smoked-caps':'grilled-mushrooms',
   'scrap-fuel':'scrap-fuel',branch:'branch',wood:'wood-log','small-wood':'small-wood',mushroom:'mushroom','dried-mushroom':'dried-mushroom',
   'canvas-roll':'canvas-roll','hardware-kit':'hardware-kit','trail-rations':'trail-rations','merchant-soap':'merchant-soap','bath-salt':'bath-salt','paper-ink':'paper-ink',
   'food-beans':'beans','food-oats':'oats','food-rice':'rice','food-black-bread':'black-bread','food-salt':'cooking-salt','food-spice':'spice','forest-soup':'forest-soup',

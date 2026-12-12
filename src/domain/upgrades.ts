@@ -1,3 +1,4 @@
+import {hearthRecipe} from '../content/hearth-recipes.ts';
 import {CREEK_BRIDGE} from '../content/regions.ts';
 import {travelAccess} from '../world/regions.ts';
 import {isAvailableMaterial} from './transport-location.ts';
@@ -22,6 +23,8 @@ const near=(host:GameState,point:{x:number;z:number})=>Math.hypot(host.player.x-
 const built=(host:GameState,id:string)=>{const profile=findUpgradeProfile(id);return !!profile&&(host.workshop.upgrades[id]?.level??profile.initialLevel)>=1;};
 function cookingFittingReason(host:GameState,slot?:string|null){
   if(slot!==FIRE_TOP_SLOT||!host.food.cooking)return '';
+  const recipe=hearthRecipe(host.food.cooking.series);
+  if(recipe)return recipe.name+'还没做好，稍后再换配件。';
   if(host.food.cooking.series===FOOD_GRILLED_MUSHROOMS_ITEM_ID)return '烤网上还有一份鲜菌，做好后再更换上部配件。';
   return host.food.cooking.series===FOOD_FLATBREAD_ITEM_ID
     ?'烤网上还有一张饼，做好后再更换上部配件。'

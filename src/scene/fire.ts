@@ -1,3 +1,4 @@
+import type {HearthCover} from './hearth-flow.ts';
 import * as THREE from 'three';
 import type {Resources} from './resources.ts';
 
@@ -15,16 +16,36 @@ export function buildFlameGeometry(){
 export function createFlames(r:Resources){
   const group=new THREE.Group();group.name='r5b-luminous-translucent-flames';
   const geometry=r.geometry('r5b-curved-flame',buildFlameGeometry);
-  const vertexShader=`uniform float fireTime;varying vec2 vUv;varying float vPhase;
-    void main(){vUv=uv;vec3 p=position;float phase=instanceMatrix[3].x*7.1+instanceMatrix[3].z*11.3;vPhase=phase;
-    p.x+=sin(fireTime*4.2+phase+p.y*2.6)*.15*pow(uv.y,1.4);p.z+=cos(fireTime*3.6+phase+p.y*2.)*.10*uv.y*uv.y;
-    p.y*=1.+sin(fireTime*5.1+phase)*.09;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);}`;
+  const vertexShader=`uniform float fireTime,heat,gust,ceiling;varying vec2 vUv;varying float vPhase;
+    void main(){
+      vUv=uv;
+      float h=uv.y;
+      float phase=instanceMatrix[3].x*9.1+instanceMatrix[3].z*13.3;
+      vPhase=phase;
+      // A bulge climbs from the fuel before that tongue stretches and sheds its tip.
+      float front=fireTime*(5.8+.96*sin(phase*3.1))+phase-h*6.3;
+      float swell=sin(front)+.40*sin(1.71*front-phase);
+      vec3 p=position;
+      p.xz*=1.+.19*swell*smoothstep(0.,.6,h);
+      p.x+=h*h*(.27*sin(front*.75+phase)+.10*cos(front*1.46));
+      p.z+=h*h*(.23*cos(front*.8-phase));
+      p.y*=.81+.34*heat+.23*sin(fireTime*3.6+phase-h*1.6)+.04*swell;
+      p=(instanceMatrix*vec4(p,1.)).xyz;
+      p.x+=h*h*(gust*.48+.14*sin(fireTime*2.9-h*4.));
+      p.z+=h*h*(gust*.16+.11*sin(fireTime*3.4-h*3.));
+      // Compress beneath a pot or a grate. Keep the foot buried in the coals.
+      p.y=.24+(p.y-.24)*ceiling;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+    }`;
+  const flow={fireTime:{value:0},heat:{value:.5},gust:{value:0},ceiling:{value:1}};
   const material=(core:boolean)=>r.own(new THREE.ShaderMaterial({
     name:core?'r5b-incandescent-core':'r5b-transparent-amber-shell',transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:core?THREE.AdditiveBlending:THREE.NormalBlending,
-    uniforms:{fireTime:{value:0},core:{value:core?1:0}},vertexShader,
+    uniforms:{...flow,core:{value:core?1:0}},vertexShader,
     fragmentShader:`uniform float fireTime,core;varying vec2 vUv;varying float vPhase;
-      void main(){float t=vUv.y;float rib=.82+.18*sin(vUv.x*18.85+vPhase+t*6.-fireTime*4.);float fade=smoothstep(0.,.12,t)*(1.-smoothstep(.68,1.,t));
-      float alpha=fade*mix(.25,.34,core)*rib;vec3 amber=mix(vec3(1.65,.19,.018),vec3(2.1,.72,.085),1.-t);
+      void main(){float t=vUv.y;float rib=.82+.18*sin(vUv.x*18.85+vPhase+t*6.-fireTime*4.);float fade=smoothstep(0.,.12,t)*(1.-smoothstep(.86,1.,t));
+      float alpha=fade*mix(.59,.40,core)*rib;
+      vec3 amber=mix(vec3(2.5,.56,.026),vec3(1.45,.039,.004),smoothstep(.2,.9,t));
+      amber*=.91+.09*cos(floor(vUv.x*12.)*2.1+vPhase);
       vec3 light=mix(amber,vec3(2.6,1.45,.32),core);gl_FragColor=vec4(light,alpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -37,14 +58,23 @@ export function createFlames(r:Resources){
     const a=i/count*Math.PI*2,radius=inner?.10:.36;dummy.position.set(Math.cos(a)*radius,.24,Math.sin(a)*radius);
     dummy.rotation.set(0,a+.45,Math.sin(a)*.13);dummy.scale.set(inner?.28:.66,(inner?.34:.68)+(i%3)*(inner?.065:.11),inner?.28:.66);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
   }
-  outer.computeBoundingSphere();core.computeBoundingSphere();group.add(core,outer);
+  for(const body of [core,outer])body.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,1,0),2.1);
+  group.add(core,outer);
   const haloMaterial=r.own(new THREE.ShaderMaterial({name:'r5b-local-fire-halo',transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
     uniforms:{strength:{value:.11}},vertexShader:`varying vec2 vUv;void main(){vUv=uv;vec4 center=modelViewMatrix*vec4(0.,1.25,0.,1.);center.xy+=position.xy*3.4;gl_Position=projectionMatrix*center;}`,
     fragmentShader:`varying vec2 vUv;uniform float strength;void main(){float d=length((vUv-.5)*2.);float a=exp(-d*d*4.)*(1.-smoothstep(.3,1.,d))*strength;gl_FragColor=vec4(1.,.34,.035,a);}`,
   }));
   const halo=new THREE.Mesh(r.geometry('r5b-fire-halo-quad',()=>new THREE.PlaneGeometry(1,1)),haloMaterial);halo.frustumCulled=false;halo.renderOrder=19;group.add(halo);
   let visualTime=0;
-  return {group,update(time:number,night:number,reduced:boolean,burning:boolean){if(!reduced)visualTime=time;group.visible=burning;outerMaterial.uniforms.fireTime.value=coreMaterial.uniforms.fireTime.value=visualTime;haloMaterial.uniforms.strength.value=.065+night*.16;},
-    stats:()=>({tongues:13,triangles:13*geometry.index!.count/3,drawCalls:3,translucent:true,localHalo:true,visualTime}),
+  return {group,update(time:number,night:number,reduced:boolean,burning:boolean,cover:HearthCover='open',pulse=.5,drift=0){
+      if(!reduced)visualTime=time;
+      group.visible=burning;
+      flow.fireTime.value=visualTime;flow.heat.value=pulse;flow.gust.value=drift;
+      flow.ceiling.value=cover==='pot'?.23:cover==='grill'?.53:cover==='smoker'?.42:1;
+      halo.position.y=-(1-flow.ceiling.value)*.78;
+      haloMaterial.uniforms.strength.value=(.04+night*.085)*(.82+pulse*.35);
+    },
+    stats:()=>({tongues:13,triangles:13*geometry.index!.count/3,drawCalls:3,translucent:true,localHalo:true,visualTime,
+      pulse:flow.heat.value,drift:flow.gust.value,height:flow.ceiling.value}),
   };
 }

@@ -1,3 +1,4 @@
+import {HEARTH_RECIPES} from './hearth-recipes.ts';
 import {FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from './food.ts';
 
 /** Gameplay units, not kilograms/litres inferred from the exaggerated toy-scale timber. */
@@ -35,6 +36,8 @@ export const CARRY_ITEMS: Readonly<Record<string, CarrySize>> = {
   'food-black-bread': {weight: .7, bulk: 1.1, bundleFactor: 1},
   'food-salt': {weight: .2, bulk: .2, bundleFactor: 1},
   'food-spice': {weight: .1, bulk: .2, bundleFactor: 1},
+  ...Object.fromEntries(HEARTH_RECIPES.map(({id,form})=>[id,form==='soup'
+    ?{weight:.8,bulk:1.2,bundleFactor:1}:{weight:.55,bulk:.8,bundleFactor:1}])),
   'forest-soup': {weight: .8, bulk: 1.2, bundleFactor: 1},
   'grain-porridge': {weight: .8, bulk: 1.2, bundleFactor: 1},
   [FOOD_FLATBREAD_ITEM_ID]: {weight: .6, bulk: .8, bundleFactor: 1},

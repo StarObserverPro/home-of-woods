@@ -1,3 +1,5 @@
+import {kitchenBeat} from './hearth-action.ts';
+import {hearthCover} from './camp-exteriors.ts';
 import {createFrameChannelAudit} from './frame-channel-audit.ts';
 import {createAtmosphereLite} from './atmosphere-lite.ts';
 import type {AtmosphereDebug} from './atmosphere-lite.ts';
@@ -1108,8 +1110,14 @@ async function buildScene(
       atmosphere.update(light,weather.profile.cloud,weather.profile.rain);
       if(state.workshop.job?.kind==='offering'&&state.workshop.job.phase==='working')appearance.altar='answering';
       characters.campLog.advance(ambientTime,reducedMotion);
+      const cover=hearthCover(state.workshop);
+      const drying=state.food.drying;
+      const kitchen=!readingMode&&!mealFraming&&!broom.action()&&!characters.getInspection()&&!characters.campLog.handWeight(state.inventory)
+        ?kitchenBeat(state,reducedMotion):null;
       camp.update(ambientTime,appearance,state.inventory,sky.night,reducedMotion,!!state.food.drying,
-        (state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0,characters.campLog.maskRack());
+        (state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0,characters.campLog.maskRack(),
+        {cover,wind:.42+.36*weather.profile.rain+.15*weather.profile.snowfall,smoking:state.food.cooking?.series==='smoked-caps'},
+        drying?(state.time-drying.startedAt)/drying.durationSeconds:0,kitchen);
       const { x, z, facing, moving } = state.player,
         y = travelHeightAt(x,z,travelAccess(state));
       followPlayer.set(x,y,z);
@@ -1140,18 +1148,19 @@ async function buildScene(
       forestry.alignContact(characters.getImpact());
       gathering.update(state.gathering,streaming.activeChunks);
       cabinRepair.update(state.workshop.upgrades?.cabin?.level??0);
-      campExteriors.update(state.workshop,state.food.cooking,state.time,reducedMotion);
+      campExteriors.update(state.workshop,state.food.cooking,state.time,reducedMotion,kitchen);
       if(previewTentStructure)tent.setStructure({ropes:true,poles:true});
       tent.update({time:Number.isFinite(fixedTentWind)?fixedTentWind:ambientTime,delta:dt,reducedMotion,
         windStrength:.35+weather.profile.rain*.35+weather.profile.snowfall*.15,windDirection:{x:.8,z:.3}});
       const action=state.gathering.action,ritual=state.ritual,craft=state.workshop.job;
       const sweeping=broom.action();
-      characters.present(ambientTime,reducedMotion,!!sweeping||life.isMealPlaying());
+      characters.present(ambientTime,reducedMotion,!!sweeping||life.isMealPlaying(),!!kitchen);
+      if(kitchen)characters.kitchen.present(kitchen);
       characters.campLog.present(state.inventory,logSlots,characters.logGroundActive(),!!sweeping||life.isMealPlaying()||
-        readingMode||!!state.forestry.active||state.gathering.action?.phase==='performing'||state.workshop.job?.phase==='working'||
+        readingMode||!!kitchen||!!state.forestry.active||state.gathering.action?.phase==='performing'||state.workshop.job?.phase==='working'||
         state.ritual?.phase==='performing'||characters.getInspection()!==null);
       const logAction=characters.campLog.action();
-      cameraAction=sweeping?.id??(craft?.phase==='working'?craft.id:action?.phase==='performing'?action.actionId:ritual?.phase==='performing'?`prayer-${ritual.startedAt}`:logAction?.id??'');
+      cameraAction=sweeping?.id??kitchen?.id??(craft?.phase==='working'?craft.id:action?.phase==='performing'?action.actionId:ritual?.phase==='performing'?`prayer-${ritual.startedAt}`:logAction?.id??'');
       const guidedCraft=craft?.phase==='working'&&!!craft.assembly;
       const inspection=characters.getInspection(),inspecting=inspection!==null;
       const wardrobeCamera=inspection==='wardrobe';
@@ -1209,7 +1218,12 @@ async function buildScene(
       // The handoff starts at an already collision-resolved eye. Do not apply
       // the previous owner's contraction fraction to that eye a second time.
       if(cameraChanged)cameraClearance.reset();
-      const actionDistance=guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
+      if(kitchen&&framed){
+        // Keep the pot opening and both wrists clear of the beam and the actor.
+        viewYaw=kitchen.side===1?1.08:1.08-Math.PI;
+        viewElevation=kitchen.dryer?.25:.49;
+      }
+      const actionDistance=kitchen?(mobile?8.2:6.55):guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
       const shotDistance=wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
       if(inspecting)desired.set(x,y+1.25,z);
       else navigationTarget(cameraPlan.current,desired);
@@ -1221,6 +1235,10 @@ async function buildScene(
       if(focusPlacement)desired.set(x,y+.7,z);
       if(framed){
         desired.copy(player.position).add(new THREE.Vector3(0,branchView?1.25+branchView.lift*.85:1,0));
+        if(kitchen){
+          const station=kitchen.dryer?CAMP_PROPS.dryer:CAMP_PROPS.fire;
+          desired.set(station.x,heightAt(station.x,station.z)+1.26,station.z+.88*kitchen.side);
+        }
         if(guidedCraft)desired.set(WORKBENCH.x,heightAt(WORKBENCH.x,WORKBENCH.z)+1.55,WORKBENCH.z);
         if(sweeping)desired.set(sweeping.focus.x,heightAt(sweeping.focus.x,sweeping.focus.z)+.85,sweeping.focus.z);
       }
@@ -1250,10 +1268,10 @@ async function buildScene(
       if(focusHousing)camera.zoom=1;
       if(focusPlacement)camera.zoom=1.05;
       if((readingMode||mealFraming)&&camera.aspect>=1&&host.clientWidth<1000){camera.setViewOffset(host.clientWidth,host.clientHeight,host.clientWidth*.24,0,host.clientWidth,host.clientHeight);}
-      else if((guidedCraft||sweeping)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
+      else if((guidedCraft||sweeping||kitchen)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
       // Reading stays above its bottom sheet; target cards occupy the top, so
       // their subjects move down. Positive view offsets move the image up.
-      else if((readingMode||mealFraming||focusHousing||framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*((readingMode||mealFraming) ? .25 : (guidedCraft||sweeping)&&framed ? -.22 : -.16),host.clientWidth,host.clientHeight);}
+      else if((readingMode||mealFraming||focusHousing||framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*((readingMode||mealFraming) ? .25 : (guidedCraft||sweeping||kitchen)&&framed ? -.22 : -.16),host.clientWidth,host.clientHeight);}
       else camera.clearViewOffset();
       if(['wildlife','stagVista','goatVista','creekBank'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
       camera.fov=40;
@@ -1344,7 +1362,7 @@ async function buildScene(
       const {cookingSteam,grillFood}=campExteriors.stats();
       return {
         life:life.stats(),broom:broom.stats(),housing:housing.stats(),woodcraft:woodcraft.stats(),workshop:workshop.stats(),understory:understory.stats(),treeShapes:trees.reduce((counts,t)=>{const name=treeVisual(t).name;counts[name]=(counts[name]??0)+1;return counts;},{} as Record<string,number>),appearance:{...appearance},scenePreset,camp:camp.stats(),terrain:ground.geometry.userData,shaderErrors,
-        cookingSteam,grillFood,rocks:scenery.rocks(),roadStones:scenery.road.stats(),detailShadows:detailShadows.stats(),
+        kitchen:characters.kitchen.stats(),cookingSteam,grillFood,rocks:scenery.rocks(),roadStones:scenery.road.stats(),detailShadows:detailShadows.stats(),
         resources: r.stats(),
         entryWarmup:{...entryShaderStats,models:models.loadStats()},
         navigationFeedback:navigationFeedback.stats(),

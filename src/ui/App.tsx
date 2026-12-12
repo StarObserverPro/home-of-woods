@@ -95,7 +95,7 @@ const empty: Snapshot = {
   merchant:{...merchantVisitAt(0),coins:100,debt:0,inventoryRevision:0,cargoLeft:100,budgetLeft:800,giftAvailable:false,listings:[],saleables:[],stackSaleables:[]},
   workshop:{blueprints:[],availableBlueprints:[],copyUses:{},offers:[],items:[],job:null,lastResponse:'',calendar:calendarAt(0),speed:1,upgrades:{},mounted:{},upgrade:null,upgradeOptions:[],inputs:{craft:false,offering:false,trade:false,canvas:false,hardware:false,foodSack:false}},
   food:{today:1,heavyWork:true,nextDayReady:false,counts:{},dryingReason:'',dryingProgress:null,
-    cookingProgress:null,cookingOptions:[],grillOption:{name:OAT_FLATBREAD_NAME,canStart:false,reason:''},
+    cookingProgress:null,hearthOptions:[],cookingOptions:[],grillOption:{name:OAT_FLATBREAD_NAME,canStart:false,reason:''},
     grilledMushroomsOption:{name:GRILLED_MUSHROOMS_NAME,canStart:false,reason:''},
     cookingName:null,cookingMethod:null,cookingSeries:null,waitingForCooking:false,sacksBought:0,mealsEaten:0},
   dayCycle:{day:1,hour:14,speed:1,eveningStopped:false,canSleep:false,sleepReason:'傍晚后才能结束一天。',nearCamp:true,lastEveningStopDay:null,nightsSlept:0,wokeAt:null},
@@ -465,6 +465,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   const indoors=inCabin||inTent,roomCrossing=snapshot.cabin.crossing||snapshot.tent.crossing;
   const fireMountReason=snapshot.food.cookingMethod==='grill'
     ?`${snapshot.food.cookingSeries===FOOD_GRILLED_MUSHROOMS_ITEM_ID?'鲜菌':'燕麦饼'}还在烤，烤好后再更换配件。`
+    :snapshot.food.cookingMethod==='smoker'?'烟罩里还有食物，做好后再更换配件。'
     :snapshot.food.cookingMethod==='pot'?'汤锅还在煮饭，做好这一锅后再更换配件。':'';
   return (
     <>
@@ -744,6 +745,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           <FoodControls selected={snapshot.selected} view={snapshot.food} workshop={snapshot.workshop} access={snapshot.interaction} vessels={snapshot.mealVessels} mealPlaying={snapshot.life.mealPlaying} disabled={!ready||snapshot.paused||!!snapshot.placement}
             onApproach={()=>runtime.current?.approachTarget(snapshot.selected!)} onDry={()=>runtime.current?.dryMushrooms()} onCook={grain=>runtime.current?.cookSoup(grain)} onCookPorridge={grain=>runtime.current?.cookPorridge(grain)}
             onGrill={()=>runtime.current?.grillFlatbread()} onEatFlatbread={()=>runtime.current?.eatFlatbread()} onWaitForCooking={()=>runtime.current?.waitForMealCooking()}
+            onPrepare={id=>runtime.current?.cookHearth(id)} onServe={(id,bowl)=>runtime.current?.eatHearth(id,bowl)}
             onGrillMushrooms={()=>runtime.current?.grillMushrooms()} onEatGrilledMushrooms={()=>runtime.current?.eatGrilledMushrooms()}
             onEat={id=>runtime.current?.eatSoup(id)} onEatPorridge={id=>runtime.current?.eatPorridge(id)} onBread={()=>runtime.current?.eatBread()} onUnpack={()=>runtime.current?.unpackFoodSack()} onRead={()=>openReader()}/>
           {snapshot.selected==='tent'&&<button className="context-button" onClick={()=>runtime.current?.select(WORKBENCH.id)}>查看工作台</button>}

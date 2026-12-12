@@ -1,3 +1,6 @@
+import type {KitchenBeat} from './hearth-action.ts';
+import {createHearthSmoke,hearthFlow} from './hearth-flow.ts';
+import type {HearthAir} from './hearth-flow.ts';
 import {WOOD_TONES} from '../content/wood-tones.ts';
 import {setWoodInstanceTone} from './wood-tones.ts';
 import {woodCoordinates,woodMaterial} from './wood-grain.ts';
@@ -100,9 +103,10 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   const dryingMushrooms=new THREE.Group();dryingMushrooms.name='hung-mushrooms';dryerFrame.add(dryingMushrooms);
   for(let i=0;i<5;i++){
     const x=-.76+i*.38;
-    mesh(dryingMushrooms,new THREE.CylinderGeometry(.022,.022,.38,5),'#c7b690',x,1.77,0);
+    const bunch=new THREE.Group();dryingMushrooms.add(bunch);
+    mesh(bunch,new THREE.CylinderGeometry(.022,.022,.38,5),'#c7b690',x,1.77,0);
     const cap=new THREE.LatheGeometry([[0,0],[.1,0],[.165,.045],[.13,.095],[.07,.12],[0,.126]].map(([r,y])=>new THREE.Vector2(r,y)),9);
-    mesh(dryingMushrooms,cap,'#ac7951',x,1.51,0);
+    mesh(bunch,cap,'#ac7951',x,1.51,0);
   }
   // An unobtrusive stump for voluntary evening reading beside the existing fire.
   const sitX=DINING_SEAT.x-CAMP_PROPS.fire.x,sitZ=DINING_SEAT.z-CAMP_PROPS.fire.z;
@@ -118,9 +122,9 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   const glowMaterial=r.own(new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{strength:{value:.14}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 vUv;uniform float strength;void main(){float fade=pow(max(0.,1.-length(vUv-.5)*2.),2.);gl_FragColor=vec4(.84,.32,.035,fade*strength);}'}));
   const glow=new THREE.Mesh(r.geometry('r5-warm-ground',()=>new THREE.PlaneGeometry(7.4,7.4)),glowMaterial);glow.rotation.x=-Math.PI/2;glow.position.y=.025;fire.add(glow);
   const embers=new THREE.InstancedMesh(r.geometry('r5-ember',()=>new THREE.IcosahedronGeometry(.035,0)),coreMat,16);fire.add(embers);
-  // Low-poly smoke uses a single transparent draw; texture is optional, licensed separately.
-  const smokeMat=r.own(new THREE.MeshBasicMaterial({color:'#b6b7a9',transparent:true,opacity:.12,depthWrite:false}));
-  const smoke=new THREE.InstancedMesh(r.geometry('r5-smoke',()=>new THREE.IcosahedronGeometry(.4,0)),smokeMat,6);fire.add(smoke);
+  const smoke=createHearthSmoke(r);fire.add(smoke.mesh);
+  embers.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,1.8,0),3.1);
+  let flowTime=0;
   for(const x of [-1.8,1.8])board(store,'stock-side-plank',[.18,1.9,3],[x,.9,0],'#786044');
   for(const z of [-1.4,1.4])board(store,'stock-bearer',[4,.2,.2],[0,.15,z],'#786044',{fitted:true});
   // Short stock also crosses both sleepers. The outer frame stays clear of
@@ -231,18 +235,46 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     if(!slot)return null;
     store.updateWorldMatrix(true,false);
     return new THREE.Matrix4().multiplyMatrices(store.matrixWorld,slot);
-  },update(time:number,state:SceneAppearance,inventory:InventoryState,night:number,reduced:boolean,foodDrying=false,rackBuilt=false,maskLog:string|null=null){
-    if(disposed)return;const t=reduced?0:time;
+  },update(time:number,state:SceneAppearance,inventory:InventoryState,night:number,reduced:boolean,foodDrying=false,rackBuilt=false,maskLog:string|null=null,
+    air:HearthAir={cover:'open',wind:.45,smoking:false},dryAge=0,kitchen:KitchenBeat|null=null){
+    if(!reduced)flowTime=time;
+    if(disposed)return;const t=flowTime;
     if(lastStock!==inventory.stacks||lastMask!==maskLog){lastStock=inventory.stacks;lastMask=maskLog;lastQuantity=updateStock(inventory,maskLog);}
     dryerSite.visible=!rackBuilt;
     dryerFrame.visible=rackBuilt;
     dryingMushrooms.visible=foodDrying&&rackBuilt;
+    if(dryingMushrooms.visible){
+      const dry=THREE.MathUtils.smoothstep(dryAge,0,1);
+      dryingMushrooms.scale.set(1,1-.18*dry,1-.30*dry);
+      dryingMushrooms.position.y=1.95*(1-dryingMushrooms.scale.y);
+      for(const [i,bunch] of dryingMushrooms.children.entries()){
+        const reach=kitchen?.dryer&&i===2+kitchen.side?kitchen.weight*(1-kitchen.slide):0;
+        bunch.position.set(0,.12*reach,.39*reach*(kitchen?.side??1));
+        bunch.rotation.x=reduced?0:.011*Math.sin(t*1.63+i);
+      }
+    }
     hearthLogs.material=state.fire?warmLogs:coldLogs;ashes.visible=!state.fire;
-    embers.visible=smoke.visible=state.fire;coalMaterial.color.set(state.fire?'#6b3520':'#303632');coalMaterial.emissiveIntensity=state.fire?.8:0;glow.visible=state.fire;glowMaterial.uniforms.strength.value=.08+night*.24;
-    flames.update(time,night,reduced,state.fire);
-    fireLight.intensity=state.fire?(32+night*62)*(1+(reduced?0:.075*Math.sin(t*8))):0;
-    for(let i=0;i<16;i++){const p=(t*.22+i*.618)%1;dummy.position.set(Math.sin(i*2.4+p)*.5,.8+p*2.8,Math.cos(i*2.4)*.4);dummy.scale.setScalar(1-p);dummy.updateMatrix();embers.setMatrixAt(i,dummy.matrix);}embers.instanceMatrix.needsUpdate=true;
-    for(let i=0;i<6;i++){const p=(t*.1+i/6)%1;dummy.position.set(p*.7,1.2+p*4.3,Math.sin(i)*.25);dummy.scale.setScalar(.6+p*1.4);dummy.updateMatrix();smoke.setMatrixAt(i,dummy.matrix);}smoke.instanceMatrix.needsUpdate=true;smoke.computeBoundingSphere();embers.computeBoundingSphere();
+    embers.visible=smoke.mesh.visible=glow.visible=state.fire;
+    coalMaterial.color.set(state.fire?'#6b3520':'#303632');
+    const {pulse,drift}=hearthFlow(t,air.wind);
+    const open=air.cover==='open';
+    coalMaterial.emissiveIntensity=state.fire?.65+pulse*.46:0;
+    glowMaterial.uniforms.strength.value=(.08+night*.24)*(.87+.25*pulse);
+    flames.update(t,night,reduced,state.fire,air.cover,pulse,drift);
+    fireLight.position.y=open?1.22:.72;
+    fireLight.intensity=state.fire?(20+night*43)*(.90+.2*pulse)*(open?1:.62):0;
+    if(state.fire){
+      dummy.rotation.set(0,0,0);
+      for(let i=0;i<16;i++){
+        const p=(t*(.41+.093*Math.sin(i*4))+i*.618)%1,a=i*2.4+p*1.78;
+        const spread=open?.44+p*.22:.86+p*.22;
+        dummy.position.set(Math.sin(a)*spread+drift*p*p,.54+p*(open?2.64:1.19)*(.82+.25*Math.cos(i)),
+          Math.cos(a)*spread+.16*drift*p);
+        const spark=(1-p)*THREE.MathUtils.smoothstep(p,0,.08)*(.68+.26*Math.sin(11*p+i));
+        dummy.scale.set(spark,1.56*spark,spark);dummy.updateMatrix();embers.setMatrixAt(i,dummy.matrix);
+      }
+      embers.instanceMatrix.needsUpdate=true;smoke.update(t,air,drift);
+    }
     crown.update(time,state,reduced);crown.oracleHit.userData.propActive=state.altar!=='dormant';
   },stats:()=>({stock:lastQuantity,logs:logs.count,logCaps:caps.count,hearth:flames.group.visible?'burning':'charcoal',flames:flames.stats(),altar:crown.stats(),foundation:{levelY:foundation.levelY,low:foundation.low,high:foundation.high,radius:foundation.radius},fireLights:1,altarLights:1,entities:[...roots.keys()],disposed}),dispose(){if(disposed)return;disposed=true;roots.clear();hits.length=0;group.removeFromParent();group.clear();}};
 }

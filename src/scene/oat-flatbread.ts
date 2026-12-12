@@ -1,3 +1,4 @@
+import {foodSurface} from './hearth-food.ts';
 import * as THREE from 'three';
 import type {Resources} from './resources.ts';
 
@@ -66,7 +67,7 @@ function buildFlatbreadGeometry() {
 
 export function createOatFlatbread(r:Resources) {
   const geometry = r.geometry('food-oat-flatbread',buildFlatbreadGeometry);
-  const material = r.own(new THREE.MeshStandardMaterial({roughness:.88,vertexColors:true,color:toastedColor}));
+  const material = r.own(foodSurface({roughness:.88,vertexColors:true,color:toastedColor}));
   const mesh = new THREE.Mesh(geometry,material);
   mesh.receiveShadow = true;
   mesh.visible = false;

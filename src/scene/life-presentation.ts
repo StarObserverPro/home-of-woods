@@ -1,3 +1,5 @@
+import {createBroth,nutTopping} from './hearth-food.ts';
+import {turnSapProfile} from './expedition-sap-geometry.ts';
 import * as THREE from 'three';
 import type {GameState} from '../domain/state.ts';
 import type {Resources} from './resources.ts';
@@ -37,9 +39,11 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
   const bowlBody=new THREE.Mesh(r.geometry('camp-life:bowl',()=>campWoodBowl(.258,.174,'meal-bowl').translate(0,-.076,0)),
     woodMaterial(r,'#bc925e',.80));
   bowlBody.name='meal-turned-wood';
-  const soup=mesh('soup',()=>new THREE.CircleGeometry(.214,10),'#cd9e59');
-  soup.rotation.x=-Math.PI/2;soup.position.y=.082;
-  bowl.add(bowlBody,soup);group.add(bowl);
+  const serving=createBroth(r,true);
+  const cup=mesh('berry-cup',()=>turnSapProfile([[0,-.12],[.155,-.12],[.18,-.09],[.204,.086],[.20,.105],[.172,.105],[.167,.08],[.134,-.08],[0,-.08]],10),'#885033');
+  cup.name='wooden-fruit-cup';cup.visible=false;
+  serving.root.position.y=.082;
+  bowl.add(bowlBody,cup,serving.root);group.add(bowl);
   bowl.scale.setScalar(.76);
   const bread=new THREE.Group();bread.name='meal-black-bread';
   const loaf=mesh('bread',()=>new THREE.SphereGeometry(.22,8,5),'#75523a');
@@ -48,6 +52,7 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
   crumb.position.set(0,.01,.165);bread.add(loaf,crumb);group.add(bread);
   bread.scale.setScalar(.70);
   const flatbread=createOatFlatbread(r);flatbread.name='meal-oat-flatbread';group.add(flatbread);
+  const nuts=nutTopping(r);flatbread.add(nuts);
   const mushrooms=createGrilledMushrooms(r);mushrooms.name='meal-grilled-mushrooms';group.add(mushrooms);
   const mealProps={soup:bowl,bread,flatbread,'grilled-mushrooms':mushrooms};
   const book=new THREE.Group();book.name='forest-storybook';
@@ -164,7 +169,16 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
   bowl.visible=bread.visible=flatbread.visible=mushrooms.visible=book.visible=false;
   return {
     group,update,restorePose,
-    presentMeal(kind:MealPresentationKind,event?:MealCommitted){if(disposed||event&&seenMeals.has(event.id))return false;restorePose();if(event)seenMeals.add(event.id);mealEvent=event?structuredClone(event):null;meal=kind;elapsed=0;return true;},
+    presentMeal(kind:MealPresentationKind,event?:MealCommitted){if(disposed||event&&seenMeals.has(event.id))return false;restorePose();if(event)seenMeals.add(event.id);mealEvent=event?structuredClone(event):null;meal=kind;elapsed=0;
+      const id=event?.itemId??'forest-soup',drink=id==='berry-brew';
+      cup.visible=drink;bowlBody.visible=!drink;
+      if(kind==='soup'){
+        serving.root.scale.setScalar(drink?.242:.314);
+        serving.update(id,event?.grain,1,0,0);
+      }
+      nuts.visible=id==='nut-bake';
+      mushrooms.material.color.setRGB(.89,.73,.59).multiplyScalar(id==='smoked-caps'?.54:1);
+      return true;},
     setReading(value:boolean){reading=value;readingTime=0;},
     isMealPlaying:()=>meal!==null,
     cancelMeal,
@@ -172,7 +186,7 @@ export function createLifePresentation(r:Resources,player:THREE.Group,options:{c
     // cancelling movement must keep the duplicate-pulse guard intact.
     resetPresentationHistory(){cancelMeal();elapsed=0;seenMeals.clear();},
     setWhimsyMode(mode:WhimsyMode){whimsy=mode;},setRarityVfxMode(mode:RarityVfxMode){surfaces.setMode(mode);},
-    stats:()=>({reading,meal,elapsed,heldFlatbread:flatbread.visible,heldGrilledMushrooms:mushrooms.visible,curtain:curtainPlaying,whimsy,owner:mealEvent?.bowlId??null,disposed,meshes:11}),
+    stats:()=>({reading,meal,elapsed,heldFlatbread:flatbread.visible,heldGrilledMushrooms:mushrooms.visible,curtain:curtainPlaying,whimsy,owner:mealEvent?.bowlId??null,disposed,meshes:14}),
     dispose(){if(disposed)return;restorePose();surfaces.dispose();disposed=true;group.removeFromParent();group.clear();bones.clear();seenMeals.clear();},
   };
 }

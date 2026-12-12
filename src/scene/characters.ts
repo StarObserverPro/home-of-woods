@@ -1,3 +1,4 @@
+import {createKitchenActor} from './hearth-action.ts';
 import {travelAccess} from '../world/regions.ts';
 import {travelHeightAt} from '../world/traversal.ts';
 import * as THREE from 'three';
@@ -78,6 +79,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const procedural=createActor(models.templates.get('ranger')!,models.animations.get('motions')!);procedural.root.scale.setScalar(1);player.add(procedural.root);procedural.root.visible=false;
   const gatheringTorso={hips:procedural.bones.hips,chest:procedural.bones.chest,head:procedural.bones.head};
   const localPlayer=createJ01Player(r,models,player,[body,procedural.body]);
+  const kitchen=createKitchenActor(r,player,body,localPlayer?.root);
   const campGather=createCampGatherActor(r,models,player,procedural.body,localPlayer?.root);
   const campLog=createCampLogCarry(r,player,body,procedural.body,localPlayer?.root);
   const rangerFooting=localPlayer?null:createRangerFooting(player,body);
@@ -215,6 +217,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     return running;
   }
   function updatePlayerBase(state:GameState,pose:CabinPlayer,height:number,reducedMotion:boolean){
+    kitchen.restore();
     playerLiveliness.beforeAnimation();
     rangerFooting?.restore();
     localWalkTime=null;climbLift=null;groundCrouch=false;workStep=undefined;campWork=null;
@@ -416,7 +419,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     npcMixer.update(0);
     visitorLiveliness.update(ambientTime,reducedMotion,visit.active&&visit.parked&&!waving,!waving&&state.selected!==CAMP_VISITOR.id);
   }
-  function presentAt(ambientTime:number,reducedMotion:boolean,holding:boolean){
+  function presentAt(ambientTime:number,reducedMotion:boolean,holding:boolean,kitchenActive=false){
     const action=procedural.root.visible;
     const seated=seatPhase>0&&!action&&!tool.visible;
     const sweeping=holding&&!reading&&!seated;
@@ -427,7 +430,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
         const lift=rangerStoppedAt===null?0:1-ramp(ambientTime,rangerStoppedAt,rangerStoppedAt+rangerStopSeconds);
         rangerFooting?.place(strideSample.groundAt,mode==='idle'?lift:1);
       }
-      playerLiveliness.update(ambientTime,reducedMotion,idle,!playerHandsBusy&&!playerTalking);
+      playerLiveliness.update(ambientTime,reducedMotion,idle,!playerHandsBusy&&!playerTalking&&!kitchenActive);
       if(campWork)campGather.present(campWork.id,campWork.work,campWork.t,campWork.sample);
       return;
     }
@@ -451,20 +454,20 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       if(weight>0||campLog.action())freeHands={l:1-weight,r:1-weight};
     }
     localPlayer.present(action?procedural.body:body,special?null:localWalkTime,idle,
-      ambientTime,reducedMotion,seated,special,!playerHandsBusy&&!playerTalking,stride,footing,seatWeight,freeHands);
+      ambientTime,reducedMotion,seated,special,!playerHandsBusy&&!playerTalking&&!kitchenActive,stride,footing,seatWeight,freeHands);
     if(campWork)campGather.present(campWork.id,campWork.work,campWork.t,campWork.sample);
     body.visible=false;procedural.root.visible=false;
   }
-  function present(ambientTime:number,reducedMotion:boolean,holding:boolean){
+  function present(ambientTime:number,reducedMotion:boolean,holding:boolean,kitchenActive=false){
     if(reviewSeconds!==null){
       // A paused inspection samples the same adapter from its idle origin;
       // this does not advance either the game clock or the scene clock.
       presentAt(0,reducedMotion,holding);
       presentAt(reviewSeconds,reducedMotion,holding);
-    }else presentAt(ambientTime,reducedMotion,holding);
+    }else presentAt(ambientTime,reducedMotion,holding,kitchenActive);
   }
   return {
-    player,visitor,update,present,campLog,logGroundActive:()=>logGroundReach!==undefined,
+    player,visitor,update,present,campLog,kitchen,logGroundActive:()=>logGroundReach!==undefined,
     walkSpeed:localPlayer?.walkSpeed??MOVEMENT.speed,runSpeed:localPlayer?.runSpeed??MOVEMENT.speed*MOVEMENT.runMultiplier,
     sampleIdle(seconds:number){
       if(disposed||inspection!=='wardrobe'||!Number.isFinite(seconds)||seconds<0||seconds>60)
@@ -515,6 +518,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       standardClothes.dispose();actionClothes.dispose();
       clothing.dispose();actionClothing.dispose();
       procedural.dispose();
+      kitchen.dispose();
       localPlayer?.dispose();
       player.removeFromParent();visitor.removeFromParent();player.clear();visitor.clear();byId.clear();
       // Shared geometry, textures/materials and each cloned skeleton belong to Resources.

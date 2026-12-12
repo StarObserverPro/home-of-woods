@@ -1,3 +1,4 @@
+import {foodSurface} from './hearth-food.ts';
 import * as THREE from 'three';
 import type {Resources} from './resources.ts';
 
@@ -18,7 +19,7 @@ const profile=[
 const rawColor=new THREE.Color(1,.98,.90),grilledColor=new THREE.Color(.89,.73,.59);
 const sectors=12;
 
-function buildGrilledMushrooms() {
+function buildGrilledMushrooms(single?:0|1) {
   const positions:number[]=[],colors:number[]=[],triangles:number[]=[];
   const char=new THREE.Color('#7d3e22'),color=new THREE.Color();
   const vertex=(x:number,y:number,z:number,tone:THREE.Color)=>{
@@ -28,7 +29,8 @@ function buildGrilledMushrooms() {
     return index;
   };
 
-  for(const cap of caps){
+  for(const source of single===undefined?caps:[caps[single]]){
+    const cap=single===undefined?source:{...source,x:0,z:0};
     const bottom=vertex(cap.x,GRILLED_MUSHROOM_BOTTOM,cap.z,new THREE.Color('#b88651'));
     const rings=profile.map((section,ring)=>{
       const base=new THREE.Color(section.color);
@@ -64,9 +66,9 @@ function buildGrilledMushrooms() {
   return geometry;
 }
 
-export function createGrilledMushrooms(r:Resources){
-  const geometry=r.geometry('food-grilled-mushrooms',buildGrilledMushrooms);
-  const material=r.own(new THREE.MeshStandardMaterial({roughness:.82,vertexColors:true,color:grilledColor}));
+export function createGrilledMushrooms(r:Resources,single?:0|1){
+  const geometry=r.geometry('food-grilled-mushrooms'+(single??''),()=>buildGrilledMushrooms(single));
+  const material=r.own(foodSurface({roughness:.82,vertexColors:true,color:grilledColor}));
   const mesh=new THREE.Mesh(geometry,material);
   mesh.receiveShadow=true;
   mesh.visible=false;

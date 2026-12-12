@@ -1,3 +1,4 @@
+import {hearthRecipe} from '../content/hearth-recipes.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {WORKBENCH} from '../content/workshop.ts';
 import {MEAL_VESSEL_BLUEPRINTS,WOODEN_BOWL_ID,MEAL_CURTAIN_TRAIT_ID,MEAL_CURTAIN_RULES} from '../content/meal-vessels.ts';
@@ -51,7 +52,7 @@ function useRecord(raw:unknown):BowlMealUse|null{
   return {...raw} as BowlMealUse;
 }
 export function diningBowlReason(host:GameState,bowlId:string,itemId:string):string{
-  if(itemId!=='forest-soup'&&itemId!=='grain-porridge')return '这份主食可以拿在手里吃。木碗用来盛汤或粥。';
+  if(itemId!=='forest-soup'&&itemId!=='grain-porridge'&&hearthRecipe(itemId)?.form!=='soup')return '这份主食可以拿在手里吃。木碗用来盛汤、粥或炖菜。';
   const bowl=host.inventory.instances?.find(item=>item.instanceId===bowlId);
   if(bowl?.definitionId!==WOODEN_BOWL_ID||bowl.location.kind!=='inventory')return '先把自己的木碗收回库存，再用它盛饭。';
   const use=useRecord(bowl.mealUse);
