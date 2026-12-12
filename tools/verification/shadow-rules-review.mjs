@@ -300,6 +300,16 @@ async function waitCampForest(label){
       state.scene?.drawCalls>0&&state.scene?.triangles>0&&state.loop?.frames>=2;
   },null,{timeout:120000,polling:250});
 }
+// Returning restarts rendering of the camp, just like a reload. Keep the same
+// bounded readiness check, including on the narrow-screen round trip.
+async function waitCampReturn(){
+  await page.waitForFunction(()=>{
+    const failure=document.querySelector('.camp-forest-trip [role="alert"]');
+    if(failure)throw Error(failure.textContent||'Forest return failed');
+    if(window.__forestExpedition?.snapshot().saveStatus==='unavailable')throw Error('Forest return save is unavailable');
+    return !document.querySelector('.camp-forest-trip')&&!!window.__HOW_ADVANCE_SIMULATION__;
+  },null,{timeout:120000,polling:250});
+}
 async function openCampTrail(){
   const openingPhase=phase;
   await page.goto(`${origin}/?inspect=1`,{waitUntil:'domcontentloaded'});
@@ -355,7 +365,7 @@ async function campForestRoundtrip(){
     await page.evaluate(()=>window.__forestExpedition.advance(5));
   }
   await page.getByRole('button',{name:'回营地',exact:true}).click();
-  await page.locator('.camp-forest-trip').waitFor({state:'detached'});
+  await waitCampReturn();
   let world=await saved();
   assert.equal(world.expedition.active,false);
   assert.equal(world.inventory.stacks.find(s=>s.itemId===berry).transport.kind,'carried');
@@ -388,7 +398,7 @@ async function campForestRoundtrip(){
   const box=await exit.boundingBox();
   assert.ok(box&&box.width>=44&&box.height>=44&&box.x>=0&&box.x+box.width<=390,JSON.stringify(box));
   await exit.tap();
-  await page.locator('.camp-forest-trip').waitFor({state:'detached'});
+  await waitCampReturn();
   assert.equal((await saved()).expedition.active,false);
   report.checks.push({name:phase,status:'passed',viewport:[390,844],exit:box});
   await fs.writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));

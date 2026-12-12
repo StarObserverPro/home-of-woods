@@ -13,11 +13,11 @@ export function cancelPlayerAction(state: GameState) {
   const gather = cancelGather(state), chop = cancelChop(state);
   return workshop ? '动作已取消，材料未扣除。' : ritual ? '祈祷已取消。' : gather ? '采集已取消。' : chop.ok ? chop.message : '';
 }
-export function startPlayerChop(state: GameState, tree: Tree | undefined, blockers?: Collider[]) {
+export function startPlayerChop(state: GameState, tree: Tree | undefined, blockers?: Collider[], guided=false) {
   if(workshopBusy(state))return {ok:false,message:'先完成或取消木作或供奉。'};
   if (ritualBusy(state)) return {ok:false,message:'正在祈祷，先完成或取消。'};
   if (gatheringBusy(state.gathering)) return { ok: false, message: '正在采集，先完成或取消当前动作。' };
-  return startChop(state, tree, blockers);
+  return startChop(state, tree, blockers, guided);
 }
 export function startPlayerGather(state: GameState, sourceId: string, registry: GatheringRegistry, blockers: Collider[]) {
   if(workshopBusy(state))return {ok:false,message:'先完成或取消木作或供奉。'};

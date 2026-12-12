@@ -75,20 +75,23 @@ export function createJ01Hands(actor:THREE.Object3D,bones:ReadonlyMap<string,THR
       hand.applied=false;
     }
   }
-  function apply(free:FreeHands,runWeight:number,trail?:import('./trail-rest-presentation.ts').TrailCupPose){
+  function apply(free:FreeHands,runWeight:number,trail?:import('./trail-rest-presentation.ts').TrailCupPose,toolGrip?:'l'|'r'|'both'){
     beforeAnimation();
     running=Number.isFinite(runWeight)?clamp(runWeight,0,1):0;
     for(const hand of hands){
       const value=free[hand.side];
       hand.freedom=Number.isFinite(value)?clamp(value,0,1):0;
       hand.swingBefore=hand.swingAfter=0;
-      if(hand.freedom<=0&&!trail)continue;
+      const holding=toolGrip==='both'||toolGrip===hand.side;
+      if(hand.freedom<=0&&!trail&&!holding)continue;
       for(const saved of hand.tracked)saved.rotation.copy(saved.bone.quaternion);
       hand.applied=true;
-      if(trail){
-        const grip=hand.side==='r'?trail.reach:trail.support;
+      if(trail||holding){
+        // Close the fitted fingers toward their own palm. Tool contact owns
+        // the wrist, so the free-hand swing correction must stay off.
+        const grip=trail?(hand.side==='r'?trail.reach:trail.support):1;
         for(const finger of hand.fingers){
-          const curl=finger.name==='thumb'?.22:hand.side==='r'?.68:.27;
+          const curl=finger.name==='thumb'?.22:holding?.80:hand.side==='r'?.68:.27;
           for(let j=0;j<2;j++){
             const angle=lerp(.085,curl,grip)*(j===0?.72:1);
             finger.bones[j].quaternion.multiply(delta.setFromAxisAngle(finger.curl[j],angle)).normalize();

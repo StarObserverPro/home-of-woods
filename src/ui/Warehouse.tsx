@@ -35,13 +35,13 @@ export function Warehouse({open,view,woodcraft,onClose,onApproach,onFocus,onThro
     {category==='all'&&<ItemBrowser items={items} label="营地材料" canDragItem={item=>!!item.movableWood} onItemPointerDown={(event,item)=>onDragStart(event,{kind:'material',key:item.key,name:item.name})} renderDetail={item=><>
       <ItemHeading name={item.name} icon={item.icon} subtitle={`${item.qualityName} · ${item.quantity} 份`}/>
       <ItemNotes text={`${item.description} ${item.specification??''} ${item.uses.join('、')}`}><div className="wood-actions">
-      {item.recognized&&<MenuAction icon="small-pack" onClick={()=>storageNear?onWithdraw(item.key,transferAmount(amount,item.quantity)):onApproachStore()}>{storageNear?'取出':'走近取出'}</MenuAction>}
+      {item.recognized&&<MenuAction icon={item.itemId==='wood'?'wood-log':'small-pack'} onClick={()=>storageNear?onWithdraw(item.key,item.itemId==='wood'?1:transferAmount(amount,item.quantity)):onApproachStore()}>{storageNear?(item.itemId==='wood'?'牵拖一根':'取出'):'走近取出'}</MenuAction>}
       {woodcraftItem(item.itemId)&&<MenuAction icon={item.icon??undefined} disabled={woodcraft.near&&(!item.movableWood||!woodcraft.ready||woodcraft.count>=WOODCRAFT.maxPieces)} onClick={()=>woodcraft.near?onThrow(item.key):onApproach()}>{woodcraft.near?'投放 1 份':'走近木料区'}</MenuAction>}
       </div></ItemNotes>
     </>}/>}
     {category==='ground'&&<div className="wood-pile-toolbar"><WoodStock view={woodcraft}/><MenuAction disabled={!woodcraft.items.length||(woodcraft.near&&!woodcraft.ready)} onClick={()=>woodcraft.near?onCollectAll():onApproach()}>{woodcraft.near?'全部收回仓库':'走近木料区'}</MenuAction></div>}
     {category==='ground'&&<ItemBrowser items={woodcraft.items.map(item=>({...item,icon:itemIcon(item.itemId),quantity:1,badge:item.queued?'待落稳':undefined}))} label="木料堆材料" canDragItem={()=>woodcraft.near&&woodcraft.ready} onItemPointerDown={(event,item)=>onDragStart(event,{kind:'loose-wood',id:item.id,name:item.name})} renderDetail={item=><><ItemHeading name={item.name} icon={item.icon} subtitle={item.queued?'待落稳 · 1 份':'木料堆中 · 1 份'}/><MenuAction onClick={()=>woodcraft.near?onCollect(item.id):onApproach()}>{woodcraft.near?'收回仓库':'走近木料区'}</MenuAction></>}/>}
     {category==='furniture'&&furniture}{category==='blueprints'&&blueprints}{category==='wardrobe'&&wardrobe(()=>setCategory('carrying'))}
-    <footer className="wood-status" role="status" aria-live="polite">{notice||(category==='wardrobe'?'选一套或单件试穿，换下的衣物会留在衣箱里。':'按住木料或家具图标拖动，松手放下。')}</footer>
+    <footer className="wood-status" role="status" aria-live="polite">{notice||(category==='wardrobe'?'选一套或单件试穿，换下的衣物会留在衣箱里。':category==='carrying'?'新伐的木料先送回原木架，入库后就能用。':'按住木料或家具图标拖动，松手放下。')}</footer>
   </aside>;
 }

@@ -20,6 +20,7 @@ import {planStoneFoundation} from '../world/prop-foundation.ts';
 import {createStoneFoundation} from './stone-foundation.ts';
 import {createAltarCrown} from './altar.ts';
 import {supportedWood} from './camp-ground-wood.ts';
+import {createCampStockBays} from './camp-stock-bays.ts';
 
 export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   const group=new THREE.Group();group.name='r5-camp-and-grove';
@@ -121,12 +122,12 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   // Low-poly smoke uses a single transparent draw; texture is optional, licensed separately.
   const smokeMat=r.own(new THREE.MeshBasicMaterial({color:'#b6b7a9',transparent:true,opacity:.12,depthWrite:false}));
   const smoke=new THREE.InstancedMesh(r.geometry('r5-smoke',()=>new THREE.IcosahedronGeometry(.4,0)),smokeMat,6);fire.add(smoke);
-  for(const x of [-1.8,1.8])board(store,'stock-side-plank',[.18,1.9,3],[x,.9,0],'#786044');
+  const bays=createCampStockBays(r,store);
   for(const z of [-1.4,1.4])board(store,'stock-bearer',[4,.2,.2],[0,.15,z],'#786044',{fitted:true});
   // Short stock also crosses both sleepers. The outer frame stays clear of
   // the cut ends and the ground beneath the lowest tier reads through the gaps.
   const sleeperZ=[-.48,.48],sleeperTop=.265,sleeperHeight=.23;
-  for(const z of sleeperZ)board(store,'stock-sleeper',[3.55,sleeperHeight,.24],[0,sleeperTop-sleeperHeight/2,z],
+  for(const z of sleeperZ)board(store,'stock-sleeper',[2.12,sleeperHeight,.24],[0,sleeperTop-sleeperHeight/2,z],
     '#786044',{fitted:true});
   // The stored stock has a real roof matching the sheltered weather footprint.
   const canopy=new THREE.Group();canopy.name='log-store-rain-canopy';store.add(canopy);
@@ -149,7 +150,9 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   board(canopy,'log-store-roof-ridge',[.17,.16,3.75],[0,3.23,0],'#a5855b');
   const logGeo=r.geometry('r5-stock-log',()=>campRoundTimber(.31,.33,2.6,'stored-log').rotateX(Math.PI/2));
   const capGeo=r.geometry('r5-stock-cap',()=>woodCoordinates(new THREE.CircleGeometry(.274,9),'end','z'));
-  const logs=new THREE.InstancedMesh(logGeo,woodMaterial(r,WOOD_TONES.neutral.bark),18),caps=new THREE.InstancedMesh(capGeo,woodMaterial(r,WOOD_TONES.neutral.end),36);
+  const logs=r.own(new THREE.InstancedMesh(logGeo,woodMaterial(r,WOOD_TONES.neutral.bark),18));
+  const caps=r.own(new THREE.InstancedMesh(capGeo,woodMaterial(r,WOOD_TONES.neutral.end),36));
+  logs.castShadow=logs.receiveShadow=caps.receiveShadow=true;
   logs.name='stored-logs';caps.name='stored-log-cuts';logs.count=caps.count=0;store.add(logs,caps);
   const bearingProbe=new THREE.Mesh(logGeo,r.own(new THREE.MeshBasicMaterial({side:THREE.DoubleSide})));
   const bearingRay=new THREE.Raycaster(),bearingOrigin=new THREE.Vector3();
@@ -174,6 +177,7 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     setWoodInstanceTone(caps,i*2,`stored-log:${i}`);setWoodInstanceTone(caps,i*2+1,`stored-log:${i}`);
   }
   function updateStock(inventory:InventoryState,maskLog:string|null){
+    bays.update(inventory);
     const stock=logPresentation(inventory),visible:{key:string;radius:number;length:number}[]=[];
     for(const stack of inventory.stacks){
       if(stack.itemId!=='wood'||!isStored(stack))continue;
@@ -182,17 +186,29 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
       visible.push(...Array<typeof visible[number]>(amount).fill({key:stackKey(stack),radius,length}));
       if(visible.length===stock.visible)break;
     }
+    // Reserve the top slot for a newly delivered batch even if the rest of
+    // that batch is already off the display shelf.
+    if(maskLog&&stock.overflow&&!visible.some(item=>item.key===maskLog)){
+      const delivered=inventory.stacks.find(s=>s.itemId==='wood'&&isStored(s)&&stackKey(s)===maskLog);
+      if(delivered)visible[visible.length-1]={key:maskLog,...woodShape(delivered)};
+    }
+    // Fill from the centre outward so placing another log doesn't slide its
+    // neighbours aside. The shorter courses nest in the gaps below.
+    const widest=Math.max(0,...visible.map(item=>item.radius));
+    const fit=1/Math.max(1,widest*(visible.length<2?1:visible.length<4?3:5));
     const masked=maskLog===null?-1:visible.map(log=>log.key).lastIndexOf(maskLog);
     let index=0;
     rackLogSlots.clear();
     bearingHeights.clear();
     const placed:{x:number;y:number;radius:number}[]=[];
     for(let row=0;row<4&&index<visible.length;row++){
-      const items=visible.slice(index,index+6-row), supporting=placed.slice();
-      let left=-items.reduce((sum,{radius})=>sum+radius,0);
-      for(const {key,radius,length} of items){
-        const x=left+radius;
-        left+=2*radius;
+      const items=visible.slice(index,index+5-row%2), supporting=placed.slice();
+      let left=0,right=0;
+      for(const [i,item] of items.entries()){
+        const {key,length}=item,radius=item.radius*fit;
+        const centre=i===0&&row%2===0;
+        const x=centre?0:(i+row)%2===0?right+radius:left-radius;
+        left=Math.min(left,x-radius);right=Math.max(right,x+radius);
         const y=supporting.reduce((top,log)=>{
           const height2=(log.radius+radius)**2-(log.x-x)**2;
           return height2>0?Math.max(top,log.y+Math.sqrt(height2)):top;
@@ -244,6 +260,6 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     for(let i=0;i<16;i++){const p=(t*.22+i*.618)%1;dummy.position.set(Math.sin(i*2.4+p)*.5,.8+p*2.8,Math.cos(i*2.4)*.4);dummy.scale.setScalar(1-p);dummy.updateMatrix();embers.setMatrixAt(i,dummy.matrix);}embers.instanceMatrix.needsUpdate=true;
     for(let i=0;i<6;i++){const p=(t*.1+i/6)%1;dummy.position.set(p*.7,1.2+p*4.3,Math.sin(i)*.25);dummy.scale.setScalar(.6+p*1.4);dummy.updateMatrix();smoke.setMatrixAt(i,dummy.matrix);}smoke.instanceMatrix.needsUpdate=true;smoke.computeBoundingSphere();embers.computeBoundingSphere();
     crown.update(time,state,reduced);crown.oracleHit.userData.propActive=state.altar!=='dormant';
-  },stats:()=>({stock:lastQuantity,logs:logs.count,logCaps:caps.count,hearth:flames.group.visible?'burning':'charcoal',flames:flames.stats(),altar:crown.stats(),foundation:{levelY:foundation.levelY,low:foundation.low,high:foundation.high,radius:foundation.radius},fireLights:1,altarLights:1,entities:[...roots.keys()],disposed}),dispose(){if(disposed)return;disposed=true;roots.clear();hits.length=0;group.removeFromParent();group.clear();}};
+  },stats:()=>({stock:lastQuantity,...bays.stats(),logs:logs.count,logCaps:caps.count,hearth:flames.group.visible?'burning':'charcoal',flames:flames.stats(),altar:crown.stats(),foundation:{levelY:foundation.levelY,low:foundation.low,high:foundation.high,radius:foundation.radius},fireLights:1,altarLights:1,entities:[...roots.keys()],disposed}),dispose(){if(disposed)return;disposed=true;roots.clear();hits.length=0;group.removeFromParent();group.clear();}};
 }
 

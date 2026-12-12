@@ -114,7 +114,9 @@ test('partial delivery saves the regenerated tree and remaining harvest together
   const {serializeWorldSave, prepareWorldSave} = await import('../src/domain/world-save.ts');
   const {makeTrees, makeColliders} = await import('../src/world/layout.ts');
   const {startChop, advanceForestry} = await import('../src/domain/forestry.ts');
-  const {changeCarrying, carriedStacks} = await import('../src/domain/carrying.ts');
+  const {approachGround, groundId, changeCarrying, carriedStacks} = await import('../src/domain/carrying.ts');
+  const {canWalkSegment} = await import('../src/domain/navigation.ts');
+  const {travelAccess} = await import('../src/world/regions.ts');
   const {stackKey} = await import('../src/domain/inventory.ts');
   const {pendingHarvest} = await import('../src/domain/harvest.ts');
   const {FORESTRY} = await import('../src/content/forestry.ts');
@@ -127,6 +129,19 @@ test('partial delivery saves the regenerated tree and remaining harvest together
   const stump = structuredClone(state.forestry.slots[treeId]); assert.equal(stump.status, 'stump');
   const harvested = state.inventory.stacks.find(stack => stack.harvest?.treeId === treeId), quantity = harvested.quantity;
   assert.ok(quantity > 1);
+  const light = state.inventory.stacks.filter(stack => stack.cutBatch === stump.actionId);
+  assert.deepEqual(light.map(stack => stack.itemId).sort(), ['branch', 'scrap-fuel']);
+  assert.ok(light.every(stack => stack.cutTree === treeId && stack.transport.kind === 'ground'));
+  const before = structuredClone(state.inventory);
+  changeCarrying(state, {kind: 'take', key: stackKey(harvested), quantity: 1}, blockers);
+  assert.deepEqual(state.inventory, before, 'The log lies beyond the stump, out of reach from the cutting stand');
+  approachGround(state, groundId(harvested), blockers);
+  assert.ok(state.route.length);
+  for(const point of state.route) {
+    assert.ok(canWalkSegment(state.player, point, blockers, travelAccess(state)));
+    Object.assign(state.player, point);
+  }
+  state.route = [];
   changeCarrying(state, {kind: 'take', key: stackKey(harvested), quantity: 1}, blockers);
   assert.equal(carriedStacks(state.inventory).reduce((sum, stack) => sum + stack.quantity, 0), 1);
   // The carrying player is still inside the tree's simulation radius when its due time passes.
@@ -140,6 +155,7 @@ test('partial delivery saves the regenerated tree and remaining harvest together
   assert.equal(carriedStacks(state.inventory).length, 0);
   assert.equal(pendingHarvest(state.inventory, 'east-woodland'), quantity - 1);
   const remaining = state.inventory.stacks.find(stack => stack.harvest?.treeId === treeId);
+  assert.deepEqual(state.inventory.stacks.filter(stack => stack.cutBatch === stump.actionId), light);
   assert.equal(remaining.harvest.batchId, stump.actionId); assert.equal(remaining.transport.kind, 'ground');
   const expected = haulSaveCheckpoint(state, treeId, CREEK_BRIDGE.id), context = createSaveContext();
   const raw = await serializeWorldSave(state, context, {sequence: 7, savedAt: 1}), saved = JSON.parse(raw);

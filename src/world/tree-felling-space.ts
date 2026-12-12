@@ -1,6 +1,10 @@
 import { FORESTRY } from '../content/forestry.ts';
 import type { Point } from '../content/world.ts';
-import { canStand } from '../domain/navigation.ts';
+import { fellingFootwork, onStem } from './felling-footwork.ts';
+import { fellingReach, forestSweep } from './felling-sweep.ts';
+import { heightAt, pathDistance } from './surface.ts';
+import { canTraverseSegment, onBridge } from './traversal.ts';
+import { canStand, canWalkSegment } from '../domain/navigation.ts';
 import type { Collider, Tree } from './layout.ts';
 import type { TravelAccess } from './regions.ts';
 import { campTreeDimensions, treeFootRadius, treeTrunkRadius } from './tree-dimensions.ts';
@@ -35,4 +39,59 @@ export function fellingSpaceIsClear(tree: Tree, stand: Point, blockers: Collider
     }
   }
   return true;
+}
+
+export type FellingOption = {direction:Point; stand:Point; retreat:Point; reach:number};
+const BEARINGS = 64;
+
+/** Selection and in-progress rechecks share the exact same geometry. Only
+ * selection can search for a different bearing or a different working side. */
+export function assessFellingSite(tree:Tree, blockers:Collider[], access:TravelAccess, trees:readonly Tree[]) {
+  const reach=fellingReach(tree), radius=fellingStandDistance(tree);
+  const local=blockers.filter(c=>Math.abs(c.x-tree.x)<reach+4+('radius' in c ? c.radius : c.halfX)
+    && Math.abs(c.z-tree.z)<reach+4+('radius' in c ? c.radius : c.halfZ));
+  const sweep=forestSweep(tree,trees,local);
+  const base=heightAt(tree.x,tree.z);
+  const ground=local.filter(c=>c.id!==tree.id);
+  const narrow=.18*tree.scale;
+  const wide=narrow+(tree.woodland ? campTreeDimensions(tree.woodland).crown*.49*tree.scale : 0);
+  return (direction:Point, stand=onStem(tree,direction,-radius), lockedSide?:number)=>{
+    if (tree.role!=='managed' || tree.retained) return null;
+    const clearance=sweep.clearance(direction);
+    if (!clearance) return null;
+    const {x,z}=onStem(tree,direction,reach);
+    const grade=Math.abs(heightAt(x,z)-base)/reach;
+    if (onBridge(x,z) || grade>.58) return null;
+    if (!canStand(stand,local,undefined,access) || !fellingSpaceIsClear(tree,stand,local,access)) return null;
+    const walk=fellingFootwork(tree,direction,stand,local,access,lockedSide);
+    if (!walk || !Object.values(walk.routes).every(path=>path.every((p,i)=>!i||sweep.headroom(path[i-1],p)))) return null;
+    // Walk the centres and edges of the landing strip over the terrain's
+    // triangle boundaries. A thin obstacle or steep bank can fall between
+    // the coarse recruitment samples even when the endpoints are clear.
+    if (!canWalkSegment(onStem(tree,direction,.6),{x,z},ground,access)) return null;
+    for (const side of [-1,1]) {
+      const a=onStem(tree,direction,.6,narrow*side);
+      const b=onStem(tree,direction,.6+(reach-.6)*.4,narrow*side);
+      const c=onStem(tree,direction,reach,wide*side);
+      if (!canTraverseSegment(a,b,access) || !canTraverseSegment(b,c,access)) return null;
+    }
+    // Prefer a large gap and a shallow grade. Nearby paths give a bonus
+    // only after the entire lane and working route have been admitted.
+    const road=Math.max(0,1-pathDistance(x,z)/8);
+    return {option:{direction,stand,retreat:walk.retreat,reach},score:clearance+road-grade*3};
+  };
+}
+
+/** Recruitment keeps its original 16 bearings and clearance rules. Solve
+ * against the final forest here so changing an animation cannot reassign
+ * permits to different trees in an existing save. */
+export function fellingOptions(tree:Tree, blockers:Collider[], access:TravelAccess, trees:readonly Tree[]):FellingOption[] {
+  const assess=assessFellingSite(tree,blockers,access,trees);
+  const options:{option:FellingOption; score:number}[]=[];
+  for (let i=0;i<BEARINGS;i++) {
+    const angle=2*Math.PI*i/BEARINGS;
+    const candidate=assess({x:Math.cos(angle),z:Math.sin(angle)});
+    if (candidate) options.push(candidate);
+  }
+  return options.sort((a,b)=>b.score-a.score).map(p=>p.option);
 }

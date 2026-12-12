@@ -36,7 +36,7 @@ const stats = () => page.evaluate(() => {
 });
 const world = async () => (await stats()).worldState;
 const button = (owner, name) => owner.getByRole('button', {name, exact: true});
-const act = locator => current.mobile ? locator.tap() : locator.click();
+const act = (locator, options) => current.mobile ? locator.tap(options) : locator.click(options);
 async function bounded(promise, ms, label) {
   let timer;
   try { return await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(label)), ms); })]); }
@@ -61,7 +61,7 @@ async function entrySnapshot() {
       error: screen?.querySelector('.entry-error:not([hidden])')?.textContent, artwork: screen?.dataset.entryArtwork};
     const hooks = typeof window.__HOW_ADVANCE_SIMULATION__ === 'function' && !!window.__HOW_CAPTURE_HOLD__ && !!window.__HOW_RENDER_REVIEW__;
     const mainActive = !!main && !main.inert;
-    const playable = !entry.present && !resumeVisible && mainActive && hooks && state?.loop?.running &&
+    const playable = !entry.present && !resumeVisible && mainActive && hooks && state?.loop?.running && state.loop.mode === 'simulation' &&
       state.sceneSpace?.active === 'outdoor' && state.frameWork?.pending === 0 && state.drawCalls > 0;
     return {wallTime: new Date().toISOString(), entry, resumeVisible, mainActive, hooks, playable: !!playable,
       runtime: state?.loop ? {loop: state.loop, frameWork: state.frameWork, drawCalls: state.drawCalls, shaderErrors: state.shaderErrors,
@@ -87,7 +87,11 @@ async function awaitEntry(name) {
     // Restored saves are intentionally paused. Resume through their UI before waiting for the loop.
     if (!observation.entry.present && observation.resumeVisible && !resumed) {
       resumed = true; stageRecord.resumeClickedAt = elapsedMs;
-      await bounded(act(button(page, '回到山谷')), ENTRY_BUDGET.resumeMs, 'Normal resume UI did not complete'); continue;
+      // A software-rendered first frame can delay the CDP reply even
+      // after the button has disappeared. The monitor checks the actual
+      // paused UI separately. Keep this action inside the entry deadline.
+      await act(button(page, '回到山谷'), {timeout: Math.min(ENTRY_BUDGET.stalledMs, ENTRY_BUDGET.totalMs - elapsedMs)});
+      continue;
     }
     if (observation.playable) {
       const state = await stats(); assertLiveScene(state, name);
@@ -278,22 +282,31 @@ async function waitForSaved(expected, treeId) {
 async function haul() {
   await fresh('felling'); const treeId = current.fixture.treeId;
   await stage('felling-ui'); await act(button(page, '砍树'));
+  for(const [prompt,label] of [['notch','落斧'],['saw','下锯']]){
+    await drive('felling-'+prompt, state => state.forestry.active?.prompt===prompt);
+    await act(button(page,label));
+  }
   const felled = await drive('felling-action', state => !state.worldState.forestry.active && state.worldState.forestry.slots[treeId]?.status === 'stump');
   const harvest = felled.worldState.inventory.stacks.filter(stack => stack.harvest?.treeId === treeId);
   assert.ok(harvest.length > 0 && harvest.every(stack => stack.harvest.regionId === 'east-woodland'));
   const yieldCount = harvest.reduce((sum, stack) => sum + stack.quantity, 0); assert.ok(yieldCount > 1);
-  const ground = felled.carrying.ground.find(item => item.itemId === 'wood' && item.near && harvest.some(stack => stableJson(itemIdentity(stack)) === item.key));
-  assert.ok(ground, 'The actual eastern batch is available beside the player');
+  const batchId = felled.worldState.forestry.slots[treeId].actionId;
+  const piles = felled.carrying.ground.filter(item => item.batchId === batchId);
+  assert.deepEqual(piles.map(item => item.itemId).sort(), ['branch', 'scrap-fuel', 'wood'], 'The felled tree has three separate outputs');
+  const sites = felled.worldState.inventory.stacks.filter(stack => stack.harvest?.batchId === batchId || stack.cutBatch === batchId);
+  assert.equal(new Set(sites.map(stack => stableJson(stack.transport))).size, 3, 'Each pile has its own site');
+  const ground = piles.find(item => item.itemId === 'wood' && harvest.some(stack => stableJson(itemIdentity(stack)) === item.key));
+  assert.ok(ground && !ground.near, 'The roundwood landed beyond the stump');
   const picked = harvest.find(stack => stableJson(itemIdentity(stack)) === ground.key);
-  await stage('pickup-ui'); await act(button(page.locator('.target-card'), '关闭目标详情'));
-  await act(button(page.locator('.bottom-toolbar'), '打开仓库'));
-  const carrying = page.locator('.carrying-panel'); await act(button(carrying, '地上材料'));
-  await carrying.getByLabel('搬运数量', {exact: true}).selectOption('1');
-  const slots = carrying.getByRole('group', {name: '地上材料图标', exact: true}).locator('button[data-timber-seed]');
-  let selected = false;
-  for (const slot of await slots.all()) if (await slot.getAttribute('data-timber-seed') === ground.id) { await act(slot); selected = true; break; }
-  assert.ok(selected, 'The UI exposes the selected batch identity');
-  const beforePickup = await world(); await act(button(carrying, '拿起所选数量'));
+  await stage('approach-log-ui');
+  const target = page.locator('.target-card');
+  await act(button(target, '原木'));
+  const approached = await drive('approach-log', state => state.routeNodes === 0 && !state.player.moving &&
+    state.carrying.ground.some(item => item.key === ground.key && item.near), {maxSeconds: 24});
+  assert.equal(approached.worldState.selected, ground.id);
+  assertInventoryDeltas(felled.worldState.inventory, approached.worldState.inventory, [], 'Approaching the log moves no stock');
+  await stage('pickup-ui');
+  const beforePickup = await world(); await act(button(target, '牵拖一根'));
   const carryingState = await stats(), carriedIdentity = {...itemIdentity(picked), transport: {kind: 'carried'}};
   assertInventoryDeltas(beforePickup.inventory, carryingState.worldState.inventory,
     [{identity: picked, delta: -1}, {identity: carriedIdentity, delta: 1}], 'Pickup transfers exactly one log from the eastern batch');
@@ -301,17 +314,18 @@ async function haul() {
   const profile = CARRY_PROFILES[carryingState.carrying.method];
   assert.equal(carryingState.carrying.weight, profile.tare + CARRY_ITEMS[picked.itemId].weight);
   assert.ok(carryingState.carrying.speed < felled.carrying.speed, 'The actual load slows movement');
+  assert.equal(carryingState.carrying.visual, 'drag-log');
   await shot('desktop-east-carrying');
   await stage('home-route-ui'); await page.setViewportSize({width: 640, height: 480});
-  await act(button(carrying, '走近仓库')); const destination = destinationOf(await stats());
+  await act(button(target, '去原木架')); const destination = destinationOf(await stats());
   await drive('haul-bridge-midpoint', onBridge, {guard: routeGuard(destination, false)}); await shot('desktop-hauling-over-bridge');
   // tick() integrates all fixed movement substeps and then renders once. Only
   // this already-photographed final stretch batches 5s, still at most 240s total.
   await drive('haul-storage-arrival', state => state.carrying.storageNear && atDestination(state, destination),
     {guard: routeGuard(destination), secondsPerStep: 5, maxSeconds: 240});
   await page.setViewportSize(current.viewport);
-  await stage('delivery-ui'); await act(button(page.locator('.target-card'), '打开仓库'));
-  const beforeDelivery = await world(); await act(button(carrying, '全部存入'));
+  await stage('delivery-ui');
+  const beforeDelivery = await world(); await act(button(target, '全部存入'));
   const after = await world(), storedIdentity = {...itemIdentity(picked)};
   delete storedIdentity.transport; delete storedIdentity.harvest; delete storedIdentity.expeditionHarvest;
   assertInventoryDeltas(beforeDelivery.inventory, after.inventory,
@@ -320,7 +334,7 @@ async function haul() {
   assert.equal((await stats()).carrying.items.length, 0);
   const expectedCheckpoint = haulSaveCheckpoint(after, treeId, CREEK_BRIDGE.id);
   await shot('desktop-home-partial-delivery'); milestone('partial-delivery');
-  await act(button(page, '关闭仓库')); await waitForSaved(expectedCheckpoint, treeId);
+  await waitForSaved(expectedCheckpoint, treeId);
   await stage('reload-navigation'); current.navigationGeneration++;
   await page.reload({waitUntil: 'domcontentloaded'});
   const restored = await awaitEntry('reload-entry'); await stage('restore-assert');

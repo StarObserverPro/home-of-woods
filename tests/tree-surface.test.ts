@@ -85,9 +85,18 @@ test('streamed action trees bind weather and occlusion immediately, then release
     Object.assign(state.player,{x:tree.x+2,z:tree.z});stream.update(state);presentation.update(state);
     assert.equal(binds,trip+1,'each created action tree is bound exactly once');
     const parts=forest.selections.get(tree.id)!.userData.actionTree as ReturnType<typeof createTree>;
+    const brush=forest.group.getObjectByName('forestry-brush')!;
+    const instances=brush.children.filter(o=>o instanceof THREE.InstancedMesh);
+    let released=0;assert.ok(instances.length>0);
+    for(const item of instances)item.addEventListener('dispose',()=>released++);
     const materials=new Set<THREE.MeshStandardMaterial>();
     parts.root.traverse((object:THREE.Object3D)=>{if(object instanceof THREE.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material])if(material instanceof THREE.MeshStandardMaterial)materials.add(material);});
-    const mapped=[...materials].filter(material=>material.map);assert.ok(mapped.length>=2);
+    const mapped=[...materials].filter(material=>material.map);
+    assert.equal(mapped.length,1,'only the rooted bark surface borrows the shared maps after trimming');
+    assert.equal(materials.size,2,'the remaining stump uses bark and one vertex-coloured cut surface');
+    assert.ok(parts.root.getObjectByName('stump-end-grain'));
+    assert.equal(parts.root.getObjectByName('exposed-bole'),undefined);
+    assert.equal(parts.upper.children.length,0);assert.equal(parts.crown.children.length,0);
     let disposed=0;materials.forEach(material=>material.addEventListener('dispose',()=>disposed++));
     for(const material of materials){
       assert.ok(material.customProgramCacheKey().includes(':how-weather-r1:tree'));
@@ -101,6 +110,7 @@ test('streamed action trees bind weather and occlusion immediately, then release
     presentation.update(state);assert.equal(binds,trip+1);
     Object.assign(state.player,{x:200,z:200});stream.update(state);presentation.update(state);
     assert.equal(forest.selections.size,0);assert.ok(disposed>0);
+    assert.equal(brush.parent,null);assert.equal(released,instances.length,'all per-stump instance buffers release on chunk exit');
     assert.equal(ao.stats().materials,loadedCount-disposed,'disposed action materials leave the AO registry immediately');
     unloadedCount??=ao.stats().materials;assert.equal(ao.stats().materials,unloadedCount,'return trips do not accumulate old material references');
     assert.equal(textureDisposals,0);assert.deepEqual(r.stats(),allocation);

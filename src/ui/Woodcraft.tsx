@@ -3,7 +3,7 @@ import { WOODCRAFT } from '../content/woodcraft.ts';
 import type { WoodcraftSnapshot } from '../app/woodcraft-session.ts';
 import './woodcraft.css';
 export function woodcraftDetails(selected:string|null,view:WoodcraftSnapshot) {
-  if(selected===WOODCRAFT.id)return {title:'营地木料堆',tag:'枝料与碎柴收纳区',detail:'把随身或营地的原木、枝杈和碎柴放进围框，看它们慢慢落稳。需要用料时，随时收回仓库。'};
+  if(selected===WOODCRAFT.id)return {title:'营地木料堆',tag:'木料摆放区',detail:'把原木、中小料和碎柴放进围框，等它们落稳。刚砍下的木料要先送到原木架。需要用料时，再把围框里的木料收回仓库。'};
   const piece=view.items.find(p=>p.id===selected);
   return piece?{title:piece.name,tag:'地上的木料',detail:`这份${piece.name}可以收回营地仓库。收回支撑物后，上面的木堆可能重新滑落。`}:null;
 }

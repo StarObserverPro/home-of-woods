@@ -23,7 +23,7 @@ export type UpgradeProfile={
 };
 export const FIRE_TOP_SLOT='camp-fire:top';
 const log=(quantity:number):UpgradeMaterial=>({typeId:'wood.log',name:'原木',quantity,unit:'根'});
-const branch=(quantity:number):UpgradeMaterial=>({typeId:'wood.branch',name:'枝杈',quantity,unit:'份'});
+const branch=(quantity:number):UpgradeMaterial=>({typeId:'wood.branch',name:'中小料',quantity,unit:'份'});
 const supplied=(typeId:string,name:string,unit:string):UpgradeMaterial=>({typeId,name,quantity:1,unit});
 
 // Costs and durations are playable examples, not the final balancing pass.
@@ -70,7 +70,7 @@ export const UPGRADE_PROFILES:readonly UpgradeProfile[]=[
   {id:'tent',title:'帐篷',initialLevel:1,position:TENT,stand:tentStand,paths:[],future:'内部床铺、收纳和私人空间以后另行开放。'},
   {id:CAMP_PROPS.fire.id,title:'营地篝火',initialLevel:1,position:CAMP_PROPS.fire,stand:fireStand,paths:[],future:'火塘基座和烹饪附件由外部部件分别改装。'},
   {id:CAMP_PROPS.dryer.id,title:'蘑菇晾晒架',initialLevel:0,position:CAMP_PROPS.dryer,stand:{x:CAMP_PROPS.dryer.x,z:CAMP_PROPS.dryer.z+2.5},
-    paths:[{id:'upgrade.camp-drying-rack.frame',name:'搭建蘑菇晾晒架',description:'按基础图纸用两份枝杈搭成可晾干菌类的小木架。',
+    paths:[{id:'upgrade.camp-drying-rack.frame',name:'搭建蘑菇晾晒架',description:'按图纸用两份中小料搭个晾蘑菇的木架。',
       completionMessage:'蘑菇晾晒架已搭好，可以挂上鲜菌。',fromLevel:0,toLevel:1,
       blueprintId:'blueprint.camp-drying-rack',durationSeconds:3,materials:[branch(2)]}],
     future:'架子已搭好，遮雨布棚等扩展以后再做。'},

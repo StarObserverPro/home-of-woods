@@ -8,32 +8,100 @@ import type {WoodcraftSnapshot} from '../app/woodcraft-session.ts';
 import {woodcraftItem} from '../domain/woodcraft.ts';
 import {WOODCRAFT} from '../content/woodcraft.ts';
 import type {CarryingSnapshot,CarryIntent} from '../domain/carrying.ts';
-import type {WarehouseView} from '../domain/warehouse-view.ts';
 import './carrying.css';
-import {GameIcon} from './GameIcon.tsx';
 import {itemIcon} from './art-icons.ts';
+import {SceneAction} from './SceneActions.tsx';
+import {CollectLot,PendingLoads} from './WoodHaul.tsx';
+
+type Actions={
+  view:CarryingSnapshot;
+  onChange:(intent:CarryIntent)=>void;
+  onHome:()=>void;
+  onApproach:(id:string)=>void;
+  onStart:(batchId:string)=>void;
+};
+type PanelProps=Actions&{
+  woodcraft:WoodcraftSnapshot;
+  onWood:()=>void;
+  onThrow:(key:string)=>void;
+  onDragStart?:(event:PointerEvent<HTMLElement>,item:ItemTransferIntent)=>void;
+};
+
 export function CarryingSummary({view}:{view:CarryingSnapshot}){
-  return <span>随身 {view.weight.toFixed(1)} / {view.weightLimit} 负重 · {view.bulk.toFixed(1)} / {view.bulkLimit} 空间 · 步速 {Math.round(view.speed*100)}%</span>;
+  const mode=view.visual==='drag-log'?'牵拖原木':view.method==='bundle'?'打捆':'随身';
+  return <span>{mode} · 负重 {view.weight.toFixed(1)}/{view.weightLimit} · 空间 {view.bulk.toFixed(1)}/{view.bulkLimit} · 步速 {Math.round(view.speed*100)}%</span>;
 }
-export function CarryingControls({view,warehouse,woodcraft,message,onChange,onHome,onApproach,onWood,onThrow,onDragStart}:{woodcraft:WoodcraftSnapshot;onWood:()=>void;onThrow:(key:string)=>void;view:CarryingSnapshot;warehouse:WarehouseView;message:string;onChange:(intent:CarryIntent)=>void;onHome:()=>void;onApproach:(id:string)=>void;onDragStart?:(event:PointerEvent<HTMLElement>,item:ItemTransferIntent)=>void}){
+
+const canPlace=(item:CarryingSnapshot['items'][number])=>woodcraftItem(item.itemId)&&!item.batchId&&item.movableWood;
+const takeLabel=(id:string,bundled:boolean)=>id==='wood'?'牵拖一根':bundled&&woodcraftItem(id)?'带上这捆':'拿起';
+
+export function CarryingControls({view,woodcraft,onChange,onHome,onApproach,onStart,onWood,onThrow,onDragStart}:PanelProps){
   const [place,setPlace]=useState('pack');
   const [amount,setAmount]=useState<TransferAmount>('max');
+  const bundled=view.method==='bundle';
   return <section className="carrying-panel" aria-label="随身与搬运">
-    <div className="wood-actions"><MenuAction secondary onClick={()=>onChange({kind:'method',method:view.method==='hands'?'bundle':'hands'})}>{view.method==='hands'?'整理打捆':'改为散拿'}</MenuAction><MenuAction icon="log-rack" disabled={view.storageNear&&!view.items.length} onClick={()=>view.storageNear?onChange({kind:'store'}):onHome()}>{view.storageNear?'全部存入':'走近仓库'}</MenuAction><MenuAction secondary onClick={()=>setPlace(place==='pack'?'ground':'pack')}>{place==='pack'?'地上材料':'随身材料'}</MenuAction></div>
-    <TransferQuantity value={amount} onChange={setAmount}/>{place==='pack'?<ItemBrowser items={view.items.map(item=>({...item,id:item.key,icon:itemIcon(item.itemId)}))} label="随身材料" canDragItem={item=>woodcraftItem(item.itemId)} onItemPointerDown={onDragStart?(event,item)=>onDragStart(event,{kind:'material',key:item.key,name:item.name}):undefined} renderDetail={item=><>
-      <ItemHeading name={item.name} icon={item.icon} subtitle={`×${item.quantity}`}/><div className="wood-actions">
-      <MenuAction onClick={()=>view.storageNear?onChange({kind:'store',key:item.key}):onHome()}>{view.storageNear?'存入营地':'走近仓库'}</MenuAction>
-      <MenuAction secondary onClick={()=>onChange({kind:'drop',key:item.key,quantity:transferAmount(amount,item.quantity)})}>放下</MenuAction>
-      {woodcraftItem(item.itemId)&&<MenuAction disabled={woodcraft.count>=WOODCRAFT.maxPieces} onClick={()=>woodcraft.near&&woodcraft.ready?onThrow(item.key):onWood()}>投放木料</MenuAction>}
-      </div></>}/>:<ItemBrowser items={view.ground.map(item=>({...item,icon:itemIcon(item.itemId)}))} label="地上材料" renderDetail={item=><><ItemHeading name={item.name} icon={item.icon} subtitle={`距离 ${item.distance.toFixed(1)}`}/><div className="wood-actions"><MenuAction label={item.near?'拿起所选数量':undefined} disabled={item.near&&!!item.takeReason} onClick={()=>item.near?onChange({kind:'take',key:item.key,quantity:transferAmount(amount,item.quantity)}):onApproach(item.id)}>{item.near?'拿起':'走近'}</MenuAction></div>{item.takeReason&&<p className="wood-reason">{item.takeReason}</p>}</>}/>}
+    <div className="wood-actions">
+      {view.visual!=='drag-log'&&<MenuAction secondary onClick={()=>onChange({kind:'method',method:bundled?'hands':'bundle'})}>
+        {bundled?'改为散拿':'整理打捆'}
+      </MenuAction>}
+      <MenuAction icon="log-rack" disabled={view.storageNear&&!view.items.length} onClick={()=>view.storageNear?onChange({kind:'store'}):onHome()}>
+        {view.storageNear?'全部存入':'走近仓库'}
+      </MenuAction>
+      <MenuAction secondary onClick={()=>setPlace(place==='pack'?'ground':'pack')}>{place==='pack'?'地上材料':'随身材料'}</MenuAction>
+    </div>
+    {place==='pack'&&<PendingLoads view={view} onStart={onStart}/>}
+    <TransferQuantity value={amount} onChange={setAmount}/>
+    {place==='pack'?<ItemBrowser items={view.items.map(item=>({...item,id:item.key,icon:itemIcon(item.itemId)}))} label="随身材料"
+      canDragItem={canPlace} onItemPointerDown={onDragStart?(event,item)=>onDragStart(event,{kind:'material',key:item.key,name:item.name}):undefined}
+      renderDetail={item=><>
+        <ItemHeading name={item.name} icon={item.icon} subtitle={`${item.batchId?'待入库 · ':''}×${item.quantity}`}/>
+        <div className="wood-actions">
+          {view.storageNear&&<MenuAction onClick={()=>onChange({kind:'store',key:item.key})}>存入营地</MenuAction>}
+          <MenuAction secondary onClick={()=>onChange({kind:'drop',key:item.key,quantity:transferAmount(amount,item.quantity)})}>放下</MenuAction>
+          {canPlace(item)&&<MenuAction disabled={woodcraft.count>=WOODCRAFT.maxPieces} onClick={()=>woodcraft.near&&woodcraft.ready?onThrow(item.key):onWood()}>投放木料</MenuAction>}
+        </div>
+      </>}/>:<ItemBrowser items={view.ground.map(item=>({...item,icon:itemIcon(item.itemId)}))} label="地上材料" renderDetail={item=>{
+        const lot=view.lots.find(entry=>entry.batchId===item.batchId);
+        return <>
+          <ItemHeading name={item.name} icon={item.icon} subtitle={`距离 ${item.distance.toFixed(1)} 米`}/>
+          <div className="wood-actions">
+            <MenuAction label={item.near&&item.itemId!=='wood'?'拿起所选数量':undefined} disabled={item.near&&!!item.takeReason}
+              onClick={()=>item.near?onChange({kind:'take',key:item.key,quantity:item.itemId==='wood'?1:transferAmount(amount,item.quantity)}):onApproach(item.id)}>
+              {item.near?takeLabel(item.itemId,bundled):'走近'}
+            </MenuAction>
+          </div>
+          {item.near&&item.takeReason&&<p className="wood-reason">{item.takeReason}</p>}
+          {lot&&<CollectLot view={view} lot={lot} onStart={onStart}/>}
+        </>;
+      }}/>}
   </section>;
 }
 
 export function carryingDetails(id:string|null,view:CarryingSnapshot){
   const item=view.ground.find(s=>s.id===id);
-  return item?{title:`${item.name} × ${item.quantity}`,tag:'待搬运材料',detail:`距你 ${item.distance.toFixed(1)}。拿起后随身携带，回到原木架旁才能存入营地。`}:null;
+  if(!item)return null;
+  const detail=item.itemId==='wood'?'用短橇托住原木前端，牵绳拖回原木架。一次拖一根。':
+    woodcraftItem(item.itemId)?'打捆能省些空间。回到原木架旁卸下，木料按用途分开码放。':
+    '拿起后随身携带，回到原木架旁存入营地。';
+  return {title:`${item.name} × ${item.quantity}`,tag:`${item.batchId?'伐后分料':'地上材料'} · ${item.distance.toFixed(1)} 米`,detail};
 }
-export function GroundCarryControls({id,view,onChange,onApproach}:{id:string|null;view:CarryingSnapshot;onChange:(intent:CarryIntent)=>void;onApproach:(id:string)=>void}){
-  const item=view.ground.find(s=>s.id===id);if(!item)return null;
-  return <div className="tree-actions">{item.near?<button className="context-button" disabled={!!item.takeReason} title={item.takeReason} onClick={()=>onChange({kind:'take',key:item.key,quantity:'max'})}>尽量拿起</button>:<button className="context-button" onClick={()=>onApproach(item.id)}>走近材料</button>}{item.near&&item.takeReason&&<p>{item.takeReason}</p>}</div>;
+
+export function GroundCarryControls({id,view,onChange,onApproach,onStart,onHome}:Actions&{id:string|null}){
+  const item=view.ground.find(s=>s.id===id);
+  if(!item)return null;
+  const lot=view.lots.find(entry=>entry.batchId===item.batchId);
+  const bundled=view.method==='bundle';
+  return <section className="scene-stack" aria-label="搬运这堆材料">
+    {lot&&<CollectLot view={view} lot={lot} onStart={onStart}/>}
+    <div className="tree-actions" data-ui-grid="row">
+      {item.near?<SceneAction icon={item.itemId==='wood'?'wood-log':'gather'} disabled={!!item.takeReason} title={item.takeReason}
+        onClick={()=>onChange({kind:'take',key:item.key,quantity:item.itemId==='wood'?1:'max'})}>
+        {takeLabel(item.itemId,bundled)}
+      </SceneAction>:<SceneAction icon="approach" onClick={()=>onApproach(item.id)}>走近材料</SceneAction>}
+      {item.near&&item.itemId!=='wood'&&woodcraftItem(item.itemId)&&view.visual!=='drag-log'&&
+        <SceneAction emphasis="quiet" onClick={()=>onChange({kind:'method',method:bundled?'hands':'bundle'})}>{bundled?'改为散拿':'整理打捆'}</SceneAction>}
+      {view.items.length>0&&<SceneAction emphasis="quiet" onClick={onHome}>去原木架</SceneAction>}
+    </div>
+    {item.near&&item.takeReason&&<p className="wood-reason">{item.takeReason}</p>}
+  </section>;
 }

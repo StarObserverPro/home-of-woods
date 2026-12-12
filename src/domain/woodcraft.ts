@@ -1,5 +1,5 @@
 import {SCRAP_LENGTH,SCRAP_RADIUS} from '../content/scrap-shape.ts';
-import {isStored,isCarried} from './transport-location.ts';
+import {isStored,isAvailableMaterial} from './transport-location.ts';
 import { WOODCRAFT, insideWoodcraft, zeroVector } from '../content/woodcraft.ts';
 import type { Vec3, Quat } from '../content/woodcraft.ts';
 import { heightAt } from '../world/surface.ts';
@@ -18,7 +18,7 @@ export const woodLabel = (s: InventoryStack) => ITEM_CATALOG.items.get(s.itemId)
 export const woodcraftItem = (itemId:string) => ['wood','branch','scrap-fuel'].includes(itemId);
 /** Manual placement accepts actual carried stock as well as camp stock; ground drops stay excluded. */
 export function placeableWood(inventory:InventoryState){
-  return inventory.stacks.filter(s=>(isStored(s)||isCarried(s))&&!s.expeditionHarvest&&woodcraftItem(s.itemId)&&!s.wood?.reserved&&recognizedStack(s)&&s.quantity>0);
+  return inventory.stacks.filter(s=>isAvailableMaterial(s)&&woodcraftItem(s.itemId)&&!s.wood?.reserved&&recognizedStack(s)&&s.quantity>0);
 }
 export function availableWood(inventory: InventoryState) {
   return placeableWood(inventory).filter(isStored)

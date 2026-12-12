@@ -3,7 +3,7 @@ import type {TravelAccess} from '../world/regions.ts';
 import {travelHeightAt} from '../world/traversal.ts';
 import type {RegionalHost} from '../world/regions.ts';
 import {travelAccess} from '../world/regions.ts';
-import {awardCarried,carryAdditionReason} from './carrying.ts';
+import {awardCarried,carryAdditionReason,draggingLog} from './carrying.ts';
 import {WEATHER_RULES} from '../content/weather.ts';
 import { BRANCH_HARVEST_SPEC } from '../content/wood-uses.ts';
 import type { Point } from '../content/world.ts';
@@ -115,6 +115,7 @@ export function gatheringReason(host: GatheringHost, source: GatheringSource | u
   const hostReason = hostResourceReason(host, source); if (hostReason) return hostReason;
   if (host.forestry.active) return '先完成当前采伐，再采集物产。';
   if (gatheringBusy(host.gathering)) return '正在采集，可以取消或移动离开。';
+  if (draggingLog(host.inventory)) return '先放下原木，再动手采集。';
   if (host.gathering.sources[source.sourceId].remaining <= 0) return '这里已经采空。';
   return '';
 }

@@ -42,6 +42,23 @@ export function axeHeadSamples(tool:THREE.Object3D):AxeSamples{
   const shape=shapeFor(head.geometry);
   return {head,points:shape.points,axes:shape.axes};
 }
+// The separating axis bounds penetration, but its extreme corner may be
+// outside the contact patch. Place chips on the actual face nearest the cut.
+export function nearestAxeContact({head}:AxeSamples,centre:THREE.Vector3){
+  const {index}=head.geometry,vertices=head.geometry.getAttribute('position');
+  const local=head.worldToLocal(centre.clone()),triangle=new THREE.Triangle();
+  const point=new THREE.Vector3(),nearest=new THREE.Vector3();
+  let distance=Infinity;
+  for(let i=0;i<(index?.count??vertices.count);i+=3){
+    triangle.a.fromBufferAttribute(vertices,index?index.getX(i):i);
+    triangle.b.fromBufferAttribute(vertices,index?index.getX(i+1):i+1);
+    triangle.c.fromBufferAttribute(vertices,index?index.getX(i+2):i+2);
+    triangle.closestPointToPoint(local,point);
+    const gap=point.distanceToSquared(local);
+    if(gap<distance){nearest.copy(point);distance=gap;}
+  }
+  return head.localToWorld(nearest);
+}
 /** Read actual exported trunk vertices; do not mutate or allocate shared GPU geometry. */
 export function geometryContactTarget(geometry:THREE.BufferGeometry,matrix:THREE.Matrix4,depth=CHARACTER.maxWoodBite):SolidTarget{
   const shape=shapeFor(geometry),points=shape.points.map(p=>p.clone().applyMatrix4(matrix));

@@ -156,3 +156,11 @@ test('each visible mushroom patch has a walkable anchor and shares its original 
   }
   assert.ok(checked>0);
 });
+
+test('east bank retains saved gathering IDs when felling clearances shift nearby trees',()=>{
+  const east=makeGatheringSources(trees).filter(s=>s.region==='east-woodland');
+  for(const kind of ['branches','mushrooms','scraps']){
+    assert.deepEqual(east.filter(s=>s.sourceId.endsWith('.'+kind)).map(s=>s.sourceId),
+      ['18-18','18-20','19-19'].map(slot=>'gather.tree-slot-'+slot+'.'+kind));
+  }
+});

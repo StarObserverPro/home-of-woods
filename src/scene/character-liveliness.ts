@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {CHARACTER_MOTION as M} from '../content/character-motion.ts';
 import {poseLimbAt} from './seated-pose.ts';
 
+export type CharacterFocus={height:number;distance:number;weight:number;lean?:boolean};
 type Gesture='none'|'adjust-collar'|'touch-hair';
 type Arm={upper:THREE.Bone;lower:THREE.Bone;hand:THREE.Bone;clavicle?:THREE.Bone};
 type BlinkAdapter={apply:(amount:number)=>void;kind:'atlas+morph'|'atlas'|'morph'|'none'};
@@ -41,14 +42,14 @@ export function createCharacterLiveliness(body:THREE.Object3D,options:{id:string
   const bones=new Map<string,THREE.Bone>();
   body.traverse(object=>{if(object instanceof THREE.Bone)bones.set(canonical(object.name),object);});
   const find=(...names:string[])=>names.map(name=>bones.get(name)).find(Boolean);
-  const spine=find('spine','spine01'),chest=find('chest','spine02'),head=find('head');
+  const spine=find('spine','spine01'),chest=find('chest','spine02'),neck=find('neck','neck01'),head=find('head');
   function arm(side:'l'|'r'):Arm|null{
     const upper=find('upperarm'+side),lower=find('lowerarm'+side),hand=find('hand'+side);
     const clavicle=options.assistClavicle?find('clavicle'+side):undefined;
     return upper&&lower&&hand?{upper,lower,hand,clavicle}:null;
   }
   const arms={l:arm('l'),r:arm('r')};
-  const tracked=[...new Set([spine,chest,head,
+  const tracked=[...new Set([spine,chest,neck,head,
     ...Object.values(arms).flatMap(value=>value?[value.upper,value.lower,value.hand,value.clavicle]:[])])]
     .filter((bone):bone is THREE.Bone=>!!bone).map(bone=>({bone,base:bone.quaternion.clone()}));
   const eyeSupport={blink:options.blink?.kind??'none',gaze:'none'};
@@ -130,7 +131,7 @@ export function createCharacterLiveliness(body:THREE.Object3D,options:{id:string
     turn(limb.hand,-.12*amount,0,side*.12*amount);
     if(kind==='touch-hair')assistHairReach(limb,side,amount);
   }
-  function update(time:number,reducedMotion:boolean,idle:boolean,handsFree=true){
+  function update(time:number,reducedMotion:boolean,idle:boolean,handsFree=true,focus?:CharacterFocus){
     if(disposed)return;
     beforeAnimation();
     seconds=Number.isFinite(time)?Math.max(0,time):0;
@@ -146,7 +147,20 @@ export function createCharacterLiveliness(body:THREE.Object3D,options:{id:string
     blink=reducedMotion||eyeSupport.blink==='none'?0:characterBlinkAt(seconds,seed);
     frame.getWorldQuaternion(orientation);
     up.set(0,1,0).applyQuaternion(orientation);right.set(1,0,0).applyQuaternion(orientation);forward.set(0,0,1).applyQuaternion(orientation);
-    if(idleWeight>0){
+    if(focus&&head&&!reducedMotion){
+      // Measure from the head, including the cross slope. The hooded rig
+      // lacks a separate neck joint and needs less extension. Looking at
+      // the cut leaves both shoulders still as the hands acquire the tool.
+      const elevation=Math.atan2(focus.height-head.getWorldPosition(start).y,focus.distance);
+      const pitch=-THREE.MathUtils.clamp(elevation*.8,-.45,neck?.96:.74)*focus.weight;
+      chestPitch=focus.lean?pitch*.21:0;
+      const neckPitch=neck?(pitch-chestPitch)*.43:0;
+      headPitch=pitch-chestPitch-neckPitch;
+      turn(spine,chestPitch*.35,0,0);
+      turn(chest,chestPitch*.65,0,0);
+      turn(neck,neckPitch,0,0);
+      turn(head,headPitch,0,0);
+    }else if(idleWeight>0){
       const phase=unit(seed,11)*Math.PI*2;
       const breath=Math.sin(seconds*Math.PI*2/(M.breathing.periodMin+unit(seed,12)*M.breathing.periodSpread)+phase);
       const sway=seconds*Math.PI*2/(M.sway.periodMin+unit(seed,13)*M.sway.periodSpread)+phase*.7;

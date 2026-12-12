@@ -77,7 +77,7 @@ export function MenuAction({icon,children,disabled,onClick,secondary=false,label
 }
 export type MaterialCount={name:string;available?:number;quantity:number;icon?:ArtIconName};
 export function materialIcon(name:string):ArtIconName{
-  return /五金|铁件/.test(name)?'hardware-kit':/帆布|布面/.test(name)?'canvas-roll':/枝/.test(name)?'branch':/菌/.test(name)?'mushroom':/盐/.test(name)?'cooking-salt':/米/.test(name)?'rice':/燕麦/.test(name)?'oats':/豆/.test(name)?'beans':'wood-log';
+  return /五金|铁件/.test(name)?'hardware-kit':/帆布|布面/.test(name)?'canvas-roll':/碎柴/.test(name)?'scrap-fuel':/中小料|枝/.test(name)?'branch':/菌/.test(name)?'mushroom':/盐/.test(name)?'cooking-salt':/米/.test(name)?'rice':/燕麦/.test(name)?'oats':/豆/.test(name)?'beans':'wood-log';
 }
 export function MaterialCounts({items}:{items:readonly MaterialCount[]}){
   return <div className="wood-materials" aria-label="所需材料">{items.map((item,i)=><span key={`${item.name}-${i}`} className={item.available!==undefined&&item.available<item.quantity?'is-missing':undefined} aria-label={`${item.name}，${item.available===undefined?'':`拥有${item.available}，`}需要${item.quantity}`}><GameIcon name={item.icon??materialIcon(item.name)} size={27}/><span>{item.available===undefined?`×${item.quantity}`:`${item.available}/${item.quantity}`}</span></span>)}</div>;

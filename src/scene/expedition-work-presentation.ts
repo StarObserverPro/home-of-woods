@@ -7,6 +7,7 @@ import type {ExpeditionPoint,ExpeditionResourceSite} from '../content/forest-exp
 import {BERRY_PICK_AT,berrySourceVisual} from './expedition-berry-work.ts';
 import {birchSapSourceVisual} from './expedition-produce.ts';
 import {expeditionGatherVisual} from './expedition-goods.ts';
+import {createExpeditionTimberSkid} from './expedition-timber-skid.ts';
 import {createExpeditionGatherAction} from './expedition-gather-action.ts';
 import {createExpeditionProcessing} from './expedition-processing.ts';
 import {createExpeditionSapAction} from './expedition-sap-action.ts';
@@ -39,6 +40,13 @@ export function createExpeditionWorkPresentation(resources:Resources,map:THREE.G
   const sources=new Map<string,Source>();
   const handModels=new Map<string,ExpeditionWorkProp>(),groundModels=new Map<string,ExpeditionWorkProp>();
   const heldPoint=new THREE.Vector3(),gripPoint=new THREE.Vector3();
+  let timber:ReturnType<typeof createExpeditionTimberSkid>|null=null;
+  function drag(batch:ExpeditionWorkBatch,player:THREE.Vector3,facing:number,
+      transfer:ExpeditionWorkTransfer|null=null,source:ExpeditionWorkProp|null=null){
+    timber??=createExpeditionTimberSkid(resources,loose,groundAt,onAttach);
+    const pose=timber.prepare(batch,materialProp(batch,'hand'),player,facing,transfer,source);
+    stage=pose.name;return pose;
+  }
   let held:ExpeditionWorkProp|null=null;
   let heldName:string|null=null,stage:string|null=null;
   let gap:number|null=null,secondaryGap:number|null=null;
@@ -129,7 +137,7 @@ export function createExpeditionWorkPresentation(resources:Resources,map:THREE.G
       if(!marker)return null;
       mountWorkProp(grounds.root,marker);
     }
-    // The two sides of the same log work from either side of its transverse axis.
+    if(item==='wood')return drag(transfer,player,fallback,transfer,grounds);
     const center=worldPoint(grounds.grip);
     if(grounds.otherGrip)center.lerp(worldPoint(grounds.otherGrip),.5);
     let facing=onGround||station!=='fruit'?workFacing(player,center,fallback):Math.PI;
@@ -161,6 +169,7 @@ export function createExpeditionWorkPresentation(resources:Resources,map:THREE.G
     held=null;heldName=null;stage=null;gap=null;secondaryGap=null;finishContact=undefined;
     for(const map of [handModels,groundModels])for(const prop of map.values()){prop.root.visible=false;prop.root.scale.setScalar(1);}
     gather.reset();
+    timber?.clear(!work?.action&&(work?.transfer?.item??work?.heldBatch?.item??work?.held)==='wood');
     for(const [id,source] of sources) {
       const remaining=life[id]?.remaining??0;
       const flex=source.berry?.flex??source.goods?.flex;
@@ -213,6 +222,7 @@ export function createExpeditionWorkPresentation(resources:Resources,map:THREE.G
     if(transfer)return transferProp(transfer,player,facing);
     const batch=work?.heldBatch??(work?.held?{item:work.held}:null);
     if(!batch)return null;
+    if(batch.item==='wood')return drag(batch,player,facing);
     const prop=handlingProp(batch);
     const rest=restingGrip(prop,player,facing);
     placeWorkProp(prop.root,prop.grip,rest,workYaw(facing));
@@ -228,8 +238,13 @@ export function createExpeditionWorkPresentation(resources:Resources,map:THREE.G
       gap=worldPoint(held.grip).distanceTo(heldPoint);
       if(held.otherGrip&&palm('l',heldPoint))secondaryGap=worldPoint(held.otherGrip).distanceTo(heldPoint);
     }
+    const handle=timber?.finish(palm);
+    if(handle){
+      heldName='wood';gripPoint.copy(handle.grip);
+      gap=handle.gap;secondaryGap=handle.secondaryGap;
+    }
     finishContact?.();
   }
   return {addSource,sourceStand,groundContact,prepare,finish,stats:()=>({stage,held:heldName,gripGap:gap,secondaryGripGap:secondaryGap,
-    grip:held?held.grip.getWorldPosition(gripPoint).toArray():null})};
+    grip:held?held.grip.getWorldPosition(gripPoint).toArray():heldName==='wood'?gripPoint.toArray():null})};
 }

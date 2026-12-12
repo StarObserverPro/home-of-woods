@@ -23,7 +23,7 @@ import {changeCarrying,groundId,carriedStacks} from '../src/domain/carrying.ts';
 import {pendingHarvest,validateHarvest} from '../src/domain/harvest.ts';
 import {isAvailableMaterial,transportLocation} from '../src/domain/transport-location.ts';
 import {canFellTree,chopReason,startChop,advanceForestry,volumePoints} from '../src/domain/forestry.ts';
-import {fellingSpaceIsClear,fellingStandCandidates} from '../src/world/tree-felling-space.ts';
+import {fellingOptions} from '../src/world/tree-felling-space.ts';
 import {createSaveContext} from '../src/domain/save-context.ts';
 import {serializeWorldSave,prepareWorldSave} from '../src/domain/world-save.ts';
 import {saveDigest} from '../src/domain/save-digest.ts';
@@ -52,10 +52,9 @@ function buildBridge(){
 }
 function standAt(s:GameState,tree:typeof east){
   const access=travelAccess(s);
-  for(const p of fellingStandCandidates(tree,0)){
-    if(canStand(p,colliders,undefined,access)&&fellingSpaceIsClear(tree,p,colliders,access)){s.player={...p,facing:0,moving:false};s.selected=tree.id;return;}
-  }
-  throw new Error('No stand for '+tree.id);
+  const point=fellingOptions(tree,colliders,access,trees)[0]?.stand;
+  assert.ok(point,'No stand for '+tree.id);
+  s.player={...point,facing:0,moving:false};s.selected=tree.id;
 }
 function fell(s:GameState,tree:typeof east){
   standAt(s,tree);assert.equal(startChop(s,tree,colliders).ok,true);

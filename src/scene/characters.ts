@@ -18,7 +18,11 @@ import {diningReadingSpot} from '../domain/housing.ts';
 import {applySeatedLegPose,SEATED_SKIN_CLEARANCE} from './seated-pose.ts';
 import type {SeatContact} from './seated-pose.ts';
 import {calendarAt} from '../domain/local-clock.ts';
-import { FORESTRY } from '../content/forestry.ts';
+import {FORESTRY_TIMING} from '../content/forestry.ts';
+import {forestryPrompt} from '../domain/forestry.ts';
+import {surveyLift,workPath,workPose} from './forestry-trim.ts';
+import {fellingReach} from '../world/felling-sweep.ts';
+import {createForestrySaw,createGatheringLine} from './forestry-handwork.ts';
 import {WORKBENCH} from '../content/workshop.ts';
 import {findUpgradeProfile} from '../content/upgrades.ts';
 import type { GameState } from '../domain/state.ts';
@@ -37,10 +41,10 @@ import type {FreeHands} from './j01-hands.ts';
 import {createRangerFooting} from './ranger-footing.ts';
 import type {StrideSample} from './j01-stride.ts';
 import type {ActionFooting} from './j01-action-feet.ts';
-import {createCharacterLiveliness} from './character-liveliness.ts';
+import {createCharacterLiveliness,type CharacterFocus} from './character-liveliness.ts';
 import {isCarried} from '../domain/transport-location.ts';
 import { createFootContactAnchors } from './lighting/foot-contact-anchors.ts';
-import { axeHeadSamples, geometryContactTarget, contactClearance, findAxeStop, stoppedStrokeFraction } from './axe-contact.ts';
+import { axeHeadSamples, geometryContactTarget, contactClearance, findAxeStop, nearestAxeContact, stoppedStrokeFraction } from './axe-contact.ts';
 import type { AxeTarget, AxeStop } from './axe-contact.ts';
 import {campGatherPose,createCampGatherActor} from './camp-gather-action.ts';
 import type {CampGatherWork} from './camp-gather-work.ts';
@@ -73,8 +77,10 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const procedural=createActor(models.templates.get('ranger')!,models.animations.get('motions')!);procedural.root.scale.setScalar(1);player.add(procedural.root);procedural.root.visible=false;
   const gatheringTorso={hips:procedural.bones.hips,chest:procedural.bones.chest,head:procedural.bones.head};
   const localPlayer=createJ01Player(r,models,player,[body,procedural.body]);
+  const saw=createForestrySaw(r,player,localPlayer?.root??body,!!localPlayer);
+  const gatheringLine=createGatheringLine(r,player,localPlayer?.root??procedural.body,!!localPlayer);
   const campGather=createCampGatherActor(r,models,player,procedural.body,localPlayer?.root);
-  const campLog=createCampLogCarry(r,player,body,procedural.body,localPlayer?.root);
+  const campLog=createCampLogCarry(r,player,body,procedural.body,localPlayer?.root,blockers);
   const rangerFooting=localPlayer?null:createRangerFooting(player,body);
   const playerLiveliness=createCharacterLiveliness(body,{id:'player',frame:player});
   const localFeet=localPlayer&&createFootContactAnchors(localPlayer.root,{idPrefix:'player',toePrefix:'ball'});
@@ -117,7 +123,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   let seatStep:ActionFooting['seat'];
   let trailPose:import('./trail-rest-presentation.ts').TrailCupPose|undefined;
   let workStep:ActionFooting['step'];
-  let retreatPhase=0,retreatX=0,retreatZ=0;
+  let felling:{id:string;path:ReturnType<typeof workPath>;walked:number}|null=null;
   const rangerStopSeconds=.18;
   let rangerStoppedAt:number|null=null;
   let climbLift:number|null=null,groundCrouch=false;
@@ -156,7 +162,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const block=new THREE.Mesh(r.geometry('character-inspect-block',()=>new THREE.CylinderGeometry(.14,.16,.37,10)),r.material('#c8a774',.9));
   block.position.set(0,.54,.85);block.castShadow=true;inspectionProps.add(block);
   function setMode(next:Mode,stopTime?:number){
-    if(mode===next)return;
+    if(mode===next&&(!strideSample.reset||rangerStoppedAt===null))return;
     const action=actions[next];
     if(rangerFooting&&stopTime!==undefined&&next==='idle'&&(mode==='walk'||mode==='run')){
       const previous=actions[mode];
@@ -172,29 +178,61 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     mixer.update(rangerStoppedAt===null?0:strideSample.seconds);
     if(rangerStoppedAt!==null&&ambientTime>=rangerStoppedAt+rangerStopSeconds)rangerStoppedAt=null;
   }
-  let cutHeight:number|null=null;const chest=body.getObjectByName('chest')!,chestY=chest.position.y;
+  let cutHeight:number|null=null,workSeconds:number|undefined,focus:CharacterFocus|undefined;
+  const chest=body.getObjectByName('chest')!,chestOrigin=chest.position.clone(),chestRest=chest.quaternion.clone();
+  let chestAdjusted=false;
+  function restoreChest(){
+    if(!chestAdjusted)return;
+    chest.position.copy(chestOrigin);chest.quaternion.copy(chestRest);chestAdjusted=false;
+  }
   function sample(fraction:number){
-    chest.position.y=chestY;
+    restoreChest();
     actions[mode].time=sourceClips[mode].duration*fraction;mixer.update(0);
-    grip=syncTwoHandedAxe(player,body,tool);
+    const handleScale=cutHeight!==null&&mode==='horizontal'?.63:undefined;
+    grip=syncTwoHandedAxe(player,body,tool,handleScale);
     if(cutHeight!==null){
-      const center=new THREE.Box3().setFromObject(blade.head).getCenter(new THREE.Vector3());
-      chest.position.y+=(cutHeight-center.y)/CHARACTER.worldScale;
-      grip=syncTwoHandedAxe(player,body,tool);
+      chestAdjusted=true;chestOrigin.copy(chest.position);chestRest.copy(chest.quaternion);
+      const correction=new THREE.Vector3();
+      if(mode==='horizontal'){
+        // Tilt the authored shoulder swing around the exported bit. A low cut on
+        // a cross slope keeps the butt in reach instead of dropping both wrists
+        // to stump height. The shortened grip clears the back of the trunk.
+        const edge=blade.head.localToWorld(new THREE.Vector3(.43,.7,0));
+        correction.set(0,0,-.11).applyQuaternion(player.quaternion);
+        correction.y=cutHeight-edge.y-.033;
+        const pitch=THREE.MathUtils.clamp((.82-(cutHeight-player.position.y))*.93,-.3,.57);
+        const axis=edge.clone().sub(tool.getWorldPosition(new THREE.Vector3()));
+        const tilt=new THREE.Quaternion().setFromAxisAngle(axis.set(axis.z,0,-axis.x).normalize(),pitch);
+        const hinge=chest.getWorldPosition(new THREE.Vector3()).sub(edge);
+        correction.add(hinge.clone().applyQuaternion(tilt).sub(hinge));
+        const rotation=chest.getWorldQuaternion(new THREE.Quaternion()).premultiply(tilt);
+        chest.quaternion.copy(chest.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rotation));
+      }else{
+        correction.y=cutHeight-player.position.y-.47;
+      }
+      const origin=chest.getWorldPosition(new THREE.Vector3()).add(correction);
+      chest.position.copy(chest.parent!.worldToLocal(origin));
+      grip=syncTwoHandedAxe(player,body,tool,handleScale);
     }
   }
-  function cut(kind:'horizontal'|'vertical',target:AxeTarget,phase:number,key:string,reducedMotion:boolean){
+  function cut(kind:'horizontal'|'vertical',target:AxeTarget,phase:number,key:string,reducedMotion:boolean,centre?:Point){
     setMode(kind);tool.visible=true;
     const start=kind==='horizontal'?CHARACTER.horizontalWindup:CHARACTER.verticalWindup;
     if(cutKey!==key||!stop){
-      const before=performance.now();stop=findAxeStop(sample,blade,target,start,CHARACTER.strokeEnd);planMs=performance.now()-before;cutKey=key;
+      const before=performance.now();
+      stop=findAxeStop(sample,blade,target,start,CHARACTER.strokeEnd);
+      if(stop.found&&centre&&cutHeight!==null)stop.point=nearestAxeContact(blade,new THREE.Vector3(centre.x,cutHeight,centre.z));
+      planMs=performance.now()-before;cutKey=key;
     }
     const desired=stoppedStrokeFraction(reducedMotion?CHARACTER.strikePhase:phase,start,stop.fraction);
     sample(desired);let actual=contactClearance(blade,target);
     // Small trunk recoil can change the solid after the original plan: tighten the whole pose.
     if(actual.clearance< -1e-7){
       const tightened=findAxeStop(sample,blade,target,start,desired);
-      if(tightened.found){stop=tightened;sample(tightened.fraction);actual=contactClearance(blade,target);}
+      if(tightened.found){
+        stop=tightened;sample(tightened.fraction);actual=contactClearance(blade,target);
+        if(centre&&cutHeight!==null)stop.point=nearestAxeContact(blade,new THREE.Vector3(centre.x,cutHeight,centre.z));
+      }
     }
     lastContact=actual.clearance;
   }
@@ -212,6 +250,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     return running;
   }
   function updatePlayerBase(state:GameState,pose:CabinPlayer,height:number,reducedMotion:boolean){
+    saw.restore();gatheringLine.reset();
     playerLiveliness.beforeAnimation();
     rangerFooting?.restore();
     localWalkTime=null;climbLift=null;groundCrouch=false;workStep=undefined;campWork=null;
@@ -224,15 +263,25 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     playerTalking=state.npcs?.['ridge-neighbour']?.visit.active?.phase==='talking';
     handInventory=state.inventory;
     logHandsBlocked=!!state.forestry.active||state.gathering.action?.phase==='performing'||state.workshop.job?.phase==='working'||state.ritual?.phase==='performing';
-    impact=null;body.visible=true;cutHeight=null;chest.position.y=chestY;procedural.root.visible=false;
+    impact=null;body.visible=true;cutHeight=null;workSeconds=undefined;focus=undefined;restoreChest();procedural.root.visible=false;
   }
   function update(state:GameState,reducedMotion=false,ambientTime=state.time,logGround:CampLogGroundPose|null=null){
     if(disposed)return;
     if(!logGround?.stand)logWalk=null;
+    const job=state.forestry.active;
+    if(!job||inspection)felling=null;
+    else if(felling?.id!==job.id){
+      const path=workPath(byId.get(job.treeId)!,state.forestry.slots[job.treeId],state.player,blockers,travelAccess(state),job.side);
+      felling={id:job.id,path,walked:0};
+    }
     const running=sampleLocomotion(state.player,ambientTime);
     const access=travelAccess(state);
     strideSample.groundAt=(x,z)=>travelHeightAt(x,z,access);
     updatePlayerBase(state,state.player,travelHeightAt(state.player.x,state.player.z,travelAccess(state)),reducedMotion);
+    if(!logHandsBlocked&&!reading&&!inspection){
+      campLog.guide(state.inventory,state.player,strideSample.groundAt,access);
+      player.rotation.y=campLog.heading(state.player.facing);
+    }
     const visit=caravanPose(state.time);
     if(!visit&&visitor.visible)merchant.reset();
     visitor.visible=!!visit;
@@ -262,15 +311,68 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
         target={kind:'support',x:top.x,z:top.z,y:top.y,radius:.29*CHARACTER.worldScale};
       }
       cut(inspection,target,CHARACTER.strikePhase,'inspection-'+inspection,reducedMotion);
-    }else if(state.forestry.active?.phase==='chopping'){
-      const a=state.forestry.active,tree=byId.get(a.treeId)!,root=selections.get(a.treeId)!;
-      const dx=state.player.x-tree.x,dz=state.player.z-tree.z,len=Math.hypot(dx,dz)||1,radius=treeTrunkRadius(tree);
-      const px=tree.x+dx/len*(radius+1),pz=tree.z+dz/len*(radius+1);
-      player.position.set(px,travelHeightAt(px,pz,access),pz);
-      cutHeight=heightAt(tree.x,tree.z)+.88*tree.scale;
-      const cycle=FORESTRY.chopSeconds/FORESTRY.hits,phase=((state.time-a.startedAt)/cycle)%1;
-      cut('horizontal',models.trunkContact(tree,root),phase,a.id,reducedMotion);
-      if(stop?.found&&stop.point)impact={treeId:tree.id,point:stop.point.clone()};
+    }else if(job&&felling?.path){
+      const prompt=forestryPrompt(state);
+      const elapsed=prompt?FORESTRY_TIMING[prompt].start:state.time-job.startedAt;
+      const work=workPose(felling.path,elapsed,state.player.facing);
+      const stance=prompt?'wait':work.stance;
+      player.position.set(work.x,travelHeightAt(work.x,work.z,access),work.z);
+      player.rotation.y=work.facing;
+      if(stance==='notch'||stance==='limb'||stance==='saw'||stance==='buck')
+        workSeconds=work.progress*FORESTRY_TIMING[stance].seconds;
+      if(stance==='survey'){
+        const tree=byId.get(job.treeId)!;
+        focus={height:heightAt(tree.x,tree.z)+fellingReach(tree)*.85,distance:Math.hypot(tree.x-work.x,tree.z-work.z),
+          weight:surveyLift(work.progress),lean:true};
+      }else if(prompt||work.lookDown||stance==='notch'||stance==='saw'){
+        // The last step and the wait share one target. Release the gaze as
+        // the arms take over, including when resuming a paused cut from disk.
+        const weight=prompt?1:work.lookDown??1-ramp(workSeconds??0,0,.16);
+        if(weight>0)focus={height:work.blade.y,distance:Math.hypot(work.blade.x-work.x,work.blade.z-work.z),weight};
+      }
+      if(stance==='notch'||stance==='limb'){
+        if(stance==='notch'){
+          const tree=byId.get(job.treeId)!;
+          cutHeight=work.blade.y;
+          cut('horizontal',models.trunkContact(tree,selections.get(tree.id)!),work.phase,job.id,reducedMotion,tree);
+        }else{
+          const parts=selections.get(job.treeId)?.userData.actionTree;
+          cutHeight=Math.max(parts?.limbY??work.blade.y,player.position.y+.15);
+          cut('vertical',{...work.blade,y:cutHeight},work.phase,job.id+'-limb',reducedMotion);
+        }
+        if(stop?.found&&stop.point)impact={treeId:job.treeId,point:stop.point.clone()};
+      }else{
+        cutKey='';stop=null;lastContact=Infinity;grip=null;tool.visible=false;
+        strideSample.distance=Math.abs(work.walked-felling.walked);
+        // Begin braking on the last step, while the approach clock is still
+        // running. A cue can pause indefinitely, even on a skipped frame.
+        // J01 takes about .35 s to plant both feet. KayKit crossfades in .18 s.
+        const stopAt=localPlayer ? .81 : .90;
+        const planting=work.lookDown!==undefined&&work.progress>=stopAt;
+        if(planting)strideSample.plant=ramp(work.progress,stopAt,.98);
+        if(prompt)strideSample.reset=true;
+        if(work.moving&&!planting&&!reducedMotion){
+          // Keep watching the tree while backing out along the diagonal.
+          strideSample.backward=stance==='retreat';
+          movementTime+=(strideSample.backward?-1:1)*strideSample.distance*1.6/MOVEMENT.speed;
+          setMode('walk');actions.walk.time=THREE.MathUtils.euclideanModulo(movementTime,sourceClips.walk.duration);
+          localWalkTime=actions.walk.time;
+        }else{
+          setMode('idle',planting&&!reducedMotion?ambientTime:undefined);actions.idle.time=.01;
+        }
+        sampleBasePose(ambientTime);
+        if(stance==='saw'||stance==='buck'){
+          const point=saw.place(work,state.forestry.slots[job.treeId].fallDirection,reducedMotion);
+          impact={treeId:job.treeId,point:point.clone()};
+        }else if(stance==='gather'){
+          const phase=reducedMotion?.5:work.phase;
+          if(phase>.18&&phase<.91)gatheringLine.take(selections.get(job.treeId)?.userData.actionTree?.branchPile);
+          procedural.update('pickup',phase*2.55);
+          procedural.root.position.set(0,0,0);procedural.root.rotation.set(0,0,0);
+          body.visible=false;procedural.root.visible=true;groundCrouch=true;
+        }
+      }
+      felling.walked=work.walked;
     }else{
       cutKey='';stop=null;lastContact=Infinity;grip=null;tool.visible=false;
       const gather=state.gathering.action;
@@ -376,14 +478,16 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
         body.visible=false;procedural.root.visible=true;
       }
     }
-    if(logGround&&!state.player.moving&&!procedural.root.visible&&!tool.visible&&!reading){
+    if(logGround&&!job&&!state.player.moving&&!procedural.root.visible&&!tool.visible&&!reading){
       const point=logGround.point,heading=Math.atan2(point.x-state.player.x,point.z-state.player.z);
-      const stop=logGround.stand??{x:point.x-Math.sin(heading)*.55,z:point.z-Math.cos(heading)*.55};
+      const stop=logGround.stand??{x:point.x-Math.sin(heading)*.66,z:point.z-Math.cos(heading)*.66};
       const standing=logGround.stand?logPosition(state.player,stop,logGround.blend,access):
         move(state.player,(stop.x-state.player.x)*logGround.blend,(stop.z-state.player.z)*logGround.blend,blockers,access);
       player.position.set(standing.x,travelHeightAt(standing.x,standing.z,access),standing.z);
-      const workAngle=logGround.stand?Math.atan2(point.x-standing.x,point.z-standing.z):heading;
-      player.rotation.y=state.player.facing+Math.atan2(Math.sin(workAngle-state.player.facing),Math.cos(workAngle-state.player.facing))*logGround.blend;
+      // Turn toward the fixed working side. The approach path can cross
+      // the axis of the log and would otherwise flip the turn by half a circle.
+      const workAngle=logGround.stand?Math.atan2(point.x-stop.x,point.z-stop.z):heading;
+      player.rotation.y+=Math.atan2(Math.sin(workAngle-player.rotation.y),Math.cos(workAngle-player.rotation.y))*logGround.blend;
       if(logWalk&&logGround.crouch<.01){
         const distance=Math.hypot(standing.x-logWalk.last.x,standing.z-logWalk.last.z);
         if(distance>.002){
@@ -398,43 +502,30 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       }
       if(logWalk)logWalk.last=standing;
     }
-    const falling=state.forestry.active?.phase==='falling'?state.forestry.active:null;
-    if(falling){
-      const elapsed=state.time-falling.committedAt!,dir=state.forestry.slots[falling.treeId].fallDirection;
-      retreatX=-dir.x*.7;retreatZ=-dir.z*.7;
-      retreatPhase=ramp(elapsed,0,.64)*(1-ramp(elapsed,.89,FORESTRY.fallSeconds));
-    }else retreatPhase=Math.max(0,retreatPhase-strideSample.seconds/.46);
-    if(retreatPhase>0&&!procedural.root.visible&&!tool.visible&&!reading){
-      const x=state.player.x+retreatX*retreatPhase,z=state.player.z+retreatZ*retreatPhase;
-      if(canStand({x,z},blockers,undefined,access)){
-        player.position.set(x,travelHeightAt(x,z,access),z);
-        workStep={phase:retreatPhase,slide:retreatPhase,dx:retreatX,dz:retreatZ};
-        procedural.update('retreat',retreatPhase);
-        body.visible=false;procedural.root.visible=true;
-      }
-    }
     setPackStowed(!inspection&&!procedural.root.visible&&!tool.visible&&(reading||seatPhase>0));
   }
   function presentAt(ambientTime:number,reducedMotion:boolean,holding:boolean){
     const action=procedural.root.visible;
     const seated=seatPhase>0&&!action&&!tool.visible;
     const sweeping=holding&&!reading&&!seated;
-    const special=action||seated||sweeping||tool.visible;
+    const special=action||seated||sweeping||tool.visible||saw.visible();
     const idle=!special&&mode==='idle';
     if(!localPlayer){
       if(!special&&inspection!=='wardrobe'&&inspection!=='fitting'&&strideSample.groundAt&&(mode==='idle'||mode==='walk'||mode==='run')){
         const lift=rangerStoppedAt===null?0:1-ramp(ambientTime,rangerStoppedAt,rangerStoppedAt+rangerStopSeconds);
         rangerFooting?.place(strideSample.groundAt,mode==='idle'?lift:1);
       }
-      playerLiveliness.update(ambientTime,reducedMotion,idle,!playerHandsBusy&&!playerTalking);
+      playerLiveliness.update(ambientTime,reducedMotion,idle,!playerHandsBusy&&!playerTalking,focus);
+      saw.present(strideSample.groundAt);gatheringLine.present();
       if(campWork)campGather.present(campWork.id,campWork.work,campWork.t,campWork.sample);
       return;
     }
     const stride:StrideSample|undefined=!special&&(mode==='idle'||mode==='walk'||mode==='run')?{...strideSample,mode}:undefined;
     if(stride&&(inspection==='wardrobe'||inspection==='fitting')){stride.seconds=0;stride.reset=true;stride.groundAt=undefined;}
     const footing:ActionFooting|undefined=special&&strideSample.groundAt?{
-      kind:seated?'seated':climbLift!==null?'climb':tool.visible?'cut':sweeping?'sweep':groundCrouch?'crouch':'ground',
+      kind:seated?'seated':climbLift!==null?'climb':tool.visible||saw.visible()?'cut':sweeping?'sweep':groundCrouch?'crouch':'ground',
       groundAt:strideSample.groundAt,lift:climbLift??0,step:workStep,
+      workSeconds,toolGrip:tool.visible&&!inspection?'both':gatheringLine.holding()?'r':saw.gripHand(),
       seat:seated&&seatStep?{...seatStep,meal:holding,trail:trailPose}:undefined,
       groundReach:campWork?.sample.groundReach??logGroundReach,inspection:inspection!==null,
       trunk:campWork?.work.tree?{x:campWork.work.tree.x,z:campWork.work.tree.z,radius:treeTrunkRadius(campWork.work.tree)}:undefined,
@@ -450,7 +541,10 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       if(weight>0||campLog.action())freeHands={l:1-weight,r:1-weight};
     }
     localPlayer.present(action?procedural.body:body,special?null:localWalkTime,idle,
-      ambientTime,reducedMotion,seated,special,!playerHandsBusy&&!playerTalking,stride,footing,seatWeight,freeHands);
+      ambientTime,reducedMotion,seated,special&&!saw.visible(),!playerHandsBusy&&!playerTalking,stride,footing,seatWeight,freeHands,focus);
+    // During the first few frames the palms are still reaching for the shaft.
+    if(tool.visible&&workSeconds!==undefined&&workSeconds<.16&&(localPlayer.gripGap()??0)>.02)tool.visible=false;
+    saw.present(strideSample.groundAt);gatheringLine.present();
     if(campWork)campGather.present(campWork.id,campWork.work,campWork.t,campWork.sample);
     body.visible=false;procedural.root.visible=false;
   }
@@ -471,8 +565,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       reviewSeconds=seconds;
     },
     resetLocomotion(){
-      lastMoveSample=null;movementTime=locomotionSpeed=0;
-      seatPhase=seatWeight=retreatPhase=0;seatStep=undefined;trailPose=undefined;setPackStowed(false);
+      campLog.reset();lastMoveSample=null;movementTime=locomotionSpeed=0;
+      saw.restore();gatheringLine.reset();felling=null;seatPhase=seatWeight=0;seatStep=undefined;trailPose=undefined;setPackStowed(false);
       if(rangerStoppedAt!==null){mixer.stopAllAction();actions[mode].reset().play();rangerStoppedAt=null;}
       localPlayer?.resetMotion();
     },
@@ -507,7 +601,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       ...(player.visible?(localFeet?localFeet.update():procedural.root.visible?actionFeet.update():body.visible?walkingFeet.update():[]):[]),
       ...(visitor.visible?merchant.feet.update():[]),
     ],
-    stats:()=>({apparel:apparel?.stats()??[],model:localPlayer?'J01 林工':'KayKit R3',mode,inspection,reviewSeconds,merchant:merchant.stats(),localPlayer:localPlayer?.stats()??null,gatherContact:campGather.stats(),logCarry:campLog.stats(),liveliness:{player:localPlayer?.stats().liveliness??playerLiveliness.stats(),visitor:merchant.life.stats()},footAnchors:{walking:walkingFeet.stats(),action:actionFeet.stats(),visitor:merchant.feet.stats(),local:localFeet?.stats()??null},wardrobe:{standard:standardClothes.stats(),action:actionClothes.stats()},stopFound:stop?.found??null,stopFraction:stop?.fraction??null,contactClearance:Number.isFinite(lastContact)?lastContact:null,grip,planMs,disposed}),
+    stats:()=>({apparel:apparel?.stats()??[],model:localPlayer?'J01 林工':'KayKit R3',mode:saw.visible()?'saw':mode,forestryWork:saw.stats(),inspection,reviewSeconds,merchant:merchant.stats(),localPlayer:localPlayer?.stats()??null,gatherContact:campGather.stats(),logCarry:campLog.stats(),liveliness:{player:localPlayer?.stats().liveliness??playerLiveliness.stats(),visitor:merchant.life.stats()},footAnchors:{walking:walkingFeet.stats(),action:actionFeet.stats(),visitor:merchant.feet.stats(),local:localFeet?.stats()??null},wardrobe:{standard:standardClothes.stats(),action:actionClothes.stats()},stopFound:stop?.found??null,stopFraction:stop?.fraction??null,contactClearance:Number.isFinite(lastContact)?lastContact:null,grip,planMs,disposed}),
     dispose(){
       if(disposed)return;disposed=true;
       playerLiveliness.dispose();merchant.dispose();

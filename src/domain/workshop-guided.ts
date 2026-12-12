@@ -89,7 +89,7 @@ export function beginGuidedCraft(host:GameState,blueprintId:string,overrides:Rea
   if(host.workshop.job)return '先完成或取消当前动作。';
   const reason=actionReason(host,blueprintId);if(reason)return reason;
   let geometry:GeometrySpec;try{geometry=guidedGeometry(blueprintId,overrides);}catch{return '尺寸超出图纸范围，未使用材料。';}
-  if(!craftMaterialDebits(host,blueprintId))return '装配材料不足，请先备齐原木和枝杈。';
+  if(!craftMaterialDebits(host,blueprintId))return '装配材料不足，请先备齐原木和中小料。';
   if(!Number.isSafeInteger(host.workshop.nextAction+1))return '动作编号已用尽。';
   const first=workGuides(geometry)[0];
   host.workshop={...host.workshop,nextAction:host.workshop.nextAction+1,job:{

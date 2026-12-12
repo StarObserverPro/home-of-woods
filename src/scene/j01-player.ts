@@ -10,7 +10,7 @@ import type { Models } from './models.ts';
 import type { Resources } from './resources.ts';
 import {J01_MOTION} from '../content/character-motion.ts';
 import { poseHandAt,poseLimbAt } from './seated-pose.ts';
-import {createCharacterLiveliness} from './character-liveliness.ts';
+import {createCharacterLiveliness,type CharacterFocus} from './character-liveliness.ts';
 import {createJ01Stride} from './j01-stride.ts';
 import type {StrideSample} from './j01-stride.ts';
 import {createJ01ActionFeet} from './j01-action-feet.ts';
@@ -434,7 +434,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
   }
 
   function present(driver:THREE.Object3D,walkTime:number|null,idle:boolean,time:number,reducedMotion:boolean,
-      seated:boolean,pinHands:boolean,handsFree=true,sample?:StrideSample,footing?:ActionFooting,seatAmount=1,freeHands?:FreeHands){
+      seated:boolean,pinHands:boolean,handsFree=true,sample?:StrideSample,footing?:ActionFooting,seatAmount=1,freeHands?:FreeHands,focus?:CharacterFocus){
     liveliness.beforeAnimation();seatSampledVertices=seatVisibleVertices=0;seatContact=null;
     const native=!!(stride&&sample)||walkTime!==null||idle&&Number.isFinite(idleTime);
     const free=native&&!pinHands?1:0;
@@ -443,7 +443,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     // flourish) is gone, even if the character remains seated.
     const kind=native?'locomotion':footing?.seat?.rising?'rising':footing?.seat?.meal?'meal':footing?.kind??'action';
     const previousBlend=transition;
-    if(kind!==previousKind){
+    if(kind!==previousKind||sample?.reset){
       const immediate=footing?.inspection||sample?.reset;
       transition=previousKind&&!immediate&&!reducedMotion?{
         start:time,seconds:kind==='locomotion'?.32:kind==='cut'?.16:.25,root:root.quaternion.clone(),sampleRoot:new THREE.Quaternion(),applied:false,
@@ -501,9 +501,12 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     }
     // runWeight remembers the last walk/run ratio even after settling. Match
     // the mixer's actual running contribution so stopped hands relax too.
-    handPose?.apply(availableHands,locomotion?locomotion.weight*locomotion.runWeight:0,footing?.seat?.trail);
+    handPose?.apply(availableHands,locomotion?locomotion.weight*locomotion.runWeight:0,footing?.seat?.trail,footing?.toolGrip);
     if(transition){
-      const weight=THREE.MathUtils.smoothstep(time-transition.start,0,transition.seconds);
+      // A save or a long frame can enter a cut already at impact. Use the
+      // time since the stance began, independent of when it was first drawn.
+      const elapsed=footing?.workSeconds??time-transition.start;
+      const weight=THREE.MathUtils.smoothstep(elapsed,0,transition.seconds);
       if(reducedMotion||weight===1||time<transition.start)transition=null;
       else{
         transition.applied=true;transition.sampleRoot.copy(root.quaternion);
@@ -522,7 +525,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     }
     const floor=footing?.groundAt??sample?.groundAt;
     if(floor&&(!sample||sample.mode!=='idle'||stride?.inMotion||stride?.onSlope||transition))actionFeet?.clearFloor(floor,seated?.03:.001);
-    liveliness.update(time,reducedMotion,idle&&!seated&&!pinHands,handsFree&&!pinHands);
+    liveliness.update(time,reducedMotion,idle&&!seated&&!pinHands,handsFree&&!pinHands,focus);
     root.updateWorldMatrix(true,true);
     if(seated&&footing?.seat){
       seatContact={visibleVertices:seatVisibleVertices,sampledVertices:seatSampledVertices,passes:2,amount:seatAmount};
@@ -537,7 +540,7 @@ export function createJ01Player(resources:Resources,models:Pick<Models,'template
     previousKind='';transition=null;nativePose=null;availableHands={l:0,r:0};
     root.rotation.set(0,-Math.PI/2,0);
   }
-  return {root,wardrobe,clothes,present,resetMotion,accessoryMounts,travelPackMount,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({outfit:wardrobe?.stats(),nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,upperBody:upperBody?.stats()??null,hands:handPose?.stats()??null,freeHands:{...availableHands},shirt,wearingTop,wearingLegs,wearingHat,gripGap,seatContact:seatContactStats(),liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
+  return {root,wardrobe,clothes,present,resetMotion,accessoryMounts,travelPackMount,gripGap:()=>gripGap,handContact:(side:'l'|'r',at:THREE.Vector3)=>contactBones.get('handslot'+side)!.getWorldPosition(at),walkSpeed:stride?.walkSpeed,runSpeed:stride?.runSpeed,stats:()=>({outfit:wardrobe?.stats(),nativeWalk:nativePose==='walk',nativePose,stride:stride?.stats()??null,upperBody:upperBody?.stats()??null,hands:handPose?.stats()??null,freeHands:{...availableHands},shirt,wearingTop,wearingLegs,wearingHat,gripGap,seatContact:seatContactStats(),liveliness:liveliness.stats(),skinRepair:skinRepair.stats()}),dispose(){
     liveliness.dispose();
     handPose?.reset();
     upperBody?.reset();

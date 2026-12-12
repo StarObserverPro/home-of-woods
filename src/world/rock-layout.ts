@@ -2,6 +2,7 @@ import {CABIN, GIANT, PATH, TENT, CAMP_EXIT, WORLD} from '../content/world.ts';
 import {CAMP_PROPS, DINING_SEAT} from '../content/scene-props.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
 import {CREEK_BRIDGE} from '../content/regions.ts';
+import {FELLING_SITE_ADJUSTMENTS, FORMER_FELLING_PATCHES} from '../content/felling-sites.ts';
 import {ROCK_SCATTER} from '../content/rocks.ts';
 import {WOODCRAFT} from '../content/woodcraft.ts';
 import {WORKBENCH, WORKBENCH_STOOL} from '../content/workshop.ts';
@@ -39,6 +40,14 @@ export function planCampRocks(trees: readonly Pick<Tree, 'x' | 'z' | 'scale'>[] 
       height: rock.scale * .92, aspect: .84 + (i % 3) * .055, yaw: rock.rotation, kind,
       variant: i % ROCK_SCATTER.variants, tint: .94 + (i % 5) * .025, role: 'boulder'});
   }
+  // Preserve both parts of each relocated clearing on the authored map.
+  // Match by position so callers only supplying footprints get the same plan.
+  const clearings = [...trees];
+  for (const [id, previous] of Object.entries(FORMER_FELLING_PATCHES)) {
+    const current = FELLING_SITE_ADJUSTMENTS[id];
+    const tree = trees.find(t => t.x === current.x && t.z === current.z);
+    if (tree) clearings.push({...previous, scale:tree.scale});
+  }
   const circles = [
     ...Object.values(CAMP_PROPS).map(p => ({x: p.x, z: p.z, radius: p.radius + (p.id === CAMP_PROPS.logs.id ? 2.4 : 1.25)})),
     {...CAMP_VISITOR, radius: 1.9}, {...CAMP_EXIT, radius: 2.1}, {...DINING_SEAT, radius: 1.8},
@@ -56,7 +65,7 @@ export function planCampRocks(trees: readonly Pick<Tree, 'x' | 'z' | 'scale'>[] 
     if (Math.abs(x - WORKBENCH.x) < WORKBENCH.halfX + .45 + radius && Math.abs(z - WORKBENCH.z) < WORKBENCH.halfZ + .45 + radius) return false;
     if (x > CREEK_BRIDGE.west.x - 4 - radius && x < CREEK_BRIDGE.east.x + 4 + radius && Math.abs(z - CREEK_BRIDGE.west.z) < 4.1 + radius) return false;
     if (circles.some(p => Math.hypot(x - p.x, z - p.z) < p.radius + radius)) return false;
-    if (trees.some(p => Math.hypot(x - p.x, z - p.z) < p.scale * .6 + radius + .35)) return false;
+    if (clearings.some(p => Math.hypot(x - p.x, z - p.z) < p.scale * .6 + radius + .35)) return false;
     if (result.some(p => Math.hypot(x - p.x, z - p.z) < (p.radius + radius) * .94)) return false;
     if (!bank && (heightAt(x, z) < WORLD.waterY + .4 || slopeAt(x, z) > .95)) return false;
     return true;

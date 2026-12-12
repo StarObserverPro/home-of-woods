@@ -32,7 +32,7 @@ export function canTraverse(x:number,z:number,access:TravelAccess=CLOSED_ACCESS,
 }
 
 /** Visit the actual triangle crossings of one translated terrain sampling ray. */
-function terrainCrossings(from:Point,to:Point,offset:Point,visit:(t:number)=>boolean){
+export function terrainCrossings(from:Point,to:Point,offset:Point,visit:(t:number)=>boolean){
   const x=from.x+offset.x,z=from.z+offset.z,dx=to.x-from.x,dz=to.z-from.z;
   const cellX=(x:number)=>Math.floor((x-WORLD.minX)/WORLD.step),cellZ=(z:number)=>Math.floor((z-WORLD.minZ)/WORLD.step);
   let ix=cellX(x),iz=cellZ(z);

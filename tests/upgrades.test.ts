@@ -40,7 +40,7 @@ test('remote inspection and approach remain usable without materials and never s
   let p={x:state.player.x,z:state.player.z};
   for(const waypoint of state.route){p=move(p,waypoint.x-p.x,waypoint.z-p.z,blockers);assert.ok(Math.hypot(p.x-waypoint.x,p.z-waypoint.z)<.1,'approach segments respect player collision');}
   Object.assign(state.player,p);state.route=[];
-  const close=upgradeSnapshot(state,'cabin')!;assert.equal(close.near,true);assert.match(close.reason,/原木还差 2.*枝杈还差 3/);
+  const close=upgradeSnapshot(state,'cabin')!;assert.equal(close.near,true);assert.match(close.reason,/原木还差 2.*中小料还差 3/);
   assert.match(beginUpgrade(state,'cabin'),/还差/);assert.deepEqual(state.inventory,original);assert.equal(state.workshop.job,null);
 });
 

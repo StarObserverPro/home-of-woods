@@ -4,7 +4,7 @@ import {Matrix4} from 'three';
 import {createState} from '../src/domain/state.ts';
 import {createInventory,inventoryTransaction,inventoryCount,stackKey,validateInventory} from '../src/domain/inventory.ts';
 import type {InventoryStack} from '../src/domain/inventory.ts';
-import {CARRY_ITEMS,CARRY_PROFILES,CARRY_RULES} from '../src/content/carrying.ts';
+import {CARRY_ITEMS,CARRY_PROFILES,CARRY_RULES,LOG_DRAG} from '../src/content/carrying.ts';
 import {ITEMS} from '../src/content/items.ts';
 import {CAMP_PROPS} from '../src/content/scene-props.ts';
 import {MOVEMENT} from '../src/content/world.ts';
@@ -132,12 +132,12 @@ test('all hourglass rates produce the same loaded walking distance while calenda
   for(const speed of [1,4,12] as const){const s=createState();s.clock.speed=speed;s.inventory=awardCarried(s.inventory,item('wood'),1);const start={...s.player};
     for(let i=0;i<60;i++){advanceLocalClock(s,MOVEMENT.fixedStep);Object.assign(s.player,move(s.player,0,MOVEMENT.speed*currentLoad(s.inventory).speed*MOVEMENT.fixedStep,[]));}
     outcomes.push({distance:Math.hypot(s.player.x-start.x,s.player.z-start.z),time:s.time});}
-  assert.ok(Math.abs(outcomes[0].distance-outcomes[2].distance)<1e-9);assert.ok(Math.abs(outcomes[0].distance-MOVEMENT.speed/3)<1e-8);assert.ok(outcomes[2].time>outcomes[0].time*11.99);
+  assert.ok(Math.abs(outcomes[0].distance-outcomes[2].distance)<1e-9);assert.ok(Math.abs(outcomes[0].distance-MOVEMENT.speed*LOG_DRAG.levelSpeed)<1e-8);assert.ok(outcomes[2].time>outcomes[0].time*11.99);
 });
 test('representative presentation states are semantic only, never extra inventory',()=>{
   const s=createState();s.inventory=awardCarried(s.inventory,item('mushroom'),1);assert.equal(carryingSnapshot(s).visual,'backpack');
   s.inventory=awardCarried(createInventory(),item('branch'),1);assert.equal(carryingSnapshot(s).visual,'wood-bundle');
-  s.inventory=awardCarried(createInventory(),item('wood'),1);assert.equal(carryingSnapshot(s).visual,'shoulder-log');
+  s.inventory=awardCarried(createInventory(),item('wood'),1);assert.equal(carryingSnapshot(s).visual,'drag-log');
 });
 
 test('max withdraw respects capacity and bulk drop/store conserve stock',()=>{

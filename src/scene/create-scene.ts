@@ -63,7 +63,10 @@ import {createUnderstory} from './understory.js';
 import {createNearDetailShadows} from './lighting/near-detail-shadows.ts';
 import {treeVisual} from '../world/tree-appearance.ts';
 import {CAMP_REGENERATION_STRIPS} from '../content/camp-woodland.ts';
-import {canFellTree} from '../domain/forestry.ts';
+import {workTargets} from '../world/felling-footwork.ts';
+import {forestryBeat} from '../content/forestry.ts';
+import {forestryPrompt,canFellTree} from '../domain/forestry.ts';
+import {createFellingPreview} from './felling-preview.ts';
 import * as THREE from "three";
 import { CABIN, CAMERA, GIANT, TENT, WORLD } from "../content/world.ts";
 import { CABIN_EXTERIOR, CABIN_PORTAL, CABIN_ROOM } from '../content/cabin.ts';
@@ -108,7 +111,9 @@ import {createCampExteriors} from './camp-exteriors.ts';
 import {VIEWS,CAMP_PROPS,DINING_SEAT} from '../content/scene-props.ts';
 import type {SceneAppearance,SceneViewPreset} from '../content/scene-props.ts';
 import {sceneAppearanceAt,daylightAt} from '../domain/scene-props.ts';
+import {createFellingBackground} from './felling-background.ts';
 import {createForestryPresentation} from './forestry-presentation.ts';
+import {createFellingSurvey,createForestryCamera,forestryShot,forestryShotAge} from './forestry-framing.ts';
 import { createGatheringPresentation } from './gathering-presentation.ts';
 import type { GatheringRegistry } from '../domain/gathering-registry.ts';
 import {createCharacters} from './characters.ts';
@@ -214,6 +219,9 @@ async function buildScene(
   const opticsMode=renderParams.get('optics')??'final';
   const optics=createOverlookOptics(renderer,(['off','depth','coc'].includes(opticsMode)?opticsMode:'final') as OverlookOpticsMode);
   onFailure(optics.dispose);
+  const backdrop=createFellingBackground(renderer);
+  onFailure(backdrop.release);
+  let lockedCut='',litCut='';
   const environment=createEnvironment(r,{renderer,sharedAtmosphere:true,ridges:ridgeLoad?.take()});
   onFailure(environment.dispose);
   const light=environment.lighting;
@@ -317,6 +325,8 @@ async function buildScene(
   const cameraTreeReveal=createCameraTreeReveal();cameraTreeReveal.bind(forest.group);
   onFailure(cameraTreeReveal.dispose);
   const cameraClearance=createCameraClearance(exteriorHeight);
+  const forestryCamera=createForestryCamera(trees,campColliders);
+  const fellingSurvey=createFellingSurvey(trees,campColliders);
   const smallTrees = trees.filter(tree=>tree.regeneration);
   const applicationTrees = smallTrees.filter(canFellTree);
   const regenerationStrips = CAMP_REGENERATION_STRIPS.map(strip=>({
@@ -421,6 +431,7 @@ async function buildScene(
   let placementMode=false;
   let fitting:{side:'front'|'side'|'back'|'detail';x:number;y:number}|null=null;
   let inspectionCamera:{yaw:number;elevation:number;zoom:number;target:THREE.Vector3}|null=null;
+  const fallPreview=createFellingPreview(r);scene.add(fallPreview.group);
   const forestry=createForestryPresentation({models,resources:r,forestGroup:forest.group,trees,selections:forest.selections,
     bindTreeSurface(root){weather.bind(root,'tree');outdoorShadows.bindTree(root);localOcclusion.bind(root);atmosphere.bind(root);cameraTreeReveal.bind(root);},
   });
@@ -509,7 +520,7 @@ async function buildScene(
     if (surfaceHit)
       intent({ kind: "move", x: surfaceHit.point.x, z: surfaceHit.point.z });
   };
-  let cameraAction='',cameraOverride='',navigationTakenOver=false;
+  let cameraAction='',cameraOverride='',navigationTakenOver=false,framingTimber=false;
   const takeVisibleCamera=()=>{
     camera.getWorldDirection(cameraForward);
     const distance=camera.position.distanceTo(target);
@@ -684,7 +695,28 @@ async function buildScene(
   localOcclusion.bind(scene);
   atmosphere.bind(scene);
   let airScannedRevision=-1;
-  const dynamicSurfaceRoots=[housing.group,housing.mountedGroup,workshop.group,woodcraft.group,hauling.group,gathering.group,
+  const shell=host.closest<HTMLElement>('.game-shell');
+  const cuePoint=new THREE.Vector3();
+  let cueVisible=false;
+  function hideFellingCue(){
+    if(cueVisible)shell?.style.setProperty('--felling-visible','0');
+    cueVisible=false;
+  }
+  function projectFellingCue(state:GameState){
+    const action=state.forestry.active,prompt=forestryPrompt(state);
+    const tree=prompt&&action?treeById.get(action.treeId):null;
+    if(!shell||!tree||!prompt||!action)return hideFellingCue();
+    const dir=state.forestry.slots[tree.id].fallDirection,contact=workTargets(tree,dir)[prompt];
+    const offset=contact.radius*(prompt==='notch'?1:-1);
+    cuePoint.set(tree.x+dir.x*offset,contact.y,tree.z+dir.z*offset).project(camera);
+    const box=canvas.getBoundingClientRect(),base=shell.getBoundingClientRect();
+    const x=(cuePoint.x+1)*box.width/2,y=(1-cuePoint.y)*box.height/2;
+    if(Math.abs(cuePoint.z)>1||x<48||y<76||x>box.width-48||y>box.height-36)return hideFellingCue();
+    shell.style.setProperty('--felling-x',(box.left-base.left+x)+'px');
+    shell.style.setProperty('--felling-y',(box.top-base.top+y)+'px');
+    shell.style.setProperty('--felling-visible','1');cueVisible=true;
+  }
+  const dynamicSurfaceRoots=[housing.group,housing.mountedGroup,workshop.group,woodcraft.group,hauling.group,forestry.sortingGroup,gathering.group,
     characters.campLog.group,broom.group,wildlife.group,villagers.group];
   function drawOutdoorFrame(pose: OrbitPose = overlook.plan().current) {
     renderer.info.reset();renderer.info.autoReset=false;
@@ -703,7 +735,15 @@ async function buildScene(
         focusDistance:cameraOwner==='navigation'&&navigationFocus?navigationFocus:camera.position.distanceTo(target),compact:host.clientWidth<600||host.clientHeight<500,
         subject:headWorld,actorDistance:useActorLens||wideReview?camera.position.distanceTo(headWorld):undefined,nearFocusDistance:focusDepth,
         tiltSubjectY:cameraOwner==='navigation'||wideReview?headWorld.y:undefined,
-        motion:useActorLens&&!reducedMotion,historyKey:cameraOwner});
+        motion:useActorLens&&!reducedMotion,historyKey:cameraOwner},lockedCut?output=>{
+          const roots=forestry.workRoots();
+          if(roots.length){
+            roots.push(player);
+            if(characters.apparel)roots.push(characters.apparel.root);
+          }
+          backdrop.render(lockedCut,scene,camera,output,roots);
+        }:undefined);
+      if(lockedCut&&!optics.stats().active)backdrop.release();
     }finally{forestPasses.endDraw();}
     weather.renderLens(renderer);
     frameAudit?.endDraw();
@@ -827,13 +867,14 @@ async function buildScene(
       // future visitor appearances begin loading, during the existing countdown.
       void models.loadDeferredCharacters(requestPresentation);
     },
+    fellingNeedsRedraw:()=>presentationDirty||cameraHandoff.pending()||cameraClearance.pending()||overlook.pending()||followTargetPending,
     hasPendingPresentation:()=>!inside()&&(frameWork.stats().pending>0||overlook.pending()||followTargetPending||cameraHandoff.pending()||cameraClearance.pending())||presentationDirty,
     setPresentationScheduler(callback:()=>void){schedulePresentation=callback;},
     setCameraAdvanceScale(value:number){overlook.setAdvanceScale(value);},
     clearCameraInput:clearPointers,
     prepareForMovement(){
       if(scenePreset)view.inspectScene(null);
-      if(cameraOwner==='action'||cameraOwner==='housing')manualCamera();
+      if(cameraOwner==='action'&&!framingTimber||cameraOwner==='housing')manualCamera();
       const ready=overlook.requestFollow();
       if(!ready)requestPresentation();
       return ready;
@@ -869,7 +910,9 @@ async function buildScene(
     setEnvironmentAudioVolume:environmentAudio.setVolume,
     // Drop the valley-only render targets while the expedition owns the
     // screen. The terrain, save owner and player state can resume in place.
+    releaseFellingView(){litCut='';backdrop.release();requestPresentation();},
     parkValley(){
+      litCut='';backdrop.release();
       if(destroyed||inside())return;
       optics.releaseTargets();river.park();forestPasses.reset();
       sun.shadow.map?.depthTexture?.dispose();
@@ -921,6 +964,10 @@ async function buildScene(
     canvas,
     camera,
     renderer,
+    setFellingPreview(...args:Parameters<typeof fallPreview.update>){
+      fallPreview.update(...args);
+      fellingSurvey.select(...args);
+    },
     getYaw: () => {
       (activeInterior()?.camera??camera).getWorldDirection(cameraForward);
       return Math.atan2(-cameraForward.x,-cameraForward.z);
@@ -1170,7 +1217,7 @@ async function buildScene(
       if(mealFraming&&(state.player.moving||state.route.length||state.workshop.job||state.forestry.active||state.gathering.action?.phase==='performing'))view.cancelMeal();
       life.restorePose();
       broom.restorePose();
-      hauling.update(state.inventory,state.player,travelAccess(state));
+      hauling.update(state.inventory,state.player,travelAccess(state),state.forestry.active?.id);
       hauling.maskLog(characters.campLog.maskGround());
       const logGround=characters.campLog.groundPose(logSlots);
       characters.update(state,reducedMotion,ambientTime,logGround);
@@ -1198,7 +1245,16 @@ async function buildScene(
         readingMode||!!state.forestry.active||state.gathering.action?.phase==='performing'||state.workshop.job?.phase==='working'||
         state.ritual?.phase==='performing'||characters.getInspection()!==null);
       const logAction=characters.campLog.action();
-      cameraAction=rest?'trail-rest.'+rest.id:sweeping?.id??(craft?.phase==='working'?craft.id:action?.phase==='performing'?action.actionId:ritual?.phase==='performing'?`prayer-${ritual.startedAt}`:logAction?.id??'');
+      const felling=state.forestry.active;
+      const cutSlot=state.selected?state.forestry.slots[state.selected]:null;
+      // Retain the work area while the just-finished stump card is open.
+      // A different selection, a walk or any orbit gesture releases the shot.
+      const timber=felling?state.forestry.slots[felling.treeId]:
+        !felling&&cutSlot?.status==='stump'&&cutSlot.actionId===cameraAction&&!state.player.moving&&!state.route.length?cutSlot:null;
+      const survey=!timber&&overlook.groundReady()&&!placementMode&&!woodDropMode
+        ?fellingSurvey.nearbySelection(state.selected,state.player,!!state.route.length):undefined;
+      const surveyId=survey?'fell-preview.'+survey.tree.id:'';
+      cameraAction=rest?'trail-rest.'+rest.id:sweeping?.id??(craft?.phase==='working'?craft.id:action?.phase==='performing'?action.actionId:ritual?.phase==='performing'?`prayer-${ritual.startedAt}`:logAction?.id??timber?.actionId??surveyId);
       const guidedCraft=craft?.phase==='working'&&!!craft.assembly;
       const inspection=characters.getInspection(),inspecting=inspection!==null;
       const wardrobeCamera=inspection==='wardrobe';
@@ -1233,46 +1289,68 @@ async function buildScene(
       if(distanceToTent>3||state.selected&&state.selected!=='tent')returnTentView=false;
       const focusTent=(state.selected==='tent'||returnTentView)&&distanceToTent<4;
       const housingPoint=focusDoor?CABIN_PORTAL.threshold:focusTent?TENT_PORTAL.threshold:housingItem?.definitionId===HOUSING.doorbell.definitionId&&housingItem.location.kind==='mounted'?HOUSING.doorbell.point:
-        state.selected===WORKBENCH.id?WORKBENCH:housingItem&&isHousingFurniture(housingItem.definitionId)&&housingItem.location.kind==='world'?housingItem.location:null;
+        state.selected===CAMP_PROPS.logs.id?CAMP_PROPS.logs:state.selected===WORKBENCH.id?WORKBENCH:housingItem&&isHousingFurniture(housingItem.definitionId)&&housingItem.location.kind==='world'?housingItem.location:null;
       if(releasedHousingId!==undefined&&state.selected!==releasedHousingId)releasedHousingId=undefined;
       const requestedHousing=!scenePreset&&!framed&&!inspecting&&!state.player.moving&&!state.route.length&&releasedHousingId===undefined&&housingPoint&&Math.hypot(state.player.x-housingPoint.x,state.player.z-housingPoint.z)<6?housingPoint:null;
       if(requestedHousing&&!cameraPlan.groundReady&&state.selected!==overlookSelection)overlook.requestFollow();
       const focusHousing=cameraPlan.groundReady?requestedHousing:null;
+      const rackView=focusHousing===CAMP_PROPS.logs;
       const focusPlacement=placementMode&&!scenePreset&&!framed&&!inspecting&&cameraPlan.groundReady;
       const previousOwner=cameraOwner;
       cameraOwner=scenePreset?'scene':inspecting?'character':framed?'action':focusPlacement?'placement':focusHousing?'housing':'navigation';
       if(cameraOwner==='navigation'&&(previousOwner==='action'||previousOwner==='housing')&&cameraPlan.groundReady){
-        // Closing a target card or finishing a task gives this shot back to the
-        // player. It is not a request to fly back to the old 110-unit panorama.
-        takeVisibleCamera();
+        // The wide, tilted felling view is temporary. Blend back to the walking
+        // rig; other close-up actions hand their current lens to the player.
+        if(!framingTimber)takeVisibleCamera();
         cameraPlan=overlook.plan();viewYaw=yaw;viewElevation=elevation;
         releasedHousingId=state.selected??null;navigationTakenOver=true;
       }
       if(cameraOwner!=='navigation')navigationTakenOver=false;
-      const cameraKey=cameraOwner==='action'?`action:${cameraAction}`:cameraOwner==='housing'?`housing:${state.selected??(focusDoor?'cabin':'tent')}`:cameraOwner;
+      const preview=framed&&cameraAction===surveyId?survey:undefined;
+      framingTimber=!!preview||!!framed&&!!timber&&timber.actionId===cameraAction;
+      const fellingAge=felling?state.time-felling.startedAt:0;
+      const shot=framingTimber&&timber?forestryShot(felling?fellingAge:null):null;
+      const cameraKey=cameraOwner==='action'?`action:${cameraAction}${preview?':'+preview.key:shot?':'+shot:''}`:cameraOwner==='housing'?`housing:${state.selected??(focusDoor?'cabin':'tent')}`:cameraOwner;
       const cut=!!scenePreset||inspecting||previousOwner==='scene'||previousOwner==='character'||previousOwner==='cabin'||previousOwner==='tent';
-      const cameraChanged=cameraHandoff.begin(cameraKey,camera,target,cut);
-      if(cameraChanged&&cut)optics.resetMotion();
+      const timberFrame=preview?fellingSurvey.frame(preview,state.player,host.clientWidth,host.clientHeight):
+        shot&&timber?forestryCamera(cameraAction,treeById.get(timber.slotId)!,timber.fallDirection,state.player,
+          travelAccess(state),host.clientWidth,host.clientHeight,shot,felling?.side,fellingAge,
+          shot==='fall'?forest.selections.get(timber.slotId)?.userData.actionTree?.upper:undefined):null;
+      // The overhead plan can face away from the worker. Avoid a fast
+      // half-orbit on entry, or when the next clear angle crosses the tree.
+      let changeSide=false;
+      if(timberFrame&&(shot==='look'||shot==='cut'||shot==='fall')){
+        camera.getWorldDirection(cameraForward);
+        const turn=timberFrame.yaw-Math.atan2(-cameraForward.x,-cameraForward.z);
+        changeSide=Math.cos(turn)<(shot==='look'?.5:0);
+      }
+      const cameraChanged=cameraHandoff.begin(cameraKey,camera,target,cut||changeSide);
+      if(cameraChanged&&(cut||changeSide))optics.resetMotion();
       // The handoff starts at an already collision-resolved eye. Do not apply
       // the previous owner's contraction fraction to that eye a second time.
       if(cameraChanged)cameraClearance.reset();
       const plucking=action?.phase==='performing'&&action.motionTag==='gather.pluck';
       const restFrame=rest&&framed?trailRestFraming(rest.yaw,host.clientWidth,host.clientHeight,mobile):null;
-      const actionDistance=restFrame?restFrame.distance:plucking?(mobile?7.3:6.1):guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
+      const actionDistance=timberFrame?timberFrame.distance:restFrame?restFrame.distance:plucking?(mobile?7.3:6.1):guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
       const fittingPanel=inspection==='fitting'?fitting:null;
       const detail=fittingPanel?.side==='detail';
-      const shotDistance=fittingPanel?(detail?2.6:4.55):wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
+      const shotDistance=fittingPanel?(detail?2.6:4.55):wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:rackView?10:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
       if(inspecting)desired.set(x,y+(detail?1.59:1.25),z);
       else navigationTarget(cameraPlan.current,desired);
       if(focusHousing){
         const focusHeight=focusDoor?heightAt(CABIN.x,CABIN.z)+CABIN_EXTERIOR.threshold.y*CABIN_EXTERIOR.scale+1.6:focusTent?heightAt(TENT.x,TENT.z)+2.3:
           focusHousing===HOUSING.doorbell.point?props.get('cabin')!.localToWorld(new THREE.Vector3(HOUSING.doorbell.anchor.x,HOUSING.doorbell.anchor.y,HOUSING.doorbell.anchor.z)).y:heightAt(focusHousing.x,focusHousing.z)+1.2;
         desired.set(focusHousing.x,focusHeight,focusHousing.z);
+        // Look through the open front. A small cross angle leaves the handler
+        // beside the logs rather than directly in front of the cut ends.
+        if(rackView){viewYaw=x<focusHousing.x ? .31 : -.31;viewElevation=.21;}
       }
       if(focusPlacement)desired.set(x,y+.7,z);
       if(framed){
         desired.copy(player.position).add(new THREE.Vector3(0,branchView?1.25+branchView.lift*.85:1,0));
-        if(restFrame){
+        if(timberFrame){
+          viewYaw=timberFrame.yaw;viewElevation=timberFrame.elevation;desired.copy(timberFrame.target);
+        }else if(restFrame){
           // Keep the cup and both hands in view above the route choices.
           // An orbit gesture releases the ordinary action camera immediately.
           viewYaw=restFrame.yaw;viewElevation=restFrame.elevation;
@@ -1283,8 +1361,10 @@ async function buildScene(
         if(guidedCraft)desired.set(WORKBENCH.x,heightAt(WORKBENCH.x,WORKBENCH.z)+1.55,WORKBENCH.z);
         if(sweeping)desired.set(sweeping.focus.x,heightAt(sweeping.focus.x,sweeping.focus.z)+.85,sweeping.focus.z);
       }
-      if(focusHousing||focusPlacement||framed)outdoorCameraTarget(desired,desired,viewElevation,shotDistance);
-      if(inspecting||snapOutdoorTarget&&!cameraPlan.anchor)target.copy(desired);
+      // A forestry frame already specifies the optical target, including
+      // the upward tilt and the falling crown. Preserve its authored eye.
+      if(!timberFrame&&(focusHousing||focusPlacement||framed))outdoorCameraTarget(desired,desired,viewElevation,shotDistance);
+      if(timberFrame||inspecting||snapOutdoorTarget&&!cameraPlan.anchor)target.copy(desired);
       else if(scenePreset){target.fromArray(VIEWS[scenePreset].target);if(scenePreset==='altar')target.y=camp.foundation.levelY+1.9;if(scenePreset==='ritual')target.y=camp.foundation.levelY+2.5;}
       else if(cameraPlan.anchor)outdoorCameraTarget(target,cameraPlan.anchor,cameraPlan.current.elevation,cameraPlan.current.distance);
       else if(cameraHandoff.pending())target.copy(desired);
@@ -1314,6 +1394,15 @@ async function buildScene(
         const available=below?Math.max(.20,fittingPanel.y/h):Math.min(1,fittingPanel.x/h*2);
         camera.zoom=available;
         camera.setViewOffset(w,h,below?0:(w-fittingPanel.x)*.5,below?(h-fittingPanel.y)*.5:0,w,h);
+      }else if(rackView){
+        const w=host.clientWidth,h=host.clientHeight,portrait=w<h;
+        const side=portrait?0:Math.min(428,w*.68),above=portrait?Math.min(366,h*.56):0;
+        const floor=Math.min(h*.15,portrait?76:40);
+        camera.zoom=Math.min((w-side)/7.4,(h-above-floor)/4.6)*shotDistance*2*Math.tan(Math.PI/9)/h;
+        camera.setViewOffset(w,h,side/2,(floor-above)/2,w,h);
+      }else if(timberFrame){
+        camera.zoom=timberFrame.zoom;
+        camera.setViewOffset(host.clientWidth,host.clientHeight,timberFrame.offsetX,timberFrame.offsetY,host.clientWidth,host.clientHeight);
       }else if(restFrame)camera.setViewOffset(host.clientWidth,host.clientHeight,restFrame.offsetX,restFrame.offsetY,host.clientWidth,host.clientHeight);
       else if((readingMode||mealFraming)&&camera.aspect>=1&&host.clientWidth<1000){camera.setViewOffset(host.clientWidth,host.clientHeight,host.clientWidth*.24,0,host.clientWidth,host.clientHeight);}
       else if((guidedCraft||sweeping)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
@@ -1324,19 +1413,38 @@ async function buildScene(
       if(['wildlife','stagVista','goatVista','creekBank'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
       camera.fov=40;
       if(cameraOwner==='navigation')applyNavigationOptics(camera,cameraPlan.current,mobile);
-      cameraHandoff.apply(camera,target,presentationDt,!!rest&&!!framed);
+      cameraHandoff.apply(camera,target,presentationDt,framingTimber||!!rest&&!!framed,
+        framingTimber?(felling?forestryShotAge(fellingAge):0):undefined);
       if(!scenePreset&&!inspecting)cameraClearance.update(camera,target,presentationDt,cut,plucking?.72:1.5);
-      cameraTreeReveal.update(revealCenter.set(x,y+1.2,z),!scenePreset&&(!inspecting||!!fittingPanel));
+      // The timber camera looks over a work area. Keep nearer foreground
+      // trees out of the way without dissolving the cut trunk at the feet.
+      if(framingTimber)revealCenter.copy(player.position).setY(player.position.y+1.2).lerp(camera.position,.23);
+      else revealCenter.set(x,y+1.2,z);
+      cameraTreeReveal.update(revealCenter,shot!=='look'&&!scenePreset&&(!inspecting||!!fittingPanel));
       camera.updateProjectionMatrix();
       updateEnvironmentAudio(state,camera,conditions.wind);
       environment.update(ambientTime,dt,camera.position,reducedMotion);
       frameAudit?.mark('cameraAndEnvironment');
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
-      gathering.update(state.gathering,streaming.activeChunks,camera,host.clientHeight);
+      if(felling||cueVisible)projectFellingCue(state);
+      // Render the waiting stance normally once. Its complete sun map
+      // (including both the worker and trunk) is held during the strokes.
+      const stage=felling&&framingTimber&&!preview?forestryBeat(fellingAge).stage:null;
+      const fixed=(stage==='notch'||stage==='saw')&&!cameraHandoff.pending()&&!cameraClearance.pending()
+        ?cameraAction+':'+stage:'';
+      // Loading a save in mid-stroke can skip the prompt. In that case
+      // establish the full scene and shadow map before capturing a plate.
+      lockedCut=fixed&&fixed===litCut&&!forestryPrompt(state)?fixed:'';
+      if(draw)litCut=fixed;
+      // If the lens moves even within the same shot, recompute all visible
+      // surfaces. During a lock the work tree, actor and chips still animate.
+      if(!lockedCut)backdrop.release();
+      const frozen=lockedCut&&backdrop.matches(lockedCut,camera);
+      if(!frozen)gathering.update(state.gathering,streaming.activeChunks,camera,host.clientHeight);
       characters.apparel?.update(state,dt,appearance.fire,conditions,reducedMotion,
         2*camera.position.distanceTo(player.position)*Math.tan(camera.fov*Math.PI/360)/(Math.max(1,host.clientHeight)*camera.zoom),inspecting);
       frameAudit?.mark('matrixWorld');
-      river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera,viewport());
+      if(!frozen)river.update(ambientTime,sky.day,reducedMotion,appearance.reflections,host.clientWidth<600||host.clientHeight<500,light,camera,viewport());
       const pool=state.selected?gatheringRegistry.sources.get(state.selected):undefined;
       const selected = state.selected
         ? ((state.selected===RIDGE_NEIGHBOUR.id?neighbour.point():null) ?? (state.selected===CREEK_BRIDGE.id?CREEK_BRIDGE.stand:null) ?? trailRest.point(state.selected) ?? broom.point(state.selected) ?? housing.point(state.selected) ?? hauling.point(state.selected) ?? woodcraft.point(state.selected) ?? workshop.point(state.selected) ?? (state.selected===CAMP_VISITOR.id&&characters.visitor.visible?characters.visitor.position:null) ?? (pool?gatherAtPatch(pool,state):null) ?? treeById.get(state.selected) ??
@@ -1346,7 +1454,7 @@ async function buildScene(
               ? TENT
               : Object.values(CAMP_PROPS).find(p=>p.id===state.selected)??null))
         : null;
-      marker.update(state.selected,plucking?null:selected,(x,z)=>travelHeightAt(x,z,travelAccess(state)));
+      marker.update(state.selected,plucking||felling?null:selected,(x,z)=>travelHeightAt(x,z,travelAccess(state)));
       const navigationAccess=travelAccess(state);
       const navigationDistance=camera.position.distanceTo(target);
       if(navigationDistance>75)navigationDistanceTier='overview';
@@ -1358,44 +1466,47 @@ async function buildScene(
       // Trees and buildings reveal only obstructing fragments; no camera turn,
       // collider change or whole-building disappearance is needed.
       headWorld.set(x,y+1.7,z);
-      const wildlifeSeen=wildlifeViews(state.wildlife,state.time).filter(v=>scenePreset!=='fox'||v.definitionId!=='wildlife.fox');
-      if(scenePreset==='stagVista')wildlifeSeen.push(landmarkInspectionView('wildlife.stag',state.time));
-      if(scenePreset==='goatVista')wildlifeSeen.push(landmarkInspectionView('wildlife.goat',state.time));
-      if(scenePreset==='fox')wildlifeSeen.push(foxInspectionView());
-      wildlife.update(wildlifeSeen,state.time,appearance.hour,camera,reducedMotion,headWorld,scenePreset==='fox'?foxReview:undefined);
-      weather.update(ambientTime,dt,state.player,camera,host.clientWidth<600||host.clientHeight<500,reducedMotion);
-      frameAudit?.mark('waterWildlifeWeather');
-      outdoorShadows.update(state,dt,light.sunDirection,sky.night,player.position);
-      frameAudit?.mark('shadowField');
-      // Shadow cameras are normally refreshed by Three during the draw. The
-      // visibility plan must consume this frame's sun and target instead.
-      sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
-      const forecast = (cameraPlan.pending||followTargetPending||state.player.moving)?view.getCameraPlan().forecastCameras:[], mirrorY = reflectionPlaneFor();
-      const forestView=forestViewPlanner.plan({camera,state,forecastCameras:forecast,
-        shadowCamera:sun.shadow.camera,mirrorY,mirrorBounds:river.reflectionBounds(),terrainOccluded:river.terrainOccluded,
-        forecastGuard:FOREST_VIEW.forecastGuard,viewport:viewport()});
-      const subject=state.selected?(forest.selections.get(state.selected)??props.get(state.selected)):undefined;
-      navigationFocus=cameraOwner==='navigation'?footprint.update(camera,target,subject,presentationDt):0;
-      const colorIDs=forestPasses.update(forestView,state,presentationDt,mobile);
-      scenery.updateView(camera,host.clientHeight,state.player);
-      streaming.submitColor(colorIDs,forestPasses.matrixFor);
-      frameViewRepairs=streaming.ensureCurrentView(colorIDs);
-      const crownLodChanged=forestCrownLod.update(forestView);
-      forestViewReady=streaming.isViewReady(colorIDs);
-      // Keep readiness in diagnostics; do not stall the camera for fine scenic trees.
-      overlook.setAdvanceScale(1);
-      forestViewStats=forestView.stats;
-      understory.update(state,streaming.activeChunks,streaming.residencyRevision,
-        {camera,viewport:viewport(),shadowCamera:sun.shadow.camera});
-      detailShadows.update(state.player,detailSun.subVectors(sun.position,sun.target.position).normalize());
-      frameAudit?.mark('forestViewAndUnderstory');
-      localOcclusion.update(state,dt,camera,sky.night);
-      localOcclusion.updateCamera(camera,host.clientHeight);
-      characterContacts.update([...characters.footContacts(),...neighbour.footContacts(),...villagers.footContacts()]);
-      localOcclusion.setCharacterContacts(characterContacts.contacts());
-      if(airScannedRevision!==streaming.residencyRevision||crownLodChanged){
-        outdoorShadows.bindTree(forest.group);localOcclusion.bind(forest.group);atmosphere.bind(forest.group);
-        airScannedRevision=streaming.residencyRevision;
+      const forecast = (cameraPlan.pending||followTargetPending||state.player.moving)?view.getCameraPlan().forecastCameras:[];
+      if(!frozen){
+        const wildlifeSeen=wildlifeViews(state.wildlife,state.time).filter(v=>scenePreset!=='fox'||v.definitionId!=='wildlife.fox');
+        if(scenePreset==='stagVista')wildlifeSeen.push(landmarkInspectionView('wildlife.stag',state.time));
+        if(scenePreset==='goatVista')wildlifeSeen.push(landmarkInspectionView('wildlife.goat',state.time));
+        if(scenePreset==='fox')wildlifeSeen.push(foxInspectionView());
+        wildlife.update(wildlifeSeen,state.time,appearance.hour,camera,reducedMotion,headWorld,scenePreset==='fox'?foxReview:undefined);
+        weather.update(ambientTime,dt,state.player,camera,host.clientWidth<600||host.clientHeight<500,reducedMotion);
+        frameAudit?.mark('waterWildlifeWeather');
+        outdoorShadows.update(state,dt,light.sunDirection,sky.night,player.position);
+        frameAudit?.mark('shadowField');
+        // Shadow cameras are normally refreshed by Three during the draw. The
+        // visibility plan must consume this frame's sun and target instead.
+        sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
+        const mirrorY = reflectionPlaneFor();
+        const forestView=forestViewPlanner.plan({camera,state,forecastCameras:forecast,
+          shadowCamera:sun.shadow.camera,mirrorY,mirrorBounds:river.reflectionBounds(),terrainOccluded:river.terrainOccluded,
+          forecastGuard:FOREST_VIEW.forecastGuard,viewport:viewport()});
+        const subject=state.selected?(forest.selections.get(state.selected)??props.get(state.selected)):undefined;
+        navigationFocus=cameraOwner==='navigation'?footprint.update(camera,target,subject,presentationDt):0;
+        const colorIDs=forestPasses.update(forestView,state,presentationDt,mobile);
+        scenery.updateView(camera,host.clientHeight,state.player);
+        streaming.submitColor(colorIDs,forestPasses.matrixFor);
+        frameViewRepairs=streaming.ensureCurrentView(colorIDs);
+        const crownLodChanged=forestCrownLod.update(forestView);
+        forestViewReady=streaming.isViewReady(colorIDs);
+        // Keep readiness in diagnostics; do not stall the camera for fine scenic trees.
+        overlook.setAdvanceScale(1);
+        forestViewStats=forestView.stats;
+        understory.update(state,streaming.activeChunks,streaming.residencyRevision,
+          {camera,viewport:viewport(),shadowCamera:sun.shadow.camera});
+        detailShadows.update(state.player,detailSun.subVectors(sun.position,sun.target.position).normalize());
+        frameAudit?.mark('forestViewAndUnderstory');
+        localOcclusion.update(state,dt,camera,sky.night);
+        localOcclusion.updateCamera(camera,host.clientHeight);
+        characterContacts.update([...characters.footContacts(),...neighbour.footContacts(),...villagers.footContacts()]);
+        localOcclusion.setCharacterContacts(characterContacts.contacts());
+        if(airScannedRevision!==streaming.residencyRevision||crownLodChanged){
+          outdoorShadows.bindTree(forest.group);localOcclusion.bind(forest.group);atmosphere.bind(forest.group);
+          airScannedRevision=streaming.residencyRevision;
+        }
       }
       // Small dynamic roots may acquire new materials during ordinary gameplay.
       for(const root of dynamicSurfaceRoots){
@@ -1442,6 +1553,7 @@ async function buildScene(
         zoom,
         yaw,
         elevation,
+        fellingFocus:{detail:forestry.detailStats(),cueVisible,background:backdrop.stats()},
         cameraControl:{owner:cameraOwner,displayedYaw:view.getYaw(),handoff:cameraHandoff.stats(),clearance:cameraClearance.stats(),treeReveal:cameraTreeReveal.stats()},
         canvas: { width: canvas.width, height: canvas.height },
         treeCount: trees.length,
@@ -1503,7 +1615,7 @@ async function buildScene(
       housing.dispose();
       broom.dispose();
       trailRest.dispose();life.dispose();
-      forestry.dispose();
+      hideFellingCue();backdrop.release();forestry.dispose();
       river.setReflectionHooks();forestPasses.dispose();forestCrownLod.dispose();streaming.dispose();bridge.dispose();
       characters.dispose();
       neighbour.dispose();
