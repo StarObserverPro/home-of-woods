@@ -115,7 +115,7 @@ try{
  recordFlow({name:'remote wood',walkOnly:true,arrived:true,noAutomaticTransfer:true});
  await seed('empty');await click(page.getByRole('button',{name:'打开仓库',exact:true}));await focusWood();await click(page.getByRole('button',{name:'关闭仓库',exact:true}));assert.equal(await page.getByRole('button',{name:'拿一根 · 点击投放',exact:true}).isDisabled(),true);
  recordFlow({name:'near empty',takeDisabled:true});
- await seed('rack');const rack=page.getByRole('button',{name:'走近原木架',exact:true});assert.equal(await rack.isDisabled(),false);await click(rack);await page.getByRole('button',{name:'前往木料堆取放',exact:true}).waitFor();recordFlow({name:'large log rack',walkThenOperate:true});
+ await seed('rack');const rack=page.getByRole('button',{name:'走近原木架',exact:true});assert.equal(await rack.isDisabled(),false);await click(rack);await page.getByRole('button',{name:'去木料堆',exact:true}).waitFor();recordFlow({name:'large log rack',walkThenOperate:true});
  await seed('cabin');await click(page.getByRole('button',{name:'打开仓库',exact:true}));await click(page.getByRole('button',{name:'图纸',exact:true}));await click(page.getByRole('button',{name:'查看木屋修缮',exact:true}));
  await click(page.getByRole('button',{name:'走近旧木屋',exact:true}));await page.getByRole('button',{name:'开始修缮',exact:true}).waitFor();
  const unrepaired=await world();assert.equal(await page.getByRole('button',{name:'开始修缮',exact:true}).isDisabled(),false);await campShot('cabin-before-repair');await click(page.getByRole('button',{name:'开始修缮',exact:true}));

@@ -54,6 +54,7 @@
   .game-shell[data-how-ui] .wood-item-heading h3 {font-size:16px;line-height:24px;overflow-wrap:anywhere;}
   .game-shell[data-how-ui] .wood-item-heading small {color:var(--how-muted);font-size:12px;}
   .game-shell[data-how-ui] .wood-actions {gap:8px;}
+  .game-shell[data-how-ui] .wood-detail > .wood-action {justify-self:start;width:fit-content;max-width:100%;}
   .game-shell[data-how-ui] .wood-action {padding:8px 12px;}
   .game-shell[data-how-ui] .wood-pager {gap:12px;margin-top:8px;min-height:44px;font-variant-numeric:tabular-nums;}
   .game-shell[data-how-ui] .wood-pager button {width:44px;padding:4px;font-size:24px;}
@@ -163,6 +164,14 @@
     .game-shell[data-how-ui] .warehouse-tools .transfer-quantity {flex:1;gap:8px;min-width:0;font-size:12px;}
     .game-shell[data-how-ui] .warehouse-tools .transfer-quantity select {flex:1;min-width:76px;width:auto;padding-inline:8px;}
     .game-shell[data-how-ui] .warehouse-tools>select {width:96px;min-width:88px;padding-inline:8px;}
+  }
+  @media(max-width:380px) {
+    .game-shell[data-how-ui] .wood-tabs:has(>button:nth-child(4):last-child) {
+      display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+    }
+    .game-shell[data-how-ui] .wood-tabs:has(>button:nth-child(4):last-child) button {
+      flex-direction:column;gap:0;padding:var(--how-space-1);
+    }
   }
   @media(max-height:520px) and (min-width:541px) {
     .game-shell[data-how-ui] {--how-toolbar-height:56px;--how-controls-reserve:104px;}

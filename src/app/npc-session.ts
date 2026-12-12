@@ -37,7 +37,7 @@ export function createNpcSession(state:GameState,colliders:()=>Collider[],notify
     const work={x:WORKBENCH.x+2,z:WORKBENCH.z+2.4},fire={x:CAMP_PROPS.fire.x+2.5,z:CAMP_PROPS.fire.z-1.5};
     return [
       {id:'neighbour:workbench',abilityId:'observe-workbench',label:'看看工作台',target:work,available:canStand(work,blockers,undefined,access),reason:'工作台旁暂时没有站脚的地方，等腾出空地再看吧。',durationSeconds:8},
-      {id:'neighbour:fire',abilityId:'warm-fire',label:'在火塘边暖一会儿',target:fire,available:canStand(fire,blockers,undefined,access),reason:'火塘旁有点挤，我先在外边等一会儿。',durationSeconds:10},
+      {id:'neighbour:fire',abilityId:'warm-fire',label:'火塘边暖一会儿',target:fire,available:canStand(fire,blockers,undefined,access),reason:'火塘旁有点挤，我先在外边等一会儿。',durationSeconds:10},
       {id:'neighbour:seat',abilityId:'rest-seat',label:'坐下歇脚',target:work,available:false,reason:'还没有适合我歇脚的位置，我先站一会儿。'},
       {id:'neighbour:meal',abilityId:'share-meal',label:'一起吃饭',target:fire,available:false,autonomous:false,reason:'还没备好我的那一份，你先吃吧。'},
       {id:'neighbour:dance',abilityId:'dance',label:'跳一段舞',target:work,available:false,autonomous:false,reason:'跳舞我还真不太会，我听你唱就好。'},
