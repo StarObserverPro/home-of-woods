@@ -106,6 +106,19 @@ try{
       if(final[i+3]===255)opaquePixels++;
     }
     const activeStats=optics.stats();
+    optics.render(scene,camera,{amount:0,focusDistance:110,actorDistance:14,nearFocusDistance:110});
+    const closeStats=optics.stats(),closePNG=renderer.domElement.toDataURL();
+    optics.render(scene,camera,{amount:1,focusDistance:110,actorDistance:150,nearFocusDistance:110});
+    const farStats=optics.stats(),farPNG=renderer.domElement.toDataURL();
+    // Real projection update followed by an explicit history reset. Pixel speed
+    // arithmetic is independently covered in the rule tests.
+    optics.render(scene,camera,{amount:0,focusDistance:110,actorDistance:14,motion:true,historyKey:'probe'});
+    camera.position.x+=.05;camera.updateMatrixWorld(true);
+    optics.render(scene,camera,{amount:0,focusDistance:110,actorDistance:14,motion:true,historyKey:'probe'});
+    optics.resetMotion();
+    camera.position.x=0;camera.updateMatrixWorld(true);
+    optics.render(scene,camera,{amount:0,focusDistance:110,actorDistance:14,motion:true,historyKey:'probe'});
+    const resetStats=optics.stats();
     optics.setMode('coc');optics.render(scene,camera,{amount:1,focusDistance:110});
     const coc=pixels(),cocPNG=renderer.domElement.toDataURL();let nearMaskPixels=0,farMaskPixels=0,clearMaskPixels=0;
     for(let i=0;i<coc.length;i+=4){
@@ -121,10 +134,10 @@ try{
     optics.suspend();const suspended=optics.stats();optics.dispose();optics.dispose();const disposed=optics.stats(),finalMemory={...renderer.info.memory};
     const glError=gl.getError();for(const resource of resources)resource.dispose();renderer.dispose();
     return {graphicsBackend,zeroDifferentBytes,zeroStats,swatchResults,changedPixels,foregroundOutsideChangedPixels,opaquePixels,stateRestored,shaderErrors,glError,
-      activeStats,portraitStats,disabledStats,reenabledStats,suspended,disposed,baselineMemory,finalMemory,
+      activeStats,closeStats,farStats,resetStats,closePNG,farPNG,portraitStats,disabledStats,reenabledStats,suspended,disposed,baselineMemory,finalMemory,
       nearMaskPixels,farMaskPixels,clearMaskPixels,directPNG,finalPNG,cocPNG,depthPNG};
   });
-  for(const key of ['directPNG','finalPNG','cocPNG','depthPNG']){
+  for(const key of ['directPNG','finalPNG','cocPNG','depthPNG','closePNG','farPNG']){
     await fs.writeFile(path.join(out,key+'.png'),Buffer.from(result[key].split(',')[1],'base64'));delete result[key];
   }
   report={...report,...result,rendererNote:'Software WebGL validates shader behavior, transfers and lifecycle; it is not a physical-device GPU-time benchmark.'};
@@ -132,6 +145,10 @@ try{
   assert.equal(result.zeroDifferentBytes,0,'Disabled/amount-zero output is byte identical');
   assert.equal(result.zeroStats.targets,0,'Ordinary navigation allocates no post buffers');
   assert.ok(result.activeStats.supported&&result.activeStats.active,'Actual HDR/depth path ran');
+  assert.ok(result.closeStats.active&&result.closeStats.chromaticSeparationPx>0&&result.closeStats.astigmatismRadiusPx===0);
+  assert.ok(result.farStats.active&&result.farStats.chromaticSeparationPx===0&&result.farStats.astigmatismRadiusPx>0);
+  assert.equal(result.closeStats.targets,2);assert.equal(result.farStats.targets,2);
+  assert.equal(result.resetStats.motionExposureScale,0);
   for(const swatch of result.swatchResults)assert.ok(swatch.maxDifference<=1,`Focus-band color must retain one tone map/transfer: ${JSON.stringify(swatch)}`);
   assert.ok(result.changedPixels>100,'Near/far checker patterns are actually filtered');
   assert.ok(result.foregroundOutsideChangedPixels>5,'Foreground blur extends past its silhouette');

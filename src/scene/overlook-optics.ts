@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {OVERLOOK_OPTICS as O} from '../content/overlook-optics.ts';
 import type {OverlookOpticsMode} from '../content/overlook-optics.ts';
 import type {OrbitPose} from './anchored-overlook.ts';
-import {navigationOpticsProjection,overlookBufferSize,overlookFocusBands} from './overlook-optics-rules.ts';
+import {navigationOpticsProjection,overlookBufferSize,overlookFocusBands,actorLensWeights,cameraMotionExposureScale} from './overlook-optics-rules.ts';
 
 export {navigationOpticsProjection,overlookAmount} from './overlook-optics-rules.ts';
 
@@ -23,13 +23,16 @@ uniform sampler2D tDepth;
 uniform float nearClip,farClip,amount;
 uniform vec4 focusBand;
 uniform vec2 radiusPx,edgeRange;
+uniform float closeAmount,nearFocus;
 #include <packing>
 float viewDepth(float raw){return -perspectiveDepthToViewZ(raw,nearClip,farClip);}
 float coc(float distance,float raw){
   if(raw>=.9999999)return 0.;
   float foreground=1.-smoothstep(focusBand.x,focusBand.y,distance);
   float background=smoothstep(focusBand.z,focusBand.w,distance);
-  return (background-foreground)*amount;
+  float defocus=1.-nearFocus/max(distance,.0001);
+  float closeCoC=smoothstep(.38,.80,defocus)-smoothstep(.65,1.8,-defocus);
+  return clamp((background-foreground)*amount+closeCoC*closeAmount,-1.,1.);
 }
 float edgeWeight(float centerDepth,float sampleDepth){
   float delta=abs(centerDepth-sampleDepth)/max(focusBand.x,min(centerDepth,sampleDepth));
@@ -37,11 +40,63 @@ float edgeWeight(float centerDepth,float sampleDepth){
 }
 `;
 
+// Same pixel units and optical axis in both passes. The clip transform
+// is calculated once per displayed frame; no history color or velocity target.
+const lensFunctions=/* glsl */`
+uniform vec2 sourceTexel,opticalCenter;
+uniform float astigmatismPx,chromaPx,motionScale,motionMax;
+uniform vec2 motionGatePx;
+uniform mat4 previousFromCurrentClip;
+vec2 fieldPosition(vec2 uv){return (uv-opticalCenter)/sourceTexel;}
+float fieldHeight(vec2 p){
+  vec2 corner=(vec2(.5)+abs(opticalCenter-vec2(.5)))/sourceTexel;
+  return clamp(length(p)/max(1.,length(corner)),0.,1.);
+}
+float astigRadius(vec2 uv,float raw){
+  if(raw>=.9999999)return 0.;
+  float field=fieldHeight(fieldPosition(uv));
+  return astigmatismPx*field*field;
+}
+vec2 motionVector(vec2 uv,float raw,float distance){
+  if(motionScale<=0.||raw>=.9999999)return vec2(0.);
+  vec4 oldClip=previousFromCurrentClip*vec4(uv*2.-1.,raw*2.-1.,1.);
+  if(oldClip.w<=.00001)return vec2(0.);
+  vec2 displacement=(uv-(oldClip.xy/oldClip.w*.5+.5))/sourceTexel*motionScale;
+  float exposureLength=length(displacement);
+  if(exposureLength<=.0001)return vec2(0.);
+  float protectedFocus=1.-smoothstep(.13,.36,abs(distance/max(nearFocus,.001)-1.));
+  float gate=smoothstep(motionGatePx.x,motionGatePx.y,exposureLength);
+  return displacement/exposureLength*min(exposureLength,motionMax)*gate*(1.-.88*closeAmount*protectedFocus);
+}
+vec2 opticalOffset(vec2 uv){
+  vec2 p=fieldPosition(uv);
+  float field=fieldHeight(p);
+  return p/max(length(p),.0001)*(.5*chromaPx*field*field*field)*sourceTexel;
+}
+// Square root of the positive-semidefinite 2x2 PSF covariance.
+// The line exposure adds a bounded second moment to the two optical axes.
+mat2 kernel(vec2 uv,float radius,float astig,vec2 motion,float signedBlur){
+  vec2 p=fieldPosition(uv);
+  vec2 r=length(p)>.0001?normalize(p):vec2(1.,0.);
+  vec2 t=vec2(-r.y,r.x);
+  float rr=radius+astig*mix(.8,.2,smoothstep(-.3,.3,signedBlur));
+  float tt=radius+astig*mix(.2,.8,smoothstep(-.3,.3,signedBlur));
+  float a=rr*rr*r.x*r.x+tt*tt*t.x*t.x+motion.x*motion.x*.25;
+  float b=rr*rr*r.x*r.y+tt*tt*t.x*t.y+motion.x*motion.y*.25;
+  float d=rr*rr*r.y*r.y+tt*tt*t.y*t.y+motion.y*motion.y*.25;
+  float rootDet=sqrt(max(0.,a*d-b*b));
+  float denom=sqrt(max(.000001,a+d+2.*rootDet));
+  mat2 k=mat2(a+rootDet,b,b,d+rootDet)/denom;
+  float maxSupport=sqrt(max(0.,.5*(a+d+sqrt((a-d)*(a-d)+4.*b*b))));
+  return k*min(1.,4.2/max(maxSupport,.0001));
+}
+`;
+
 const blurFragment=/* glsl */`
 varying vec2 vUv;
 uniform sampler2D tColor;
-uniform vec2 sourceTexel;
 ${depthFunctions}
+${lensFunctions}
 void nearCandidate(inout float nearMagnitude,inout float nearCoverage,vec2 pixelOffset){
   vec2 uv=clamp(vUv+pixelOffset*sourceTexel,sourceTexel*.5,vec2(1.)-sourceTexel*.5);
   float raw=texture2D(tDepth,uv).x;
@@ -63,7 +118,8 @@ void main(){
   float raw=texture2D(tDepth,vUv).x,distance=viewDepth(raw);
   float signedBlur=coc(distance,raw);
   float nearMagnitude=max(-signedBlur,0.),nearCoverage=nearMagnitude;
-  float search=radiusPx.x*amount;
+  float search=radiusPx.x*min(1.,amount+closeAmount);
+  if(search>.001){
   nearCandidate(nearMagnitude,nearCoverage,search*vec2(.75,0.));
   nearCandidate(nearMagnitude,nearCoverage,search*vec2(-.75,0.));
   nearCandidate(nearMagnitude,nearCoverage,search*vec2(0.,.75));
@@ -72,18 +128,21 @@ void main(){
   nearCandidate(nearMagnitude,nearCoverage,search*vec2(-.53,.53));
   nearCandidate(nearMagnitude,nearCoverage,search*vec2(.53,-.53));
   nearCandidate(nearMagnitude,nearCoverage,search*vec2(-.53,-.53));
+  }
   float radius=max(nearMagnitude*radiusPx.x,max(signedBlur,0.)*radiusPx.y);
-  vec2 stepUV=sourceTexel*radius;
+  float astig=astigRadius(vUv,raw);
+  vec2 motion=motionVector(vUv,raw,distance);
+  mat2 shape=kernel(vUv,radius,astig,motion,signedBlur);
   vec3 sum=texture2D(tColor,vUv).rgb*2.;float total=2.;
-  if(radius>.0001){
-    gather(sum,total,stepUV*vec2(1.,0.),1.,distance,nearMagnitude);
-    gather(sum,total,stepUV*vec2(-1.,0.),1.,distance,nearMagnitude);
-    gather(sum,total,stepUV*vec2(0.,1.),1.,distance,nearMagnitude);
-    gather(sum,total,stepUV*vec2(0.,-1.),1.,distance,nearMagnitude);
-    gather(sum,total,stepUV*vec2(.7071,.7071),.75,distance,nearMagnitude);
-    gather(sum,total,stepUV*vec2(-.7071,.7071),.75,distance,nearMagnitude);
-    gather(sum,total,stepUV*vec2(.7071,-.7071),.75,distance,nearMagnitude);
-    gather(sum,total,stepUV*vec2(-.7071,-.7071),.75,distance,nearMagnitude);
+  if(max(radius,max(astig,length(motion)))>.0001){
+    gather(sum,total,sourceTexel*(shape*vec2(1.,0.)),1.,distance,nearMagnitude);
+    gather(sum,total,sourceTexel*(shape*vec2(-1.,0.)),1.,distance,nearMagnitude);
+    gather(sum,total,sourceTexel*(shape*vec2(0.,1.)),1.,distance,nearMagnitude);
+    gather(sum,total,sourceTexel*(shape*vec2(0.,-1.)),1.,distance,nearMagnitude);
+    gather(sum,total,sourceTexel*(shape*vec2(.7071,.7071)),.75,distance,nearMagnitude);
+    gather(sum,total,sourceTexel*(shape*vec2(-.7071,.7071)),.75,distance,nearMagnitude);
+    gather(sum,total,sourceTexel*(shape*vec2(.7071,-.7071)),.75,distance,nearMagnitude);
+    gather(sum,total,sourceTexel*(shape*vec2(-.7071,-.7071)),.75,distance,nearMagnitude);
   }
   // Signed CoC retains the expanded near-field coverage for the full-res pass.
   gl_FragColor=vec4(sum/total,nearCoverage>.0001?-nearCoverage:signedBlur);
@@ -93,9 +152,10 @@ void main(){
 const compositeFragment=/* glsl */`
 varying vec2 vUv;
 uniform sampler2D tColor,tBlur;
-uniform vec2 blurSize,sourceTexel;
+uniform vec2 blurSize;
 uniform int debugMode;
 ${depthFunctions}
+${lensFunctions}
 void upsample(inout vec3 sum,inout float total,inout float nearCoverage,vec2 pixel,float bilinearWeight,float distance,float centerCoC){
   vec2 uv=(clamp(pixel,vec2(0.),blurSize-1.)+.5)/blurSize;
   vec4 sampleValue=texture2D(tBlur,uv);
@@ -115,6 +175,11 @@ void main(){
   }else if(debugMode==2){
     gl_FragColor=vec4(max(-signedBlur,0.)*vec3(.08,.35,1.)+max(signedBlur,0.)*vec3(1.,.25,.035),1.);
   }else{
+    if(chromaPx>.001){
+      vec2 offset=opticalOffset(vUv);
+      sharp.r=texture2D(tColor,clamp(vUv+offset,sourceTexel*.5,vec2(1.)-sourceTexel*.5)).r;
+      sharp.b=texture2D(tColor,clamp(vUv-offset,sourceTexel*.5,vec2(1.)-sourceTexel*.5)).b;
+    }
     vec2 pixel=vUv*blurSize-.5,base=floor(pixel),f=fract(pixel);
     vec3 sum=vec3(0.);float total=0.,nearCoverage=0.;
     upsample(sum,total,nearCoverage,base,(1.-f.x)*(1.-f.y),distance,signedBlur);
@@ -123,14 +188,18 @@ void main(){
     upsample(sum,total,nearCoverage,base+vec2(1.,1.),f.x*f.y,distance,signedBlur);
     vec3 blurred=total>.00001?sum/total:sharp;
     // A broad focused zone retains the exact full-resolution source.
-    gl_FragColor=vec4(mix(sharp,blurred,smoothstep(0.,.4,max(abs(signedBlur),nearCoverage))),1.);
+    float opticalWeight=smoothstep(0.,.4,max(abs(signedBlur),nearCoverage));
+    float movingWeight=smoothstep(.25,1.5,length(motionVector(vUv,raw,distance))*.5);
+    float astigWeight=.65*smoothstep(.2,1.2,astigRadius(vUv,raw));
+    gl_FragColor=vec4(mix(sharp,blurred,max(opticalWeight,max(movingWeight,astigWeight))),1.);
     #include <tonemapping_fragment>
   }
   #include <colorspace_fragment>
 }
 `;
 
-export type OverlookFrame={amount:number;focusDistance:number;compact?:boolean};
+export type OverlookFrame={amount:number;focusDistance:number;compact?:boolean;
+  actorDistance?:number;nearFocusDistance?:number;motion?:boolean;historyKey?:string};
 
 /**
  * One full-resolution HDR scene/depth capture, one half-resolution bilateral
@@ -144,12 +213,19 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
   let enabled=mode!=='off',debugMode:OverlookOpticsMode=mode,disposed=false,active=false,frames=0;
   let capture:THREE.WebGLRenderTarget|null=null,blur:THREE.WebGLRenderTarget|null=null;
   let size=overlookBufferSize(1,1,false),lastFocus=110,lastAmount=0;
+  let lastWeights=actorLensWeights(0),lastMotionScale=0,lastChroma=0,lastAstig=0;
+  let historyAt:number|null=null,historyKey='',historyWidth=0,historyHeight=0;
+  const previousVP=new THREE.Matrix4(),currentVP=new THREE.Matrix4(),inverseVP=new THREE.Matrix4();
+  const resetMotion=()=>{historyAt=null;lastMotionScale=0;};
   const supported=renderer.extensions.has('EXT_color_buffer_float');
   const drawingSize=new THREE.Vector2(),savedViewport=new THREE.Vector4(),savedScissor=new THREE.Vector4();
   const uniforms={
     tColor:{value:null as THREE.Texture|null},tDepth:{value:null as THREE.Texture|null},tBlur:{value:null as THREE.Texture|null},
     nearClip:{value:.1},farClip:{value:3200},amount:{value:0},focusBand:{value:new THREE.Vector4()},
     radiusPx:{value:new THREE.Vector2()},edgeRange:{value:new THREE.Vector2(O.edgeRelativeStart,O.edgeRelativeEnd)},
+    closeAmount:{value:0},nearFocus:{value:14},astigmatismPx:{value:0},chromaPx:{value:0},motionScale:{value:0},motionMax:{value:O.motionMaxLengthPx as number},
+    motionGatePx:{value:new THREE.Vector2(O.motionDeadzonePxPerSecond*O.motionExposureSeconds,O.motionFullPxPerSecond*O.motionExposureSeconds)},
+    opticalCenter:{value:new THREE.Vector2(.5,.5)},previousFromCurrentClip:{value:new THREE.Matrix4()},
     sourceTexel:{value:new THREE.Vector2(1,1)},blurSize:{value:new THREE.Vector2(1,1)},debugMode:{value:0},
   };
   const gatherMaterial=new THREE.ShaderMaterial({name:'overlook-depth-aware-gather',uniforms,vertexShader,fragmentShader:blurFragment,depthTest:false,depthWrite:false,toneMapped:false});
@@ -183,24 +259,50 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
   };
 
   return {
-    setEnabled(value:boolean){enabled=value;if(value&&debugMode==='off')debugMode='final';if(!value)active=false;},
-    setMode(value:OverlookOpticsMode){debugMode=value;enabled=value!=='off';},
-    suspend(){active=false;lastAmount=0;},
+    setEnabled(value:boolean){if(enabled!==value)resetMotion();enabled=value;if(value&&debugMode==='off')debugMode='final';if(!value)active=false;},
+    setMode(value:OverlookOpticsMode){if(value!==debugMode)resetMotion();debugMode=value;enabled=value!=='off';},
+    resetMotion,
+    suspend(){active=false;lastAmount=0;lastWeights=actorLensWeights(0);lastChroma=lastAstig=0;resetMotion();},
     resize,
     render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,frame:OverlookFrame){
       if(disposed)return;
       lastAmount=THREE.MathUtils.clamp(Number.isFinite(frame.amount)?frame.amount:0,0,1);
       lastFocus=overlookFocusBands(frame.focusDistance).focus;
-      active=supported&&enabled&&(lastAmount>.0001||debugMode==='depth'||debugMode==='coc');
-      if(!active){renderer.render(scene,camera);return;}
+      const distanceDriven=frame.actorDistance!==undefined;
+      lastWeights=actorLensWeights(frame.actorDistance??0);
+      const panorama=distanceDriven?lastWeights.panorama:lastAmount;
+      const compactScale=frame.compact ? .8 : 1;
+      lastChroma=lastWeights.close*O.chromaticSeparationPx*compactScale;
+      lastAstig=lastWeights.astigmatism*O.astigmatismRadiusPx*compactScale;
       renderer.getDrawingBufferSize(drawingSize);
+      camera.updateMatrixWorld(true);
+      currentVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      const now=performance.now(),key=frame.historyKey??'';
+      const stableHistory=historyAt!==null&&key===historyKey&&historyWidth===drawingSize.x&&historyHeight===drawingSize.y;
+      const changed=!currentVP.equals(previousVP);
+      lastMotionScale=stableHistory&&changed&&frame.motion&&historyAt!==null
+        ? cameraMotionExposureScale((now-historyAt)/1000):0;
+      if(lastMotionScale>0){
+        inverseVP.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
+        uniforms.previousFromCurrentClip.value.multiplyMatrices(previousVP,inverseVP);
+      }
+      previousVP.copy(currentVP);historyAt=now;historyKey=key;historyWidth=drawingSize.x;historyHeight=drawingSize.y;
+      active=supported&&enabled&&(panorama>.0001||lastWeights.close>.0001||lastAstig>.001||lastMotionScale>0||debugMode==='depth'||debugMode==='coc');
+      if(!active){renderer.render(scene,camera);return;}
       const requested=overlookBufferSize(drawingSize.x,drawingSize.y,!!frame.compact);
       if(!capture||size.width!==requested.width||size.height!==requested.height||size.blurWidth!==requested.blurWidth||size.blurHeight!==requested.blurHeight)
         resize(drawingSize.x,drawingSize.y,!!frame.compact);
       const bands=overlookFocusBands(lastFocus);
       uniforms.focusBand.value.set(bands.nearFull,bands.nearSharp,bands.farSharp,bands.farFull);
-      uniforms.nearClip.value=camera.near;uniforms.farClip.value=camera.far;uniforms.amount.value=lastAmount;
-      uniforms.radiusPx.value.set(frame.compact?O.compactNearRadiusPx:O.nearRadiusPx,frame.compact?O.compactFarRadiusPx:O.farRadiusPx);
+      uniforms.nearClip.value=camera.near;uniforms.farClip.value=camera.far;uniforms.amount.value=panorama;
+      uniforms.closeAmount.value=lastWeights.close;
+      uniforms.nearFocus.value=Number.isFinite(frame.nearFocusDistance)?Math.max(.5,frame.nearFocusDistance!):lastFocus;
+      uniforms.chromaPx.value=lastChroma;uniforms.astigmatismPx.value=lastAstig;uniforms.motionScale.value=lastMotionScale;
+      uniforms.motionMax.value=O.motionMaxLengthPx*compactScale;
+      uniforms.opticalCenter.value.set(.5-.5*camera.projectionMatrix.elements[8],.5-.5*camera.projectionMatrix.elements[9]);
+      uniforms.radiusPx.value.set(
+        THREE.MathUtils.lerp(frame.compact?O.compactNearRadiusPx:O.nearRadiusPx,O.closeNearRadiusPx*compactScale,lastWeights.close),
+        THREE.MathUtils.lerp(frame.compact?O.compactFarRadiusPx:O.farRadiusPx,O.closeFarRadiusPx*compactScale,lastWeights.close));
       uniforms.debugMode.value=debugMode==='depth'?1:debugMode==='coc'?2:0;
       const previousTarget=renderer.getRenderTarget(),previousAutoClear=renderer.autoClear,previousScissorTest=renderer.getScissorTest();
       renderer.getViewport(savedViewport);renderer.getScissor(savedScissor);
@@ -219,6 +321,8 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
       }
     },
     stats(){return {enabled,mode:debugMode,active,supported,frames,amount:lastAmount,focusDistance:lastFocus,
+      lensWeights:lastWeights,chromaticSeparationPx:lastChroma,astigmatismRadiusPx:lastAstig,motionExposureScale:lastMotionScale,
+      motionMaxLengthPx:uniforms.motionMax.value,nearFocusDistance:uniforms.nearFocus.value,
       focusBand:overlookFocusBands(lastFocus),targets:capture?2:0,sceneResolution:capture?[size.width,size.height]:null,
       blurResolution:blur?[size.blurWidth,size.blurHeight]:null,estimatedBytes:capture?size.estimatedBytes:0,
       sceneFormat:'RGBA16F + depth24',blurFormat:'RGBA16F (RGB + signed CoC)',samples:0,
