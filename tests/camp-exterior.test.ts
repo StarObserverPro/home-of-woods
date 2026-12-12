@@ -9,7 +9,7 @@ import {serializeWorldSave,prepareWorldSave} from '../src/domain/world-save.ts';
 import {saveDigest} from '../src/domain/save-digest.ts';
 import {CAMP_VISITOR} from '../src/content/characters.ts';
 import {CAMP_PROPS} from '../src/content/scene-props.ts';
-import {CAMP_EXTERIOR_BLUEPRINTS,STARTER_BLUEPRINTS} from '../src/content/workshop.ts';
+import {BLUEPRINTS,CAMP_EXTERIOR_BLUEPRINTS,STARTER_BLUEPRINTS} from '../src/content/workshop.ts';
 import {EXTERIOR_PROFILES,FIRE_TOP_SLOT,findUpgradeProfile,upgradeHostId} from '../src/content/upgrades.ts';
 import {createCampExteriors} from '../src/scene/camp-exteriors.ts';
 import {createTentExterior} from '../src/scene/tent/exterior.ts';
@@ -56,19 +56,21 @@ async function restore(state:State){
 
 test('three permanent hosts expose independent exterior parts and unique fitting blueprints',()=>{
   const state=createState();
-  assert.equal(upgradeOptions(state,'tent').length,4);
-  assert.equal(upgradeOptions(state,'cabin').length,4);
-  assert.equal(upgradeOptions(state,CAMP_PROPS.fire.id).length,6);
-  assert.equal(EXTERIOR_PROFILES.length,13);
-  assert.equal(new Set(EXTERIOR_PROFILES.map(p=>p.id)).size,13);
-  assert.equal(new Set(CAMP_EXTERIOR_BLUEPRINTS.map(p=>p.id)).size,14);
+  const fittings=(id:string)=>EXTERIOR_PROFILES.filter(p=>p.hostId===id).map(p=>p.id);
+  for(const id of ['tent','cabin',CAMP_PROPS.fire.id]){
+    const expected=fittings(id);
+    if(id==='cabin')expected.push('cabin');
+    assert.deepEqual(upgradeOptions(state,id).map(p=>p.targetId).sort(),expected.sort());
+  }
+  assert.equal(new Set(EXTERIOR_PROFILES.map(p=>p.id)).size,EXTERIOR_PROFILES.length);
+  assert.equal(new Set(BLUEPRINTS.map(p=>p.id)).size,BLUEPRINTS.length);
   assert.equal(EXTERIOR_PROFILES.filter(p=>p.mountSlot===FIRE_TOP_SLOT).length,3);
   for(const profile of EXTERIOR_PROFILES){
     assert.ok(['tent','cabin',CAMP_PROPS.fire.id].includes(profile.hostId!));
     assert.equal(upgradeHostId(profile.id),profile.hostId);
     assert.equal(profile.paths.length,1);
     assert.equal(profile.paths[0].blueprintId, 'blueprint.'+profile.id.replace(':','-'));
-    assert.ok(CAMP_EXTERIOR_BLUEPRINTS.some(p=>p.id===profile.paths[0].blueprintId));
+    assert.ok(BLUEPRINTS.some(p=>p.kind==='upgrade'&&p.id===profile.paths[0].blueprintId&&p.targetId===profile.id));
     assert.equal(upgradeSnapshot(state,profile.id)?.near,false);
   }
 });
@@ -123,7 +125,7 @@ test('fire stones use existing rocks, support is prerequisite and upper socket i
   mountFireTop(state,'camp-fire:smoker');
   const loaded=await restore(state);
   assert.equal(loaded.workshop.mounted[FIRE_TOP_SLOT],'camp-fire:smoker');
-  assert.equal(workshopSnapshot(loaded).upgradeOptions.length,6);
+  assert.deepEqual(workshopSnapshot(loaded).upgradeOptions.map(p=>p.targetId),EXTERIOR_PROFILES.filter(p=>p.hostId===CAMP_PROPS.fire.id).map(p=>p.id));
   const loadedInventory=structuredClone(loaded.inventory);
   assert.match(mountFireTop(loaded,'camp-fire:grill'),/已装上/);
   assert.deepEqual(loaded.inventory,loadedInventory);
@@ -180,7 +182,8 @@ test('visual fittings are attached to the original roots, mutually exclude fire 
   const base=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:'#eee1bc'}));
   base.name='canvas_panel';tent.add(base);
   const scene=createCampExteriors(r,tent,cabin,fire);
-  assert.equal(scene.parts.size,13);
+  for(const id of ['tent:canvas','tent:ropes','tent:poles','tent:chimes','cabin:roof','cabin:windows','cabin:entry',
+    'camp-fire:stones','camp-fire:support','camp-fire:hook','camp-fire:pot','camp-fire:grill','camp-fire:smoker'])assert.ok(scene.parts.has(id),id);
   assert.ok(tent.getObjectByName('fitting-tent:ropes'));
   assert.ok(cabin.getObjectByName('fitting-cabin:windows'));
   assert.ok(fire.getObjectByName('fitting-camp-fire:grill'));

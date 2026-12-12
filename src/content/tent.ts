@@ -35,7 +35,7 @@ export const TENT_HANGING_SOCKETS = [
 export const TENT_CLOTH = {
   patternResolution: 512, fiberResolution: 256, fiberRepeat: 3,
   roughness: .94, bumpScale: .012, sheen: .72, sheenRoughness: .94,
-  maxWindDisplacement: .035, windUpdatesPerSecond: 24,
+  maxWindDisplacement: .035, maxStretch: .24, windUpdatesPerSecond: 24,
   palette: { cream: '#d5c5a5', red: '#9b5041', ink: '#344957', ochre: '#ae824e', sage: '#7d9071' },
 } as const;
 

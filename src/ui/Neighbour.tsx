@@ -41,10 +41,13 @@ export function NeighbourControls({view,disabled,onApproach,onAction,onTalk,onPr
   onAction:(action:NpcVisitInteraction,activityId?:string)=>void;onTalk:(text:string)=>void;onPromise:()=>void;
 }){
   const [input,setInput]=useState('');
+  const [selection,setSelection]=useState('');
+  const hearth=view.hearth,servings=hearth?.servings??[];
+  const index=Math.max(0,servings.findIndex(option=>option.id===selection)),serving=servings[index];
   if(!view.visible)return <p className="wood-note">阿榆已经回去了，改天再见。</p>;
   const unavailable=disabled||view.focused;
   const conversation=view.phase!=='leaving'&&view.near;
-  return <section className="neighbour-controls" aria-label="与阿榆相处" data-ui-grid-root="module" data-ui-grid="content">
+  return <section className="neighbour-controls" data-hearth={hearth?.atFire&&conversation?true:undefined} aria-label="与阿榆相处" data-ui-grid-root="module" data-ui-grid="content">
     <div className="neighbour-talk">
       <Conversation view={view}/>
       {conversation&&<form className="neighbour-input" data-ui-grid="row" onSubmit={event=>{
@@ -62,10 +65,23 @@ export function NeighbourControls({view,disabled,onApproach,onAction,onTalk,onPr
     {view.phase==='leaving'?null:!view.near?
       <SceneAction icon="approach" disabled={disabled} onClick={onApproach}>走近阿榆</SceneAction>:
       <div className="neighbour-choices">
+        {hearth?.atFire&&<>
+          {hearth.prompt&&hearth.prompt!==view.line&&<p className="wood-note">{hearth.prompt}</p>}
+          {hearth.story.length>0&&<div className={hearth.story.length>1?'scene-pair':'scene-stack'} data-ui-grid="row">
+            {hearth.story.map(option=><SceneAction key={option.id} disabled={unavailable}
+              onClick={()=>onAction('activity',option.id)}>{option.label}</SceneAction>)}
+          </div>}
+          {hearth.help&&<SceneAction icon="campfire" disabled={unavailable} onClick={()=>onAction('activity',hearth.help!.id)}>{hearth.help.label}</SceneAction>}
+          {serving&&<div className={servings.length>1?'scene-pair':'scene-stack'} data-ui-grid="row">
+            <SceneAction disabled={unavailable} onClick={()=>onAction('activity',serving.id)}>给他一份{serving.label}</SceneAction>
+            {servings.length>1&&<SceneAction emphasis="quiet" disabled={unavailable} onClick={()=>setSelection(servings[(index+1)%servings.length].id)}>换一道 · {index+1}/{servings.length}</SceneAction>}
+          </div>}
+        </>}
         <section className="neighbour-invites" aria-label="邀请阿榆">
-          <h3>一起去哪里？</h3>
+          {hearth?.invite&&<SceneAction icon="wooden-bowl" disabled={unavailable} onClick={()=>onAction('activity','neighbour:meal')}>留他吃饭</SceneAction>}
+          {!hearth?.atFire&&<h3>一起去哪里？</h3>}
           <div className="scene-pair" data-ui-grid="row">
-            {view.activities.map(item=>{
+            {view.activities.filter(item=>!hearth?.atFire||item.id!=='neighbour:fire').map(item=>{
               const work=item.id==='neighbour:workbench',fire=item.id==='neighbour:fire';
               return <SceneAction key={item.id} icon={work?'workbench':fire?'campfire':'route'}
                 shortcut={work?1:fire?2:undefined} disabled={unavailable||!item.available}

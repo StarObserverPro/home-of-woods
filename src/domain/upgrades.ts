@@ -1,3 +1,4 @@
+import {POT_LID,GRILL_SPRING} from '../content/kitchen-whimsy.ts';
 import {CREEK_BRIDGE} from '../content/regions.ts';
 import {travelAccess} from '../world/regions.ts';
 import {isAvailableMaterial} from './transport-location.ts';
@@ -20,7 +21,13 @@ export type UpgradeLedger=Record<string,UpgradeProgress>;
 const busy=(host:GameState)=>!!host.forestry.active||gatheringBusy(host.gathering)||ritualBusy(host)||host.workshop.job!==null;
 const near=(host:GameState,point:{x:number;z:number})=>Math.hypot(host.player.x-point.x,host.player.z-point.z)<=.8;
 const built=(host:GameState,id:string)=>{const profile=findUpgradeProfile(id);return !!profile&&(host.workshop.upgrades[id]?.level??profile.initialLevel)>=1;};
-function cookingFittingReason(host:GameState,slot?:string|null){
+function cookingFittingReason(host:GameState,slot?:string|null,part?:string){
+  if(part===POT_LID||part===GRILL_SPRING){
+    if(host.food.cooking)return '等这份饭做好了，再装火塘附件。';
+    const top=host.workshop.mounted[FIRE_TOP_SLOT];
+    if(part===POT_LID&&built(host,'camp-fire:pot')&&top!=='camp-fire:hook')return '先把吊钩和汤锅挂回去，再装锅盖。';
+    if(part===GRILL_SPRING&&built(host,'camp-fire:grill')&&top!=='camp-fire:grill')return '先挂上烤网，再装翻饼弹片。';
+  }
   if(slot!==FIRE_TOP_SLOT||!host.food.cooking)return '';
   if(host.food.cooking.series===FOOD_GRILLED_MUSHROOMS_ITEM_ID)return '烤网上还有一份鲜菌，做好后再更换上部配件。';
   return host.food.cooking.series===FOOD_FLATBREAD_ITEM_ID
@@ -67,7 +74,7 @@ export function upgradeSnapshot(host:GameState,targetId:string|null){
   const candidate=materialCandidate(host,path);
   const missingPrerequisite=profile.requires?.find(id=>!built(host,id));
   const missing=candidate.materials.filter(m=>m.available<m.required).map(m=>`${m.name}还差 ${m.required-m.available} ${m.unit}`).join('，');
-  const localReason=busy(host)?'先完成或取消当前动作。':cookingFittingReason(host,mountSlot)||
+  const localReason=busy(host)?'先完成或取消当前动作。':cookingFittingReason(host,mountSlot,targetId)||
     (missingPrerequisite?`先完成「${findUpgradeProfile(missingPrerequisite)?.title??missingPrerequisite}」。`:!known?'需要先获得对应图纸。':missing?`${missing}。`:'');
   return {targetId,hostId,title:profile.title,level,status:known&&!missingPrerequisite?'available' as const:'locked' as const,near:isNear,canStart:isNear&&!localReason,
     reason:!isNear?'先走近，再按图纸安装。':localReason,pathName:path.name,detail:path.description,
@@ -106,7 +113,7 @@ export function advanceUpgrade(host:GameState):string|null{
   const job=host.workshop.job;if(job?.kind!=='upgrade')return null;
   const profile=job.targetId?findUpgradeProfile(job.targetId):undefined,path=profile&&job.pathId?findUpgradePath(profile.id,job.pathId):undefined;
   if(!profile||!path||host.selected!==upgradeHostId(profile.id)||host.forestry.active||gatheringBusy(host.gathering)||ritualBusy(host)||!near(host,profile.stand))return cancel(host,'改装已取消，材料未扣除。');
-  const cookingReason=cookingFittingReason(host,profile.mountSlot);
+  const cookingReason=cookingFittingReason(host,profile.mountSlot,profile.id);
   if(cookingReason)return cancel(host,`${cookingReason}本次改装已取消，材料未扣除。`);
   if(host.time-job.startedAt!<job.durationSeconds)return null;
   const level=host.workshop.upgrades?.[profile.id]?.level??profile.initialLevel;

@@ -27,6 +27,8 @@ export type FoodState = {
 };
 export type MealCommitted={
   id:string;mealSequence:number;at:number;day:number;itemId:string;kind:'soup'|'bread'|'flatbread'|'grilled-mushrooms';bowlId:string|null;
+  /** Derived before recording the successful meal. No second daily counter or replay on load. */
+  firstMealOfDay?:boolean;
   curtain:null|{ownerId:string;potId:'camp-fire:pot';hookId:'camp-fire:hook';spoonTableId:string|null;durationSeconds:1.4};
 };
 export type MealConsumption={ok:boolean;message:string;committed?:MealCommitted};
@@ -237,9 +239,10 @@ export function consumeMeal(host:GameState,itemId:string,bowlId?:string):MealCon
   let inventory=inventoryTransaction(host.inventory,[{...stackIdentity(item),delta:-1}]);
   let curtain:MealCommitted['curtain']=null;
   if(bowlId!==undefined){const candidate=bowlMealCandidate(host,inventory,bowlId,mealSequence);inventory=candidate.inventory;curtain=candidate.curtain;}
+  const day=lifeDayAt(host.time),firstMealOfDay=host.food.lastMealDay!==day;
   const food=recordMeal(host.food,host.time);
   Object.assign(host,{inventory,food});
-  const committed:MealCommitted={id:`meal-${host.seed}-${mealSequence}`,mealSequence,at:host.time,day:lifeDayAt(host.time),
+  const committed:MealCommitted={id:`meal-${host.seed}-${mealSequence}`,mealSequence,at:host.time,day,firstMealOfDay,
     itemId,kind:meal.kind,bowlId:bowlId??null,curtain};
   return {ok:true,message:meal.message,committed};
 }

@@ -52,6 +52,7 @@ export function slotIcon(id:string):ArtIconName {
 }
 export function blueprintSubjectIcon(id:string):ArtIconName {
   if(id.includes('stump'))return 'stump-seat';
+  if(id.includes('note-box'))return 'note-box';
   if(id.includes('doorbell'))return 'pinecone-doorbell';
   if(id.includes('bench-guided')||id.includes('guest-bench'))return 'guest-bench';
   if(id.includes('side-table'))return 'prep-table';
@@ -65,6 +66,9 @@ export function blueprintSubjectIcon(id:string):ArtIconName {
   if(id.includes('tent-chimes'))return 'pinecone-doorbell';
   if(id.includes('tent-canvas'))return 'canvas-roll';
   if(id.includes('tent'))return 'tent';
+  if(id.endsWith('pot-lid'))return 'weather-cloud';
+  if(id.endsWith('grill-spring'))return 'oat-flatbread';
+  if(id.endsWith('shadow-stage'))return 'read';
   if(id.includes('fire-pot')||id==='camp-fire:pot')return 'soup-pot';
   if(id.includes('fire-grill')||id==='camp-fire:grill')return 'grill';
   if(id.includes('fire-smoker')||id==='camp-fire:smoker')return 'smoker';

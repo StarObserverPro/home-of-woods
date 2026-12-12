@@ -10,11 +10,13 @@ import type { WoodcraftState } from '../domain/woodcraft.ts';
 import type { Resources } from './resources.ts';
 import { InteractionRegistry } from './interaction-registry.ts';
 import { heightAt } from '../world/surface.ts';
+import {createRailFireflies} from './rail-fireflies.ts';
 /** Presentation only: all resting poses are physics results, never authored stack coordinates. */
 export function createWoodcraftPresentation(r:Resources) {
   const group=new THREE.Group(), hits=new InteractionRegistry();group.name='camp-woodcraft';
   const floor=heightAt(WOODCRAFT.x,WOODCRAFT.z), wood=woodMaterial(r,WOOD_TONES.neutral.bark,.7);
   const {railWidth,railHeight,halfX,halfZ}=WOODCRAFT;
+  const fireflies=createRailFireflies(r,floor);group.add(fireflies.mesh);
   const railGeo=r.geometry('woodcraft-rail-z',()=>campBoard([railWidth,railHeight,2*(halfZ+railWidth)],'woodcraft-rail-z'));
   const railX=r.geometry('woodcraft-rail-x',()=>campBoard([2*halfX,railHeight,railWidth],'woodcraft-rail-x'));
   const cylinder=r.geometry('woodcraft-cylinder',()=>campRoundTimber(1,1,1,'woodcraft-log'));
@@ -29,8 +31,9 @@ export function createWoodcraftPresentation(r:Resources) {
   }
   const scrap=r.geometry('woodcraft-split-scrap',scrapGeometry),scrapSurface=scrapMaterial(r);
   const placed=new Map<string,{root:THREE.Group;unregister:()=>void}>();
-  return {group,hits,
-    update(state:WoodcraftState){
+  return {group,hits,setWhimsyMode:fireflies.setWhimsyMode,
+    update(state:WoodcraftState,...lighting:Parameters<typeof fireflies.update>){
+      fireflies.update(...lighting);
       const current=new Set(state.pieces.filter(p=>p.phase==='loose').map(p=>p.id));
       for(const p of state.pieces) {
         if(p.phase!=='loose')continue;
@@ -51,7 +54,7 @@ export function createWoodcraftPresentation(r:Resources) {
       for(const [id,p] of placed)if(!current.has(id)){p.unregister();group.remove(p.root);placed.delete(id);}
     },
     point(id:string){if(id===WOODCRAFT.id)return WOODCRAFT;const root=placed.get(id)?.root;return root?{x:root.position.x,z:root.position.z}:null;},
-    stats:()=>({visible:placed.size,hits:hits.size}),
+    stats:()=>({visible:placed.size,hits:hits.size,fireflies:fireflies.stats()}),
     dispose(){placed.forEach(p=>p.unregister());placed.clear();hits.clear();group.removeFromParent();group.clear();},
   };
 }

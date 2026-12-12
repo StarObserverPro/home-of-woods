@@ -1,3 +1,4 @@
+import {ALTAR_STAND} from '../content/altar.ts';
 import {CREEK_BRIDGE} from '../content/regions.ts';
 import {travelAccess} from '../world/regions.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
@@ -27,13 +28,15 @@ export function interactionAccess(state:GameState,id:string|null):InteractionAcc
   else if(id===WORKBENCH_STOOL.id)target={name:'小凳',point:WORKBENCH_STOOL,stand:{x:WORKBENCH_STOOL.x,z:WORKBENCH_STOOL.z+1.5},reach:ITEM_REACH};
   else if(id===CAMP_VISITOR.id)target={name:'行商',point:CAMP_VISITOR,stand:{x:CAMP_VISITOR.x+2,z:CAMP_VISITOR.z+1},reach:3};
   else if(id===CAMP_PROPS.altar.id||id==='grove-altar:oracle'){
-    const stand={x:CAMP_PROPS.altar.x,z:CAMP_PROPS.altar.z+5};
+    const stand=ALTAR_STAND;
     target={name:'祭坛',point:stand,stand,reach:.8};
   }else{
     const item=state.inventory.instances?.find(i=>i.instanceId===id);
     if(item?.location.kind==='world'){
       const point={x:item.location.x,z:item.location.z};
       target={name:housingItemName(item.definitionId),point,stand:point,reach:ITEM_REACH};
+    }else if(item?.definitionId===HOUSING.noteBox.definitionId&&(item.location.kind==='inventory'||item.location.hostId===HOUSING.noteBox.hostId&&item.location.slotId===HOUSING.noteBox.slotId)){
+      target={name:'门前纸条箱',point:HOUSING.noteBox.point,stand:HOUSING.noteBox.stand,reach:HOUSING.noteBox.reach};
     }else if(item?.definitionId===HOUSING.doorbell.definitionId&&item.location.kind==='mounted'&&item.location.hostId===HOUSING.doorbell.hostId){
       target={name:'松果门铃',point:HOUSING.doorbell.point,stand:HOUSING.doorbell.stand,reach:HOUSING.doorbell.reach};
     }

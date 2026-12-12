@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TENT_SHAPE as S } from '../../content/tent.ts';
+import { TENT_SHAPE as S, TENT_CLOTH } from '../../content/tent.ts';
 import { tentHemHeight } from './grounding.ts';
 import type { TentGround } from './grounding.ts';
 
@@ -51,7 +51,8 @@ export function tentRoofGeometry(side: -1 | 1, ground?: TentGround) {
   geometry.setAttribute('tentWindWeight', new THREE.Float32BufferAttribute(weights, 1));
   geometry.setIndex(index); geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
   // Static bounds include every bounded wind phase, so frustum culling is stable.
-  geometry.boundingBox!.expandByScalar(.05); geometry.boundingSphere!.radius += .05;
+  const margin = TENT_CLOTH.maxStretch + .05;
+  geometry.boundingBox!.expandByScalar(margin); geometry.boundingSphere!.radius += margin;
   return geometry;
 }
 

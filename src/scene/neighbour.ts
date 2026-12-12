@@ -10,6 +10,7 @@ import type {GameState} from '../domain/state.ts';
 import {travelAccess} from '../world/regions.ts';
 import {travelHeightAt} from '../world/traversal.ts';
 import {createCharacterWardrobe} from './character-wardrobe.ts';
+import {createGuestHands} from './neighbour-hands.ts';
 import {createVisitorMotion} from './visitor-motion.ts';
 import {characterMaterial} from './character-surfaces.ts';
 import type {Models} from './models.ts';
@@ -24,6 +25,7 @@ export function createNeighbourPresentation(resources:Resources,models:Models){
   group.scale.setScalar(SHORT_VISITORS.neighbour.scale);
   const body=models.clone(RIDGE_NEIGHBOUR.appearance.model);group.add(body);
   const motion=createVisitorMotion(group,body,models);
+  const hands=createGuestHands(resources,group,body);
   const wardrobe=createCharacterWardrobe(resources,body,models);wardrobe.apply(LOOK);
   // The cropped hair used to break through the crown, and the visor hid
   // the eyes. Fit the accessories on this clone only, in its neutral pose.
@@ -50,6 +52,7 @@ export function createNeighbourPresentation(resources:Resources,models:Models){
   let waveStartedAt:number|null=null,waved=false,phase:string|null=null;
   function update(state:GameState,reducedMotion:boolean,seconds:number){
     if(disposed)return;
+    hands.restore();
     const visit=state.npcs?.['ridge-neighbour']?.visit.active;
     group.visible=!!visit;phase=visit?.phase??null;
     if(!visit){if(visitId)motion.reset();mode='idle';visitId=null;previous=null;waveStartedAt=null;waved=false;physicalSpeed=0;return;}
@@ -79,23 +82,25 @@ export function createNeighbourPresentation(resources:Resources,models:Models){
       if(visit.phase==='talking'||(visit.phase==='waiting'&&(visit.attention==='engaged'||waving)))lookAt=state.player;
       else if(visit.phase==='activity'&&visit.activity?.started){
         if(visit.activity.abilityId==='observe-workbench')lookAt=WORKBENCH;
-        if(visit.activity.abilityId==='warm-fire')lookAt=CAMP_PROPS.fire;
+        if(['warm-fire','fan-fire','share-meal','wait-to-help'].includes(visit.activity.abilityId))lookAt=CAMP_PROPS.fire;
+        if(visit.activity.id==='hearth:taste'&&playerDistance<NPC_VISIT.interactionReach)lookAt=state.player;
       }
     }
     const facing=lookAt?Math.atan2(lookAt.x-visit.position.x,lookAt.z-visit.position.z):visit.facing;
     mode=reducedMotion?'idle':moving?'walk':waving?'wave':'idle';
     motion.update({seconds,reduced:reducedMotion,distance:walked,walk:moving?1:0,facing,ground,
-      wave:waving?waveTime:-1,lookUp:lookAt===state.player?Math.min(.25,Math.atan2(.86,playerDistance)*.7):0,
+      wave:waving?waveTime:-1,lookUp:visit.activity?.id==='hearth:taste'?0:lookAt===state.player?Math.min(.25,Math.atan2(.86,playerDistance)*.7):0,
       handsFree:visit.phase!=='talking'&&visit.phase!=='activity'});
+    hands.update(visit,reducedMotion);
     wardrobe.update(seconds,moving,reducedMotion);
   }
   return {
     group,update,footContacts:()=>group.visible?motion.feet.update():[],
     point:():Point|null=>!disposed&&group.visible?{x:group.position.x,z:group.position.z}:null,
-    stats:()=>({npcId:RIDGE_NEIGHBOUR.id,name:RIDGE_NEIGHBOUR.name,model:RIDGE_NEIGHBOUR.appearance.model,visible:group.visible,visitId,phase,mode,physicalSpeed,motion:motion.stats(),liveliness:motion.life.stats(),wardrobe:wardrobe.stats(),disposed}),
+    stats:()=>({npcId:RIDGE_NEIGHBOUR.id,name:RIDGE_NEIGHBOUR.name,model:RIDGE_NEIGHBOUR.appearance.model,visible:group.visible,visitId,phase,mode,held:hands.held(),physicalSpeed,motion:motion.stats(),liveliness:motion.life.stats(),wardrobe:wardrobe.stats(),disposed}),
     dispose(){
       if(disposed)return;disposed=true;
-      motion.dispose();wardrobe.dispose();
+      hands.dispose();motion.dispose();wardrobe.dispose();
       group.removeFromParent();group.clear();group.visible=false;previous=null;
       // Models/Resources own the cloned skeleton and cached geometry/materials.
     },

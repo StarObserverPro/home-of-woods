@@ -1,3 +1,4 @@
+import {editPost,mountedNoteBox} from './camp-post.ts';
 import {HOUSING,HOUSING_BLUEPRINTS,housingBlueprint,isHousingItem,isHousingFurniture} from '../content/housing.ts';
 import {craftMaterialCosts} from './craft-inputs.ts';
 import {WORKBENCH} from '../content/workshop.ts';
@@ -18,6 +19,7 @@ const busy=(s:GameState)=>!!s.forestry.active||!!s.workshop.job||
   (!!s.gathering.action&&['approaching','performing'].includes(s.gathering.action.phase))||
   (!!s.ritual&&['approaching','performing'].includes(s.ritual.phase));
 const workbenchNear=(host:GameState)=>Math.hypot(host.player.x-WORKBENCH.stand.x,host.player.z-WORKBENCH.stand.z)<=.8;
+const noteBoxNear=(host:GameState)=>Math.hypot(host.player.x-HOUSING.noteBox.point.x,host.player.z-HOUSING.noteBox.point.z)<=HOUSING.noteBox.reach;
 const hostNear=(host:GameState)=>Math.hypot(host.player.x-HOUSING.doorbell.point.x,host.player.z-HOUSING.doorbell.point.z)<=HOUSING.doorbell.reach;
 
 /** Explicit learning action: proximity is checked even if called without the UI. */
@@ -40,6 +42,7 @@ export function housingActionReason(host:GameState,instanceId:string):string{
   const item=host.inventory.instances?.find(item=>item.instanceId===instanceId);
   if(!item||!isHousingItem(item.definitionId))return '没有找到这件营地物品。';
   if(busy(host))return '先完成或取消当前动作。';
+  if(item.definitionId===HOUSING.noteBox.definitionId&&!noteBoxNear(host))return '先走近木屋门左边的挂钩。';
   if(item.definitionId===HOUSING.doorbell.definitionId&&!hostNear(host))return '先走近木屋门前，再操作门铃。';
   if(isHousingFurniture(item.definitionId)&&item.location.kind==='world'&&!interactionAccess(host,instanceId)?.near)return '先走近家具，再使用或移动它。';
   return '';
@@ -47,6 +50,12 @@ export function housingActionReason(host:GameState,instanceId:string):string{
 export function mountHousingItem(host:GameState,instanceId:string):string{
   const reason=housingActionReason(host,instanceId);if(reason)return reason;
   const item=host.inventory.instances?.find(item=>item.instanceId===instanceId)!;
+  if(item.definitionId===HOUSING.noteBox.definitionId){
+    if(item.location.kind!=='inventory')return '请从仓库选择一只纸条箱。';
+    if(host.inventory.instances?.some(other=>other.location.kind==='mounted'&&other.location.hostId===HOUSING.noteBox.hostId&&other.location.slotId===HOUSING.noteBox.slotId))return '门左边已经挂着东西了。';
+    host.inventory=mountIndependentItem(host.inventory,instanceId,HOUSING.noteBox.hostId,HOUSING.noteBox.slotId);
+    return '纸条箱已经挂好，可以给阿榆留话了。';
+  }
   if(item.definitionId!==HOUSING.doorbell.definitionId||item.location.kind!=='inventory')return '请从仓库选择一只松果门铃。';
   if(host.inventory.instances?.some(other=>other.location.kind==='mounted'&&other.location.hostId===HOUSING.doorbell.hostId&&other.location.slotId===HOUSING.doorbell.slotId))return '门边已经挂着东西，请先拆下原来的挂件。';
   host.inventory=mountIndependentItem(host.inventory,instanceId,HOUSING.doorbell.hostId,HOUSING.doorbell.slotId);
@@ -55,10 +64,20 @@ export function mountHousingItem(host:GameState,instanceId:string):string{
 export function detachHousingItem(host:GameState,instanceId:string):string{
   const reason=housingActionReason(host,instanceId);if(reason)return reason;
   const item=host.inventory.instances?.find(item=>item.instanceId===instanceId)!;
+  if(item.definitionId===HOUSING.noteBox.definitionId){
+    if(!mountedNoteBox(item))return '这只纸条箱没有挂在木屋上。';
+    host.inventory=unmountIndependentItem(host.inventory,instanceId);
+    if(host.selected===instanceId)host.selected=null;
+    return '纸条箱已拆回仓库，信也一起收好了。';
+  }
   if(item.definitionId!==HOUSING.doorbell.definitionId||item.location.kind!=='mounted'||item.location.hostId!==HOUSING.doorbell.hostId||item.location.slotId!==HOUSING.doorbell.slotId)return '这只门铃没有挂在木屋上。';
   host.inventory=unmountIndependentItem(host.inventory,instanceId);
   if(host.selected===instanceId)host.selected=null;
   return '门铃已拆回仓库，还是原来那只。';
+}
+export function postHousingNote(host:GameState,instanceId:string,action:string):string{
+  const reason=housingActionReason(host,instanceId);if(reason)return reason;
+  return editPost(host,host.inventory.instances!.find(item=>item.instanceId===instanceId)!,action);
 }
 export function ringHousingBell(host:GameState,instanceId:string):string{
   const reason=housingActionReason(host,instanceId);if(reason)return reason;
@@ -145,6 +164,6 @@ export function housingSnapshot(host:GameState){
     const reason=busy(host)?'先完成或取消当前动作。':!near?'先走近工作台。':!learned?'先展开并学会图纸。':!craftMaterialDebits(host,plan.id)?'制作材料不足。':'';
     return {id:plan.id,name:plan.name,learned,canCraft:!reason,reason,costs};
   });
-  return {plans,items:structuredClone((host.inventory.instances??[]).filter(item=>isHousingItem(item.definitionId))),hostNear:hostNear(host),workbenchNear:near};
+  return {plans,time:host.time,noteBoxNear:noteBoxNear(host),items:structuredClone((host.inventory.instances??[]).filter(item=>isHousingItem(item.definitionId))),hostNear:hostNear(host),workbenchNear:near};
 }
 export type HousingSnapshot=ReturnType<typeof housingSnapshot>;

@@ -1,4 +1,4 @@
-import {CAMP_PROPS} from '../content/scene-props.ts';
+import {nearestPrepTable} from './kitchen-whimsy.ts';
 import {WORKBENCH} from '../content/workshop.ts';
 import {MEAL_VESSEL_BLUEPRINTS,WOODEN_BOWL_ID,MEAL_CURTAIN_TRAIT_ID,MEAL_CURTAIN_RULES} from '../content/meal-vessels.ts';
 import type {GameState} from './state.ts';
@@ -71,12 +71,7 @@ export function bowlMealCandidate(host:GameState,inventory:InventoryState,bowlId
     lastCurtainDay:perform?day:use.lastCurtainDay,lastCurtainSequence:perform?mealSequence:use.lastCurtainSequence,
     lastCurtainQualifiedMeal:perform?qualifiedMeals:use.lastCurtainQualifiedMeal};
   inventory.instances=canonicalInstances(inventory.instances!.map(item=>item.instanceId===bowlId?{...item,mealUse:nextUse}:item));
-  const table=(host.inventory.instances??[]).flatMap(item=>{
-    if(item.definitionId!=='furniture.prep-side-table'||item.location.kind!=='world')return [];
-    const distance=Math.hypot(item.location.x-CAMP_PROPS.fire.x,item.location.z-CAMP_PROPS.fire.z);
-    return distance<=MEAL_CURTAIN_RULES.presenceRadius?[{id:item.instanceId,distance}]:[];
-  }).sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id))[0];
-  const curtain:MealCommitted['curtain']=perform?{ownerId:bowlId,potId:'camp-fire:pot',hookId:'camp-fire:hook',spoonTableId:table?.id??null,durationSeconds:MEAL_CURTAIN_RULES.durationSeconds}:null;
+  const curtain:MealCommitted['curtain']=perform?{ownerId:bowlId,potId:'camp-fire:pot',hookId:'camp-fire:hook',spoonTableId:nearestPrepTable(host.inventory),durationSeconds:MEAL_CURTAIN_RULES.durationSeconds}:null;
   return {inventory,curtain};
 }
 export function mealVesselsSnapshot(host:GameState){

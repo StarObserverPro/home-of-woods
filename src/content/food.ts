@@ -1,3 +1,4 @@
+import {KITCHEN_FITTINGS} from './kitchen-whimsy.ts';
 /** First playable food loop; quantities are game portions, not real-world calories. */
 export const FOOD_SACK_TRADE_ID = 'food-sack';
 export const FOOD_GRAINS = ['food-oats','food-beans','food-rice'] as const;
@@ -27,7 +28,7 @@ export const FOOD_DRYER_ID = 'camp-drying-rack';
 export const FOOD_RULES = {foodSackCostMushrooms:2, cookSeconds:8} as const;
 /** Existing ordinary fittings can be studied locally; learning never supplies their materials. */
 export const POT_FOUNDATION_TARGETS=['camp-fire:support','camp-fire:hook','camp-fire:pot'] as const;
-export const FIRE_COOKWARE_TARGETS=[...POT_FOUNDATION_TARGETS,'camp-fire:grill'] as const;
+export const FIRE_COOKWARE_TARGETS=[...POT_FOUNDATION_TARGETS,'camp-fire:grill',...KITCHEN_FITTINGS.map(f=>f.targetId)] as const;
 /** A single merchant trade yields a varied but useful assortment. */
 export function foodSackContents(seed:number,ordinal:number):{itemId:string;quantity:number}[]{
   if(!Number.isSafeInteger(ordinal)||ordinal<1)throw new Error('Invalid bag serial');

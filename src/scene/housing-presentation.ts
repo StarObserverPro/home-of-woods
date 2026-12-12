@@ -1,3 +1,6 @@
+import {noteBoxFactory} from './camp-post.ts';
+import {mountedNoteBox,snailPost} from '../domain/camp-post.ts';
+import type {WhimsyMode} from '../content/whimsy-display.ts';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {HOUSING} from '../content/housing.ts';
@@ -16,14 +19,18 @@ import {campBoard} from './camp-timber.ts';
 import {woodCoordinates,woodMaterial} from './wood-grain.ts';
 
 type XYZ=[number,number,number];
-type Display={root:THREE.Group;swing:THREE.Group|null;age:number|null;key:string;unregister:()=>void};
+type Display={update?:ReturnType<ReturnType<typeof noteBoxFactory>>['update'];root:THREE.Group;swing:THREE.Group|null;age:number|null;key:string;unregister:()=>void};
 
 /** Original, reusable low-poly handwork. No gameplay state is written by these meshes. */
 export function createHousingPresentation(r:Resources,cabin:THREE.Object3D){
   const group=new THREE.Group();group.name='housing-ordinary-items';
   const mountedGroup=new THREE.Group();mountedGroup.name='housing-cabin-items';cabin.add(mountedGroup);
   const hits=new InteractionRegistry(),surfaces=createItemSurface(r),audio=createDoorbellAudio();
-  const supported=createSupportedSurfaceFactory(r);
+  const supported=createSupportedSurfaceFactory(r),noteBox=noteBoxFactory(r);
+  let whimsy:WhimsyMode='full';
+  // A backup can restore the same box ID from before the oracle. Check traits
+  // on inventory replacement, without allocating property snapshots every frame.
+  let postTraits:unknown,postKey='note-box';
   const placed=new Map<string,Display>();
   const lightWood=woodMaterial(r,'#d1ac72',.78),wood=woodMaterial(r,'#9d7246',.84),
     coneScale=woodMaterial(r,'#624936',.88),cord=r.material('#e3d3a6',.93);
@@ -78,6 +85,7 @@ export function createHousingPresentation(r:Resources,cabin:THREE.Object3D){
   }
   return {group,mountedGroup,hits,
     setPreview(value:PlacementDraft|null){preview=value;},
+    setWhimsyMode(mode:WhimsyMode){whimsy=mode;},
     setRarityVfxMode(mode:RarityVfxMode){surfaces.setMode(mode);},
     update(state:GameState,dt=0,reducedMotion=false,night=0){
       if(disposed)return;
@@ -86,17 +94,21 @@ export function createHousingPresentation(r:Resources,cabin:THREE.Object3D){
       const visible=new Set<string>();
       for(const item of state.inventory.instances??[]){
         const isBell=item.definitionId===HOUSING.doorbell.definitionId&&item.location.kind==='mounted'&&item.location.hostId===HOUSING.doorbell.hostId&&item.location.slotId===HOUSING.doorbell.slotId;
+        const isPost=mountedNoteBox(item),fitting=isBell||isPost;
         const isBench=item.definitionId===HOUSING.guestBench.definitionId&&item.location.kind==='world';
         const isTable=item.definitionId==='furniture.prep-side-table'&&item.location.kind==='world';
-        if(!isBell&&!isBench&&!isTable)continue;
-        const geometry=isBell?null:furnitureGeometry(item),look:SupportedSurfaceLook=isTable?'table':'bench';
-        if(!isBell&&(!geometry||geometry.family!=='supported-surface'))continue;
-        const key=isBell?'doorbell':supported.signature(geometry!,look);
+        if(!fitting&&!isBench&&!isTable)continue;
+        const geometry=fitting?null:furnitureGeometry(item),look:SupportedSurfaceLook=isTable?'table':'bench';
+        if(!fitting&&(!geometry||geometry.family!=='supported-surface'))continue;
+        if(isPost&&postTraits!==item.traits){
+          postTraits=item.traits;postKey=snailPost(item)?'note-box-snail':'note-box';
+        }
+        const key=isPost?postKey:isBell?'doorbell':supported.signature(geometry!,look);
         visible.add(item.instanceId);let display=placed.get(item.instanceId);
         if(display&&display.key!==key){remove(item.instanceId,display);display=undefined;}
         if(!display){
-          const made=isBell?doorbell():{root:supported.create(geometry!,look),swing:null};
-          made.root.name=item.instanceId;(isBell?mountedGroup:group).add(made.root);
+          const made=isPost?{...noteBox(item),swing:null}:isBell?doorbell():{root:supported.create(geometry!,look),swing:null};
+          made.root.name=item.instanceId;(fitting?mountedGroup:group).add(made.root);
           display={...made,age:null,key,unregister:hits.register(made.root,item.instanceId)};placed.set(item.instanceId,display);
         }
         if(isBell){display.root.position.copy(anchor);display.root.rotation.set(0,0,0);}
@@ -104,6 +116,7 @@ export function createHousingPresentation(r:Resources,cabin:THREE.Object3D){
           display.root.position.set(item.location.x,heightAt(item.location.x,item.location.z)-.025,item.location.z);
           display.root.rotation.set(0,item.location.rotation,0);
         }
+        display.update?.(item,state.time,reducedMotion,whimsy);
         surfaces.apply(display.root,item);
         if(display.swing){
           if(display.age!==null){display.age+=step;if(display.age>1.8)display.age=null;}

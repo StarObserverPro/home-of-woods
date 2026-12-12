@@ -1,6 +1,6 @@
 import {ItemBrowser,ItemHeading,MaterialCounts,MenuAction} from './ItemBrowser.tsx';
 import type {MaterialCount,MenuItem} from './ItemBrowser.tsx';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {
   FOOD_FLATBREAD_ITEM_ID,FOOD_GRAIN_NAMES,FOOD_PORRIDGE_ITEM_ID,OAT_FLATBREAD_NAME,OAT_FLATBREAD_RECIPE,
@@ -34,6 +34,8 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
   onCookPorridge:(grain:FoodGrain)=>void;onEatPorridge:(bowlId?:string)=>void;onWaitForCooking:()=>void;
   onGrill:()=>void;onEatFlatbread:()=>void;onGrillMushrooms:()=>void;onEatGrilledMushrooms:()=>void;
 }){
+  const [browse,setBrowse]=useState(false);
+  useEffect(()=>{if(!view.cookingName||selected!==CAMP_PROPS.fire.id)setBrowse(false);},[selected,view.cookingName]);
   const [chosenBowl,setChosenBowl]=useState('');
   const availableBowls=vessels?.bowls.filter(bowl=>bowl.available)??[];
   const bowlId=availableBowls.some(bowl=>bowl.instanceId===chosenBowl)?chosenBowl:undefined;
@@ -88,8 +90,10 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
             `${cookingSubject}正在${cookingVerb}${view.waitingForCooking?`，${cookingVerb}好后沙漏会停下。`:'。'}`}</p>
           <progress aria-label={grilling?'烤制进度':'烹煮进度'} value={view.cookingProgress} max={1}/>
         </div>
+        <MenuAction secondary disabled={locked} onClick={()=>setBrowse(v=>!v)}>{browse?'看火候':'看菜单'}</MenuAction>
         {cookingPaused&&<MenuAction secondary disabled={locked} onClick={onWaitForCooking}>{waitLabel}</MenuAction>}
       </div>}
+      <div className="fire-dishes" hidden={!!cookingSubject&&!browse}>
       <ItemBrowser label="火塘" items={meals} categories={fireFoodTabs} renderDetail={item=><>
         <ItemHeading name={item.name} icon={item.icon} subtitle={item.action==='坐下吃'?(item.quantity?mealStatus:'还没有这道食物。'):undefined}/>
         {item.ingredients&&<>
@@ -101,6 +105,7 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
         <MenuAction icon={item.id==='read'?'read':item.category==='cook'?'soup-pot':item.category==='grill'?'grill':item.action==='坐下吃'?'wooden-bowl':undefined}
           disabled={locked||item.blocked} onClick={item.run}>{item.action}</MenuAction>
       </>}/>
+      </div>
     </>}
     {dryer&&<><ItemHeading name="晾晒蘑菇" icon="drying-rack"/><MaterialCounts items={[{name:'菌菇',available:c.mushroom??0,quantity:MUSHROOM_DRYING.inputs[0].quantity}]}/>{!rackBuilt?<p className="wood-reason">先在改造页搭好晾晒架</p>:view.dryingProgress!==null?<progress aria-label="晾晒进度" value={view.dryingProgress} max={1}/>:<MenuAction disabled={disabled||!!view.dryingReason} onClick={onDry}>开始晾晒</MenuAction>}{view.dryingReason&&<p className="wood-reason">{view.dryingReason}</p>}</>}
   </section>;

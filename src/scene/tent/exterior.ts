@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { TENT_SHAPE as S, TENT_CLOTH as C, TENT_JOINERY as J, TENT_HANGING_SOCKETS } from '../../content/tent.ts';
 import type { TentCanvasVariant, TentDebugMode } from '../../content/tent.ts';
+import type { WhimsyMode } from '../../content/whimsy-display.ts';
 import type { Resources } from '../resources.ts';
 import { createTentMaterials } from './material.ts';
 import { createTentFurnishings } from './props.ts';
@@ -12,6 +13,7 @@ import { createTentStructure } from './structure.ts';
 
 export type TentFrame = {
   time: number; delta: number; reducedMotion: boolean;
+  chimes?: THREE.Object3D;
   windStrength?: number; windDirection?: { x: number; z: number };
 };
 
@@ -85,12 +87,26 @@ export function createTentExterior(r: Resources, options: { groundAt?: TentGroun
   const wireframe = r.own(new THREE.MeshBasicMaterial({ color: '#e6d6b1', wireframe: true, side: THREE.DoubleSide }));
   curtain.visible = false; raised.visible = true;
 
+  // Stretch only after an actual sleep. The second panel lags, like a sleepy
+  // shoulder. The same sewn perimeter and the wind vertex budget still apply.
+  let mode: WhimsyMode = 'full', wakeAge: number | null = null, stretch = 0;
+  function endStretch() { wakeAge = null; lastWindTime = -Infinity; }
+  function stretchAt(age:number) {
+    if (age <= 0 || age >= 2.65) return 0;
+    const rise = THREE.MathUtils.smoothstep(age, 0, .82);
+    const release = THREE.MathUtils.smoothstep(age, 1, 1.79);
+    const recoil = age < 1.79 ? 0 : Math.sin((age-1.79)*Math.PI/.86)**2;
+    return (rise * (1-release) - .23*recoil) * C.maxStretch * (mode==='simple' ? .45 : 1);
+  }
   function setDoorOpen(value: boolean, _immediate = false) {
     open = value; curtain.visible = !open; raised.visible = open;
   }
   return {
     group, panels, furnishings, sockets, structure, doorTargets: [doorway],
     setDoorOpen,
+    beginStretch() { if (variant === 'sage' && mode !== 'off' && !lastReduced) wakeAge = 0; },
+    endStretch,
+    setWhimsyMode(value: WhimsyMode) { mode = value; if (value === 'off') endStretch(); },
     setStructure: structure.setState,
     setCanvasVariant(value: TentCanvasVariant) { variant = value; materials.setVariant(value); },
     setDebugMode(value: TentDebugMode) {
@@ -101,6 +117,10 @@ export function createTentExterior(r: Resources, options: { groundAt?: TentGroun
     },
     update(frame: TentFrame) {
       const time = Number.isFinite(frame.time) ? frame.time : 0;
+      if (wakeAge !== null) {
+        wakeAge += THREE.MathUtils.clamp(frame.delta, 0, .1);
+        if (frame.reducedMotion || wakeAge >= 4.65 || variant !== 'sage') endStretch();
+      }
       const force = frame.reducedMotion !== lastReduced || time < lastWindTime;
       if (!force && time - lastWindTime < 1 / C.windUpdatesPerSecond) return;
       lastWindTime = time; lastReduced = frame.reducedMotion;
@@ -109,15 +129,26 @@ export function createTentExterior(r: Resources, options: { groundAt?: TentGroun
       const direction = frame.windDirection && Number.isFinite(frame.windDirection.x) && Number.isFinite(frame.windDirection.z)
         ? frame.windDirection : { x: .8, z: .3 };
       const length = Math.hypot(direction.x, direction.z) || 1, dx = direction.x / length, dz = direction.z / length;
-      displacement = 0; sampledWindStrength = wind;
+      displacement = stretch = 0; sampledWindStrength = wind;
+      // The wake transition covers the first second. Let the chimes answer
+      // after the canvas releases, without adding a sound or a second timer.
+      if (frame.chimes?.visible) {
+        const elapsed = (wakeAge ?? 0) - 2.73;
+        const tail = elapsed > 0 ? Math.sin(elapsed*10)*Math.exp(-elapsed*2.45) : 0;
+        frame.chimes.rotation.z = wind * (.12*Math.sin(time*2.5)+.05*Math.sin(time*5.22))
+          + tail*(mode==='simple' ? .18 : .5);
+      }
       for (let meshIndex = 0; meshIndex < clothMeshes.length; meshIndex++) {
+        const lift = wakeAge === null ? 0 : stretchAt(wakeAge - 1.04 - meshIndex * .31);
+        stretch = Math.max(stretch, Math.abs(lift));
+        const out = (meshIndex === 0 ? -1 : 1) * .8 * lift;
         const geometry = clothMeshes[meshIndex].geometry, position = geometry.getAttribute('position');
         const weights = geometry.getAttribute('tentWindWeight'), base = rest[meshIndex];
         for (let i = 0; i < position.count; i++) {
           const k = i * 3, x = base[k], y = base[k + 1], z = base[k + 2], weight = weights.getX(i);
           const wave = (.72 * Math.sin(time * 1.32 + z * 1.25 + meshIndex * .7)
             + .28 * Math.sin(time * 2.18 - x * 2.0 + z * .52)) * C.maxWindDisplacement * wind * weight;
-          position.setXYZ(i, x + wave * dx, y + wave * .34, z + wave * dz * .42);
+          position.setXYZ(i, x + wave * dx + weight*out, y + wave * .34 + weight*lift*.6, z + wave * dz * .42);
           displacement = Math.max(displacement, Math.abs(wave));
         }
         position.needsUpdate = true; geometry.computeVertexNormals();
@@ -138,7 +169,7 @@ export function createTentExterior(r: Resources, options: { groundAt?: TentGroun
           const p = tentRoofPoint(side, 1, along, ground);
           return { side, along, point: p.toArray(), hemBottomGap: ground ? p.y - .022 - ground(p.x, p.z) : null };
         })),
-        textureBytes: materials.textureBytes, windDisplacement: displacement, sampledWindStrength,
+        textureBytes: materials.textureBytes, stretch, windDisplacement: displacement, sampledWindStrength,
         maxWindDisplacement: C.maxWindDisplacement, windVertices: rest.reduce((sum, vertices) => sum + vertices.length / 3, 0),
         hangingSlots: [...sockets.keys()], furnishings: ['sleeping-bag', 'small-drum', 'singing-bowl'] };
     },
