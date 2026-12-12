@@ -1,3 +1,6 @@
+import {inventoryCount,inventoryTransaction} from '../src/domain/inventory.ts';
+import {advanceFood} from '../src/domain/food.ts';
+import {GUEST_HEARTH} from '../src/content/npcs/ridge-neighbour/hearth.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createNpcSession} from '../src/app/npc-session.ts';
@@ -247,5 +250,110 @@ test('closing or suspending a pending model conversation permits a fresh request
     assert.ok(fresh.turn>abandoned.turn,'resuming cannot reuse the abandoned request identity');
     assert.equal(fixture.app.acceptDialogue(reply(abandoned)),false);
     assert.equal(fixture.app.acceptDialogue(reply(fresh)),true);
+  }
+});
+
+
+function byTheFire(){
+  const f=camp();f.receive();
+  const {state,app}=f;
+  state.inventory=inventoryTransaction(state.inventory,[
+    {itemId:'forest-soup',qualityId:'ordinary',delta:2,food:{series:'mushroom-grain-soup',grain:'food-oats',fungus:'mushroom'}},
+    {itemId:'forest-soup',qualityId:'ordinary',delta:1,food:{series:'mushroom-grain-soup',grain:'food-rice',fungus:'dried-mushroom'}},
+    {itemId:'food-black-bread',qualityId:'ordinary',delta:1,transport:{kind:'ground',x:0,z:0}},
+  ]);
+  const before=structuredClone(state.inventory);
+  assert.ok(app.snapshot().hearth?.invite);
+  assert.equal(app.command('activity','neighbour:meal').ok,true);
+  f.until(()=>!!f.record().visit.active?.activity?.started);
+  assert.deepEqual(state.inventory,before,'getting to the hearth charges nothing');
+  assert.equal(app.snapshot().near,false);
+  assert.ok(app.approach());
+  const end=state.route.at(-1)!;Object.assign(state.player,end);state.route=[];
+  assert.ok(app.snapshot().hearth?.atFire);
+  return f;
+}
+
+test('an invitation never spends food; each visit can receive exactly one selected portion, including across reload',async()=>{
+  const f=byTheFire(),{state,app}=f;
+  const servings=app.snapshot().hearth!.servings;
+  assert.deepEqual(servings.map(s=>s.label).sort(),['菌菇燕麦汤','菌菇米汤'].sort());
+  const action=servings.find(s=>s.label==='菌菇米汤')!.id;
+  const food=structuredClone(state.food);
+  assert.ok(app.command('activity',action).ok);
+  assert.equal(inventoryCount(state.inventory,'forest-soup'),2);
+  assert.equal((state.inventory.stacks.find(s=>s.itemId==='forest-soup')!.food as {grain:string}).grain,'food-oats');
+  assert.equal(inventoryCount(state.inventory,'food-black-bread'),1);
+  assert.deepEqual(state.food,food,'the player has not eaten');
+  assert.equal(app.command('activity',action).ok,false);
+  app.tick(.25);
+  const loaded=await prepareWorldSave(await serializeWorldSave(state,saveContext,{sequence:1,savedAt:123}),saveContext);
+  assert.equal(loaded.decision,'restored',loaded.diagnostics.join(';'));assert.ok('value' in loaded);
+  const restored=camp(loaded.value);
+  restored.until(()=>!restored.record().visit.active?.activity);
+  assert.equal(restored.app.command('activity',action).ok,false);
+  assert.equal(inventoryCount(restored.state.inventory,'forest-soup'),2);
+  assert.equal(restored.record().memory.memories.filter(m=>m.topic==='share-meal').length,1);
+  assert.ok(restored.record().memory.memories.some(m=>m.details[0]?.text.includes('菌菇米汤')));
+  assert.deepEqual(restored.app.snapshot().hearth!.servings,[]);
+  const story=restored.app.snapshot().hearth!.story[0];
+  assert.ok(restored.app.command('activity',story.id).ok);
+  const choices=restored.app.snapshot().hearth!.story;
+  assert.equal(choices.length,2);
+  const alternate=camp(structuredClone(restored.state));
+  assert.ok(alternate.app.command('activity',choices[0].id).ok);
+  assert.ok(restored.app.command('activity',choices[1].id).ok);
+  assert.notEqual(alternate.app.snapshot().line,restored.app.snapshot().line);
+  assert.equal(restored.app.command('activity',choices[0].id).ok,false);
+  assert.equal(restored.record().memory.memories.filter(m=>m.topic==='hearth-tale').length,1);
+  assert.deepEqual(validateNpcs(restored.state.npcs,restored.state.time),restored.state.npcs);
+});
+
+test('hearth commands recheck range, inventory revision, work, obstruction and deadline; evening tales need no food',()=>{
+  const f=byTheFire(),{app,state}=f;
+  const action=app.snapshot().hearth!.servings[0].id,position=structuredClone(state.player);
+  state.player.x+=10;assert.equal(app.command('activity',action).ok,false);Object.assign(state.player,position);
+  f.extra.push({id:'newly-blocked',...GUEST_HEARTH.stand,radius:1});
+  assert.equal(app.command('activity',action).ok,false);f.extra.pop();
+  state.inventory=inventoryTransaction(state.inventory,[{itemId:'mushroom',qualityId:'ordinary',delta:1}]);
+  assert.equal(app.command('activity',action).ok,false);
+  const current=app.snapshot().hearth!.servings[0].id;
+  app.setHostFocused(true);assert.equal(app.command('activity',current).ok,false);app.setHostFocused(false);
+  state.time=VISUAL_DAY_SECONDS*4/24;
+  const choice=app.snapshot().hearth!.story[0];
+  assert.equal(choice.label,'围炉夜话');assert.ok(app.command('activity',choice.id).ok);
+  state.time=f.record().visit.active!.deadlineAt;
+  assert.equal(app.command('activity',current).ok,false);
+  assert.equal(inventoryCount(state.inventory,'forest-soup'),3);
+});
+
+test('a guest can fan just one active fire per visit; the original cooking job supplies one meal',()=>{
+  const {app,state}=byTheFire();
+  assert.equal(app.snapshot().hearth!.help?.label,'下锅时搭把手？');
+  state.food.cooking={startedAt:state.time,durationSeconds:8,series:'grain-porridge',grain:'food-oats',fungus:null,finishWhileStopped:true};
+  const action=app.snapshot().hearth!.help!.id;
+  assert.ok(app.command('activity',action).ok);
+  assert.equal(state.food.cooking.durationSeconds,8-GUEST_HEARTH.secondsSaved);
+  assert.equal(state.food.cooking.finishWhileStopped,true);
+  assert.equal(app.command('activity',action).ok,false);
+  app.tick(3);assert.equal(app.snapshot().hearth!.help,null);
+  assert.equal(advanceFood(state),null);
+  state.time+=8-GUEST_HEARTH.secondsSaved;
+  assert.ok(advanceFood(state));assert.equal(advanceFood(state),null);
+  assert.equal(inventoryCount(state.inventory,'grain-porridge'),1);
+});
+
+test('asking ahead lets the player cook normally; releasing the guest cancels their offer',()=>{
+  for(const released of [false,true]){
+    const {app,state,record}=byTheFire();
+    assert.ok(app.command('activity',app.snapshot().hearth!.help!.id).ok);
+    app.tick(.2);
+    assert.equal(record().visit.active?.activity?.id,'hearth:wait');
+    assert.equal(state.food.cooking,null);
+    if(released)app.command('roam');
+    state.food.cooking={startedAt:state.time,durationSeconds:8,series:'grain-porridge',grain:'food-oats',fungus:null};
+    app.tick(.2);app.tick(.2);
+    assert.equal(state.food.cooking.durationSeconds,released?8:8-GUEST_HEARTH.secondsSaved);
+    assert.equal(record().memory.memories.some(m=>m.topic==='fan-fire'),!released);
   }
 });

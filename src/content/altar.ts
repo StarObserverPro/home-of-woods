@@ -1,4 +1,6 @@
-import type {AltarState} from './scene-props.ts';
+import {CAMP_PROPS,type AltarState} from './scene-props.ts';
+/** Reachable southern apron between the altar stone and the edge of the slope. */
+export const ALTAR_STAND={x:CAMP_PROPS.altar.x,z:CAMP_PROPS.altar.z+4.5} as const;
 export const OFFERING_MODES=['empty','forest','mixed'] as const;
 export type OfferingMode=typeof OFFERING_MODES[number];
 export const OFFERING_NAMES={empty:'空盘',forest:'林产',mixed:'林产＋木料'};

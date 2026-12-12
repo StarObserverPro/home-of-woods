@@ -1,5 +1,10 @@
+import {createKitchenWhimsy} from './kitchen-whimsy.ts';
+import type {TableLookup} from './kitchen-whimsy.ts';
+import {POT_LID,GRILL_SPRING} from '../content/kitchen-whimsy.ts';
+import type {InventoryState} from '../domain/inventory.ts';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createShadowStage} from './shadow-stage.ts';
 import type {Resources} from './resources.ts';
 import type {TentStructureState} from './tent/structure.ts';
 import {isGrillMeal} from '../domain/food.ts';
@@ -145,6 +150,7 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
     stone.name='raised-hearth-stone';stone.position.set(Math.cos(theta)*1.27,.48,Math.sin(theta)*1.27);stone.castShadow=stone.receiveShadow=true;stones.add(stone);
   }
   const support=part('camp-fire:support',owners[2]);
+  const night=createShadowStage(r,part('camp-fire:shadow-stage',owners[2]),support);
   const beamHeight=2.60,beamRadius=.12;
   for(const x of [-1.9,1.9]){
     rod(support,'outside-fire-support',[x,.10,0],[x,beamHeight,0],.16,'#8d7050','weathered');
@@ -188,12 +194,16 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
   const foodX=1.5*barSpacing,foodZ=.44,barTop=barHeight+barRadius;
   const flatbread=createOatFlatbread(r);
   flatbread.name='grill-oat-flatbread';
+  // Warm reflected light from the coals keeps the thin edge legible in a flip.
+  flatbread.material.emissive.set('#623418');
   // One slot spans the two bars beside the center flame.
   flatbread.position.set(foodX,barTop-OAT_FLATBREAD.bottomY,foodZ);
   const mushrooms=createGrilledMushrooms(r);
   mushrooms.name='grill-mushroom-caps';
   mushrooms.position.set(foodX,barTop-GRILLED_MUSHROOM_BOTTOM,foodZ);
   grill.add(flatbread,mushrooms);
+  const lid=part(POT_LID,pot),spring=part(GRILL_SPRING,grill);
+  const kitchen=createKitchenWhimsy(r,lid,spring,flatbread,barTop);
   const smoker=part('camp-fire:smoker',owners[2]);
   const dome=new THREE.Mesh(r.own(new THREE.CylinderGeometry(.55,1.07,.76,10)),material('#777d74'));
   dome.name='removable-smoke-hood';dome.position.y=1.69;dome.castShadow=dome.receiveShadow=true;smoker.add(dome);
@@ -203,8 +213,8 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
   let disposed=false,doneness=0;
   let grillRecipe:typeof FOOD_FLATBREAD_ITEM_ID|typeof FOOD_GRILLED_MUSHROOMS_ITEM_ID|null=null;
   return {
-    parts:groups,
-    update(workshop:WorkshopState,cooking:CookingJob|null=null,time=0,reducedMotion=false){
+    parts:groups,night,setWhimsyMode:kitchen.setWhimsyMode,restoreSpoon:kitchen.restoreSpoon,
+    update(workshop:WorkshopState,cooking:CookingJob|null=null,time=0,reducedMotion=false,rain=0,inventory?:InventoryState,lookup?:TableLookup){
       if(disposed)return;
       const fitted=(id:string)=>!!workshop.upgrades[id]&&workshop.upgrades[id].level>=1;
       for(const [id,group] of groups){
@@ -224,15 +234,18 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
       doneness=grillRecipe&&cooking?Math.min(1,cookingAge/cooking.durationSeconds):0;
       if(flatbread.visible)setFlatbreadDoneness(flatbread,doneness);
       if(mushrooms.visible)setGrilledMushroomDoneness(mushrooms,doneness);
+      lid.visible=lid.visible&&pot.visible&&hook.visible;
+      spring.visible=spring.visible&&grill.visible;
+      kitchen.update(cooking,cooking?Math.min(1,cookingAge/cooking.durationSeconds):0,reducedMotion,rain,inventory,lookup);
       const changed=fitted('tent:canvas');
       setTentCanvas?.(changed);
       setTentStructure?.({ropes:fitted('tent:ropes'),poles:fitted('tent:poles')});
       for(const mesh of baseCanvas)mesh.visible=!changed;
       for(const mesh of newCanvas)mesh.visible=changed;
     },
-    stats:()=>({parts:groups.size,installed:[...groups.keys()].filter(id=>groups.get(id)!.visible),
+    stats:()=>({kitchenWhimsy:kitchen.stats(),parts:groups.size,installed:[...groups.keys()].filter(id=>groups.get(id)!.visible),
       cookingSteam:{visible:steam.visible,phase:steam.material.uniforms.phase.value as number},
       grillFood:{visible:grillRecipe!==null,doneness,recipe:grillRecipe}}),
-    dispose(){if(disposed)return;disposed=true;steam.visible=flatbread.visible=mushrooms.visible=false;grillRecipe=null;doneness=0;steam.removeFromParent();flatbread.removeFromParent();mushrooms.removeFromParent();for(const o of owners){o.removeFromParent();o.clear();}for(const o of newCanvas)o.removeFromParent();groups.clear();},
+    dispose(){if(disposed)return;disposed=true;kitchen.restoreSpoon();steam.visible=flatbread.visible=mushrooms.visible=false;grillRecipe=null;doneness=0;steam.removeFromParent();flatbread.removeFromParent();mushrooms.removeFromParent();for(const o of owners){o.removeFromParent();o.clear();}for(const o of newCanvas)o.removeFromParent();groups.clear();},
   };
 }

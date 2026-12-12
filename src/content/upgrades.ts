@@ -1,3 +1,5 @@
+import {ALTAR_STAND} from './altar.ts';
+import {KITCHEN_FITTINGS} from './kitchen-whimsy.ts';
 import {CABIN,TENT} from './world.ts';
 import {CREEK_BRIDGE} from './regions.ts';
 import type {Point} from './world.ts';
@@ -48,10 +50,12 @@ const moduleProfile=({id,hostId,title,description,materials,stand,position,requi
   future:'部件已经制成，可以继续使用；更多样式留待后续图纸。',
 });
 export const EXTERIOR_PROFILES:readonly UpgradeProfile[]=[
-  moduleProfile({id:'tent:canvas',hostId:'tent',title:'苔绿色换帐布',description:'用从行商处换来的帆布卷替换旧布面，给帐篷添上暖色包边。',materials:[supplied('supply.canvas','帆布卷','卷'),branch(1)],stand:tentStand,position:TENT}),
+  moduleProfile({id:'tent:canvas',hostId:'tent',title:'苔绿色换帐布',description:'用从行商处换来的帆布卷替换旧布面，给帐篷添上暖色包边。清早起床时，帐篷也会伸个懒腰。',materials:[supplied('supply.canvas','帆布卷','卷'),branch(1)],stand:tentStand,position:TENT}),
   moduleProfile({id:'tent:ropes',hostId:'tent',title:'四角绷绳与木桩',description:'增加四角绷绳和地钉，让帐篷边缘看起来更利落。',materials:[branch(2)],stand:tentStand,position:TENT}),
   moduleProfile({id:'tent:poles',hostId:'tent',title:'外露加固撑杆',description:'在帐篷的前后端加装斜撑和脊杆绑扎。',materials:[log(1),branch(2)],stand:tentStand,position:TENT}),
-  moduleProfile({id:'tent:chimes',hostId:'tent',title:'帐门风铃',description:'把短木片挂在帐门外侧，风吹过时轻轻摆动的装饰（本轮为静态外观）。',materials:[branch(1)],stand:tentStand,position:TENT}),
+  moduleProfile({id:'tent:chimes',hostId:'tent',title:'帐门风铃',description:'把短木片挂在帐门外侧，风吹过时轻轻摆动。',materials:[branch(1)],stand:tentStand,position:TENT}),
+  moduleProfile({id:'cabin:vane',hostId:'cabin',title:'屋脊报风鸡',description:'架在屋脊的木公鸡会迎风转头。风一大，它还会低头啄两下。',materials:[branch(2),supplied('supply.hardware','五金包','套')],stand:CABIN_REPAIR_STAND,position:CABIN,requires:['cabin']}),
+  moduleProfile({id:'cabin:rain-chain',hostId:'cabin',title:'屋檐接雨槽',description:'在右檐架一道木槽。雨水顺着一串木盏流进门旁的木盆，天晴后慢慢干。',materials:[log(1),branch(2)],stand:CABIN_REPAIR_STAND,position:CABIN,requires:['cabin']}),
   moduleProfile({id:'cabin:roof',hostId:'cabin',title:'屋脊与檐口包边',description:'第一轮修缮之后，给屋脊和两边檐口补上收边木条。',materials:[log(2),branch(2)],stand:CABIN_REPAIR_STAND,position:CABIN,requires:['cabin']}),
   moduleProfile({id:'cabin:windows',hostId:'cabin',title:'外开木窗板',description:'在正面旧窗两侧装上可辨认的木质外窗板。',materials:[branch(3)],stand:CABIN_REPAIR_STAND,position:CABIN,requires:['cabin']}),
   moduleProfile({id:'cabin:entry',hostId:'cabin',title:'门前遮雨檐',description:'修整入口后加立柱、短雨檐和门楣挂板。',materials:[log(1),branch(2)],stand:CABIN_REPAIR_STAND,position:CABIN,requires:['cabin']}),
@@ -60,6 +64,11 @@ export const EXTERIOR_PROFILES:readonly UpgradeProfile[]=[
   moduleProfile({id:'camp-fire:hook',hostId:'camp-fire',title:'悬锅吊钩',description:'装在横梁下的吊链和锅钩；锅具本身日后另行制作。',materials:[branch(1)],stand:fireStand,position:CAMP_PROPS.fire,requires:['camp-fire:support'],mountSlot:FIRE_TOP_SLOT}),
   moduleProfile({id:'camp-fire:pot',hostId:'camp-fire',title:'基础悬挂汤锅',description:'使用行商五金件制成一只可挂在吊钩上的基础汤锅，供营地煮菌汤。',materials:[supplied('supply.hardware','五金包','套')],stand:fireStand,position:CAMP_PROPS.fire,requires:['camp-fire:hook']}),
   moduleProfile({id:'camp-fire:grill',hostId:'camp-fire',title:'可收起的烧烤网',description:'把行商的五金包拼成烤网，可以在火塘烤燕麦饼。烤网与吊钩共用火塘上部接口。',materials:[supplied('supply.hardware','五金包','套')],stand:fireStand,position:CAMP_PROPS.fire,requires:['camp-fire:support'],mountSlot:FIRE_TOP_SLOT}),
+  ...KITCHEN_FITTINGS.map(f=>moduleProfile({
+    id:f.targetId,hostId:'camp-fire',title:f.name,description:f.description,
+    stand:fireStand,position:CAMP_PROPS.fire,requires:[f.support],
+    materials:f.targetId==='camp-fire:shadow-stage'?[branch(f.wood),supplied('supply.canvas','帆布卷','卷')]:[branch(f.wood)],
+  })),
   moduleProfile({id:'camp-fire:smoker',hostId:'camp-fire',title:'焖烤烟罩',description:'用五金件装一个有出烟口的罩体；暂作外观与安装预留，食谱系统另做。',materials:[supplied('supply.hardware','五金包','套'),branch(1)],stand:fireStand,position:CAMP_PROPS.fire,requires:['camp-fire:support'],mountSlot:FIRE_TOP_SLOT}),
 ];
 export const UPGRADE_PROFILES:readonly UpgradeProfile[]=[
@@ -85,7 +94,7 @@ export const UPGRADE_PROFILES:readonly UpgradeProfile[]=[
       blueprintId:WORKBENCH_BRACING.blueprintId,durationSeconds:3,materials:[log(2),branch(2)]}],
     future:'支架与定位靠山已安装，量身长凳和备餐边桌可在这里装配。'},
   {id:WORKBENCH_STOOL.id,title:'工作台小凳',initialLevel:1,position:WORKBENCH_STOOL,stand:{x:WORKBENCH_STOOL.x,z:WORKBENCH_STOOL.z+1.7},paths:[],future:'后续可按图纸改良支撑与坐面，升级路径尚未开放。'},
-  {id:CAMP_PROPS.altar.id,title:'林间祭坛',initialLevel:1,position:CAMP_PROPS.altar,stand:{x:CAMP_PROPS.altar.x,z:CAMP_PROPS.altar.z+5},paths:[],future:'赐福范围目前限于营地；扩修祭坛后可覆盖近处林地，升级图纸尚未开放。'},
+  {id:CAMP_PROPS.altar.id,title:'林间祭坛',initialLevel:1,position:CAMP_PROPS.altar,stand:ALTAR_STAND,paths:[],future:'赐福范围目前限于营地；扩修祭坛后可覆盖近处林地，升级图纸尚未开放。'},
 ];
 export const findUpgradeProfile=(id:string)=>UPGRADE_PROFILES.find(p=>p.id===id);
 export const findUpgradePath=(targetId:string,pathId:string)=>findUpgradeProfile(targetId)?.paths.find(p=>p.id===pathId);

@@ -1,3 +1,4 @@
+import {ALTAR_STAND} from '../content/altar.ts';
 import { CAMP_FOREST_TRAIL, EXPEDITION_BY_ID } from '../content/forest-expedition.ts';
 import { nearCampForestTrail } from '../domain/camp-expedition.ts';
 import CampForestTrip from './CampForestTrip.tsx';
@@ -103,12 +104,12 @@ const empty: Snapshot = {
     grilledMushroomsOption:{name:GRILLED_MUSHROOMS_NAME,canStart:false,reason:''},
     cookingName:null,cookingMethod:null,cookingSeries:null,waitingForCooking:false,sacksBought:0,mealsEaten:0},
   dayCycle:{day:1,hour:14,speed:1,eveningStopped:false,canSleep:false,sleepReason:'傍晚后才能结束一天。',nearCamp:true,lastEveningStopDay:null,nightsSlept:0,wokeAt:null},
-  housing:{plans:[],items:[],hostNear:false,workbenchNear:false},
+  housing:{plans:[],items:[],hostNear:false,workbenchNear:false,noteBoxNear:false,time:0},
   guidedWorkshop:{unlocked:false,near:false,plans:[],upgrade:null,upgradeBlueprint:{id:'blueprint.workbench-bracing',name:'工作台支架改良',learned:false},job:null},
   potFoundation:{near:false,plans:[]},
   mealVessels:{nearWorkbench:false,plans:[],bowls:[]},
   broom:{blueprint:{id:'blueprint.branch-broom',name:'枝扫帚',learned:false,canCraft:false,reason:'场景正在准备。',costs:[]},workbenchNear:false,items:[],selectedItemId:null,patches:[]},
-  itemOracle:{near:false,stand:{x:-10,z:50},targets:[]},
+  itemOracle:{near:false,stand:ALTAR_STAND,targets:[]},
   life:{mealPlaying:false,broomPlaying:false},
   trailRest:null,forestActive:false,
   placement:null,
@@ -766,7 +767,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           {snapshot.selected!==RIDGE_NEIGHBOUR.id&&snapshot.selected!==WORKBENCH.id&&snapshot.selected!==CAMP_VISITOR.id&&!isHousingItem(selectedOwnedItem?.definitionId??'')&&selectedOwnedItem?.definitionId!=='tool.branch-broom'&&<WorkshopControls selected={snapshot.selected} view={snapshot.workshop} access={snapshot.interaction} message={snapshot.message} disabled={!ready||snapshot.paused||!!snapshot.placement}
             onPray={()=>runtime.current?.ritual('prayer')} onOffer={()=>runtime.current?.offer()} onCraft={id=>runtime.current?.craft(id)} onTrade={id=>runtime.current?.trade(id)} onSupply={id=>runtime.current?.tradeSupply(id)} onApproach={()=>runtime.current?.approachTarget(snapshot.selected!)} onCancel={()=>runtime.current?.cancelAction()} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)}/>}
           <HousingControls selected={snapshot.selected===WORKBENCH.id?null:snapshot.selected} view={snapshot.housing} workshop={snapshot.workshop} disabled={!ready||snapshot.paused||!!snapshot.placement}
-            onLearn={id=>runtime.current?.learnHousing(id)} onCraft={id=>runtime.current?.craft(id)} onMount={id=>runtime.current?.mountHousing(id)} onDetach={id=>runtime.current?.detachHousing(id)} onRing={id=>runtime.current?.ringHousing(id)} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)} onApproach={id=>runtime.current?.approachTarget(id)} onRead={id=>openReader(id)}/>
+            onLearn={id=>runtime.current?.learnHousing(id)} onCraft={id=>runtime.current?.craft(id)} onMount={id=>runtime.current?.mountHousing(id)} onDetach={id=>runtime.current?.detachHousing(id)} onRing={id=>runtime.current?.ringHousing(id)} onPost={(id,action)=>runtime.current?.postHousing(id,action)} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)} onApproach={id=>runtime.current?.approachTarget(id)} onRead={id=>openReader(id)}/>
           {snapshot.selected===WORKBENCH.id&&<><WeatherWorkNotice view={snapshot.weather} moisture={snapshot.workshop.job?.woodMoisture}/><CraftingMenu snapshot={snapshot} runtime={runtime.current} disabled={!ready||snapshot.paused} onUpgrade={()=>setTargetPage('upgrade')}/></>}
           <BroomControls selected={snapshot.selected===WORKBENCH.id?null:snapshot.selected} view={snapshot.broom} disabled={!ready||snapshot.paused||!!snapshot.placement} busy={!!snapshot.workshop.job} playing={snapshot.life.broomPlaying}
             onLearn={()=>runtime.current?.learnBroom()} onCraft={mark=>runtime.current?.craftBroom(mark)} onApproach={id=>runtime.current?.approachBroomPatch(id)} onSweep={(id,patchId)=>runtime.current?.sweepBroom(id,patchId)} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)}/>
@@ -1011,7 +1012,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           </pre>
         </details>
       )}
-      {readerOpen && <ForestReader day={snapshot.dayCycle.day} seed={WORLD_SEED} onClose={()=>setReaderOpen(false)}/>}
+      {readerOpen && <ForestReader onPage={(id,page,count)=>runtime.current?.setStoryPage(id,page,count)} day={snapshot.dayCycle.day} seed={WORLD_SEED} onClose={()=>setReaderOpen(false)}/>}
       {dawnFlash>0 && <div className="sunrise-transition" key={dawnFlash} aria-live="polite"><span>晨光照进森林，新的一天开始了</span></div>}
       {diagnostic && <div className="build-mark">M0 · 山谷初见</div>}
     </main>

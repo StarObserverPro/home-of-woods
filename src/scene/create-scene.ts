@@ -44,6 +44,7 @@ import type {RarityVfxMode} from '../content/item-vfx.ts';
 import {createWoodcraftPresentation} from './woodcraft-presentation.ts';
 import {WOODCRAFT,insideWoodcraft} from '../content/woodcraft.ts';
 import {createWorkshopPresentation} from './workshop-presentation.ts';
+import {createCabinEaves} from './cabin/eaves.ts';
 import {createHousingPresentation} from './housing-presentation.ts';
 import {createLifePresentation} from './life-presentation.ts';
 import {createTrailRestPresentation,trailRestFraming} from './trail-rest-presentation.ts';
@@ -51,6 +52,7 @@ import type {TrailRestId} from '../content/trail-rest.ts';
 import {createBroomPresentation} from './broom-presentation.ts';
 import type {BroomUseEvent} from '../domain/broom.ts';
 import type {MealCommitted} from '../domain/food.ts';
+import {nearestPrepTable} from '../domain/kitchen-whimsy.ts';
 import type {WhimsyMode} from '../content/whimsy-display.ts';
 import {diningReadingSpot} from '../domain/housing.ts';
 import type {SeatContact} from './seated-pose.ts';
@@ -121,6 +123,9 @@ import {createNavigationFeedback} from './navigation-feedback.ts';
 import type {NavigationCue} from './navigation-feedback.ts';
 import {createNeighbourPresentation} from './neighbour.ts';
 import {createVillagers} from './villagers.ts';
+import {guestAtHearth} from '../domain/neighbour-supper.ts';
+import {NPC_VISIT} from '../content/npc-visit.ts';
+import {GUEST_HEARTH} from '../content/npcs/ridge-neighbour/hearth.ts';
 import {RIDGE_NEIGHBOUR} from '../content/npcs/ridge-neighbour/profile.ts';
 import type {CharacterInspection} from './characters.ts';
 import type {WardrobeLook} from '../content/wardrobe-preview.ts';
@@ -242,6 +247,8 @@ async function buildScene(
   let followTargetPending=false;
   let overlookSelection:string|null|undefined;
   let releasedHousingId:string|null|undefined;
+  let showKitchenGestures=true;
+  let watchedCookStart:number|undefined;
   let yaw = CAMERA.yaw,
     elevation = CAMERA.elevation,
     zoom: number = CAMERA.zoom,
@@ -463,6 +470,8 @@ async function buildScene(
   weather.bind(bridge.group);weather.bind(gathering.group);weather.bind(trailRest.group);
   weather.bind(horizon.group);weather.bind(scenery.group);weather.bind(camp.group);
   props.forEach(root=>weather.bind(root));
+  const eaves=createCabinEaves(r,props.get('cabin')!);
+  weather.bind(eaves.group);cameraTreeReveal.bind(eaves.group);
   weather.addDynamicSurface(housing.group);weather.addDynamicSurface(workshop.group);
   weather.addDynamicSurface(broom.group);weather.addDynamicSurface(woodcraft.group);
   const headWorld=new THREE.Vector3(),revealCenter=new THREE.Vector3();
@@ -994,7 +1003,7 @@ async function buildScene(
     enterTent(pose:TentPlayer,state:GameState){
       if(!tentRoom)return;
       tentRoom.bindActor(player);
-      characters.apparel?.suspend();
+      characters.apparel?.suspend();life.clearWarmth();
       tentRoom.scene.add(player);
       characters.resetLocomotion();tentPlayer=pose;
       overlook.setBorrower('tent');cameraOwner='tent';followTargetPending=false;
@@ -1027,7 +1036,7 @@ async function buildScene(
     enterCabin(pose:CabinPlayer,state:GameState){
       if(!cabinRoom)return;
       cabinRoom.bindActor(player);
-      characters.apparel?.suspend();
+      characters.apparel?.suspend();life.clearWarmth();
       cabinRoom.scene.add(player);
       characters.resetLocomotion();
       cabinPlayer=pose;
@@ -1114,15 +1123,22 @@ async function buildScene(
     },
     trailRestReady:trailRest.ready,trailRestBusy:trailRest.busy,resetTrailRest:trailRest.reset,
     setReading(value:boolean,seat?:SeatContact){if(value)broom.cancel();readingMode=value;readingFocus=value&&seat?seat:null;life.cancelMeal();mealFraming=false;characters.setReading(value,seat);life.setReading(value);view.inspectScene(value?'meal':null);if(value)yaw=(seat?.facing??DINING_SEAT.facing)-.55;},
-    presentMeal(kind:MealCommitted['kind'],event?:MealCommitted){broom.cancel();const seat=diningReadingSpot().seat;readingFocus=seat;life.presentMeal(kind,event);mealFraming=true;characters.setReading(true,seat);view.inspectScene('meal');yaw=DINING_SEAT.facing-.55;},
+    presentMeal(kind:MealCommitted['kind'],event?:MealCommitted){broom.cancel();const seat=diningReadingSpot().seat;readingFocus=seat;life.presentMeal(kind,event);mealFraming=true;characters.setReading(true,seat);view.inspectScene('meal');yaw=DINING_SEAT.facing-.88;},
     presentBroom(event:BroomUseEvent){view.cancelMeal();readingMode=false;readingFocus=null;life.setReading(false);characters.setReading(false);view.inspectScene(null);return broom.present(event);},
     isBroomPlaying:()=>broom.isPlaying(),cancelBroom:()=>broom.cancel(),
-    resetPresentationHistory(){trailRest.reset();streaming.reset();forestPasses.reset();view.cancelMeal();life.resetPresentationHistory();broom.resetPresentationHistory();},
+    resetPresentationHistory(){tent.endStretch();trailRest.reset();streaming.reset();forestPasses.reset();view.cancelMeal();life.resetPresentationHistory();broom.resetPresentationHistory();},
     isMealPlaying:()=>life.isMealPlaying(),
     cancelMeal(){if(!mealFraming)return;life.cancelMeal();mealFraming=false;if(!readingMode){readingFocus=null;characters.setReading(false);view.inspectScene(null);}},
     ringHousingBell(id:string){housing.ring(id);},
     setRarityVfxMode(mode:RarityVfxMode){workshop.setRarityVfxMode(mode);housing.setRarityVfxMode(mode);broom.setRarityVfxMode(mode);life.setRarityVfxMode(mode);},
-    setWhimsyMode(mode:WhimsyMode){broom.setWhimsyMode(mode);life.setWhimsyMode(mode);characters.apparel?.setDisplay(mode);},
+    wakeTent(){life.clearWarmth();tent.beginStretch();},
+    setStoryPage(id:string,page:number,count:number){campExteriors.night.setPage(id,page,count);},
+    setWhimsyMode(mode:WhimsyMode){
+      showKitchenGestures=mode!=='off';
+      broom.setWhimsyMode(mode);life.setWhimsyMode(mode);characters.apparel?.setDisplay(mode);
+      housing.setWhimsyMode(mode);campExteriors.setWhimsyMode(mode);
+      campExteriors.night.setMode(mode);woodcraft.setWhimsyMode(mode);eaves.setWhimsyMode(mode);tent.setWhimsyMode(mode);
+    },
     setReducedMotion(value: boolean) {
       reducedMotion = value;
     },
@@ -1203,7 +1219,9 @@ async function buildScene(
       if(state.workshop.job?.kind==='offering'&&state.workshop.job.phase==='working')appearance.altar='answering';
       characters.campLog.advance(ambientTime,reducedMotion);
       camp.update(ambientTime,appearance,state.inventory,sky.night,reducedMotion,!!state.food.drying,
-        (state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0,characters.campLog.maskRack());
+        (state.workshop.upgrades[CAMP_PROPS.dryer.id]?.level??0)>0,characters.campLog.maskRack(),
+        state.workshop.mounted?.['camp-fire:top']==='camp-fire:grill'||
+        (state.workshop.mounted?.['camp-fire:top']==='camp-fire:hook'&&(state.workshop.upgrades['camp-fire:pot']?.level??0)>0));
       const { x, z, facing, moving } = state.player,
         y = travelHeightAt(x,z,travelAccess(state));
       followPlayer.set(x,y,z);
@@ -1215,6 +1233,7 @@ async function buildScene(
       bridge.update(state);
       forestry.update(state,reducedMotion);
       if(mealFraming&&(state.player.moving||state.route.length||state.workshop.job||state.forestry.active||state.gathering.action?.phase==='performing'))view.cancelMeal();
+      campExteriors.restoreSpoon();
       life.restorePose();
       broom.restorePose();
       hauling.update(state.inventory,state.player,travelAccess(state),state.forestry.active?.id);
@@ -1234,10 +1253,12 @@ async function buildScene(
       merchantWagon.update(state.time,reducedMotion);
       forestry.alignContact(characters.getImpact());
       cabinRepair.update(state.workshop.upgrades?.cabin?.level??0);
-      campExteriors.update(state.workshop,state.food.cooking,state.time,reducedMotion);
+      campExteriors.update(state.workshop,state.food.cooking,state.time,reducedMotion,conditions.rain,state.inventory,
+        life.isMealPlaying()?undefined:housing.object);
+      campExteriors.night.update(dt,readingMode,readingFocus,appearance.fire,reducedMotion);
       if(previewTentStructure)tent.setStructure({ropes:true,poles:true});
       tent.update({time:Number.isFinite(fixedTentWind)?fixedTentWind:ambientTime,delta:dt,reducedMotion,
-        windStrength:weather.profile.wind,windDirection:{x:.8,z:.3}});
+        windStrength:weather.profile.wind,windDirection:{x:.8,z:.3},chimes:campExteriors.parts.get('tent:chimes')});
       const action=state.gathering.action,ritual=state.ritual,craft=state.workshop.job;
       const sweeping=broom.action(),rest=trailRest.current();
       characters.present(ambientTime,reducedMotion,!!sweeping||life.isMealPlaying()||!!rest);
@@ -1288,13 +1309,35 @@ async function buildScene(
       const distanceToTent=Math.hypot(x-TENT_PORTAL.landing.x,z-TENT_PORTAL.landing.z);
       if(distanceToTent>3||state.selected&&state.selected!=='tent')returnTentView=false;
       const focusTent=(state.selected==='tent'||returnTentView)&&distanceToTent<4;
-      const housingPoint=focusDoor?CABIN_PORTAL.threshold:focusTent?TENT_PORTAL.threshold:housingItem?.definitionId===HOUSING.doorbell.definitionId&&housingItem.location.kind==='mounted'?HOUSING.doorbell.point:
+      const hanging=housingItem?.location.kind!=='mounted'?null:
+        housingItem.definitionId===HOUSING.doorbell.definitionId?HOUSING.doorbell:
+        housingItem.definitionId===HOUSING.noteBox.definitionId?HOUSING.noteBox:null;
+      // Hand the camera back on a new pot, never during a manual orbit of this one.
+      const cookStart=state.food.cooking?.startedAt;
+      if(cookStart!==watchedCookStart&&cookStart!==undefined&&releasedHousingId===CAMP_PROPS.fire.id)releasedHousingId=undefined;
+      watchedCookStart=cookStart;
+      const watchingFire=state.selected===CAMP_PROPS.fire.id&&!!state.food.cooking&&!reducedMotion&&state.clock.speed<=1&&
+        Math.hypot(x-CAMP_PROPS.fire.x,z-CAMP_PROPS.fire.z)<=3.9;
+      const guest=state.selected===RIDGE_NEIGHBOUR.id&&state.npcs?.['ridge-neighbour']?.visit.active;
+      const watchingGuest=guest&&!reducedMotion&&guestAtHearth(guest)&&
+        Math.hypot(x-guest.position.x,z-guest.position.z)<=NPC_VISIT.interactionReach;
+      const housingPoint=watchingGuest?GUEST_HEARTH.stand:watchingFire?CAMP_PROPS.fire:focusDoor?CABIN_PORTAL.threshold:focusTent?TENT_PORTAL.threshold:hanging?hanging.point:
         state.selected===CAMP_PROPS.logs.id?CAMP_PROPS.logs:state.selected===WORKBENCH.id?WORKBENCH:housingItem&&isHousingFurniture(housingItem.definitionId)&&housingItem.location.kind==='world'?housingItem.location:null;
       if(releasedHousingId!==undefined&&state.selected!==releasedHousingId)releasedHousingId=undefined;
       const requestedHousing=!scenePreset&&!framed&&!inspecting&&!state.player.moving&&!state.route.length&&releasedHousingId===undefined&&housingPoint&&Math.hypot(state.player.x-housingPoint.x,state.player.z-housingPoint.z)<6?housingPoint:null;
       if(requestedHousing&&!cameraPlan.groundReady&&state.selected!==overlookSelection)overlook.requestFollow();
       const focusHousing=cameraPlan.groundReady?requestedHousing:null;
       const rackView=focusHousing===CAMP_PROPS.logs;
+      const closeHearth=focusHousing===CAMP_PROPS.fire;
+      const closeGuest=focusHousing===GUEST_HEARTH.stand;
+      const closePost=!!focusHousing&&!!hanging;
+      // A conducting spoon belongs to the table. Keep both participants
+      // in frame in the same physical layout that the cooking effect uses.
+      const spoonId=closeHearth&&showKitchenGestures&&state.food.cooking?.series==='grain-porridge'
+        &&campExteriors.parts.get('camp-fire:pot-lid')?.visible?nearestPrepTable(state.inventory):null;
+      const table=spoonId?housing.object(spoonId)?.position:undefined;
+      const tableSpan=table?Math.hypot(table.x-CAMP_PROPS.fire.x,table.z-CAMP_PROPS.fire.z):0;
+      const closeGrill=closeHearth&&state.workshop.mounted?.['camp-fire:top']==='camp-fire:grill';
       const focusPlacement=placementMode&&!scenePreset&&!framed&&!inspecting&&cameraPlan.groundReady;
       const previousOwner=cameraOwner;
       cameraOwner=scenePreset?'scene':inspecting?'character':framed?'action':focusPlacement?'placement':focusHousing?'housing':'navigation';
@@ -1334,16 +1377,38 @@ async function buildScene(
       const actionDistance=timberFrame?timberFrame.distance:restFrame?restFrame.distance:plucking?(mobile?7.3:6.1):guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
       const fittingPanel=inspection==='fitting'?fitting:null;
       const detail=fittingPanel?.side==='detail';
-      const shotDistance=fittingPanel?(detail?2.6:4.55):wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:rackView?10:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
+      const stageFrame=scenePreset==='meal'&&readingMode
+        ?campExteriors.night.frame(host.clientWidth,host.clientHeight,yaw,elevation,zoom):null;
+      const shotDistance=stageFrame?stageFrame.distance:fittingPanel?(detail?2.6:4.55):wardrobeCamera?7.5:inspecting?11:mealFraming&&scenePreset==='meal'?4.85:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:rackView?10:closeGuest?7.8:closeHearth?6.1+tableSpan*.48:closePost?5.8:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
       if(inspecting)desired.set(x,y+(detail?1.59:1.25),z);
       else navigationTarget(cameraPlan.current,desired);
       if(focusHousing){
         const focusHeight=focusDoor?heightAt(CABIN.x,CABIN.z)+CABIN_EXTERIOR.threshold.y*CABIN_EXTERIOR.scale+1.6:focusTent?heightAt(TENT.x,TENT.z)+2.3:
-          focusHousing===HOUSING.doorbell.point?props.get('cabin')!.localToWorld(new THREE.Vector3(HOUSING.doorbell.anchor.x,HOUSING.doorbell.anchor.y,HOUSING.doorbell.anchor.z)).y:heightAt(focusHousing.x,focusHousing.z)+1.2;
+          hanging?props.get('cabin')!.localToWorld(new THREE.Vector3().copy(hanging.anchor)).y:heightAt(focusHousing.x,focusHousing.z)+1.2;
         desired.set(focusHousing.x,focusHeight,focusHousing.z);
         // Look through the open front. A small cross angle leaves the handler
         // beside the logs rather than directly in front of the cut ends.
         if(rackView){viewYaw=x<focusHousing.x ? .31 : -.31;viewElevation=.21;}
+        if(closeHearth){
+          desired.y=heightAt(focusHousing.x,focusHousing.z)+1.65;
+          viewYaw=x>=focusHousing.x?-.52:.52;viewElevation=closeGrill?.62:.50;
+          if(table){
+            const dx=table.x-focusHousing.x,dz=table.z-focusHousing.z;
+            desired.x+=dx*.41;desired.z+=dz*.41;
+            // Choose the side opposite the player so the actor cannot block the spoon.
+            viewYaw=Math.atan2(dx,dz)+(dz*(x-focusHousing.x)>dx*(z-focusHousing.z)?-1:1)*1.39;
+            viewElevation=.55;
+          }else if(closeGrill){
+            desired.x+=.22;desired.z+=.24;
+          }
+        }
+        if(closeGuest){
+          // Across the line of conversation, looking in from outside the fire ring.
+          const dx=x-focusHousing.x,dz=z-focusHousing.z;
+          desired.x+=dx*.43;desired.z+=dz*.43;
+          viewYaw=Math.atan2(dx,dz)+(dz>=0?1:-1)*1.36;viewElevation=.22;
+        }
+        if(closePost){viewYaw=hanging===HOUSING.noteBox?-.31:.28;viewElevation=.07;}
       }
       if(focusPlacement)desired.set(x,y+.7,z);
       if(framed){
@@ -1372,6 +1437,10 @@ async function buildScene(
       else target.lerp(desired,reducedMotion?1:1-Math.exp(-presentationDt*5));
       snapOutdoorTarget=false;
       if(scenePreset==='meal'&&readingFocus){target.set(readingFocus.x,heightAt(readingFocus.x,readingFocus.z)+1.1,readingFocus.z);}
+      if(stageFrame){
+        target.set(stageFrame.x,stageFrame.y,stageFrame.z);
+        viewYaw=stageFrame.yaw;viewElevation=stageFrame.elevation;
+      }
       followTargetPending=cameraOwner==='navigation'&&!cameraPlan.anchor&&target.distanceTo(navigationTarget(cameraPlan.current,followTarget))>OVERLOOK.targetEpsilon;
       offset
         .set(
@@ -1384,11 +1453,21 @@ async function buildScene(
       if(cameraOwner==='navigation')positionNavigationCamera(camera,cameraPlan.current,target,false);
       else if(scenePreset||inspecting)camera.position.y=Math.max(camera.position.y,exteriorHeight(camera.position.x,camera.position.z)+(scenePreset==='fox'?.6:.4));
       camera.lookAt(target);
-      workshop.update(state,camera,dt,reducedMotion,sky.night);woodcraft.update(state.woodcraft);
+      workshop.update(state,camera,dt,reducedMotion,sky.night);woodcraft.update(state.woodcraft,state.player,ambientTime,sky.night,conditions,reducedMotion);
       camera.zoom = THREE.MathUtils.lerp(zoom,1,blend) * (mobile ? scenePreset?.8:THREE.MathUtils.lerp(1.45,.9,blend) : 1);
       if(focusHousing)camera.zoom=1;
       if(focusPlacement)camera.zoom=1.05;
-      if(fittingPanel){
+      if(stageFrame){
+        camera.zoom=stageFrame.zoom;
+        camera.setViewOffset(host.clientWidth,host.clientHeight,stageFrame.offsetX,stageFrame.offsetY,host.clientWidth,host.clientHeight);
+      }else if(closeHearth||closePost||closeGuest){
+        const w=host.clientWidth,h=host.clientHeight;
+        const portrait=w<h,side=portrait?0:closeGuest?Math.min(w*.56,486):Math.min(w*.46,440);
+        const top=portrait?(closeGuest?h*.58:Math.min(h*.48,closeHearth?271:364)):0;
+        const span=closeGuest?Math.hypot(x-GUEST_HEARTH.stand.x,z-GUEST_HEARTH.stand.z)+2.4:table?tableSpan+3.4:closeGrill?3.45:closeHearth?4.45:3.85;
+        camera.zoom=Math.min((w-side)/span,(h-top)/(closeGrill?3.8:closeHearth?4.75:4.2))*shotDistance*2*Math.tan(Math.PI/9)/h;
+        camera.setViewOffset(w,h,side/2,-top/2,w,h);
+      }else if(fittingPanel){
         const w=host.clientWidth,h=host.clientHeight;
         const below=fittingPanel.x<w*.16;
         const available=below?Math.max(.20,fittingPanel.y/h):Math.min(1,fittingPanel.x/h*2);
@@ -1404,11 +1483,11 @@ async function buildScene(
         camera.zoom=timberFrame.zoom;
         camera.setViewOffset(host.clientWidth,host.clientHeight,timberFrame.offsetX,timberFrame.offsetY,host.clientWidth,host.clientHeight);
       }else if(restFrame)camera.setViewOffset(host.clientWidth,host.clientHeight,restFrame.offsetX,restFrame.offsetY,host.clientWidth,host.clientHeight);
-      else if((readingMode||mealFraming)&&camera.aspect>=1&&host.clientWidth<1000){camera.setViewOffset(host.clientWidth,host.clientHeight,host.clientWidth*.24,0,host.clientWidth,host.clientHeight);}
+      else if(readingMode&&camera.aspect>=1&&host.clientWidth<1000){camera.setViewOffset(host.clientWidth,host.clientHeight,host.clientWidth*.24,0,host.clientWidth,host.clientHeight);}
       else if((guidedCraft||sweeping)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
       // Reading stays above its bottom sheet; target cards occupy the top, so
       // their subjects move down. Positive view offsets move the image up.
-      else if((readingMode||mealFraming||focusHousing||framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*((readingMode||mealFraming) ? .25 : (guidedCraft||sweeping)&&framed ? -.22 : -.16),host.clientWidth,host.clientHeight);}
+      else if((readingMode||focusHousing||framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*(readingMode ? .25 : (guidedCraft||sweeping)&&framed ? -.22 : -.16),host.clientWidth,host.clientHeight);}
       else camera.clearViewOffset();
       if(['wildlife','stagVista','goatVista','creekBank'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
       camera.fov=40;
@@ -1424,6 +1503,7 @@ async function buildScene(
       camera.updateProjectionMatrix();
       updateEnvironmentAudio(state,camera,conditions.wind);
       environment.update(ambientTime,dt,camera.position,reducedMotion);
+      eaves.update(state.workshop,weather.profile,sky.night,cabinRoom?.lampOn??false,ambientTime,camera.position,reducedMotion);
       frameAudit?.mark('cameraAndEnvironment');
       scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
       if(felling||cueVisible)projectFellingCue(state);
@@ -1503,6 +1583,7 @@ async function buildScene(
         localOcclusion.updateCamera(camera,host.clientHeight);
         characterContacts.update([...characters.footContacts(),...neighbour.footContacts(),...villagers.footContacts()]);
         localOcclusion.setCharacterContacts(characterContacts.contacts());
+        life.warmFootsteps(characterContacts.contacts());
         if(airScannedRevision!==streaming.residencyRevision||crownLodChanged){
           outdoorShadows.bindTree(forest.group);localOcclusion.bind(forest.group);atmosphere.bind(forest.group);
           airScannedRevision=streaming.residencyRevision;
@@ -1530,10 +1611,11 @@ async function buildScene(
       const doorScreenPoint={x:(doorNdc.x+1)*canvas.clientWidth/2,y:(1-doorNdc.y)*canvas.clientHeight/2,
         visible:!inside()&&Math.abs(doorNdc.x)<1&&Math.abs(doorNdc.y)<1&&doorNdc.z>-1&&doorNdc.z<1};
       const floorNdc=tentRoom?new THREE.Vector3(0,TENT_ROOM.floorY,.3).project(tentRoom.camera):null;
-      const {cookingSteam,grillFood}=campExteriors.stats();
+      const {cookingSteam,grillFood,kitchenWhimsy}=campExteriors.stats();
       return {
         trailRest:trailRest.stats(camera,canvas.clientWidth,canvas.clientHeight),
         life:life.stats(),broom:broom.stats(),housing:housing.stats(),woodcraft:woodcraft.stats(),workshop:workshop.stats(),understory:understory.stats(),treeShapes:trees.reduce((counts,t)=>{const name=treeVisual(t).name;counts[name]=(counts[name]??0)+1;return counts;},{} as Record<string,number>),appearance:{...appearance},scenePreset,camp:camp.stats(),terrain:ground.geometry.userData,shaderErrors,
+        cabinEaves:eaves.stats(),campNight:campExteriors.night.stats(),kitchenWhimsy,
         cookingSteam,grillFood,rocks:scenery.rocks(),roadStones:scenery.road.stats(),detailShadows:detailShadows.stats(),
         resources: r.stats(),
         entryWarmup:{...entryShaderStats,models:models.loadStats()},
@@ -1612,6 +1694,7 @@ async function buildScene(
       cameraTreeReveal.dispose();
       woodcraft.dispose();
       workshop.dispose();
+      eaves.dispose();
       housing.dispose();
       broom.dispose();
       trailRest.dispose();life.dispose();

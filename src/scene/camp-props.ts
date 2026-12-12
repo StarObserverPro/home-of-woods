@@ -247,7 +247,7 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     if(!slot)return null;
     store.updateWorldMatrix(true,false);
     return new THREE.Matrix4().multiplyMatrices(store.matrixWorld,slot);
-  },update(time:number,state:SceneAppearance,inventory:InventoryState,night:number,reduced:boolean,foodDrying=false,rackBuilt=false,maskLog:string|null=null){
+  },update(time:number,state:SceneAppearance,inventory:InventoryState,night:number,reduced:boolean,foodDrying=false,rackBuilt=false,maskLog:string|null=null,hasCookware=false){
     if(disposed)return;const t=reduced?0:time;
     if(lastStock!==inventory.stacks||lastMask!==maskLog){lastStock=inventory.stacks;lastMask=maskLog;lastQuantity=updateStock(inventory,maskLog);}
     dryerSite.visible=!rackBuilt;
@@ -256,9 +256,14 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     hearthLogs.material=state.fire?warmLogs:coldLogs;ashes.visible=!state.fire;
     embers.visible=smoke.visible=state.fire;coalMaterial.color.set(state.fire?'#6b3520':'#303632');coalMaterial.emissiveIntensity=state.fire?.8:0;glow.visible=state.fire;glowMaterial.uniforms.strength.value=.08+night*.24;
     flames.update(time,night,reduced,state.fire);
-    fireLight.intensity=state.fire?(32+night*62)*(1+(reduced?0:.075*Math.sin(t*8))):0;
+    // Once the grate or pot is mounted the fire burns under the iron.
+    // Keep the light below the rim so an opening lid never lights up from within.
+    flames.group.scale.y=hasCookware?.42:1;
+    flames.group.position.y=hasCookware?.13:0;
+    fireLight.position.y=hasCookware?.74:1.4;
+    fireLight.intensity=state.fire?(hasCookware?.43:1)*(32+night*62)*(1+(reduced?0:.075*Math.sin(t*8))):0;
     for(let i=0;i<16;i++){const p=(t*.22+i*.618)%1;dummy.position.set(Math.sin(i*2.4+p)*.5,.8+p*2.8,Math.cos(i*2.4)*.4);dummy.scale.setScalar(1-p);dummy.updateMatrix();embers.setMatrixAt(i,dummy.matrix);}embers.instanceMatrix.needsUpdate=true;
-    for(let i=0;i<6;i++){const p=(t*.1+i/6)%1;dummy.position.set(p*.7,1.2+p*4.3,Math.sin(i)*.25);dummy.scale.setScalar(.6+p*1.4);dummy.updateMatrix();smoke.setMatrixAt(i,dummy.matrix);}smoke.instanceMatrix.needsUpdate=true;smoke.computeBoundingSphere();embers.computeBoundingSphere();
+    for(let i=0;i<6;i++){const p=(t*.1+i/6)%1;dummy.position.set(p*.7+(hasCookware?.85:0),1.2+p*4.3,Math.sin(i)*.25);dummy.scale.setScalar(.6+p*1.4);dummy.updateMatrix();smoke.setMatrixAt(i,dummy.matrix);}smoke.instanceMatrix.needsUpdate=true;smoke.computeBoundingSphere();embers.computeBoundingSphere();
     crown.update(time,state,reduced);crown.oracleHit.userData.propActive=state.altar!=='dormant';
   },stats:()=>({stock:lastQuantity,...bays.stats(),logs:logs.count,logCaps:caps.count,hearth:flames.group.visible?'burning':'charcoal',flames:flames.stats(),altar:crown.stats(),foundation:{levelY:foundation.levelY,low:foundation.low,high:foundation.high,radius:foundation.radius},fireLights:1,altarLights:1,entities:[...roots.keys()],disposed}),dispose(){if(disposed)return;disposed=true;roots.clear();hits.length=0;group.removeFromParent();group.clear();}};
 }

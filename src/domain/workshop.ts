@@ -1,3 +1,4 @@
+import {ALTAR_STAND} from '../content/altar.ts';
 import {travelAccess} from '../world/regions.ts';
 import {isAvailableMaterial} from './transport-location.ts';
 import {tradeFoodSack} from './food.ts';
@@ -10,7 +11,7 @@ import type {Collider} from '../world/layout.ts';
 import {random} from '../world/layout.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
-import {WORKBENCH,WORKSHOP_RULES,CRAFT_BLUEPRINTS,CAMP_EXTERIOR_BLUEPRINTS,STARTER_BLUEPRINTS,findBlueprint,findCraftBlueprint} from '../content/workshop.ts';
+import {WORKBENCH,WORKSHOP_RULES,CRAFT_BLUEPRINTS,CAMP_EXTERIOR_BLUEPRINTS,CABIN_EAVES_BLUEPRINTS,STARTER_BLUEPRINTS,findBlueprint,findCraftBlueprint} from '../content/workshop.ts';
 import {findUpgradeProfile,findUpgradePath,upgradeHostId} from '../content/upgrades.ts';
 import {advanceUpgrade,upgradeSnapshot,upgradeOptions,validateUpgrades,validateMounted} from './upgrades.ts';
 import type {UpgradeLedger} from './upgrades.ts';
@@ -43,7 +44,7 @@ export type WorkshopJob={id:string;kind:'offering'|'craft'|'upgrade';blueprintId
 export type WorkshopState={nextAction:number;nextInstance:number;prayerCount:number;blueprints:string[];upgrades:UpgradeLedger;mounted:Record<string,string>;job:WorkshopJob|null;lastResponse:string;sweptLeaves?:SweptLeaves};
 export const createWorkshop=():WorkshopState=>({nextAction:1,nextInstance:1,prayerCount:0,blueprints:[...STARTER_BLUEPRINTS],upgrades:{},mounted:{},job:null,lastResponse:'',sweptLeaves:{}});
 export const workshopBusy=(host:Pick<GameState,'workshop'>)=>host.workshop.job!==null;
-export const workshopTarget=(kind:WorkshopJob['kind'],targetId?:string)=>kind==='upgrade'?findUpgradeProfile(targetId??'')!.stand:kind==='craft'?WORKBENCH.stand:{x:CAMP_PROPS.altar.x,z:CAMP_PROPS.altar.z+5};
+export const workshopTarget=(kind:WorkshopJob['kind'],targetId?:string)=>kind==='upgrade'?findUpgradeProfile(targetId??'')!.stand:kind==='craft'?WORKBENCH.stand:ALTAR_STAND;
 export const workshopTargetId=(kind:WorkshopJob['kind'],targetId?:string)=>kind==='upgrade'?upgradeHostId(targetId??''):kind==='craft'?WORKBENCH.id:CAMP_PROPS.altar.id;
 const busy=(host:GameState)=>!!host.forestry.active||gatheringBusy(host.gathering)||ritualBusy(host)||workshopBusy(host);
 export function workshopInput(host:GameState,kind:'offering'|'craft'|'trade'):InventoryStack|undefined{
@@ -198,7 +199,8 @@ export function validateWorkshop(raw:unknown,time:number,inventory?:InventorySta
       if(!profile||!path||path.blueprintId!==j.blueprintId||(upgrades[j.targetId]?.level??profile.initialLevel)!==path.fromLevel)throw new Error('Invalid upgrade path');
     }
   }
-  return {...structuredClone(raw),upgrades,mounted,sweptLeaves,blueprints:legacy||legacyMount?[...new Set([...raw.blueprints,...STARTER_BLUEPRINTS])]:[...raw.blueprints]} as WorkshopState;
+  return {...structuredClone(raw),upgrades,mounted,sweptLeaves,blueprints:[...new Set([...raw.blueprints,
+    ...(legacy||legacyMount?STARTER_BLUEPRINTS:raw.blueprints.includes('blueprint.cabin-repair')?CABIN_EAVES_BLUEPRINTS.map(p=>p.id):[])])]} as WorkshopState;
 }
 export function workshopSnapshot(host:GameState){
   const job=host.workshop.job;

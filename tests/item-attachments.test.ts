@@ -28,15 +28,15 @@ const activeRegistry = () => {
 };
 const savedState = () => { const s=createState();s.inventory.instances=[createBell()];return s; };
 
-test('durable objects share the catalog; the ordinary doorbell is active while unimplemented accessories remain planned', () => {
+test('durable objects share the catalog; the two door fixtures have separate recipes and no stack aliases', () => {
   assert.equal(ITEM_CATALOG.ownedItems.get('furniture.stump-seat')?.status,'active');
   assert.equal(ITEM_CATALOG.ownedItems.get('accessory.pinecone-doorbell')?.status,'active');
   assert.deepEqual(ITEM_CATALOG.ownedItems.get('accessory.pinecone-doorbell')?.blueprintIds,['blueprint.pinecone-doorbell']);
   assert.equal(ITEM_CATALOG.items.has('accessory.pinecone-doorbell'),false);
   assert.equal(ITEM_CATALOG.ownedItems.get('accessory.pinecone-doorbell')?.mountKinds.includes('entrance-hanging'),true);
   assert.ok(!createState().workshop.blueprints.includes('blueprint.pinecone-doorbell'),'an available recipe still needs to be learned at the workbench');
-  assert.equal(ITEM_CATALOG.ownedItems.get('accessory.note-box')?.status,'planned');
-  assert.deepEqual(ITEM_CATALOG.ownedItems.get('accessory.note-box')?.blueprintIds,[]);
+  assert.equal(ITEM_CATALOG.ownedItems.get('accessory.note-box')?.status,'active');
+  assert.deepEqual(ITEM_CATALOG.ownedItems.get('accessory.note-box')?.blueprintIds,['blueprint.note-box']);
   assert.equal(ITEM_CATALOG.items.has('accessory.note-box'),false);
   assert.ok(!createState().workshop.blueprints.includes('blueprint.test-bell'));
 });
@@ -68,12 +68,13 @@ test('mount and unmount move one instance without changing its identity, rarity,
   assert.deepEqual(loaded.value.inventory.instances,mounted.instances);
 });
 
-test('default planned slots cannot be used to mint a playable accessory', () => {
+test('a planned slot cannot be used to mount an otherwise valid accessory', () => {
   const s=createState();
   s.inventory.instances=[{...createBell('note-one'),definitionId:'accessory.note-box',blueprintId:'blueprint.test-note-box'}];
-  assert.equal(HOST_ATTACHMENT_SLOTS.find(slot=>slot.slotId==='cabin:message-hook')?.status,'planned');
+  assert.equal(HOST_ATTACHMENT_SLOTS.find(slot=>slot.slotId==='cabin:message-hook')?.status,'active');
+  const planned=createAttachmentRegistry(HOST_ATTACHMENT_SLOTS.map(s=>s.slotId==='cabin:message-hook'?{...s,status:'planned'}:s));
   const unchanged=structuredClone(s.inventory);
-  assert.throws(()=>mountIndependentItem(s.inventory,'note-one','cabin','cabin:message-hook'),/not available/);
+  assert.throws(()=>mountIndependentItem(s.inventory,'note-one','cabin','cabin:message-hook',planned),/not available/);
   assert.deepEqual(s.inventory,unchanged);
 });
 

@@ -1,8 +1,11 @@
+import {deliverNeighbourReply} from '../domain/camp-post.ts';
 import {RIDGE_NEIGHBOUR,NPC_MEMORY_RULES} from '../content/npcs/ridge-neighbour/profile.ts';
 import {NPC_VISIT} from '../content/npc-visit.ts';
 import {HOME} from '../content/world.ts';
 import {WORKBENCH} from '../content/workshop.ts';
-import {CAMP_PROPS} from '../content/scene-props.ts';
+import {GUEST_HEARTH} from '../content/npcs/ridge-neighbour/hearth.ts';
+import {assistPendingMeal,guestInvitation,hearthView,hearthGestureTarget,chooseHearthAction} from '../domain/neighbour-supper.ts';
+import type {GuestHearthView} from '../domain/neighbour-supper.ts';
 import {createNpcs} from '../domain/npcs.ts';
 import {calendarAt} from '../domain/local-clock.ts';
 import {canStand,findPath,move} from '../domain/navigation.ts';
@@ -20,6 +23,7 @@ export type NeighbourView={
   id:string;name:string;visible:boolean;phase:string;status:string;line:string;near:boolean;distance:number;
   focused:boolean;clockReason:string;sleepReason:string;canPromise:boolean;
   history:{role:'player'|'npc';text:string}[];
+  hearth?:GuestHearthView;
   activities:{id:string;label:string;available:boolean;reason:string}[];
 };
 export const emptyNeighbourView=():NeighbourView=>({id:RIDGE_NEIGHBOUR.id,name:RIDGE_NEIGHBOUR.name,visible:false,phase:'absent',status:'山那边的邻居',line:'',near:false,distance:0,focused:false,clockReason:'',sleepReason:'',canPromise:false,history:[],activities:[]});
@@ -32,25 +36,31 @@ export function createNpcSession(state:GameState,colliders:()=>Collider[],notify
   const record=()=>{state.npcs??=createNpcs(state.time);return state.npcs['ridge-neighbour'];};
   const day=()=>calendarAt(state.time).day;
   const distance=()=>{const visit=record().visit.active;return visit?Math.hypot(state.player.x-visit.position.x,state.player.z-visit.position.z):Infinity;};
-  const activities=():NpcActivityTarget[]=>{
+  const activities=(showMenu=false):NpcActivityTarget[]=>{
     const blockers=colliders(),access=travelAccess(state);
-    const work={x:WORKBENCH.x+2,z:WORKBENCH.z+2.4},fire={x:CAMP_PROPS.fire.x+2.5,z:CAMP_PROPS.fire.z-1.5};
+    const work={x:WORKBENCH.x+2,z:WORKBENCH.z+2.4},fire=GUEST_HEARTH.stand;
+    const free=canStand(fire,blockers,undefined,access);
     return [
       {id:'neighbour:workbench',abilityId:'observe-workbench',label:'看看工作台',target:work,available:canStand(work,blockers,undefined,access),reason:'工作台旁暂时没有站脚的地方，等腾出空地再看吧。',durationSeconds:8},
-      {id:'neighbour:fire',abilityId:'warm-fire',label:'火塘边暖一会儿',target:fire,available:canStand(fire,blockers,undefined,access),reason:'火塘旁有点挤，我先在外边等一会儿。',durationSeconds:10},
+      {id:'neighbour:fire',abilityId:'warm-fire',label:'火塘边暖一会儿',target:fire,available:free,reason:'火塘旁有点挤，我先在外边等一会儿。',durationSeconds:10},
       {id:'neighbour:seat',abilityId:'rest-seat',label:'坐下歇脚',target:work,available:false,reason:'还没有适合我歇脚的位置，我先站一会儿。'},
-      {id:'neighbour:meal',abilityId:'share-meal',label:'一起吃饭',target:fire,available:false,autonomous:false,reason:'还没备好我的那一份，你先吃吧。'},
+      guestInvitation(state,free,showMenu),
       {id:'neighbour:dance',abilityId:'dance',label:'跳一段舞',target:work,available:false,autonomous:false,reason:'跳舞我还真不太会，我听你唱就好。'},
     ];
   };
-  const environment=(dt=0)=>({time:state.time,dt,player:state.player,playerInCamp:Math.hypot(state.player.x-HOME.x,state.player.z-HOME.z)<38,hostFocused:focused,activities:activities(),
+  const canStandAtHearth=()=>canStand(GUEST_HEARTH.stand,colliders(),undefined,travelAccess(state));
+  const environment=(dt=0,showMenu=false)=>{
+    const options=activities(showMenu);
+    if(record().visit.active?.activity?.id.startsWith('hearth:'))options.push(...hearthGestureTarget(record().visit.active,options.find(item=>item.id==='neighbour:fire')!.available));
+    return {time:state.time,dt,player:state.player,playerInCamp:Math.hypot(state.player.x-HOME.x,state.player.z-HOME.z)<38,hostFocused:focused,activities:options,
     planRoute:(from:{x:number;z:number},to:{x:number;z:number})=>findPath(from,to,colliders(),travelAccess(state)),
-    move:(from:{x:number;z:number},dx:number,dz:number)=>move(from,dx,dz,colliders(),travelAccess(state))});
+    move:(from:{x:number;z:number},dx:number,dz:number)=>move(from,dx,dz,colliders(),travelAccess(state))};
+  };
   const situation=():NpcSituation=>({day:day(),hostBusy:focused,visitOpen:!!record().visit.active&&record().visit.active?.phase!=='leaving',
     weather:weatherSnapshot(state).name,
     visibleFacts:['营地有一张工作台和一处火塘。'],
     capabilities:[...(['greet','talk','roam','goodbye'] as const).map(intent=>({intent,available:true})),
-      ...activities().map(item=>({intent:item.abilityId as NpcCapability['intent'],targetId:item.id,available:item.available,reason:item.reason,label:item.label}))]});
+      ...activities(true).map(item=>({intent:item.abilityId as NpcCapability['intent'],targetId:item.id,available:item.available,reason:item.reason,label:item.label}))]});
   function ensureSession(){
     const npc=record(),visit=npc.visit.active;
     if(!visit){session=null;return null;}
@@ -71,11 +81,12 @@ export function createNpcSession(state:GameState,colliders:()=>Collider[],notify
     const npc=record();
     for(const event of events){
       if(event.type==='started')ensureSession();
+      if(event.type==='arrived'&&deliverNeighbourReply(state,event))event.message='你的纸条我看过了，回信在箱里。';
       if(event.type==='engaged'){
         npc.memory=rememberNpcEvent(npc.memory,{id:`${event.visitId}:greeting`,kind:'observation',topic:'visits',gist:'翻过山到营地，和主人打了招呼。',day:day(),importance:1});
         updateSessionMemory(`${event.visitId}:greeting`);
       }
-      if(event.type==='activity-finished'){
+      if(event.type==='activity-finished'&&!event.activityId?.startsWith('hearth:')&&event.abilityId!=='share-meal'){
         // A shared, completed event can become a memory; route nodes never do.
         if(event.shared)npc.memory=rememberNpcEvent(npc.memory,{id:`${event.visitId}:${event.abilityId}`,kind:'shared-activity',topic:event.abilityId??'camp',
           gist:event.abilityId==='observe-workbench'?'和主人一起看过营地的木作。':'和主人在营地的火塘边待了一会儿。',day:day(),importance:2});
@@ -99,9 +110,24 @@ export function createNpcSession(state:GameState,colliders:()=>Collider[],notify
   }
   function command(action:NpcVisitInteraction,activityId?:string){
     if(action!=='talk')cancelPendingDialogue();
-    const result=interactNpcVisit(record().visit,action,environment(),activityId);
+    const result=interactNpcVisit(record().visit,action,environment(0,true),activityId);
     remember(result.events);clockGuard();
     if(result.message)notify(`${RIDGE_NEIGHBOUR.name}：${result.message}`);
+    return result;
+  }
+  // Only direct UI commands go through here. Dialogue and planners can invite, never choose a stack or charge it.
+  function playerCommand(action:NpcVisitInteraction,id?:string){
+    if(action!=='activity'||!id?.startsWith('hearth:'))return command(action,id);
+    cancelPendingDialogue();
+    const result=chooseHearthAction(state,id,canStandAtHearth(),focused);
+    if(result.ok){
+      const current=ensureSession();
+      if(current)session={...current,turn:current.turn+1,history:[...current.history,
+        {role:'player',text:result.player},{role:'npc',text:result.message}].slice(-6) as NpcDialogueSession['history']};
+      if(result.memoryId)updateSessionMemory(result.memoryId);
+      clockGuard();
+    }
+    notify(RIDGE_NEIGHBOUR.name+'：'+result.message);
     return result;
   }
   function completeDecision(input:string,result:{session:NpcDialogueSession;decision:NpcDecision}){
@@ -138,14 +164,19 @@ export function createNpcSession(state:GameState,colliders:()=>Collider[],notify
       // Local fallback performs the same periodic transaction that a future AI worker will propose.
       npc.memory=consolidateNpcMemory(npc.memory,day(),state.seed);
       if(session&&!isNpcSessionCurrent(session,npc.memory)){session=null;pendingInput=null;}
-      remember(tickNpcVisit(npc.visit,environment(dt)));clockGuard();
+      remember(tickNpcVisit(npc.visit,environment(dt)));
+      if(state.food.cooking&&npc.visit.active?.activity?.id==='hearth:wait'){
+        const result=assistPendingMeal(state);
+        if(result){updateSessionMemory(result.memoryId);notify(RIDGE_NEIGHBOUR.name+'：'+result.message);}
+      }
+      clockGuard();
     },
     guardClock:clockGuard,
     clockReason:(speed:0|1|4|12)=>npcVisitClockReason(record().visit,speed,focused),
     sleepReason:()=>npcVisitSleepReason(record().visit),
     afterSleep(){remember(settleNpcVisitForSleep(record().visit,state.time));record().memory=consolidateNpcMemory(record().memory,day(),state.seed);session=null;pendingInput=null;},
     setHostFocused(value:boolean){focused=value;if(value){cancelPendingDialogue();remember(tickNpcVisit(record().visit,environment()));}clockGuard();},
-    command,
+    command:playerCommand,
     closeConversation(){cancelPendingDialogue();if(record().visit.active?.phase==='talking')command('finish-talk');},
     talk(input:string){
       if(typeof input!=='string'||!input.trim()||input.length>240||!beginTalking())return null;
@@ -180,9 +211,11 @@ export function createNpcSession(state:GameState,colliders:()=>Collider[],notify
       const npc=record(),view=npcVisitSnapshot(npc.visit,state.time,focused),visit=view.active;
       if(!visit)return emptyNeighbourView();
       const status={arriving:'正沿小路过来',waiting:'在营地歇脚',wandering:'在周围看看',talking:'正在交谈',activity:visit.activity?.label??'在营地活动',leaving:'正在回家'}[visit.phase];
-      return {id:RIDGE_NEIGHBOUR.id,name:RIDGE_NEIGHBOUR.name,visible:true,phase:visit.phase,status,line:visit.lastMessage,near:distance()<=NPC_VISIT.interactionReach,distance:distance(),focused,
+      const options=activities(),fireFree=options.find(item=>item.id==='neighbour:fire')!.available;
+      const hearth=distance()<=NPC_VISIT.interactionReach?hearthView(state,visit,fireFree):undefined;
+      return {hearth,id:RIDGE_NEIGHBOUR.id,name:RIDGE_NEIGHBOUR.name,visible:true,phase:visit.phase,status,line:visit.lastMessage,near:distance()<=NPC_VISIT.interactionReach,distance:distance(),focused,
         clockReason:view.clockReason,sleepReason:view.sleepReason,canPromise:!npc.memory.promises.some(p=>p.status==='open'&&p.id.endsWith(':woodwork-promise')),
-        history:session?.visitId===visit.id?session.history.map(item=>({...item})):[],activities:activities().filter(item=>['observe-workbench','warm-fire'].includes(item.abilityId)).map(item=>({id:item.id,label:item.label,available:item.available,reason:item.available?'':item.reason??''}))};
+        history:session?.visitId===visit.id?session.history.map(item=>({...item})):[],activities:options.filter(item=>['observe-workbench','warm-fire'].includes(item.abilityId)).map(item=>({id:item.id,label:item.label,available:item.available,reason:item.available?'':item.reason??''}))};
     },
     /** Provider-neutral seams. The secure transport is intentionally not installed in this prototype. */
     dialogueRequest(input:string){

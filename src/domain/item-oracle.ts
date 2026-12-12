@@ -1,7 +1,7 @@
 import {ITEM_ORACLE_RITES,itemOracleRite,HOUSEHOLD_AFFIX_DEFINITIONS} from '../content/household-affixes.ts';
 import {validateAffixComposition} from '../content/affix-vfx-library.ts';
 import {CAMP_PROPS} from '../content/scene-props.ts';
-import {ALTAR_LAYOUT} from '../content/altar.ts';
+import {ALTAR_LAYOUT,ALTAR_STAND} from '../content/altar.ts';
 import type {GameState} from './state.ts';
 import {inventoryTransaction,recognizedStack,stackIdentity} from './inventory.ts';
 import {ITEM_CATALOG} from './item-catalog.ts';
@@ -14,7 +14,7 @@ import {gatheringBusy} from './gathering.ts';
 import {ritualBusy} from './ritual.ts';
 
 export type ItemOracleJob={riteId:string;instanceId:string};
-const stand={x:CAMP_PROPS.altar.x,z:CAMP_PROPS.altar.z+5};
+const stand=ALTAR_STAND;
 const near=(host:GameState)=>Math.hypot(host.player.x-stand.x,host.player.z-stand.z)<=.8;
 const input=(host:GameState)=>host.inventory.stacks.find(stack=>stack.quantity>0&&recognizedStack(stack)&&isAvailableMaterial(stack)&&ITEM_CATALOG.items.get(stack.itemId)?.typeId==='fungus.fresh');
 export function householdTraitAdditionReason(item:OwnedItem,traitId:string):string{

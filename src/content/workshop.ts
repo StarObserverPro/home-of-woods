@@ -1,3 +1,4 @@
+import {KITCHEN_FITTINGS} from './kitchen-whimsy.ts';
 import {HOUSING_BLUEPRINTS} from './housing.ts';
 import {WORKSHOP_SERIES_BLUEPRINTS,WORKBENCH_BRACING_BLUEPRINT} from './workshop-series.ts';
 import {BROOM_BLUEPRINTS} from './broom.ts';
@@ -40,9 +41,18 @@ export const CAMP_EXTERIOR_BLUEPRINTS=[
   exteriorPlan('blueprint.camp-fire-grill','可收起的烧烤网','到行商货单购买火塘五金包，再把烤网挂到现有锅架上。','camp-fire:grill','篝火 · 可换上部件'),
   exteriorPlan('blueprint.camp-fire-smoker','焖烤烟罩','从行商换五金包，再做可拆的带烟口罩。','camp-fire:smoker','篝火 · 可换上部件'),
 ] as const;
+// Kept with the repair drawings. No change to the merchant's rotating stock.
+export const CABIN_EAVES_BLUEPRINTS=[
+  exteriorPlan('blueprint.cabin-vane','屋脊报风鸡','修好木屋后，在屋脊装一只迎风转向的木公鸡。','cabin:vane','木屋 · 屋脊',true),
+  exteriorPlan('blueprint.cabin-rain-chain','屋檐接雨槽','修好木屋后，在右檐挂起木盏，把雨水引到门旁的木盆里。','cabin:rain-chain','木屋 · 檐下',true),
+] as const;
+export const KITCHEN_FITTING_BLUEPRINTS=KITCHEN_FITTINGS.map(fitting=>({
+  ...fitting,id:'blueprint.'+fitting.targetId.replace(':','-'),kind:'upgrade' as const,
+  targetLabel:'篝火 · 火塘附件',source:'在工作台的「餐厨」学习，再到火塘旁安装。',
+}));
 export const BRIDGE_BLUEPRINT={id:'blueprint.creek-bridge',kind:'upgrade',name:'跨溪木桥图纸',description:'用原木做桥梁，用中小料加固栏杆，接通溪流两岸。',source:'营地旧物箱中的基础桥梁图纸。',targetLabel:'溪谷 · 修建木桥',targetId:'creek-bridge'} as const;
-export const BLUEPRINTS = [...CRAFT_BLUEPRINTS,...WORKSHOP_SERIES_BLUEPRINTS,WORKBENCH_BRACING_BLUEPRINT,CABIN_REPAIR_BLUEPRINT,...CAMP_EXTERIOR_BLUEPRINTS,BRIDGE_BLUEPRINT] as const;
-export const STARTER_BLUEPRINTS = [CABIN_REPAIR_BLUEPRINT.id,'blueprint.tent-ropes','blueprint.camp-fire-stones','blueprint.camp-drying-rack',BRIDGE_BLUEPRINT.id] as const;
+export const BLUEPRINTS = [...CRAFT_BLUEPRINTS,...WORKSHOP_SERIES_BLUEPRINTS,WORKBENCH_BRACING_BLUEPRINT,CABIN_REPAIR_BLUEPRINT,...CAMP_EXTERIOR_BLUEPRINTS,...KITCHEN_FITTING_BLUEPRINTS,...CABIN_EAVES_BLUEPRINTS,BRIDGE_BLUEPRINT] as const;
+export const STARTER_BLUEPRINTS = [CABIN_REPAIR_BLUEPRINT.id,...CABIN_EAVES_BLUEPRINTS.map(p=>p.id),'blueprint.tent-ropes','blueprint.camp-fire-stones','blueprint.camp-drying-rack',BRIDGE_BLUEPRINT.id] as const;
 export const SEAT_DEFINITION = 'furniture.stump-seat';
 export const findBlueprint = (id:string) => BLUEPRINTS.find(b=>b.id===id);
 export const findCraftBlueprint = (id:string) => CRAFT_BLUEPRINTS.find(b=>b.id===id);

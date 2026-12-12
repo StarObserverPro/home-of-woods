@@ -90,7 +90,7 @@ export const OWNED_ITEM_DEFINITIONS: readonly OwnedItemDefinition[] = [
   },
   {
     definitionId: 'accessory.note-box', name: '纸条箱', category: 'residential-accessory',
-    status: 'planned', blueprintIds: [], mountKinds: ['message-hanging'], presentationId: null,
+    status: 'active', blueprintIds: ['blueprint.note-box'], mountKinds: ['message-hanging'], presentationId: 'housing.note-box',
   },
   {
     definitionId: 'vessel.copper-kettle', name: '铜壶', category: 'vessel',

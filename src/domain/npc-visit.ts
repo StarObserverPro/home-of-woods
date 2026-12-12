@@ -1,3 +1,5 @@
+import {validGuestHearth} from './neighbour-supper.ts';
+import type {GuestHearth} from './neighbour-supper.ts';
 import type {Point} from '../content/world.ts';
 import {NPC_VISIT,NPC_VISIT_STAY_SECONDS,NPC_VISIT_COOLDOWN_SECONDS,NPC_VISIT_PURPOSES} from '../content/npc-visit.ts';
 import {calendarAt,CLOCK_SPEEDS} from './local-clock.ts';
@@ -16,6 +18,7 @@ export type NpcActivity={
   shared:boolean;started:boolean;
 };
 export type NpcVisit={
+  hearth?:GuestHearth;
   id:string;npcId:string;index:number;purpose:string;startedAt:number;deadlineAt:number;
   phase:NpcVisitPhase;attention:NpcAttention;position:Point;facing:number;route:Point[];
   entry:Point;greeting:Point;activity:NpcActivity|null;nextActivityAt:number;
@@ -327,11 +330,13 @@ export function validateNpcVisitState(raw:unknown,time:number):NpcVisitState {
       !Array.isArray(v.plan.wishes)||v.plan.wishes.length>4||v.plan.wishes.some(w=>!identifier(w))||
       !Number.isSafeInteger(v.plan.cursor)||(v.plan.cursor as number)<0||(v.plan.cursor as number)>v.plan.wishes.length)
       throw new Error('Invalid NPC active visit');
+    if(v.hearth!==undefined&&!validGuestHearth(v.hearth))throw new Error('Invalid hearth visit');
     if(v.activity!==null){
       const a=v.activity;
       if(!record(a)||!identifier(a.id)||!identifier(a.abilityId)||!text(a.label)||!point(a.target)||
         !finite(a.remainingSeconds)||a.remainingSeconds<0||a.remainingSeconds>120||typeof a.shared!=='boolean'||typeof a.started!=='boolean')
         throw new Error('Invalid NPC activity');
+      if(a.id==='hearth:taste'&&!(v.hearth as GuestHearth)?.served||a.id==='hearth:fan'&&!(v.hearth as GuestHearth)?.helped)throw new Error('Missing hearth action');
     }
     if((v.phase==='activity')!==(v.activity!==null))throw new Error('Invalid NPC activity phase');
   }

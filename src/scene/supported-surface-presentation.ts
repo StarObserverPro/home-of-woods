@@ -67,7 +67,7 @@ export function createSupportedSurfaceFactory(r:Resources){
         ];
       }),materials.frame,'prep-board-and-empty-bowl');
       mesh(root,merge('supported-prep-spoon:'+key,()=>[
-        campRoundTimber(.023,.026,.38,'spoon-handle',{kind:'turned',sides:7}).rotateZ(Math.PI/2).rotateY(-.22).translate(-length*.20,height+.065,0),
+        campRoundTimber(.023,.026,.38,'spoon-handle',{kind:'turned',sides:7}).rotateZ(Math.PI/2).rotateY(.22).translate(-length*.20,height+.065,0),
         woodCoordinates(new THREE.SphereGeometry(.075,7,4).scale(1,.25,.7),'board','x','spoon-bowl',()=> 'worked').translate(-length*.20+.20,height+.065,-.045),
       ]),materials.surface,'prep-wooden-spoon');
       root.userData.prepKit='fixed-empty-utensils';

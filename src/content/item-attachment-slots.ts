@@ -46,7 +46,7 @@ export const HOST_ATTACHMENT_SLOTS: readonly AttachmentSlotDefinition[] = [
   },
   {
     slotId: 'cabin:message-hook', host: { kind: 'fixture', id: 'cabin' },
-    kind: 'message-hanging', status: 'planned',
+    kind: 'message-hanging', status: 'active',
     anchorId: 'cabin.entry.message', contexts: ['visitor-arrival', 'message-received'],
   },
   {

@@ -21,12 +21,17 @@ export function EveningControls({view,disabled,working=false,onContinue,onSleep,
     </button>
   </div>;
 }
-export function ForestReader({day,seed,onClose}:{day:number;seed:number;onClose:()=>void}){
+export function ForestReader({day,seed,onClose,onPage}:{day:number;seed:number;onClose:()=>void;onPage?:(id:string,page:number,count:number)=>void}){
   const [storyIndex,setStoryIndex]=useState(0);
   const [page,setPage]=useState(0);
   const dialog=useRef<HTMLElement>(null),close=useRef(onClose);close.current=onClose;
   const story=forestStoryForDay(seed,day,storyIndex);
-  const pages=story.pages.flatMap(text=>readingPages(text,82));
+  // Line wrapping can split a paragraph on narrow screens. Keep each act
+  // paired with the same part of the story when advancing or going back.
+  const pages=story.pages.flatMap((text,act)=>readingPages(text,82).map(line=>({line,act})));
+  const notifyPage=useRef(onPage);notifyPage.current=onPage;
+  const act=pages[page].act;
+  useEffect(()=>notifyPage.current?.(story.id,act,story.pages.length),[story,act]);
   const advance=()=>{if(page+1<pages.length)setPage(v=>v+1);else{setStoryIndex(v=>v+1);setPage(0);}};
   useEffect(()=>{
     const before=document.activeElement;
@@ -52,7 +57,7 @@ export function ForestReader({day,seed,onClose}:{day:number;seed:number;onClose:
       <div className="forest-reader-paper">
         <small>{story.topic}</small>
         <h2 id="forest-story-title">{story.title}</h2>
-        <p aria-live="polite">{pages[page]}</p>
+        <p aria-live="polite">{pages[page].line}</p>
         <span className="forest-reader-page">{page+1} / {pages.length}</span>
       </div>
       <nav className="forest-reader-actions" aria-label="翻阅故事">

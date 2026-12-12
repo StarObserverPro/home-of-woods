@@ -23,6 +23,13 @@ export const GEOMETRY_TEMPLATES: Readonly<Record<string, GeometryTemplate>> = {
       silhouette:{kind:'choice',default:'broom',choices:['broom']},
     },
   },
+  'post.note-box':{
+    id:'post.note-box',version:1,family:'solid',parameters:{
+      diameter:{kind:'number',default:1.2,min:1.2,max:1.2,step:.1},
+      height:{kind:'number',default:.9,min:.9,max:.9,step:.1},
+      silhouette:{kind:'choice',default:'note-box',choices:['note-box']},
+    },
+  },
   'doorbell.pinecone': {
     id:'doorbell.pinecone',version:1,family:'solid',
     parameters:{
@@ -69,6 +76,12 @@ export const CRAFT_PROFILES: Readonly<Record<string, CraftProfile>> = {
   'blueprint.branch-broom':{
     blueprintId:'blueprint.branch-broom',status:'active',recipeId:'recipe.branch-broom',method:'transform',geometryTemplateId:'broom.bundle',rarityTier:'common',
     steps:[{id:'bundle',moduleId:'workbench.preset.v1'}],inputs:[{typeIds:['wood.branch'],quantity:2,handling:'consume'}],
+  },
+  'blueprint.note-box':{
+    blueprintId:'blueprint.note-box',status:'active',recipeId:'recipe.note-box',
+    method:'transform',geometryTemplateId:'post.note-box',rarityTier:'common',
+    steps:[{id:'shape',moduleId:'workbench.preset.v1'}],
+    inputs:[{typeIds:['wood.branch'],quantity:3,handling:'consume'}],
   },
   'blueprint.pinecone-doorbell':{
     blueprintId:'blueprint.pinecone-doorbell',status:'active',recipeId:'recipe.pinecone-doorbell',

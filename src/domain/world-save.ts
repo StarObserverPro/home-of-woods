@@ -72,7 +72,14 @@ export function validateWorldState(raw: unknown, context: SaveContext, mode: 'ru
   const selectedHousingInInventory=selectedOwned?.location.kind==='inventory'&&
     ITEM_CATALOG.ownedItems.get(selectedOwned.definitionId)?.status==='active'&&
     (isHousingItem(selectedOwned.definitionId)||isOracleHouseholdItem(selectedOwned.definitionId));
-  requireValue(world.selected===null || typeof world.selected==='string' && (context.selectable.has(world.selected)||!!groundItem(inventory,world.selected)||woodcraft.pieces.some(p=>p.id===world.selected)||selectedHousingInInventory||selectedOwned?.location.kind==='world'||selectedOwned?.definitionId===HOUSING.doorbell.definitionId&&selectedOwned.location.kind==='mounted'&&selectedOwned.location.hostId===HOUSING.doorbell.hostId),'world.selected','未知目标引用');
+  const selectedHanging=selectedOwned?.location.kind==='mounted'&&
+    [HOUSING.doorbell,HOUSING.noteBox].some(spec=>selectedOwned.definitionId===spec.definitionId&&
+      selectedOwned.location.kind==='mounted'&&selectedOwned.location.hostId===spec.hostId&&selectedOwned.location.slotId===spec.slotId);
+  requireValue(world.selected===null||typeof world.selected==='string'&&(
+    context.selectable.has(world.selected)||!!groundItem(inventory,world.selected)||
+    woodcraft.pieces.some(p=>p.id===world.selected)||selectedHousingInInventory||
+    selectedOwned?.location.kind==='world'||selectedHanging
+  ),'world.selected','未知目标引用');
   const forestry = validateSavedForestry(world.forestry, context, time);
   if (forestry.active?.phase === 'chopping') requireValue(world.selected === forestry.active.treeId, 'world.selected', '采伐目标冲突');
   const gathering = validateSavedGathering(world.gathering, context, forestry, time, world.selected as string | null);

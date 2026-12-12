@@ -11,9 +11,9 @@ const plans=()=>FIRE_COOKWARE_TARGETS.map(targetId=>{
   return {id:plan.id,targetId,name:plan.name,materials:path.materials};
 });
 function learningReason(host:GameState,id:string):string{
-  if(!plans().some(plan=>plan.id===id))return '这里没有这张基础炊具图纸。';
+  if(!plans().some(plan=>plan.id===id))return '这里没有这张火塘图纸。';
   if(host.workshop.job||host.forestry.active||gatheringBusy(host.gathering)||ritualBusy(host))return '先完成或取消当前动作，再展开图纸。';
-  if(!near(host))return '先走近工作台，再展开基础炊具图纸。';
+  if(!near(host))return '先走近工作台，再展开火塘图纸。';
   if(host.workshop.blueprints.includes(id))return '这张图纸已经学会了。';
   return '';
 }

@@ -20,7 +20,7 @@ import {RIDGE_NEIGHBOUR} from '../content/npcs/ridge-neighbour/profile.ts';
 import {travelHeightAt} from '../world/traversal.ts';
 import {CREEK_BRIDGE} from '../content/regions.ts';
 import {unpackFoodSack} from '../domain/food.ts';
-import {housingSnapshot,learnHousingBlueprint,beginHousingCraft,mountHousingItem,detachHousingItem,ringHousingBell,safeBenchReadingSpot,safeDiningReadingSpot,seatingColliders} from '../domain/housing.ts';
+import {housingSnapshot,learnHousingBlueprint,beginHousingCraft,mountHousingItem,detachHousingItem,ringHousingBell,postHousingNote,safeBenchReadingSpot,safeDiningReadingSpot,seatingColliders} from '../domain/housing.ts';
 import {isHousingBlueprint} from '../content/housing.ts';
 import {WORKBENCH_BRACING} from '../content/workshop-series.ts';
 import {guidedWorkshopSnapshot,learnWorkshopPlan,beginGuidedCraft,setGuidedCraftDimensions,adjustGuidedPart,submitGuidedPart,finishGuidedCraft,cancelGuidedCraft} from '../domain/workshop-guided.ts';
@@ -1310,6 +1310,7 @@ export async function createRuntime(
         if(tent){tent=null;view.leaveTent();setTentCurtain(true);}
         tentApproach=false;
         neighbour.afterSleep();
+        view.wakeTent();
         advanceWeather(state);
         view.cancelBroom();
         resetMovementInput();
@@ -1321,6 +1322,7 @@ export async function createRuntime(
       }
       view.render(state,0);publishSnapshot();
     },
+    setStoryPage(id:string,page:number,count:number){if(reading)view.setStoryPage(id,page,count);},
     setReading(value:boolean,seatId?:string):boolean{
       if(destroyed||contextLost)return false;
       if(value){
@@ -1357,6 +1359,11 @@ export async function createRuntime(
     craft(id:string){if(blocked()||placement)return;message=isHousingBlueprint(id)?beginHousingCraft(state,id,activeColliders()):beginWorkshop(state,'craft',activeColliders(),id);if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};publishSnapshot();},
     mountHousing(id:string){if(blocked()||placement)return;message=mountHousingItem(state,id);view.render(state,0);publishSnapshot();},
     detachHousing(id:string){if(blocked()||placement)return;message=detachHousingItem(state,id);view.render(state,0);publishSnapshot();},
+    postHousing(id:string,action:string){
+      if(blocked()||placement)return;
+      message=postHousingNote(state,id,action);
+      view.render(state,0);publishSnapshot();
+    },
     ringHousing(id:string){if(blocked()||placement)return;message=ringHousingBell(state,id);if(message.startsWith('叮咚'))view.ringHousingBell(id);view.render(state,0);publishSnapshot();},
     trade(id:string){if(blocked()||placement)return;message=tradeBlueprint(state,id);publishSnapshot();},
     tradeSupply(id:string){if(blocked()||placement)return;message=tradeSupply(state,id);publishSnapshot();},

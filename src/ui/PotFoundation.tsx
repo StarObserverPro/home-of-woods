@@ -8,8 +8,8 @@ export function PotFoundation({selected,view,disabled,onLearn,onApproach}:{
   onLearn:(blueprintId:string)=>void;onApproach:()=>void;
 }){
   if(selected!==WORKBENCH.id)return null;
-  return <details name="workbench-section" className="context-details" aria-label="基础炊具图纸">
-    <summary><GameIcon name="soup-pot" size={27}/>基础炊具图纸</summary>
+  return <details name="workbench-section" className="context-details" aria-label="炊具和火塘附件">
+    <summary><GameIcon name="soup-pot" size={27}/>炊具和火塘附件</summary>
     {!view.near?<button className="context-button" disabled={disabled} onClick={onApproach}>走近工作台</button>:<>
       <p>学会做法后，再带木料和行商五金到火塘旁安装。</p>
       {view.plans.map(plan=><div className="recipe-row" key={plan.id}>

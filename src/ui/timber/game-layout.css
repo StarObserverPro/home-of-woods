@@ -85,6 +85,14 @@
   .game-shell[data-how-ui] .forest-reader {width:min(440px,100%);gap:var(--how-gap);margin:0;max-height:100%;padding:var(--how-panel-padding);overflow:auto;}
   .game-shell[data-how-ui] .forest-reader-heading {margin:0;}
   .game-shell[data-how-ui] .forest-reader-paper {padding:var(--how-space-4);text-shadow:none;}
+  /* Leave the borrowed camp camera a clear stage beside the reader. */
+  @media(max-width:700px) and (orientation:portrait) {
+    .game-shell[data-how-ui] .forest-reader {max-height:58dvh;}
+  }
+  @media(max-width:840px) and (orientation:landscape) {
+    .game-shell[data-how-ui] .forest-reader-shell {justify-content:flex-end;}
+    .game-shell[data-how-ui] .forest-reader {max-width:calc(56vw - var(--how-safe-right));}
+  }
   .game-shell[data-how-ui] .topbar {top:var(--how-safe-top);left:var(--how-safe-left);right:var(--how-safe-right);gap:var(--how-gap);align-items:center;}
   .game-shell[data-how-ui] .journey-summary {text-shadow:var(--hud-shadow);}
   .game-shell[data-how-ui] .topbar :is(.round-button,.clock-menu>summary,.weather-menu>summary,.clock-resume,.evening-sleep) {min-height:48px;height:48px;margin:0;}

@@ -108,3 +108,37 @@ test('disposing the neighbour detaches it and releases owned resources exactly o
   resources.dispose();resources.dispose();
   assert.equal(privateFreed,1);assert.equal(sharedFreed,1);assert.equal(materialFreed,1);assert.equal(skeletonTextureFreed,1);
 });
+
+test('the guest holds a single serving at both hand sockets, then frees both hands, including at zero dt',async()=>{
+  const {resources,models}=await characterModels(),view=createNeighbourPresentation(resources,models);
+  const {state,visit}=arriving(),v=visit.active!;
+  v.phase='activity';v.route=[];v.hearth={served:'forest-soup'};
+  v.activity={id:'hearth:taste',abilityId:'share-meal',label:'吃饭',target:{...v.position},started:true,shared:true,remainingSeconds:4.4};
+  const local=(name:string)=>view.group.worldToLocal(view.group.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()));
+  const meshes=()=>{
+    let n=0;
+    for(const child of view.group.children)if(child.name.startsWith('ridge-guest:'))child.traverseVisible(node=>{if(node instanceof THREE.Mesh)n++;});
+    return n;
+  };
+  try{
+    for(const seconds of [0,1,2.2,3.5,4.4]){
+      v.activity.remainingSeconds=4.4-seconds;view.update(state,false,seconds);
+      const bowl=local('ridge-guest:soup');
+      for(const hand of ['handslotl','handslotr']){
+        const contact=local(hand).distanceTo(bowl);
+        assert.ok(contact>.14&&contact<.21,'fingers meet the side of the bowl');
+      }
+      assert.equal(meshes(),2);
+    }
+    v.hearth={helped:true};v.activity.id='hearth:fan';v.activity.abilityId='fan-fire';
+    v.activity.remainingSeconds=1;
+    view.update(state,true,5);const hand=local('handslotr');
+    assert.ok(hand.distanceTo(local('ridge-guest:fan'))<.036);
+    for(let i=0;i<15;i++)view.update(state,true,5);
+    assert.ok(hand.distanceTo(local('handslotr'))<.0001,'no drift in reduced motion');
+    assert.equal(meshes(),2);
+    v.activity=null;v.phase='waiting';view.update(state,true,5);
+    assert.equal(meshes(),0);assert.equal(view.stats().held,null);
+    assert.ok(local('handslotr').distanceTo(hand)>.15);
+  }finally{view.dispose();resources.dispose();}
+});

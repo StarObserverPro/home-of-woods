@@ -41,4 +41,11 @@
     .game-shell[data-how-ui] .neighbour-controls:has(.neighbour-choices) {grid-template-columns:1fr 1fr;gap:var(--how-space-4);}
     .game-shell[data-how-ui] .neighbour-conversation {max-height:132px;}
   }
+  @media(orientation:portrait){
+    .game-shell[data-how-ui] .target-card:has(.neighbour-controls[data-hearth]) {max-height:56dvh;}
+  }
+  @media(min-width:700px) and (max-height:520px){
+    .game-shell[data-how-ui] .target-card:has(.neighbour-controls[data-hearth]) {--how-scene-width:min(456px,54vw);}
+    .game-shell[data-how-ui] .neighbour-controls[data-hearth] {grid-template-columns:minmax(0,1fr);}
+  }
 }
