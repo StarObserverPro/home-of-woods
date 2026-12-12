@@ -7,7 +7,9 @@ import {makeColliders} from '../world/layout.ts';
 import {treeTrunkRadius} from '../world/tree-dimensions.ts';
 import {applyPickupTorso,createActor} from './actions/actor.js';
 import { CHARACTER, CAMP_VISITOR } from '../content/characters.ts';
-import {merchantVisitAt,MERCHANT_SCENE} from '../content/merchant.ts';
+import {SHORT_VISITORS} from '../content/camp-visitors.ts';
+import {caravanPose} from './caravan-route.ts';
+import {createVisitorMotion} from './visitor-motion.ts';
 import {TENT,MOVEMENT} from '../content/world.ts';
 import type {Point} from '../content/world.ts';
 import {TENT_PORTAL} from '../content/tent-room.ts';
@@ -53,28 +55,20 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     gatherWork:(id:string)=>CampGatherWork|undefined){
   const blockers=makeColliders(trees);
   const player=new THREE.Group(),visitor=new THREE.Group();player.name='player';visitor.name=CAMP_VISITOR.id;
-  player.scale.setScalar(CHARACTER.worldScale);visitor.scale.setScalar(CHARACTER.worldScale);
-  visitor.position.set(CAMP_VISITOR.x,heightAt(CAMP_VISITOR.x,CAMP_VISITOR.z),CAMP_VISITOR.z);visitor.rotation.y=.5;
+  player.scale.setScalar(CHARACTER.worldScale);visitor.scale.setScalar(SHORT_VISITORS.merchant.scale);
+  visitor.visible=false;
   const body=models.clone('ranger'),npc=models.clone('visitor'),tool=models.clone('axe');
   tool.name='forestry-hand-axe';tool.visible=false;player.add(body,tool);visitor.add(npc);
   const walkingFeet=createFootContactAnchors(body,{idPrefix:'player'});
-  const visitorFeet=createFootContactAnchors(npc,{idPrefix:CAMP_VISITOR.id});
+  const merchant=createVisitorMotion(visitor,npc,models);
   const clips=new Map((models.animations.get('motions')??[]).map(c=>[c.name,c]));
   const need=(name:string)=>{const clip=clips.get(name);if(!clip)throw new Error(`Missing character animation: ${name}`);return clip;};
-  const mixer=new THREE.AnimationMixer(body),npcMixer=new THREE.AnimationMixer(npc);
+  const mixer=new THREE.AnimationMixer(body);
   const sourceClips={idle:need('Idle_A'),walk:need('Walking_A'),run:need('Running_A'),gather:need('PickUp'),horizontal:need('Melee_2H_Attack_Slice'),vertical:need('Melee_2H_Attack_Chop')};
   const actions=Object.fromEntries(Object.entries(sourceClips).map(([key,c])=>[key,mixer.clipAction(c)])) as Record<Mode,THREE.AnimationAction>;
   let mode:Mode='idle',disposed=false,inspection:CharacterInspection=null,cutKey='',stop:AxeStop|null=null;
   let reviewSeconds:number|null=null;
   let lastContact=Infinity,planMs=0,grip:ReturnType<typeof syncTwoHandedAxe>|null=null,impact:CharacterImpact|null=null;
-  npcMixer.clipAction(sourceClips.idle).play();npcMixer.setTime(.01);
-  const basePose:{bone:THREE.Bone;p:THREE.Vector3;q:THREE.Quaternion;s:THREE.Vector3}[]=[];
-  npc.traverse(o=>{if(o instanceof THREE.Bone)basePose.push({bone:o,p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()});});
-  npcMixer.stopAllAction();for(const {bone,p,q,s} of basePose){bone.position.copy(p);bone.quaternion.copy(q);bone.scale.copy(s);}
-  const waving=need('Waving');
-  const partial=new THREE.AnimationClip('Visitor_ArmsAndHead',waving.duration,waving.tracks.filter(t=>/^(upperarm|lowerarm|wrist|hand|head)/.test(t.name)).map(t=>t.clone()));
-  const wave=npcMixer.clipAction(partial);wave.play();
-  const npcWalk=npcMixer.clipAction(sourceClips.walk);npcWalk.play();
   const procedural=createActor(models.templates.get('ranger')!,models.animations.get('motions')!);procedural.root.scale.setScalar(1);player.add(procedural.root);procedural.root.visible=false;
   const gatheringTorso={hips:procedural.bones.hips,chest:procedural.bones.chest,head:procedural.bones.head};
   const localPlayer=createJ01Player(r,models,player,[body,procedural.body]);
@@ -82,7 +76,6 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
   const campLog=createCampLogCarry(r,player,body,procedural.body,localPlayer?.root);
   const rangerFooting=localPlayer?null:createRangerFooting(player,body);
   const playerLiveliness=createCharacterLiveliness(body,{id:'player',frame:player});
-  const visitorLiveliness=createCharacterLiveliness(npc,{id:CAMP_VISITOR.id,frame:visitor});
   const localFeet=localPlayer&&createFootContactAnchors(localPlayer.root,{idPrefix:'player',toePrefix:'ball'});
   actions.idle.play();mixer.update(0);
   const actionFeet=createFootContactAnchors(procedural.body,{idPrefix:'player:action'});
@@ -236,11 +229,21 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     const access=travelAccess(state);
     strideSample.groundAt=(x,z)=>travelHeightAt(x,z,access);
     updatePlayerBase(state,state.player,travelHeightAt(state.player.x,state.player.z,travelAccess(state)),reducedMotion);
-    const visit=merchantVisitAt(state.time);
-    visitor.visible=visit.active;
-    if(visit.active){const eased=visit.travel*visit.travel*(3-2*visit.travel);
-      const vx=CAMP_VISITOR.x+MERCHANT_SCENE.entryOffset.x*(1-eased),vz=CAMP_VISITOR.z+MERCHANT_SCENE.entryOffset.z*(1-eased);
-      visitor.position.set(vx,heightAt(vx,vz),vz);
+    const visit=caravanPose(state.time);
+    if(!visit&&visitor.visible)merchant.reset();
+    visitor.visible=!!visit;
+    if(visit){
+      const {px,pz}=visit;
+      visitor.position.set(px,heightAt(px,pz),pz);
+      const dx=state.player.x-px,dz=state.player.z-pz,distance=Math.hypot(dx,dz);
+      const near=visit.parked&&distance<CAMP_VISITOR.waveRange;
+      const attending=near&&(distance<5||state.selected===CAMP_VISITOR.id);
+      const face=attending&&distance>.05?Math.atan2(dx,dz):.96;
+      merchant.update({seconds:ambientTime,reduced:reducedMotion,distance:visit.walked,walk:visit.weight,
+        facing:visit.parked?face:visit.facing,ground:heightAt,
+        wave:near?ambientTime%CAMP_VISITOR.waveInterval:-1,
+        lookUp:attending?Math.min(.24,Math.atan2(.84,distance)*.7):0,
+        handsFree:visit.parked&&state.selected!==CAMP_VISITOR.id});
     }
     inspectionProps.visible=inspection!==null&&inspection!=='wardrobe';
     if(inspection==='wardrobe'){
@@ -407,14 +410,6 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       }
     }
     setPackStowed(!inspection&&!procedural.root.visible&&!tool.visible&&(reading||seatPhase>0));
-    const near=visit.parked&&Math.hypot(state.player.x-CAMP_VISITOR.x,state.player.z-CAMP_VISITOR.z)<CAMP_VISITOR.waveRange;
-    const localTime=ambientTime%CAMP_VISITOR.waveInterval;
-    const waving=near&&!reducedMotion&&localTime<partial.duration;
-    visitorLiveliness.beforeAnimation();
-    wave.enabled=true;wave.setEffectiveWeight(waving?1:0);wave.time=Math.min(localTime,partial.duration*.999);
-    npcWalk.setEffectiveWeight(visit.active&&!visit.parked&&!reducedMotion?1:0);npcWalk.time=state.time%sourceClips.walk.duration;
-    npcMixer.update(0);
-    visitorLiveliness.update(ambientTime,reducedMotion,visit.active&&visit.parked&&!waving,!waving&&state.selected!==CAMP_VISITOR.id);
   }
   function presentAt(ambientTime:number,reducedMotion:boolean,holding:boolean){
     const action=procedural.root.visible;
@@ -505,13 +500,13 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     // Read after life/broom/housing finish posing; alternate rigs never cast duplicate contacts.
     footContacts:()=>[
       ...(player.visible?(localFeet?localFeet.update():procedural.root.visible?actionFeet.update():body.visible?walkingFeet.update():[]):[]),
-      ...(visitor.visible?visitorFeet.update():[]),
+      ...(visitor.visible?merchant.feet.update():[]),
     ],
-    stats:()=>({model:localPlayer?'J01 林工':'KayKit R3',mode,inspection,reviewSeconds,localPlayer:localPlayer?.stats()??null,gatherContact:campGather.stats(),logCarry:campLog.stats(),liveliness:{player:localPlayer?.stats().liveliness??playerLiveliness.stats(),visitor:visitorLiveliness.stats()},footAnchors:{walking:walkingFeet.stats(),action:actionFeet.stats(),visitor:visitorFeet.stats(),local:localFeet?.stats()??null},wardrobe:{standard:standardClothes.stats(),action:actionClothes.stats()},stopFound:stop?.found??null,stopFraction:stop?.fraction??null,contactClearance:Number.isFinite(lastContact)?lastContact:null,grip,planMs,disposed}),
+    stats:()=>({model:localPlayer?'J01 林工':'KayKit R3',mode,inspection,reviewSeconds,merchant:merchant.stats(),localPlayer:localPlayer?.stats()??null,gatherContact:campGather.stats(),logCarry:campLog.stats(),liveliness:{player:localPlayer?.stats().liveliness??playerLiveliness.stats(),visitor:merchant.life.stats()},footAnchors:{walking:walkingFeet.stats(),action:actionFeet.stats(),visitor:merchant.feet.stats(),local:localFeet?.stats()??null},wardrobe:{standard:standardClothes.stats(),action:actionClothes.stats()},stopFound:stop?.found??null,stopFraction:stop?.fraction??null,contactClearance:Number.isFinite(lastContact)?lastContact:null,grip,planMs,disposed}),
     dispose(){
       if(disposed)return;disposed=true;
-      playerLiveliness.dispose();visitorLiveliness.dispose();
-      for(const m of [mixer,npcMixer]){m.stopAllAction();m.uncacheRoot(m.getRoot());}
+      playerLiveliness.dispose();merchant.dispose();
+      mixer.stopAllAction();mixer.uncacheRoot(body);
       standardClothes.dispose();actionClothes.dispose();
       clothing.dispose();actionClothing.dispose();
       procedural.dispose();
