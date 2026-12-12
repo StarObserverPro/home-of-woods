@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {kitchenFrame} from '../src/scene/camera-framing.ts';
 import {heightAt} from '../src/world/surface.ts';
 import {HEARTH_RECIPES} from '../src/content/hearth-recipes.ts';
 import {CAMP_PROPS} from '../src/content/scene-props.ts';
@@ -192,4 +193,26 @@ test('the hook reaches the chosen dryer row for the initial gesture and lets go 
     assert.equal(advanceFood(state),null);
   }
   actor.dispose();resources.dispose();
+});
+
+test('kitchen framing leaves room for a compact card and both sides of the rack on small screens',()=>{
+  for(const [width,height] of [[390,844],[320,710],[844,390],[667,375],[568,320],[1280,768]]){
+    const {offsetX,offsetY,distance}=kitchenFrame(width,height);
+    const camera=new THREE.PerspectiveCamera(40,width/height,.1,100);
+    camera.zoom=width/height<.8?.9:1;
+    camera.setViewOffset(width,height,offsetX,offsetY,width,height);
+    for(const side of [1,-1]){
+      const yaw=side===1?1.08:1.08-Math.PI;
+      const target=new THREE.Vector3(0,1.26,.88*side);
+      camera.position.set(Math.sin(yaw)*Math.cos(.49),Math.sin(.49),Math.cos(yaw)*Math.cos(.49)).multiplyScalar(distance).add(target);
+      camera.lookAt(target);camera.updateMatrixWorld();
+      for(const [x,y,z] of [[0,1.28,0],[.31,1.61,1.63],[0,1.92,2.14],[0,-.22,2.14]]){
+        const v=new THREE.Vector3(x*side,y,z*side).project(camera);
+        const sx=(v.x+1)*width/2,sy=(1-v.y)*height/2;
+        assert.ok(sx>8&&sx<width-8&&sy>8&&sy<height-8);
+        if(height<=500)assert.ok(sx<width-312-18);
+        if(width<540)assert.ok(sy>190&&sy<height-50);
+      }
+    }
+  }
 });

@@ -15,3 +15,12 @@
   .food-cooking-progress p {margin:0}
   .food-cooking-progress progress {width:100%}
 }
+
+@layer how-timber {
+  @media (min-width:541px) {
+    .game-shell[data-how-ui] .target-card:has(.food-cooking + [hidden]),
+    .game-shell[data-how-ui] .target-card:has([data-drying-active]) {
+      width:min(304px,100%);
+    }
+  }
+}

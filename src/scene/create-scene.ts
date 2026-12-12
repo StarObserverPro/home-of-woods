@@ -12,7 +12,7 @@ import {createAnchoredOverlook} from './anchored-overlook.ts';
 import type {OrbitPose} from './anchored-overlook.ts';
 import {OVERLOOK} from '../content/camera.ts';
 import {positionNavigationCamera,updateNavigationForecast} from './camera-forecast.ts';
-import {outdoorCameraTarget,followOutdoorCameraTarget} from './camera-framing.ts';
+import {kitchenFrame,outdoorCameraTarget,followOutdoorCameraTarget} from './camera-framing.ts';
 import {navigationZoomForProjection} from './overlook-optics-rules.ts';
 import {createCameraHandoff} from './camera-handoff.ts';
 import {createCameraClearance} from './camera-clearance.ts';
@@ -1223,7 +1223,8 @@ async function buildScene(
         viewYaw=kitchen.side===1?1.08:1.08-Math.PI;
         viewElevation=kitchen.dryer?.25:.49;
       }
-      const actionDistance=kitchen?(mobile?8.2:6.55):guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
+      const cookingView=kitchen&&framed?kitchenFrame(host.clientWidth,host.clientHeight):null;
+      const actionDistance=cookingView?cookingView.distance:guidedCraft?(mobile?13:11.5):sweeping?(mobile?13:11):branchView?(mobile?13:11.5):10;
       const shotDistance=wardrobeCamera?7.5:inspecting?11:scenePreset?VIEWS[scenePreset].distance:focusPlacement?22:focusHousing?21:THREE.MathUtils.lerp(cameraPlan.current.distance,actionDistance,blend);
       if(inspecting)desired.set(x,y+1.25,z);
       else navigationTarget(cameraPlan.current,desired);
@@ -1268,10 +1269,14 @@ async function buildScene(
       if(focusHousing)camera.zoom=1;
       if(focusPlacement)camera.zoom=1.05;
       if((readingMode||mealFraming)&&camera.aspect>=1&&host.clientWidth<1000){camera.setViewOffset(host.clientWidth,host.clientHeight,host.clientWidth*.24,0,host.clientWidth,host.clientHeight);}
-      else if((guidedCraft||sweeping||kitchen)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
+      else if(cookingView){
+        if(cookingView.offsetX||cookingView.offsetY)camera.setViewOffset(host.clientWidth,host.clientHeight,cookingView.offsetX,cookingView.offsetY,host.clientWidth,host.clientHeight);
+        else camera.clearViewOffset();
+      }
+      else if((guidedCraft||sweeping)&&framed&&mobile&&camera.aspect>=1){camera.setViewOffset(host.clientWidth,host.clientHeight,-host.clientWidth*.20,0,host.clientWidth,host.clientHeight);}
       // Reading stays above its bottom sheet; target cards occupy the top, so
       // their subjects move down. Positive view offsets move the image up.
-      else if((readingMode||mealFraming||focusHousing||framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*((readingMode||mealFraming) ? .25 : (guidedCraft||sweeping||kitchen)&&framed ? -.22 : -.16),host.clientWidth,host.clientHeight);}
+      else if((readingMode||mealFraming||focusHousing||framed)&&mobile&&camera.aspect<1){camera.setViewOffset(host.clientWidth,host.clientHeight,0,host.clientHeight*((readingMode||mealFraming) ? .25 : (guidedCraft||sweeping)&&framed ? -.22 : -.16),host.clientWidth,host.clientHeight);}
       else camera.clearViewOffset();
       if(['wildlife','stagVista','goatVista','creekBank'].includes(scenePreset??'')&&camera.aspect<1)camera.zoom*=camera.aspect;
       camera.fov=40;

@@ -97,7 +97,7 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
       ingredients:recipe.inputs.map(([id,name,quantity])=>({name,quantity,available:c[id]??0,icon:itemIcon(id)??undefined})),
     })),
   ];
-  return <section aria-label="营地食物">
+  return <section aria-label="营地食物" data-drying-active={dryer&&view.dryingProgress!==null?true:undefined}>
     {fire&&<>
       {cookingSubject&&view.cookingProgress!==null&&<div className="food-cooking" data-ui-grid="row">
         <div className="food-cooking-progress">

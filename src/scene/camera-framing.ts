@@ -22,3 +22,16 @@ export function followOutdoorCameraTarget<T extends Point>(out:T,desired:Point,p
   out.z+=(desired.z-out.z)*weight;
   return out;
 }
+
+/** Leave the top of a portrait view for the progress panel. On a short
+ * landscape display the compact 304 px card sits to the right of the pot. */
+export function kitchenFrame(width:number,height:number){
+  const aspect=width/Math.max(1,height);
+  const tall=aspect<.8;
+  const beside=width>=541&&height<=590;
+  return {
+    distance:tall?Math.max(8.35,4.2/Math.max(.3,aspect)):6.55,
+    offsetX:tall?-.035*width:beside?Math.min(166,width*.215):0,
+    offsetY:tall?-.085*height:0,
+  };
+}
