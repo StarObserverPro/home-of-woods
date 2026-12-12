@@ -106,7 +106,7 @@ export function createForestPasses(forest:Forest,models:Models,r:Resources,queue
     return use;
   }
   return {
-    batches,beginDraw,endDraw,reflectionHooks,
+    batches,beginDraw,endDraw,reflectionHooks,afterFrame:matrices.afterFrame,matrixFor:matrices.get,
     update(plan:ForestViewPlan,state:GameState,dt:number,compact:boolean){
       matrices.update(plan,state,dt,compact);
       writes=0;hidden.length=0;direct.clear();

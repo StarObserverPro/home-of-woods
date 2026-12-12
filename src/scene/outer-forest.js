@@ -61,7 +61,7 @@ export function planOuterForest(sample,triangleCounts,existing=[]){
 }
 
 export function createOuterForest(r,sample,existing=[],options={}){
- if(options.mode==='stands')return createOuterStands(r,sample,existing,options.coverageDebug);
+ if(options.mode==='stands')return createOuterStands(r,sample,existing,options.coverageDebug,options.baked);
  const group=new THREE.Group();group.name='scenery-only-altitude-forest';
  const geometries=Object.fromEntries(Object.keys(definitions).map(key=>[key,r.own(distantTreeGeometry(key))]));
  const counts=Object.fromEntries(Object.entries(geometries).map(([key,g])=>[key,(g.index?.count??g.getAttribute('position').count)/3]));

@@ -10,16 +10,22 @@ import {campTreeDimensions} from '../../world/tree-dimensions.ts';
 import {bakeCanopyField,floorOccluder} from '../../world/occlusion.ts';
 import type {CanopyField,CanopySeed,OcclusionVolume} from '../../world/occlusion.ts';
 import type {Resources} from '../resources.ts';
+import type {ScenicCrown} from '../scenic-tree-size.ts';
 import {createAmbientOcclusion} from './ambient-occlusion.ts';
 import {buildingOcclusionVolumes} from './building-occlusion.ts';
 
-type Options={resources:Resources;scene:THREE.Scene;trees:Tree[];props:Map<string,THREE.Object3D>;buildingSources:Map<string,THREE.Group>;campRoots:Map<string,THREE.Group>;interactionRoots:()=>THREE.Object3D[];outerSeeds:CanopySeed[];surfaceAt:(x:number,z:number)=>number};
+type Options={resources:Resources;scene:THREE.Scene;trees:Tree[];scenicCrowns:ReadonlyMap<string,ScenicCrown>;props:Map<string,THREE.Object3D>;buildingSources:Map<string,THREE.Group>;campRoots:Map<string,THREE.Group>;interactionRoots:()=>THREE.Object3D[];outerSeeds:CanopySeed[];surfaceAt:(x:number,z:number)=>number};
 /** Presentation adapter. Existing transforms, tree state and parametric surfaces remain authoritative. */
 export function createCampOcclusion(options:Options){
-  const {resources,scene,trees,props,buildingSources,campRoots,interactionRoots,outerSeeds,surfaceAt}=options,ao=createAmbientOcclusion(resources);
+  const {resources,scene,trees,scenicCrowns,props,buildingSources,campRoots,interactionRoots,outerSeeds,surfaceAt}=options,ao=createAmbientOcclusion(resources);
   const bounds={minX:WORLD.minX,maxX:WORLD.maxX,minZ:WORLD.minZ,maxZ:WORLD.maxZ};
   const outerBounds={minX:-750,maxX:750,minZ:-750,maxZ:750};
-  let core:CanopyField|undefined,outer:CanopyField|undefined,forestKey='',surfaceKey='__initial__',clock=Infinity,bindClock=Infinity,forestBakes=0,forestBakeMs=0,omittedVolumes=0;
+  // The fine field replaces the wide one inside the camp terrain. Include
+  // exterior stands in both, even when only their soft footprint reaches in.
+  // Two crown radii conservatively cover the 1.65x kernel in bakeCanopyField.
+  const fringe=outerSeeds.filter(({x,z,radius})=>
+    x+2*radius>=bounds.minX&&x-2*radius<=bounds.maxX&&z+2*radius>=bounds.minZ&&z-2*radius<=bounds.maxZ);
+  let core:CanopyField|undefined,outer:CanopyField|undefined,forestKey:string|undefined,surfaceKey='__initial__',clock=Infinity,bindClock=Infinity,forestBakes=0,forestBakeMs=0,omittedVolumes=0;
   const position=new THREE.Vector3(),scale=new THREE.Vector3(),rotation=new THREE.Quaternion(),euler=new THREE.Euler(0,0,0,'YXZ');
   const fixed:OcclusionVolume[]=[];
   for(const [id,root] of props){
@@ -30,7 +36,7 @@ export function createCampOcclusion(options:Options){
   const logStore=campRoots.get(CAMP_PROPS.logs.id);
   if(logStore){const p=logStore.position;fixed.push({id:'log-store:shelter',center:[p.x,p.y+.9,p.z],halfSize:[1.5,.9,1.5],yaw:0,softness:.7,strength:.19,detail:false});}
   const isVisible=(object:THREE.Object3D)=>{for(let o:THREE.Object3D|null=object;o;o=o.parent)if(!o.visible)return false;return true;};
-  const enabled=new URLSearchParams(window.location.search).get('ao')!=='off';ao.setEnabled(enabled);
+  const enabled=new URLSearchParams(globalThis.location?.search).get('ao')!=='off';ao.setEnabled(enabled);
   function updateForest(state:GameState){
     const seeds:CanopySeed[]=[],key:string[]=[];
     for(const t of trees){
@@ -39,12 +45,14 @@ export function createCampOcclusion(options:Options){
       const factor=(status==='stump'||status==='falling')?0:Math.round(treeScaleFactor(life,state.time)*20)/20;
       key.push(`${t.id}:${factor}`);if(factor<=0)continue;
       const s=t.scale*factor,form=t.woodland&&campTreeDimensions(t.woodland);
-      seeds.push({x:t.x,z:t.z,radius:(form?form.crown*.91:t.role==='landmark'?8:t.kind==='pine'?3.2:3.8)*s,
-        height:(form?form.height*(.54+.46*form.crownBase):t.role==='landmark'?19:8)*s,coverage:Math.min(1,factor)});
+      const measured=scenicCrowns.get(t.id);
+      const radius=measured?.radius??(form?form.crown*.91:t.role==='landmark'?8:t.kind==='pine'?3.2:3.8);
+      const height=measured?.height??(form?form.height*(.54+.46*form.crownBase):t.role==='landmark'?19:8);
+      seeds.push({x:t.x,z:t.z,radius:radius*s,height:height*s,coverage:Math.min(1,factor)});
     }
     const next=key.join('|');if(next===forestKey)return;forestKey=next;
     const start=performance.now();
-    core=bakeCanopyField(C.coreSize,bounds,seeds,heightAt,core);
+    core=bakeCanopyField(C.coreSize,bounds,[...fringe,...seeds],heightAt,core);
     outer=bakeCanopyField(C.outerSize,outerBounds,[...outerSeeds,...seeds],surfaceAt,outer);
     ao.setCanopy('core',core);ao.setCanopy('outer',outer);forestBakes++;forestBakeMs=performance.now()-start;
   }

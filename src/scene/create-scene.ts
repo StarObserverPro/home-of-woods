@@ -86,6 +86,7 @@ import type {EnvironmentAudioPose,EnvironmentAudioReviewOptions} from './environ
 import {renderEnvironmentAudioSample} from './environment-audio-synth.ts';
 import {createWeatherPresentation} from './weather-presentation.ts';
 import {weatherSnapshot} from '../domain/weather.ts';
+import {preloadStandPlan} from './stand-preload.ts';
 import {createHorizon} from './horizon.ts';
 import {createCreek} from './creek.ts';
 import type {CreekDebugMode} from './creek-surface.ts';
@@ -157,6 +158,12 @@ async function buildScene(
   entry?: EntryWarmup,
   initialTime = 0,
 ) {
+  const renderParams=new URLSearchParams(window.location.search);
+  const requestedForest=renderParams.get('farForest');
+  const forestMode=requestedForest==='trees'?'trees':requestedForest==='impostor'?'impostor':requestedForest==='mass'?'mass':'stands';
+  const standLoad=forestMode==='stands'&&!(import.meta.env.DEV&&renderParams.get('standBake')==='off')
+    ?preloadStandPlan(trees,entry?.signal):undefined;
+  if(standLoad)onFailure(standLoad.cancel);
   const models = new Models(r);
   onFailure(() => models.clear());
   await models.load(entry, initialTime);
@@ -196,7 +203,6 @@ async function buildScene(
   fade.setAttribute('aria-hidden', 'true');
   host.appendChild(fade);
   const scene = new THREE.Scene();
-  const renderParams=new URLSearchParams(window.location.search);
   const airMode=renderParams.get('atmosphere')??'final';
   const atmosphere=createAtmosphereLite((['off','transmittance','inscatter'].includes(airMode)?airMode:'final') as AtmosphereDebug,!(import.meta.env.DEV&&renderParams.has('inspect')&&renderParams.get('airLayer')==='off'));
   onFailure(atmosphere.dispose);
@@ -249,15 +255,13 @@ async function buildScene(
   const { ground, water } = createTerrain(r);
   if (entry) await entry.stage('valley');
   // Visual-only forest is replaceable without changing the playable world.
-  const requestedForest=renderParams.get('farForest');
-  const forestMode=requestedForest==='trees'?'trees':requestedForest==='impostor'?'impostor':requestedForest==='mass'?'mass':'stands';
   let forestAtlas:ImpostorAtlas|undefined,impostorLoadError:string|null=null;
   if(forestMode==='impostor'){
     try{forestAtlas=await loadImpostorAtlas('/assets/forest-impostors/rainier-conifer-cluster.json');}
     catch(error){impostorLoadError=error instanceof Error?error.message:String(error);}
   }
   if (entry?.signal.aborted) { forestAtlas?.dispose(); entry.signal.throwIfAborted(); }
-  const horizon=createHorizon(r,ground.geometry,trees,forestMode,forestAtlas);
+  const horizon=createHorizon(r,ground.geometry,trees,forestMode,forestAtlas,standLoad?.take());
   // Batches are registered before their shared atlas, so teardown releases users first.
   if(forestAtlas)r.own(forestAtlas);
   scene.add(horizon.group);
@@ -667,7 +671,7 @@ async function buildScene(
   onFailure(outdoorShadows.dispose);
   outdoorShadows.bind(scene);
   const characterContacts=createCharacterContactShadows(r,{surfaceAt:(x,z)=>lastState?travelHeightAt(x,z,travelAccess(lastState)):heightAt(x,z)});
-  const localOcclusion=createCampOcclusion({resources:r,scene,trees:forest.canopyTrees,props,buildingSources,campRoots:camp.roots,interactionRoots:()=>[...housing.hits.objects(),...workshop.hits.objects()],outerSeeds:horizon.canopySeeds,surfaceAt:horizon.surfaceAt});
+  const localOcclusion=createCampOcclusion({resources:r,scene,trees:forest.canopyTrees,scenicCrowns:forest.scenicCrowns,props,buildingSources,campRoots:camp.roots,interactionRoots:()=>[...housing.hits.objects(),...workshop.hits.objects()],outerSeeds:horizon.canopySeeds,surfaceAt:horizon.surfaceAt});
   onFailure(localOcclusion.dispose);
   localOcclusion.bind(scene);
   atmosphere.bind(scene);
@@ -1090,6 +1094,7 @@ async function buildScene(
         schedulePresentation();
         return;
       }
+      const forestFrameStart=performance.now();
       frameAudit?.beginUpdate();
       renderer.toneMappingExposure=light.recommendedExposure;
       elapsed = state.time;
@@ -1308,7 +1313,7 @@ async function buildScene(
       navigationFocus=cameraOwner==='navigation'?footprint.update(camera,target,subject,presentationDt):0;
       const colorIDs=forestPasses.update(forestView,state,presentationDt,mobile);
       scenery.updateView(camera,host.clientHeight,state.player);
-      streaming.submitColor(colorIDs);
+      streaming.submitColor(colorIDs,forestPasses.matrixFor);
       frameViewRepairs=streaming.ensureCurrentView(colorIDs);
       const crownLodChanged=forestCrownLod.update(forestView);
       forestViewReady=streaming.isViewReady(colorIDs);
@@ -1334,6 +1339,14 @@ async function buildScene(
       frameAudit?.mark('occlusionAndBinding');
       frameAudit?.endUpdate(draw);
       if(draw)drawOutdoorFrame(cameraPlan.current);
+      const pose=cameraPlan.current;
+      const stationary=pose.yaw===previousNavigationPose.yaw&&pose.elevation===previousNavigationPose.elevation&&
+        pose.distance===previousNavigationPose.distance&&pose.zoom===previousNavigationPose.zoom;
+      forestPasses.afterFrame({
+        active:draw&&prepareWork&&dt>0&&cameraOwner==='navigation'&&!forecast.length&&!document.hidden&&
+          stationary&&!cameraHandoff.pending()&&!cameraClearance.pending(),
+        compact:mobile,elapsedMs:performance.now()-forestFrameStart,frameMs:presentationDt*1000,
+      });
     },
     stats() {
       const doorHitPoint=tent.group.localToWorld(new THREE.Vector3(0,2.25,TENT_SHAPE.doorZ+.03));

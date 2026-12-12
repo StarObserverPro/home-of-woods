@@ -36,21 +36,28 @@ export function createStreamedForest(forest:ReturnType<Models['createForest']>,t
   let lastX=NaN,lastZ=NaN;
   let viewIDs:Set<string>|undefined,viewRevision=0,viewSteps=0,viewProcessedTrees=0,maxViewStepTrees=0,immediateViewRepairs=0,immediateViewRepairCalls=0;
   const viewStepLimit=8;
-  let matrixWrites=0,frameMatrixWrites=0;
+  let matrixWrites=0,frameMatrixWrites=0,preparedCopies=0;
 
-  function writeTree(batch:typeof batches[number],tree:Tree,index:number){
-    dummy.position.set(tree.x,heightAt(tree.x,tree.z),tree.z);
-    dummy.rotation.set(0,tree.variant*Math.PI*2,0);
-    dummy.scale.setScalar(tree.scale*(latest?treeScaleFactor(latest.forestry.slots[tree.id],latest.time):1));
-    dummy.updateMatrix();batch.mesh.setMatrixAt(index,dummy.matrix);matrixWrites++;frameMatrixWrites++;
+  function writeTree(batch:typeof batches[number],tree:Tree,index:number,prepared?:THREE.Matrix4){
+    // Pass matrices use growth buckets. Keep the continuous sapling scale on
+    // this path, and reuse the exact prepared transform for all mature trees.
+    if(prepared&&latest?.forestry.slots[tree.id]?.status!=='sapling'){
+      batch.mesh.setMatrixAt(index,prepared);preparedCopies++;
+    }else{
+      dummy.position.set(tree.x,heightAt(tree.x,tree.z),tree.z);
+      dummy.rotation.set(0,tree.variant*Math.PI*2,0);
+      dummy.scale.setScalar(tree.scale*(latest?treeScaleFactor(latest.forestry.slots[tree.id],latest.time):1));
+      dummy.updateMatrix();batch.mesh.setMatrixAt(index,dummy.matrix);
+    }
+    matrixWrites++;frameMatrixWrites++;
     batch.mesh.instanceMatrix.addUpdateRange(index*16,16);batch.mesh.instanceMatrix.needsUpdate=true;
   }
-  function setFar(tree:Tree,visible:boolean,refresh=false){
+  function setFar(tree:Tree,visible:boolean,refresh=false,prepared?:THREE.Matrix4){
     const batch=batchFor.get(tree.id);if(!batch)return;
     const index=batch.indices.get(tree.id);
     if(visible){
       if(index===undefined){
-        const next=batch.submitted.length;batch.submitted.push(tree);batch.indices.set(tree.id,next);writeTree(batch,tree,next);
+        const next=batch.submitted.length;batch.submitted.push(tree);batch.indices.set(tree.id,next);writeTree(batch,tree,next,prepared);
       }else if(refresh)writeTree(batch,tree,index);
       else return;
     }else{
@@ -155,7 +162,7 @@ export function createStreamedForest(forest:ReturnType<Models['createForest']>,t
     get residencyRevision(){return residencyRevision;},
     /** Commit the actual color list at the frame boundary. The CPU forecast
      * queue must never leave yesterday's instances in a different pass. */
-    submitColor(ids:ReadonlySet<string>){
+    submitColor(ids:ReadonlySet<string>,matrixFor?:(id:string)=>THREE.Matrix4|undefined){
       if(disposed)return 0;
       const first=!viewIDs;if(!viewIDs)viewIDs=new Set();
       let changed=first,added=0;
@@ -169,7 +176,7 @@ export function createStreamedForest(forest:ReturnType<Models['createForest']>,t
           }
           const visible=wanted&&eligibleFar(tree);
           if(visible===batch.indices.has(tree.id))continue;
-          setFar(tree,visible);if(visible)added++;
+          setFar(tree,visible,false,visible?matrixFor?.(tree.id):undefined);if(visible)added++;
         }
       }
       if(changed)viewRevision++;
@@ -247,7 +254,7 @@ export function createStreamedForest(forest:ReturnType<Models['createForest']>,t
       coarseBatches:batches.length,sceneryInstances:batches.reduce((sum,b)=>sum+b.mesh.count,0),loads,unloads,commits,preparedTrees,
       pendingChunks:plans.size,revision,residencyRevision,epoch,viewEnabled:!!viewIDs,viewRevision,viewWanted:viewIDs?.size??farTrees.size,
       pendingViewTrees:batches.reduce((sum,batch)=>sum+batch.pendingView.size,0),viewSteps,viewProcessedTrees,maxViewStepTrees,
-      immediateViewRepairs,immediateViewRepairCalls,matrixWrites,frameMatrixWrites,requestedUploadBytes:frameMatrixWrites*64}),
+      immediateViewRepairs,immediateViewRepairCalls,matrixWrites,frameMatrixWrites,preparedCopies,requestedUploadBytes:frameMatrixWrites*64}),
     dispose(){if(disposed)return;disposed=true;cancelPlans();if(!sharedQueue)queue.dispose();activeChunks.clear();desiredChunks.clear();
       prototypes.clear();chunks.clear();treeChunk.clear();lifeCache.clear();batchFor.clear();farTrees.clear();viewIDs?.clear();batches.forEach(b=>b.mesh.removeFromParent());},
   };
