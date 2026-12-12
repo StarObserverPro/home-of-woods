@@ -9,6 +9,7 @@ import {canStand} from '../src/domain/navigation.ts';
 import {createStarterState} from '../src/domain/state.ts';
 import {caravanPose} from '../src/scene/caravan-route.ts';
 import {createCharacters} from '../src/scene/characters.ts';
+import {createMerchantWagon} from '../src/scene/merchant-wagon.ts';
 import {createVillagers} from '../src/scene/villagers.ts';
 import {makeColliders,makeTrees} from '../src/world/layout.ts';
 import {heightAt} from '../src/world/surface.ts';
@@ -126,4 +127,45 @@ test('each local passer-by walks to a distinct reachable stop, looks at the camp
     }
     assert.equal(destinations.size,VILLAGER_MODELS.length);
   }finally{view.dispose();resources.dispose();}
+});
+
+test('all four donkey legs link a fixed socket to a hoof on the path, including through the turn',async()=>{
+  const {resources,models}=await localCharacterModels(),wagon=createMerchantWagon(resources,models.clone('merchant-wagon'));
+  try{
+    const belly=wagon.group.getObjectByName('donkey-body') as THREE.Mesh;
+    const legs=belly.parent!.children.filter(o=>o.name==='donkey-leg') as THREE.Mesh[];
+    const hooves=belly.parent!.children.filter(o=>o.name==='donkey-hoof') as THREE.Mesh[];
+    assert.equal(legs.length,4);assert.equal(hooves.length,4);
+    for(const mesh of [...legs,...hooves])mesh.geometry.computeBoundingBox();
+    const sockets:THREE.Vector3[]=[];
+    const end=(MERCHANT_VISIT.stayDays-14/24)*VISUAL_DAY_SECONDS;
+    for(const start of [0,end-MERCHANT_VISIT.departureSeconds]){
+      const duration=start===0?MERCHANT_VISIT.arrivalSeconds:MERCHANT_VISIT.departureSeconds;
+      for(let step=0;step<duration*10;step++){
+        wagon.update(start+step/10);wagon.group.updateMatrixWorld(true);
+        let grounded=0;
+        for(const [i,leg] of legs.entries()){
+          const bounds=leg.geometry.boundingBox!;
+          const top=leg.localToWorld(new THREE.Vector3(0,bounds.max.y,0));
+          if(!sockets[i]){
+            // The actual belly must wrap the socket both above and below.
+            for(const dy of [-1,1]){
+              const axis=new THREE.Vector3(0,dy,0);
+              const probe=new THREE.Raycaster(top.clone().addScaledVector(axis,-2),axis,0,2);
+              assert.ok(probe.intersectObject(belly,false).length>0);
+            }
+            sockets[i]=belly.worldToLocal(top.clone());
+          }
+          assert.ok(belly.worldToLocal(top).distanceTo(sockets[i])<1e-5);
+          const hoof=hooves[i],bottom=leg.localToWorld(new THREE.Vector3(0,bounds.min.y,0));
+          assert.ok(hoof.geometry.boundingBox!.containsPoint(hoof.worldToLocal(bottom)));
+          const sole=hoof.localToWorld(new THREE.Vector3(0,hoof.geometry.boundingBox!.min.y,0));
+          const lift=sole.y-heightAt(sole.x,sole.z);
+          assert.ok(lift>-.001&&lift<.13);
+          if(lift<.001)grounded++;
+        }
+        assert.ok(grounded>=2);
+      }
+    }
+  }finally{wagon.dispose();resources.dispose();}
 });
