@@ -51,3 +51,7 @@ await writeFile(
   template.replace('<!-- APPLICATION -->', () => '<script>' + script + '</script>'),
 )
 await writeFile(resolve(root, 'dist/THIRD_PARTY_NOTICES.txt'), notices)
+const fit = await build({...shared,entryPoints:['demo/fit.ts'],format:'iife',minify:true,write:false})
+const fitCode = fit.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')
+await writeFile(resolve(root,'dist/fit.html'),
+  '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>森林之家 · 木作间</title><body style="margin:0"><main style="height:100dvh"></main><script>'+fitCode+'</script></body></html>')

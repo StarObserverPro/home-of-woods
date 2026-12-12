@@ -41,6 +41,10 @@ jobs:
         env:
           QA_EVIDENCE_DIR: /tmp/woodworking-stage
         run: node sandbox/woodworking/test/browser.mjs
+      - name: Whole furniture, refits and touch controls
+        env:
+          QA_EVIDENCE_DIR: /tmp/woodworking-stage/furniture
+        run: node sandbox/woodworking/test/fit-browser.mjs
       - name: Independent ESM consumer, pause and resource lifecycle
         env:
           QA_EVIDENCE_DIR: /tmp/woodworking-stage
@@ -48,10 +52,10 @@ jobs:
       - name: Prepare the checked deliverables
         if: always()
         run: |
-          cp sandbox/woodworking/dist/woodworking.html /tmp/woodworking-stage/
+          cp sandbox/woodworking/dist/{woodworking,fit}.html /tmp/woodworking-stage/
           cp sandbox/woodworking/dist/THIRD_PARTY_NOTICES.txt /tmp/woodworking-stage/
           (cd sandbox/woodworking && npm pack --ignore-scripts --pack-destination /tmp/woodworking-stage)
-          sha256sum sandbox/woodworking/dist/woodworking.html sandbox/woodworking/dist/woodworking.js > /tmp/woodworking-stage/SHA256SUMS.txt
+          sha256sum sandbox/woodworking/dist/fit.html sandbox/woodworking/dist/woodworking.html sandbox/woodworking/dist/woodworking.js > /tmp/woodworking-stage/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
