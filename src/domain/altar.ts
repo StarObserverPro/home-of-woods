@@ -49,7 +49,8 @@ export function altarAppearance(state:GameState):Pick<SceneAppearance,'altar'|'o
     activity={kind,phase:'answered',progress:(state.time-note.at)/2.4};
   }
   const working=activity?.phase==='working';
-  return {focused,activity,letter:working?undefined:note?.id,
+  // Outside the shrine keep the existing scene/lighting snapshot unchanged.
+  return {...(focused?{focused:true}:{}),activity,letter:working?undefined:note?.id,
     altar:working?'answering':activity?.phase==='answered'?'resting':'ready',
     offering:working&&activity?.kind!=='pray'?'forest':'empty'};
 }

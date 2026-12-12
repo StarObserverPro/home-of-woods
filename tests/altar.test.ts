@@ -39,6 +39,16 @@ async function reload(s:ReturnType<typeof atPlate>){
   return result.value;
 }
 
+test('an idle shrine leaves the serialized forest appearance unchanged until the player arrives',()=>{
+  const s=createStarterState(),forest=sceneAppearanceAt(s.time);
+  const appearance=()=>JSON.parse(JSON.stringify({...forest,...altarAppearance(s)}));
+  assert.deepEqual(appearance(),forest);
+  s.selected=plate;assert.deepEqual(appearance(),forest);
+  Object.assign(s.player,ALTAR_STAND);
+  assert.equal(appearance().focused,true);
+  s.selected=null;assert.deepEqual(appearance(),forest);
+});
+
 test('seed, dishes and scroll all lead from spawn to the same traversable uphill face, and back',()=>{
   const s=createStarterState(),colliders=makeColliders(makeTrees());
   const start={x:s.player.x,z:s.player.z};
