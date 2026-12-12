@@ -7,7 +7,7 @@ const viewShift=(camera:THREE.PerspectiveCamera)=>camera.view?.enabled
 
 /** One explicit interpolation when gameplay camera ownership changes. */
 export function createCameraHandoff(duration=.65){
-  const start=new THREE.PerspectiveCamera(),forward=new THREE.Vector3(),goalQuaternion=new THREE.Quaternion();
+  const start=new THREE.PerspectiveCamera(),startTarget=new THREE.Vector3(),forward=new THREE.Vector3(),goalQuaternion=new THREE.Quaternion();
   let owner:string|null=null,elapsed=duration,focusDistance=1;
   let shift={x:0,y:0};
   return {
@@ -17,16 +17,16 @@ export function createCameraHandoff(duration=.65){
       owner=nextOwner;
       start.copy(camera);shift=viewShift(camera);
       focusDistance=camera.position.distanceTo(target);
+      startTarget.copy(target);
       elapsed=first||cut?duration:0;
       return true;
     },
-    apply(camera:THREE.PerspectiveCamera,target:THREE.Vector3,dt:number){
+    apply(camera:THREE.PerspectiveCamera,target:THREE.Vector3,dt:number,orbitSubject=false){
       if(elapsed>=duration)return;
-      elapsed=Math.min(duration,elapsed+Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0)));
+      elapsed=Math.min(duration,elapsed+Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0))*(orbitSubject ? .65 : 1));
       const t=clamp(elapsed/duration),weight=t*t*(3-2*t);
       if(t===1)return;
       const goalShift=viewShift(camera),distance=camera.position.distanceTo(target);
-      camera.position.lerpVectors(start.position,camera.position,weight);
       goalQuaternion.copy(camera.quaternion);
       camera.quaternion.slerpQuaternions(start.quaternion,goalQuaternion,weight);
       camera.zoom=Math.exp(THREE.MathUtils.lerp(Math.log(start.zoom),Math.log(camera.zoom),weight));
@@ -40,7 +40,17 @@ export function createCameraHandoff(duration=.65){
       // Keep the reported focus on the displayed optical axis. A second target
       // smoother here would make both framing and movement frame-rate dependent.
       camera.getWorldDirection(forward);
-      target.copy(camera.position).addScaledVector(forward,THREE.MathUtils.lerp(focusDistance,distance,weight));
+      const radius=THREE.MathUtils.lerp(focusDistance,distance,weight);
+      if(orbitSubject){
+        // A walk-up can end facing away from the seat camera. Travel around
+        // the actor instead of cutting through the actor on a straight chord.
+        target.lerpVectors(startTarget,target,weight);
+        camera.position.copy(target).addScaledVector(forward,-radius);
+        camera.lookAt(target);
+      }else{
+        camera.position.lerpVectors(start.position,camera.position,weight);
+        target.copy(camera.position).addScaledVector(forward,radius);
+      }
       camera.updateProjectionMatrix();
     },
     pending:()=>elapsed<duration,

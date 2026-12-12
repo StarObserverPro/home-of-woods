@@ -4,6 +4,7 @@ import {AFFIX_SWATCH_BY_ID} from '../content/affix-vfx-palette.ts';
 import {garmentById,type Slot} from '../content/garments.ts';
 import {apparelSignals} from '../domain/wardrobe-weather.ts';
 import {itemProperties} from '../domain/item-properties.ts';
+import type {weatherConditions} from '../domain/weather.ts';
 import type {GameState} from '../domain/state.ts';
 import type {createFieldWardrobe} from './field-wardrobe.ts';
 import type {Resources} from './resources.ts';
@@ -42,13 +43,15 @@ export function createApparelEffects(r:Resources,actor:THREE.Object3D,body:THREE
   let instances:GameState['inventory']['instances'];
   function clear(){for(const channel of pool)channel.clear();}
   function suspend(){reset=true;clear();kit.weather(kit.stats().wet);}
-  function update(state:GameState,dt:number,fire:boolean,rain:number,reduced:boolean,perPixel:number,inspect=false){
+  function update(state:GameState,dt:number,fire:boolean,conditions:ReturnType<typeof weatherConditions>,reduced:boolean,perPixel:number,inspect=false){
     if(instances!==state.inventory.instances){
       instances=state.inventory.instances;
       recipes=equippedRecipes(state);
       const next=recipes.map(a=>a.name).join('/');
       if(key!==next){clear();key=next;}
     }
+    // The rendered rain fades asymptotically. Trigger once at the actual end of the shower.
+    const {rain}=conditions;
     const {hits,wet}=signals({time:state.time,x:state.player.x,z:state.player.z,walking:state.player.moving,rain,fire},dt,reset||inspect);
     reset=false;
     if(inspect||!actor.visible||display==='off'){if(pool.some(c=>c.active))clear();kit.weather(wet);return;}

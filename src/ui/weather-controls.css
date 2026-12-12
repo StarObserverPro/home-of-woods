@@ -38,6 +38,9 @@
   box-shadow: 0 8px 24px #081e1b66;
   font-size: 12px;
 }
+.weather-now { display: flex; justify-content: space-between; align-items: center; gap: var(--how-gap); }
+.weather-now strong { font-size: 15px; }
+.weather-now span { color: var(--how-muted); }
 .weather-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
 .weather-options button {
   display: flex;

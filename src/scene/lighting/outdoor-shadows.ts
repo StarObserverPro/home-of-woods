@@ -138,7 +138,16 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
       }
       let lighting=THREE.ShaderChunk.lights_fragment_begin.replace(primary,`${primary}
         #if UNROLLED_LOOP_INDEX == 0
-          directLight.color *= howPrimaryCrownTransmission(vHowCrownPosition);
+          ${material.userData.standHorizon?`
+            // Both terms describe the same light. Use the stronger blocker at
+            // the camp seam, never multiply two shades on the same crown.
+            vec3 standSun=inverseTransformDirection(directLight.direction,viewMatrix);
+            float standSide=smoothstep(-.22,.22,dot(standSun.xz,vec2(.88,.47)));
+            float standRidge=mix(vStandHorizon.g,vStandHorizon.b,standSide);
+            float standShadow=smoothstep(-.33,.12,standRidge-standSun.y)*smoothstep(.02,.33,standRidge);
+            float standOpen=1.-mix(.86,.58,standSide)*standShadow*howCrownEnabled;
+            directLight.color *= min(standOpen,howPrimaryCrownTransmission(vHowCrownPosition));
+          `:'directLight.color *= howPrimaryCrownTransmission(vHowCrownPosition);'}
           #ifdef HOW_NEAR_DETAIL
             directLight.color *= 1. - howNearShade.g;
           #endif

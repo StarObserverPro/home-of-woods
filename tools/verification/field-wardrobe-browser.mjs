@@ -24,6 +24,8 @@ try{
     const {createCharacters}=await import('/src/scene/characters.ts');
     const {Models}=await import('/src/scene/models.ts');
     const {createStarterState}=await import('/src/domain/state.ts');
+    const {weatherConditions}=await import('/src/domain/weather.ts');
+    const conditions=(sample,raining=false)=>weatherConditions({...sample,weather:{...sample.weather,auto:false,kind:raining?'rain':'sunny'}});
     const {changeWardrobe}=await import('/src/domain/wardrobe.ts');
     const {createFittingRig}=await import('/sandbox/j01-wardrobe/stage-rig.ts');
     const r=new Resources(),loader=new GLTFLoader(),models=new Models(r);
@@ -71,18 +73,18 @@ try{
       if(event){
         const fx=actor.apparel,threshold=clockBoundary(event,0,true)??1;
         const sample={...state,time:threshold-.1,player:{...state.player,x:-10,z:0,moving:false}};
-        fx.suspend();fx.update(sample,100,false,event==='weather.rain-stops'?1:0,false,.003);
+        fx.suspend();fx.update(sample,100,false,conditions(sample,event==='weather.rain-stops'),false,.003);
         sample.player.moving=event==='player.walk-start';
         if(event==='place.riverside')sample.player.x=riverX(0);
         sample.time+=.2;
-        fx.update(sample,.58,false,0,false,.003);
+        fx.update(sample,.58,false,conditions(sample),false,.003);
       }
       renderer.render(scene,camera);
       const gl=renderer.getContext(),info=renderer.info;
       return {image:renderer.domElement.toDataURL('image/png'),gl:gl.getError(),calls:info.render.calls,
         triangles:info.render.triangles,memory:{...info.memory},effects:actor.apparel.stats(),active:actor.stats().localPlayer.outfit};
     };
-    window.clearEffects=()=>{actor.apparel.suspend();actor.apparel.update(state,100,false,0,false,.003);};
+    window.clearEffects=()=>{actor.apparel.suspend();actor.apparel.update(state,100,false,conditions(state),false,.003);};
     window.finish=()=>{debug.dispose();rig.dispose();actor.dispose();lighting.dispose();scene.clear();models.clear();r.dispose();renderer.dispose();};
   });
   const frames=[];

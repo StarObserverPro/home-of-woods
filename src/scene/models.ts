@@ -18,6 +18,8 @@ import {treeVisual} from '../world/tree-appearance.ts';
 import {usesActionTree} from '../world/tree-dimensions.ts';
 import {makeCampTreeShape} from './camp-tree-shape.ts';
 import {dressCampCrowns} from './camp-crown-volume.ts';
+import {raiseRetainedCrown,renderScenicTree, type ScenicCrown} from './scenic-tree-size.ts';
+import {treeCrownBounds} from './lighting/camp-shadows.ts';
 import type { EntryWarmup } from '../app/entry-warmup.ts';
 import {loadLocalCharacter} from './local-character-model.ts';
 import {applyCharacterSurfaces} from './character-surfaces.ts';
@@ -41,6 +43,7 @@ export class Models {
     if (!source) {
       source = tree.woodland ? makeCampTreeShape(tree.woodland,visual.seed,distant) :
         dressCampCrowns(makeTree(visual.species,visual.seed,distant?1:2),visual.species,visual.seed);
+      if(visual.tall)raiseRetainedCrown(source,visual.species,visual.variant);
       source.traverse(o => {
         if (!(o instanceof THREE.Mesh)) return;
         this.r.own(o.geometry);
@@ -294,7 +297,19 @@ export class Models {
   createForest(trees: Tree[],streaming=false) {
     // The visible roster also feeds canopy occlusion; bridge-cleared scenery cannot leave a shadow.
     // Managed trees retain their gameplay identity and can switch between near and distant views.
-    const canopyTrees=trees.filter(t=>t.role!=='scenery'||!(Math.abs(t.z-CREEK_BRIDGE.west.z)<CREEK_BRIDGE.width/2+2&&t.x>CREEK_BRIDGE.west.x&&t.x<CREEK_BRIDGE.east.x+6));
+    const scenicCrowns=new Map<string,ScenicCrown>(),byShape=new Map<THREE.BufferGeometry,ScenicCrown>();
+    const canopyTrees=trees.filter(t=>t.role!=='scenery'||!(Math.abs(t.z-CREEK_BRIDGE.west.z)<CREEK_BRIDGE.width/2+2&&t.x>CREEK_BRIDGE.west.x&&t.x<CREEK_BRIDGE.east.x+6)).map(tree=>{
+      if(tree.woodland||(tree.role!=='scenery'&&!treeVisual(tree).tall))return tree;
+      const geometry=this.treeGeometry(tree.kind,true,tree,true);
+      let crown=byShape.get(geometry);
+      if(!crown){
+        const {min,max}=treeCrownBounds(geometry);
+        crown={radius:(max.x-min.x+max.z-min.z)/4,height:(max.y+min.y)/2};
+        byShape.set(geometry,crown);
+      }
+      scenicCrowns.set(tree.id,crown);
+      return renderScenicTree(tree,crown);
+    });
     const group = new THREE.Group(),
       selections = new Map<string, THREE.Object3D>();
     const material = this.r.own(
@@ -351,6 +366,6 @@ export class Models {
         mappings.set(mesh, [t.id]);
       });
     }
-    return { group, selections, mappings, material,sceneryBatches,canopyTrees };
+    return { group, selections, mappings, material,sceneryBatches,canopyTrees,scenicCrowns };
   }
 }

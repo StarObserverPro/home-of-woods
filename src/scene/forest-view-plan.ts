@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {WORLD_STREAMING} from '../content/regions.ts';
 import {FOREST_VIEW as V} from '../content/forest-detail.ts';
 import {chunkKey} from '../world/regions.ts';
+import {forestIdleCandidates} from './forest-idle-prewarm.ts';
 import {createForestLayers} from './forest-depth-layers.ts';
 import {heightAt} from '../world/surface.ts';
 import {treeScaleFactor} from '../domain/forestry.ts';
@@ -58,10 +59,15 @@ export function createForestViewPlanner(batches:readonly ForestBatch[]) {
     if(!batch.mesh.geometry.boundingSphere)batch.mesh.geometry.computeBoundingSphere();
     const bounds=(batch.crownLod?.bounds??batch.mesh.geometry.boundingSphere!).clone().union(geometry.boundingSphere!);
     const size=geometry.boundingBox!.getSize(new THREE.Vector3());
+    // The enclosing sphere remains authoritative for culling. At a high
+    // angle a tall trunk exaggerates the screen area of a narrow conifer.
+    // At full tilt a narrow crown carries most of the weight in log space.
+    const radius=Math.max(size.x,size.z)*.5;
+    const spanWeight=Math.pow(Math.min(1,Math.max(.3,radius/Math.max(.01,bounds.radius))),.80);
     return batch.members.map(tree=>{
       transform.position.set(tree.x,heightAt(tree.x,tree.z),tree.z);
       transform.rotation.set(0,tree.variant*Math.PI*2,0);transform.scale.setScalar(tree.scale);transform.updateMatrix();
-      return {tree,batch,bounds,matrix:transform.matrix.clone(),radius:Math.max(size.x,size.z)*.5};
+      return {tree,batch,bounds,matrix:transform.matrix.clone(),radius,spanWeight};
     });
   });
   const cells=new Map<string,{bounds:THREE.Box3;entries:typeof entries}>();
@@ -106,6 +112,7 @@ export function createForestViewPlanner(batches:readonly ForestBatch[]) {
       }
       eye.setFromMatrixPosition(camera.matrixWorld);
       const near=camera instanceof THREE.PerspectiveCamera?camera.near:Infinity;
+      const overhead=THREE.MathUtils.smoothstep(camera.matrixWorld.elements[9],.18,.57);
       for(const cell of cells.values()){
         if(worldFixed){
           box.copy(cell.bounds).expandByScalar(futureGuard);
@@ -134,7 +141,9 @@ export function createForestViewPlanner(batches:readonly ForestBatch[]) {
           if(direct){
             directIDs.add(id);
             const diameter=viewport?projectedTreeDiameter(shape,camera,viewport,point):Infinity;
-            pixels.set(id,diameter);
+            // Only the profile test sees this weight. Protected trees and
+            // the two near layers retain their unmodified full-size demand.
+            pixels.set(id,diameter*(1-overhead*(1-entry.spanWeight)));
             const demand=crownDemand.get(batch.mesh);
             if(demand){demand.maxProjectedPixels=Math.max(diameter,demand.maxProjectedPixels);demand.visibleTrees++;}
             root.setFromMatrixPosition(world);
@@ -154,7 +163,9 @@ export function createForestViewPlanner(batches:readonly ForestBatch[]) {
       for(const entry of entries)if(fullIDs.has(entry.tree.id)){
         const demand=crownDemand.get(entry.batch.mesh);if(demand)demand.maxProjectedPixels=Infinity;
       }
-      return {currentIDs,wantedIDs,directIDs,shadowIDs,reflectionIDs,fullIDs,pixels,crownDemand,
+      const idleCandidates=worldFixed&&state&&currentIDs.size<entries.length
+        ? (compact:boolean)=>forestIdleCandidates(camera,state.player,cells,compact):undefined;
+      return {currentIDs,wantedIDs,directIDs,shadowIDs,reflectionIDs,fullIDs,pixels,crownDemand,idleCandidates,
         stats:{sourceCount:entries.length,current:currentIDs.size,wanted:wantedIDs.size,forecastOnly:wantedIDs.size-currentIDs.size,
           direct:directIDs.size,reflection:reflectionIDs.size,shadow:shadowIDs.size,guard,cells:cells.size,visited,occluded,
           layers:{first:[...first],second:[...second],sectors}}};

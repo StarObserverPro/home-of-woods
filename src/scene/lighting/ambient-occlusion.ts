@@ -132,6 +132,7 @@ export function createAmbientOcclusion(resources:Resources){
           vec3 howWN=inverseTransformDirection(normal,viewMatrix);
           float howPreset=${C.distantUnderside}*(1.-smoothstep(-.3,.65,howWN.y));
           float howOccluded=max(max(howBroad,howDetail*howNear),max(howCanopyAO(vHowAOPosition),howPreset));
+          ${material.userData.standHorizon?'howOccluded=max(howOccluded,.68*smoothstep(.012,.72,vStandHorizon.r));':''}
           float howContact=howCharacterContact(vHowAOPosition,howWN);
           #ifdef HOW_NEAR_DETAIL
             howContact=max(howContact,howNearShade.r);

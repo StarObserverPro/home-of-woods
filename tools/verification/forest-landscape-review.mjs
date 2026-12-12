@@ -17,11 +17,17 @@ const road={target:[-35,.38,39],heightAnchor:[-35,39],yaw:.56,elevation:.19,dist
 const fern={target:[-61.09335,.55,-25.39497],heightAnchor:[-61.09335,-25.39497],yaw:.25,elevation:.20,distance:5.6,zoom:1};
 const meadow={target:[-36.2,.29,6.4],heightAnchor:[-36.2,6.4],yaw:.58,elevation:.19,distance:5.6,zoom:1};
 const bookmarks={edge:views.edge,understory:views.understory,branches:grass.understory,rocksDetail:road,regenerationTerrace:fern,rocksCamp:meadow};
+// Reuse two neutral review slots to see the ridge from opposite bearings.
+// Neither bookmark changes the default camera or the player's position.
+if(process.env.LANDSCAPE_CHECK==='aerial'){
+  bookmarks.rocksCamp={target:[-35,23.15,2],yaw:-.13,elevation:.23,distance:182,zoom:.55};
+  bookmarks.rocksDetail={target:[-35,23.15,2],yaw:.265,elevation:.205,distance:170,zoom:.635};
+}
 const detail=process.env.LANDSCAPE_CHECK==='detail';
 const sizes={desktop:[1100,760],road:[1100,760],wide:[1528,686],phone:[390,844],motion:[660,456]};
 const report={engine:'headless Chromium',url:origin.href,frames:[],errors:[]};
 const save=()=>writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));
-const browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']});
+const browser=await chromium.launch({headless:true,executablePath:process.env.HOW_BROWSER_EXECUTABLE,args:['--disable-dev-shm-usage','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']});
 async function visit(name) {
   const [width,height]=sizes[name],phone=name==='phone';
   const context=await browser.newContext({viewport:{width:240,height:180},deviceScaleFactor:1,isMobile:phone,hasTouch:phone});
@@ -96,7 +102,7 @@ async function visit(name) {
       await writeFile(path.join(out,file),Buffer.from(png.split(',')[1],'base64'));
       const {seed,gameTime,appearance,graphicsBackend,gpu,river,forestView,frameWork,streaming,horizon,understory,groundSurfaces,optics}=s;
       report.frames.push({file,width,height,dpr:1,seed,gameTime,appearance,graphicsBackend,gpu,camera:s.sceneSpace.outdoorCamera,
-        audit,river,forestView,frameWork,streaming,horizon,understory,groundSurfaces,optics,
+        audit,river,forestView,frameWork,streaming,horizon,understory,groundSurfaces,optics,environment:s.environment,
         detailShadows:s.detailShadows,road:s.roadStones,player:s.player});
       if(detail){
         for(const part of Object.values(audit.detail)){
@@ -128,6 +134,20 @@ async function visit(name) {
     await page.locator('details.diagnostics').evaluate(e=>{e.style.display='none';});
     if(!i)await page.evaluate(t=>window.__HOW_CAPTURE_HOLD__.end(t),transfer.token);
     await wait(preset);await capture(preset);
+    if(process.env.LANDSCAPE_LIGHTS==='1'&&preset==='edge'){
+      // A bookmark restores the inspector's hour, overriding the URL.
+      for(const [button,hour,tag] of [['黄昏',18,'dusk'],['夜晚',23,'night'],['白昼',14,null]]){
+        await page.locator('.scene-inspector button').filter({hasText:button}).evaluate(b=>b.click());
+        await page.waitForFunction(h=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.appearance.hour===h,hour);
+        await wait(preset);
+        if(tag){
+          await capture(preset+'-'+tag);
+          const f=report.frames.at(-1);
+          assert.equal(f.appearance.hour,hour);
+          assert.equal(f.horizon.forest.stands.lightSource,'prebaked');
+        }
+      }
+    }
     if(detail?(preset==='rocksCamp'||name==='road'&&preset==='rocksDetail'):name==='desktop'&&['edge','rocksDetail','branches','regenerationTerrace'].includes(preset))await capture(preset,true);
   }
   await context.close();

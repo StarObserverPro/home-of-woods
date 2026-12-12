@@ -25,8 +25,16 @@ export const WEATHER_SHELTERS = [
   { id: 'tent', ...TENT, halfX: 4.2, halfZ: 4.2 },
 ] as const;
 
-export const WEATHER_SEQUENCE: readonly { kind: WeatherKind; hours: number }[] = [
-  { kind: 'sunny', hours: 3 }, { kind: 'cloudy', hours: 1 },
-  { kind: 'rain', hours: 2 }, { kind: 'cloudy', hours: 1 },
-  { kind: 'snow', hours: 1 }, { kind: 'sunny', hours: 4 },
-];
+/** Base chances per local day, in calendar order. Wind can overlap any sky.
+ * Precipitation peaks (maximum chance 1/3) precede the long dry spell check.
+ * Warmth is a game index, not a measured air temperature. */
+export const VALLEY_CLIMATE = {
+  seasons: [
+    { precipitation: .30, overcast: .42, wind: .27, duration: 1 }, // spring
+    { precipitation: .19, overcast: .23, wind: .19, duration: .60 }, // summer
+    { precipitation: .28, overcast: .44, wind: .35, duration: 1 }, // autumn
+    { precipitation: .32, overcast: .50, wind: .29, duration: 1 }, // winter
+  ],
+  mean: .30, amplitude: .68, variation: .46,
+  cool: .25, cold: .09, freeze: -.06, warm: .62, windy: .55,
+} as const;

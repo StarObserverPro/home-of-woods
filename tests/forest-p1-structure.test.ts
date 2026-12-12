@@ -6,6 +6,10 @@ import {makeCampTreeShape} from '../src/scene/camp-tree-shape.ts';
 import {CAMP_TREE_SPECIES} from '../src/content/camp-woodland.ts';
 import type {CampTreeLayer,CampTreeSpecies} from '../src/content/camp-woodland.ts';
 import {makeTrees} from '../src/world/layout.ts';
+import {treeVisual} from '../src/world/tree-appearance.ts';
+import {gatheringHostTrees} from '../src/world/gathering-layout.ts';
+import {bridgeClearance} from '../src/world/camp-woodland.ts';
+import {canFellTree} from '../src/domain/forestry.ts';
 import {Models} from '../src/scene/models.ts';
 import {Resources} from '../src/scene/resources.ts';
 import {createTree} from '../src/scene/actions/tree.js';
@@ -41,7 +45,7 @@ test('camp crown revisions preserve the baseline distant wood, pole cut surface 
   assert.equal(hashes.segments.digest('hex'),'0eda537fbcd5b693ef1126f49dd863c09ada4a8792e69bc5f250dcfaaf9fef37');
 });
 
-test('the real roster retains its packed solid wood, forty harvestable poles and action wood segments',t=>{
+test('the roster retains the original packed wood templates, forty poles and action wood segments',t=>{
   const resources=new Resources(),models=new Models(resources);
   t.after(()=>{models.clear();resources.dispose();});
   const hashes={far:createHash('sha256'),pole:createHash('sha256'),segments:createHash('sha256')};
@@ -50,15 +54,47 @@ test('the real roster retains its packed solid wood, forty harvestable poles and
     assert.ok(count>0&&count<geometry.getAttribute('position').count);
     addGeometry(hash,geometry,count);hash.update(String(count));
   };
-  let poles=0;
-  for(const tree of makeTrees()){
-    hashes.far.update(tree.id);addMerged(hashes.far,models.treeGeometry(tree.kind,true,tree,true));
+  const trees=makeTrees(),hosts=new Set(gatheringHostTrees(trees).map(t=>t.id));
+  let poles=0,taller=0;
+  for(const tree of trees){
+    const visual=treeVisual(tree);
+    // Exercise every original template against the unmodified byte reference.
+    // Raised reserve trees still share that prototype before the visual growth.
+    const standard=visual.tall?{...tree,retained:false}:tree;
+    const original=models.treeGeometry(tree.kind,true,standard,true);
+    hashes.far.update(tree.id);addMerged(hashes.far,original);
+    if(visual.tall){
+      taller++;
+      assert.ok(tree.retained&&tree.role==='managed'&&!tree.woodland&&!tree.regeneration);
+      assert.ok(!hosts.has(tree.id)&&!bridgeClearance(tree.x,tree.z)&&!canFellTree(tree));
+      assert.equal(treeVisual(standard).species,visual.species);
+      const g=models.treeGeometry(tree.kind,true,tree,true);
+      const near=models.treeGeometry(tree.kind,true,tree);
+      const count=g.userData.treeSolidShadowVertexCount;
+      assert.equal(count,original.userData.treeSolidShadowVertexCount);
+      assert.equal(count,near.userData.treeSolidShadowVertexCount);
+      const woodTop=(geo:THREE.BufferGeometry)=>{
+        let top=0;
+        for(let i=0;i<count;i++)top=Math.max(top,geo.attributes.position.getY(i));
+        return top;
+      };
+      assert.ok(woodTop(g)>woodTop(original));
+      assert.equal(woodTop(near),woodTop(g));
+      // The collar, including its contact radius and lower support, stays fixed.
+      for(let i=0;i<count;i++)if(original.attributes.position.getY(i)<1)
+        for(const axis of ['getX','getY','getZ'] as const){
+          const reference=original.attributes.position[axis](i);
+          assert.equal(g.attributes.position[axis](i),reference);
+          assert.equal(near.attributes.position[axis](i),reference);
+        }
+    }
     if(tree.woodland?.layer!=='pole')continue;
     hashes.pole.update(tree.id);addMerged(hashes.pole,models.treeGeometry(tree.kind,true,tree));
     const action=createTree(models.sourceForTree(tree),tree.kind);
     hashes.segments.update(tree.id);hashes.segments.update(JSON.stringify(action.root.userData.woodSegments));
     action.dispose();poles++;
   }
+  assert.ok(taller>0&&taller<trees.filter(t=>t.retained).length);
   assert.equal(poles,40);
   // The original packed wood prefixes and branch graph must remain byte-identical.
   assert.equal(hashes.far.digest('hex'),'7b1ccb032800ff37e5c8cd5fc00c0eb07ad19a17f3691ac735174129ef74b72b');

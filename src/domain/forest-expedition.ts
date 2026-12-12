@@ -25,7 +25,14 @@ export type ExpeditionMapContext = {
   id: ExpeditionMapId; spawn: Point; supply: Point; resourceSites: readonly ExpeditionResourceSite[];
 };
 /** World owns terrain/path facts. The module neither imports a second surface nor starts a clock. */
+export type ExpeditionCatalog = Readonly<Record<ExpeditionMapId, {
+  id: ExpeditionMapId; spawn: Point; supply: Point;
+  resourceSites: readonly Pick<ExpeditionResourceSite,'id'|'role'|'x'|'z'>[];
+}>>;
 export type ExpeditionContext = {
+  /** Immutable anchors suffice for setup, timed recovery and validation of
+   * unopened plots. Actions and visibility always use the resolved layout. */
+  catalog?: ExpeditionCatalog;
   maps: Readonly<Record<ExpeditionMapId, ExpeditionMapContext>>;
   canInteract?: (mapId: ExpeditionMapId, from: Point, to: Point) => boolean;
   canStand?: (mapId: ExpeditionMapId, point: Point) => boolean;
@@ -62,6 +69,7 @@ const passable = (context: ExpeditionContext, mapId: ExpeditionMapId, from: Poin
 
 function findSource(context: ExpeditionContext, id: string) {
   for (const mapId of EXPEDITION_RULES.mapIds) {
+    if (context.catalog && !context.catalog[mapId].resourceSites.some(site => site.id===id)) continue;
     const site = context.maps[mapId].resourceSites.find(source => source.id === id);
     if (site) return { site, mapId, definition: EXPEDITION_RESOURCES[site.role] };
   }
@@ -73,7 +81,7 @@ export function createForestExpedition(context: ExpeditionContext, options: Expe
   if (!validTime(time) || !isMapId(activeMapId)) throw new Error('Invalid expedition initial state');
   const sources: Record<string, ExpeditionSourceState> = {};
   for (const mapId of EXPEDITION_RULES.mapIds) {
-    const map = context.maps[mapId];
+    const map = (context.catalog ?? context.maps)[mapId];
     if (map.id !== mapId || !validPoint(map.spawn) || !validPoint(map.supply)) throw new Error('Invalid expedition map context');
     for (const site of map.resourceSites) {
       if (!isStableId(site.id) || sources[site.id] || !EXPEDITION_RESOURCES[site.role] || !validPoint(site)) throw new Error('Invalid or duplicate expedition resource source');
@@ -82,7 +90,7 @@ export function createForestExpedition(context: ExpeditionContext, options: Expe
   }
   const inventory = structuredClone(options.inventory ?? createInventory());
   inventory.stacks = validateInventory(inventory);
-  const positions = Object.fromEntries(EXPEDITION_RULES.mapIds.map(id => [id, point(context.maps[id].spawn)])) as Record<ExpeditionMapId, Point>;
+  const positions = Object.fromEntries(EXPEDITION_RULES.mapIds.map(id => [id, point((context.catalog ?? context.maps)[id].spawn)])) as Record<ExpeditionMapId, Point>;
   return {
     schemaVersion: EXPEDITION_RULES.schemaVersion, revision: 0, time, activeMapId, player: point(positions[activeMapId]), positions,
     inventory, sources, action: null, nextAction: 1, lastSettledAction: 0,
@@ -314,7 +322,7 @@ export function advanceExpedition(state: ForestExpeditionState, now: number, con
   }
   // Recovery is capped once, across all plots; inactive scenes do not need tick/render owners.
   let sources = next.sources;
-  for (const mapId of EXPEDITION_RULES.mapIds) for (const site of context.maps[mapId].resourceSites) {
+  for (const mapId of EXPEDITION_RULES.mapIds) for (const site of (context.catalog ?? context.maps)[mapId].resourceSites) {
     const life = sources[site.id], definition = EXPEDITION_RESOURCES[site.role];
     if (definition.recoverSeconds === null || life.nextReadyAt === null || life.nextReadyAt > now || (next.action?.kind === 'gather' && next.action.sourceId === site.id)) continue;
     if (sources === next.sources) sources = { ...sources };
@@ -441,7 +449,7 @@ export function restoreForestExpedition(raw: string | unknown, context: Expediti
     !isRecord(value.timber) || value.timber.limit !== EXPEDITION_RULES.timberAllowance || !validInteger(value.timber.used) || value.timber.used > value.timber.limit) throw new Error('Invalid expedition snapshot');
   for (const mapId of EXPEDITION_RULES.mapIds) {
     if (!validPoint(value.positions[mapId])) throw new Error('Invalid expedition return position');
-    for (const site of context.maps[mapId].resourceSites) {
+    for (const site of (context.catalog ?? context.maps)[mapId].resourceSites) {
       const definition = EXPEDITION_RESOURCES[site.role];
       if (legacySources && value.sources[site.id] === undefined) {
         value.sources[site.id] = {remaining: definition.capacity, version: 0, nextReadyAt: null};

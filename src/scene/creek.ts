@@ -140,7 +140,7 @@ export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE
       reduced = reduce;
       if (enabled !== reflect || Math.abs(lastDay - day) > .04) { invalidated = true; lastDay = day; }
       enabled = reflect;
-      if (mobile !== isMobile) {
+      if (mobile !== isMobile || reflectionTarget.width===1) {
         mobile = isMobile;
         const size = mobile ? WATER_BUDGET.mobileSize : WATER_BUDGET.desktopSize;
         reflectionTarget.setSize(size, size); invalidated = true;
@@ -166,6 +166,11 @@ export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE
       // A sampled frame must not become the frozen live phase after inspection.
       if (reviewTime !== null) visualTime = reviewResumeTime;
       reviewTime = null; debugMode = 'final'; rapids.setDebugMode('final'); invalidated = true;
+    },
+    park(){
+      reflectionPending=false;hasReflectedCamera=false;invalidated=true;
+      material.uniforms.hasReflection.value=0;
+      reflectionTarget.setSize(1,1);
     },
     invalidate() { invalidated = true; },
     stats: () => {const effects=rapids.stats(),demand=plan?.stats();return { reflectionSize: mobile ? WATER_BUDGET.mobileSize : WATER_BUDGET.desktopSize,

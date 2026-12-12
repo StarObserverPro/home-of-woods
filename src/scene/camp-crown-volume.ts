@@ -1,82 +1,139 @@
 import * as THREE from 'three';
 import {VegetationBuilder,vegetationNoise} from './expedition-vegetation-geometry.ts';
+import {crownPigment,shadeCrown} from './crown-pigment.ts';
 
-// Species colour stays dominant. Each existing template has a stable flush
-// of blue-green needles or sunnier olive tips, shared by both detail tiers.
+// Species colour stays dominant. Both tiers draw the same seeded pair of
+// warmer olive and cooler blue-green pigments as the surrounding stands.
 export function campLeafTint(base:THREE.Color,seed:number,conifer:boolean) {
-  const cool=seed%2===0;
-  const pigment=conifer ? (cool?'#397968':'#839848') : (cool?'#58965e':'#b6b552');
-  return base.clone().lerp(new THREE.Color(pigment),conifer?.43:.35);
+  return crownPigment(base,seed%2===0 ? .11 : .89,conifer);
 }
 
-/** Broad pigment gradient on each closed spray. A tree-wide Y gradient
- * would turn the entire bottom whorl dark, including its exposed top. */
-function shadeLobe(geometry:THREE.BufferGeometry,start:number,count:number){
-  const p=geometry.getAttribute('position'),c=geometry.getAttribute('color');
-  let low=Infinity,high=-Infinity;
-  for(let i=start;i<start+count;i++){low=Math.min(low,p.getY(i));high=Math.max(high,p.getY(i));}
-  const span=Math.max(.001,high-low);
+/** Give each closed leaf cluster its own cool underside and sunlit ridge.
+ * Blend the facets on the round crowns with their ellipsoid normals. Branch
+ * sprays and whorls already carry a continuous normal along the bough. */
+function shadeLobe(geometry:THREE.BufferGeometry,start:number,count:number,round:boolean){
+  const p=geometry.getAttribute('position'),c=geometry.getAttribute('color'),n=geometry.getAttribute('normal');
+  const bounds=new THREE.Box3(),v=new THREE.Vector3(),tint=new THREE.Color();
+  for(let i=start;i<start+count;i++)bounds.expandByPoint(v.fromBufferAttribute(p,i));
+  const center=bounds.getCenter(new THREE.Vector3()),span=bounds.getSize(new THREE.Vector3()).max(new THREE.Vector3(.001,.001,.001));
+  const normal=new THREE.Vector3();
   for(let i=start;i<start+count;i++){
-    const light=THREE.MathUtils.smoothstep((p.getY(i)-low)/span,.04,.97);
-    c.setXYZ(i,c.getX(i)*(.61+.91*light),c.getY(i)*(.70+.63*light),c.getZ(i)*(.92+.13*light));
+    shadeCrown(tint.fromBufferAttribute(c,i),(p.getY(i)-bounds.min.y)/span.y);
+    c.setXYZ(i,tint.r,tint.g,tint.b);
+    if(round){
+      v.fromBufferAttribute(p,i).sub(center).divide(span).divide(span).normalize();
+      normal.fromBufferAttribute(n,i).lerp(v,.62).normalize();
+      n.setXYZ(i,normal.x,normal.y,normal.z);
+    }
   }
 }
 
 /** Use the builder's own piece boundaries, before any merges, so the
  * underside and leading shoulder of every individual fan survive packing. */
 export class CampCrownBuilder extends VegetationBuilder {
-  private readonly counts:number[]=[];
+  private readonly lobes:{count:number;round:boolean}[]=[];
   override add(g:THREE.BufferGeometry,color:THREE.ColorRepresentation,bark=0){
-    this.counts.push(g.index?.count??g.attributes.position.count);
+    this.lobes.push({count:g.index?.count??g.attributes.position.count,round:g instanceof THREE.IcosahedronGeometry});
     super.add(g,color,bark);
   }
   override finish(){
     const g=super.finish();
     if(g){
       let start=0;
-      for(const count of this.counts){shadeLobe(g,start,count);start+=count;}
+      for(const {count,round} of this.lobes){shadeLobe(g,start,count,round);start+=count;}
     }
     return g;
   }
 }
 
-/** Camp-only pass over the shared older species kit. The expedition kit
- * keeps its own foliage palette and plant envelope. No new faces or draws. */
+/** The older kit stores the whorl's original stem lean in its transformed
+ * cone. Follow that axis and sweep successive rims away from each other.
+ * The terminal whorl needs a compact shoulder above the flat cut of the
+ * trunk even in the reduced model. Other shoulders are near detail only. */
+function shapeWhorl(g:THREE.BufferGeometry,phase:number,tier:number,near:boolean,fir:boolean){
+  g.computeBoundingBox();
+  const bounds=g.boundingBox!,center=bounds.getCenter(new THREE.Vector3()),span=bounds.max.y-bounds.min.y;
+  const original=g.getAttribute('position') as THREE.BufferAttribute,base=new THREE.Vector3(),apex=new THREE.Vector3();
+  let radius=0;
+  for(let i=0;i<original.count;i++){
+    if(original.getY(i)===bounds.max.y)apex.fromBufferAttribute(original,i);
+    else if(Math.hypot(original.getX(i)-center.x,original.getZ(i)-center.z)<.1*span)base.fromBufferAttribute(original,i);
+  }
+  for(let i=0;i<original.count;i++)if(original.getY(i)===bounds.min.y)
+    radius=Math.max(radius,Math.hypot(original.getX(i)-base.x,original.getZ(i)-base.z));
+  const leader=tier===1;
+  const shape=new THREE.ConeGeometry(1,1,leader ? 9 : 12,near||leader ? 2 : 1);
+  const p=shape.getAttribute('position'),normal=shape.getAttribute('normal');
+  const shift=phase*.16+tier*(fir ? 5.31 : 4.13),dir=new THREE.Vector3();
+  const lobes=tier>.36&&tier<.70 ? 4 : 3;
+  const reach=1+(fir ? .19 : .05)+(fir ? .31 : .27)*Math.sin(tier*Math.PI);
+  // The fir's thinner terminal whorl needs its shoulder higher up to
+  // enclose the same flat, seven-sided wood cap as the wider spruce.
+  const shoulderY=fir ? .96 : .957;
+  const shoulderR=fir ? .415 : .292;
+  for(let i=0;i<p.count;i++){
+    const t=p.getY(i)+.5;
+    // Centre of the belly and leader are the only points on the trunk.
+    if(Math.hypot(p.getX(i),p.getZ(i))<.001){
+      if(t>0)p.setXYZ(i,apex.x+(leader ? .014*radius : 0),apex.y,apex.z);
+      else p.setXYZ(i,base.x,base.y+.11*span,base.z);
+      normal.setXYZ(i,0,t>0 ? 1 : -1,0);
+      continue;
+    }
+    // Branches travel in staggered groups. Pinch the gap between boughs
+    // back to the stem and turn the exposed fingers out and down.
+    const a0=Math.atan2(p.getZ(i),p.getX(i));
+    const a=a0+shift+.092*Math.sin(a0*2+phase)+(t>0 ? .09 : 0);
+    const sweep=Math.cos(a-phase),finger=Math.sin(2*a+phase);
+    const cleft=Math.cos(lobes*a0);
+    const notch=.155*cleft+.13*sweep+.078*finger;
+    const s=leader ? (t>0 ? shoulderY : .11+notch*.58) : (t>0 ? .48+.27*notch : .16+notch);
+    const flare=leader ? (t>0 ? shoulderR+.018*sweep : reach*(1+.19*finger+.09*sweep)) :
+      reach*((t>0 ? .72 : .89)-.236*cleft+.127*finger-.094*sweep);
+    const x=Math.cos(a),z=Math.sin(a);
+    dir.lerpVectors(base,apex,s);
+    p.setXYZ(i,dir.x+radius*flare*x,dir.y,dir.z+radius*flare*z);
+    // Analytic normals shade both copies of the UV seam identically.
+    // Preserve the sharp transition to the underside along the torn rim.
+    const underside=normal.getY(i)<0;
+    dir.set(x,underside ? -1.2 : (.58+.14*radius/span-.31*cleft),z).normalize();
+    normal.setXYZ(i,dir.x,dir.y,dir.z);
+  }
+  original.copy(p as THREE.BufferAttribute);g.setIndex(shape.index);g.setAttribute('normal',normal);g.setAttribute('uv',shape.getAttribute('uv'));
+  g.clearGroups();g.computeBoundingBox();g.computeBoundingSphere();shape.dispose();
+}
+
+/** Camp-only pass over the older species kit. The independent expedition
+ * kit keeps its own plant envelope. No new material or draw call. */
 export function dressCampCrowns(root:THREE.Group,species:number,seed:number){
-  let slot=0;
-  const needle=species<3;
-  for(const mesh of root.children){
-    if(!(mesh instanceof THREE.Mesh)||mesh.name!=='crown')continue;
-    const g=mesh.geometry as THREE.BufferGeometry,p=g.getAttribute('position');
-    const m=mesh.material as THREE.MeshStandardMaterial;
-    // All lobes on this template share one material. Transfer its pigment
-    // to the vertex stream exactly once before the action/standing split.
-    const base=campLeafTint(m.color,seed,needle);
+  const needle=species<3,whorled=species===1||species===2;
+  const crowns=root.children.filter((mesh):mesh is THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>=>
+    mesh instanceof THREE.Mesh&&mesh.name==='crown');
+  for(const [slot,mesh] of crowns.entries()){
+    const g=mesh.geometry;
+    const base=campLeafTint(mesh.material.color,seed,needle);
     const phase=vegetationNoise(seed+slot*137)*Math.PI*2;
     const tint=base.multiplyScalar(.89+.24*vegetationNoise(seed+slot*97+5));
-    const c=new THREE.BufferAttribute(new Float32Array(p.count*3),3);
-    g.setAttribute('color',c);
-    if(species===1||species===2){
+    if(whorled)shapeWhorl(g,phase,slot/(crowns.length-1),root.userData.detail>1,species===2);
+    if(species===0){
+      // Grow the exposed pads around their existing branch ends. The
+      // upper pad keeps the authored height of the interactive pine.
       g.computeBoundingBox();
-      const box=g.boundingBox!,span=box.max.y-box.min.y;
-      const centerX=(box.min.x+box.max.x)*.5,centerZ=(box.min.z+box.max.z)*.5;
-      for(let i=0;i<p.count;i++){
-        const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-        // Keep the leader and the centre of the cap attached to the stem.
-        // Every copy of a rim point follows the same angular sweep.
-        if(y>box.min.y+.1*span||Math.hypot(x-centerX,z-centerZ)<.1*span)continue;
-        const a=Math.atan2(z-centerZ,x-centerX);
-        const shoulder=Math.sin(3*a+phase),sweep=Math.cos(a-phase);
-        const flare=.94+.105*shoulder+.09*sweep;
-        p.setXYZ(i,centerX+(x-centerX)*flare,y+span*(.052+.096*shoulder-.057*sweep),centerZ+(z-centerZ)*flare);
-      }
-      g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+      const center=g.boundingBox!.getCenter(new THREE.Vector3());
+      g.translate(-center.x,-center.y,-center.z);
+      g.scale(1.24,slot===crowns.length-1 ? 1 : 1.2,1.24);
+      g.translate(center.x,center.y,center.z);
     }
-    for(let i=0;i<p.count;i++)c.setXYZ(i,tint.r,tint.g,tint.b);
-    shadeLobe(g,0,p.count);slot++;
+    const count=g.getAttribute('position').count;
+    const c=new THREE.BufferAttribute(new Float32Array(count*3),3);
+    g.setAttribute('color',c);
+    for(let i=0;i<count;i++)c.setXYZ(i,tint.r,tint.g,tint.b);
+    shadeLobe(g,0,count,!whorled);
   }
-  for(const mesh of root.children)if(mesh instanceof THREE.Mesh&&mesh.name==='crown'){
-    mesh.material.color.set(0xffffff);mesh.material.vertexColors=true;
+  // The kit shares one material between lobes. Transfer pigment only once
+  // before the action / standing split.
+  for(const mesh of crowns){
+    mesh.material.color.set(0xffffff);mesh.material.vertexColors=true;mesh.material.flatShading=false;
   }
   return root;
 }

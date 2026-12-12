@@ -18,3 +18,11 @@ export const FOREST_VIEW = {
   hotSeconds: 1.2, desktopHotMatrices: 240, compactHotMatrices: 112,
   prefetchStep: 8,
 } as const;
+
+/** Optional preparation consumes only unused time at the end of a drawn frame.
+ * Matrix limits are a subset of FOREST_VIEW's hot cache, not extra capacity. */
+export const FOREST_IDLE={
+  quietFrames:6,maxFrameMs:22,reserveMs:2,minSliceMs:.1,windowMs:1800,
+  desktop:{sliceMs:.6,windowBudgetMs:6,probes:48,matrices:96},
+  compact:{sliceMs:.3,windowBudgetMs:3,probes:24,matrices:48},
+} as const;
