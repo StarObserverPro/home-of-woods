@@ -31,3 +31,11 @@
 `npm test` 为加工、库存与视角比例单测；`node test/browser.mjs` 运行构建页面的真实浏览器操作与文件刷新。`node test/mount-browser.mjs` 用独立 ESM 宿主检查暂停、恢复、三次销毁重挂、图纸 Esc 返回焦点、44px 控件和离线资源/许可。使用 `QA_EVIDENCE_DIR` 指定临时截图/报告目录，`CHROME_PATH` 可指定 Chromium。
 
 注入 HTML 的截图不替代真实刷新验证；软件 WebGL 与触控模拟不认证实体手机性能。具体已通过结果、画面审查和未接线部分见 [本批记录](../../docs/scopes/woodworking-game-stage.md)。
+
+## 整件试作入口
+
+同一次构建还会输出离线的 `dist/fit.html`，包含换鞋凳和双层备餐架。按当前工序左右或上下拖动台面，在档位间切换，直接点档位或在控件聚焦时按方向键也可以。眼睛按钮切到观察，复位恢复默认视角。试装有问题时可直接改当前一组，收工后能照样再做。入口保留两个草稿和最近的留样，浏览器禁用本地存储时只在当前会话保留。
+
+`mountFitBench(container,{ saved, save, sky })` 使用有高度的宿主元素，返回 `getDraft()`、`setPaused(boolean)` 和 `destroy()`。宿主参数可省略。单独验证用 `node test/fit-browser.mjs`。见[设计与游戏参照](../../docs/WOODWORKING_FIT.md)、[实现与限制](../../docs/scopes/woodworking-fit.md)。操作层与旧的单榫练习分开，未改动营地制作入口。
+
+普通款收工可改做晾靴凳或小灶架。改作可直接用现有尺寸试摆。定长左右拖锯，向下拉可齐锯。凳脚从两侧都能推，备餐架可拖动锅篮换边。试装后可原地纠正，点“想听提示”才显示方向。合适后拖槌或点任一木销即可收工。所有操作都保留按钮。带物试装仅供预览，不向营地发放物品。
