@@ -7,3 +7,7 @@ export type { Workpiece, SawOperation, OperationProvider, OperationPreview, Mate
 export { inspectTenon, inspectPiece, repairTenon, finishTenon, restorePiece, TASKS } from './tenon.js'
 export type { Layout, TaskId } from './tenon.js'
 export type { Surface, Box, Axis, Sign } from './solid.js'
+export { mountFitBench } from './fit.ts'
+export type { FitBook } from './fit.ts'
+export { measure as measureFurniture, receipt as furnitureReceipt } from './fit-plan.ts'
+export type { Plan as FurniturePlan } from './fit-plan.ts'
