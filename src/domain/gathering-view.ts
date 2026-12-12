@@ -2,7 +2,7 @@ import {travelAccess} from '../world/regions.ts';
 import {carryAdditionReason} from './carrying.ts';
 import { inventoryTypeCount } from './inventory.ts';
 import type { GatheringHost, GatherActionView } from './gathering.ts';
-import { gatheringBusy, gatheringReason, canInteract, hostResourceReason,gatheringWorkPoint } from './gathering.ts';
+import { gatheringBusy, gatheringReason, canInteract, hostResourceReason,gatheringWorkPoint,gatherAtPatch } from './gathering.ts';
 import type { GatheringRegistry } from './gathering-registry.ts';
 import type { Collider } from '../world/layout.ts';
 export type GatheringTargetView = {
@@ -18,13 +18,13 @@ export function gatheringSnapshot(host: GatheringHost, registry: GatheringRegist
   let selectedTarget: GatheringTargetView | null = null;
   if (s) {
     const d = registry.definitions.get(s.definitionId)!, life = host.gathering.sources[s.sourceId];
-    const point=gatheringWorkPoint(s);
+    const point=gatheringWorkPoint(gatherAtPatch(s,host));
     const distance = Math.hypot(host.player.x - point.x, host.player.z - point.z), reason = gatheringReason(host, s);
     const busyHere = gatheringBusy(host.gathering) && host.gathering.action?.sourceId === s.sourceId;
     const near = distance <= d.range && canInteract(host.player, point, blockers,travelAccess(host));
-    const collect=d.motionTag==='gather.pickup'?'捡起':'采集';
+    const collect=d.motionTag==='gather.pickup'?'捡起':d.motionTag==='gather.pluck'?'采蘑菇':'采集';
     const capacityReason=near&&!busyHere?carryAdditionReason(host.inventory,{itemId:d.itemId,qualityId:d.qualityId},d.yieldPerUnit):'';
-    selectedTarget = { id: s.sourceId, title: s.displayName ?? d.name, tag: s.hostLabel ? `${s.hostLabel} · 林间物产` : '林间物产', detail: s.placement === 'mushroom-circle' ? `围绕${s.hostLabel}生长的一圈蘑菇，共享这一处的采集量。` : d.description,
+    selectedTarget = { id: s.sourceId, title: s.displayName ?? d.name, tag: s.hostLabel ? `${s.hostLabel} · 林间物产` : '林间物产', detail: s.placement === 'mushroom-circle' ? `沿着${s.hostLabel}长了一圈。选一簇采下，整圈共收 ${d.yieldPerUnit} 份。` : d.description,
       status: hostResourceReason(host,s) ? '宿主暂不提供物产' : life.remaining > 0 ? '可以采集' : '已经采空', distance, reward: `${d.yieldPerUnit} 份${registry.items.get(d.itemId)!.name}`,
       reason: hostResourceReason(host,s) || (life.remaining === 0 ? '暂时没有可采的物产，继续去林间走走吧。' : reason||capacityReason),
       actions: busyHere ? [{ id: 'cancel-gather', label: '取消采集', enabled: true }] : [{ id: 'gather', label: near ? collect : '走近'+collect, enabled: !reason&&!capacityReason }],

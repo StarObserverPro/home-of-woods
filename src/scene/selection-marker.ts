@@ -6,7 +6,7 @@ import {WORKBENCH, WORKBENCH_STOOL} from '../content/workshop.ts';
 import {heightAt} from '../world/surface.ts';
 import type {Resources} from './resources.ts';
 
-type Target = Point & {sourceId?:string;role?:string;kind?:unknown;radius?:number};
+type Target = Point & {sourceId?:string;placement?:string;role?:string;kind?:unknown;radius?:number};
 const SEGMENTS_PER_ARC = 18;
 const ARC_GAP = Math.PI / 12;
 
@@ -33,7 +33,7 @@ export function createSelectionMarker(resources:Resources) {
     else if(id===WOODCRAFT.id){rx=WOODCRAFT.halfX+.35;rz=WOODCRAFT.halfZ+.35;}
     else if(id===WORKBENCH.id){rx=WORKBENCH.halfX+.35;rz=WORKBENCH.halfZ+.35;}
     else if(id===WORKBENCH_STOOL.id)rx=rz=WORKBENCH_STOOL.radius+.2;
-    else if(target.sourceId)rx=rz=1.1;
+    else if(target.sourceId)rx=rz=target.placement==='mushroom-circle'?.46:1.1;
     else if(target.role==='landmark')rx=rz=3.8;
     else if(target.kind)rx=rz=1.6;
     else if(target.radius)rx=rz=target.radius+.35;

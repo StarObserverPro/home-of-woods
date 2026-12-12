@@ -4,6 +4,12 @@
 
 2026-12-09 按主线核对。本页维护主营地两岸的注册、动作、恢复和加工接线；三片外出林地有自己的资源目录与恢复规则，见 [林地产物](FOREST_PRODUCE_ECONOMY.md)。最初的 2026-10-30 v1.0 实施基于 PR #3 的 `4ed0c0f`，当时的 `main@d22ac56`、零秒动作和未持久化状态仅属于 [原始 scope](scopes/gathering-sources.md) 与 [历史证据](../evidence/gathering/README.md)。
 
+## 选中一簇蘑菇
+
+同一宿主周围的菌簇共享存量。点哪一簇，角色就走到那一簇旁边。选择只在当前界面保留，开始采集时把该簇的地表坐标写入动作已有的 `targetAnchor`。读档时只接受该来源登记过的坐标。站位沿菌圈检查道路和障碍，原有宿主、来源编号、恢复规则和每圈份数保持不变。
+
+角色蹲下，一手扶膝，一手扣住菌盖。提起时只把手上的这一簇从地面批次撤下。取消会恢复它，完成后由原有采集事务一次结算整圈。站位、握点、地面实例和手中模型分别读取同一地表、簇的姿态与种类。林地样区的菌圈仍逐簇采收，详见[三类林地代表样区](FOREST_EXPEDITIONS.md)。
+
 ## 同一套注册与采集流程
 
 | 层 / 文件 | 已实现责任 |
@@ -37,7 +43,7 @@
 
 ## 素材、生命周期和后续接线
 
-初版采用的 Kenney Nature Kit 2.1 campfire_logs 与 mushroom_tanGroup 按各自随包 CC0 登记；`tools/build-gathering-assets.mjs` 保留可复现修整。当前可采枝料和碎柴已改用程序几何，蘑菇仍使用登记 GLB；历史原件、hash 和实际入口由 [ASSET_REGISTER](ASSET_REGISTER.md) 维护，不能将旧枝束 GLB 当成当前所有采集物的可见模型。
+初版采用的 Kenney Nature Kit 2.1 campfire_logs 与 mushroom_tanGroup 按各自随包 CC0 登记；`tools/build-gathering-assets.mjs` 保留可复现修整。当前可采枝料、碎柴和菌圈都采用程序几何；历史原件、hash 和实际入口由 [ASSET_REGISTER](ASSET_REGISTER.md) 维护，不能将旧枝束 GLB 当成当前所有采集物的可见模型。
 
 同类实例共享几何/材质；耗尽隐藏模型，命中代理保留状态查询。卸载注销表现与命中，缓存 owner 释放资源，来源/库存保留在唯一 GameState。人物表现、完整世界存档、营地加工、修缮、行商交易和有限供奉已分别接线，当前用途见 [营地生活](CAMP_LIFE_INTEGRATION.md) 与 [林地产物](FOREST_PRODUCE_ECONOMY.md)。主营地自动补货和完整季节经济仍有独立前置，不用这些已实现切片宣称完整 M1/M2 完成。
 
@@ -56,7 +62,7 @@ content/processing 与 domain/processing 登记并查询加工方向；整理枝
 ## 2026-11-06 当前枝杈与碎柴表现
 
 树上可采枝杈使用单根带分叉的程序几何。挂点来自 `forest-shapes` 的实际枝段，经过 `actions/tree` 的缩放、树干修整，再乘宿主树的朝向与比例；显示与命中共用矩阵。云杉/冷杉补有明确的侧枝连接段。采集 sourceId、宿主身份、站位、奖励与库存事务保持原样。
-地面碎柴、放下的碎柴批次、木料堆碎柴与拾取手中碎柴使用独立的短劈裂块表现，不再复用枝束外观。蘑菇仍使用既有 GLB。采集表现由 6 个实例批次变为 4 个（树枝 1、碎柴 1、蘑菇 2）。范围与当前证据见 [本轮记录](scopes/wood-materials-and-grain-preview.md)。
+地面碎柴、放下的碎柴批次、木料堆碎柴与拾取手中碎柴使用独立的短劈裂块表现，不再复用枝束外观。该批木料改动当时保留了两批蘑菇 GLB。现在松林和阔叶林的菌簇各有近、中两档，共用树枝和碎柴各一批，整套最多六批。原木料改动见 [本轮记录](scopes/wood-materials-and-grain-preview.md)。
 
 ## 东岸登记与命中（2026-11-05）
 

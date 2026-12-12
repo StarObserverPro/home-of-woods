@@ -4,7 +4,7 @@ import type { ExpeditionMapId, ExpeditionResourceSite } from '../content/forest-
 import {EXPEDITION_WORK_GROUND_REACH} from '../content/expedition-work.ts';
 import {
   EXPEDITION_CARRY_ITEMS, EXPEDITION_RECIPES, EXPEDITION_RESOURCES,
-  EXPEDITION_RULES, expeditionResourceItem,
+  EXPEDITION_RULES, expeditionResourceItem, harvestWording,
 } from '../content/expedition-resources.ts';
 import type { ExpeditionRecipe } from '../content/expedition-resources.ts';
 import { atLocation, carriedStacks, carryingLoad, CARRY_BULK_LIMIT_REASON } from './carrying.ts';
@@ -191,6 +191,7 @@ export function expeditionSourceView(state: ForestExpeditionState, sourceId: str
   const separation = sameMap ? distance(state.player, source.site) : Infinity;
   const near = sameMap && separation <= d.range && passable(context, source.mapId, state.player, source.site);
   const reason = gatherReason(state, sourceId, context);
+  const {verb,unit}=harvestWording(source.site.role);
   return {
     id: sourceId, sourceId, mapId: source.mapId, role: source.site.role, point: point(source.site),
     name: d.name, label: d.name, hint: d.hint, itemId: expeditionResourceItem(source.site.role, source.mapId),
@@ -198,7 +199,7 @@ export function expeditionSourceView(state: ForestExpeditionState, sourceId: str
     waitSeconds: life.nextReadyAt === null ? 0 : Math.max(0, life.nextReadyAt - state.time),
     durationSeconds: d.durationSeconds, distance: separation, near, recoverable: d.recoverSeconds !== null,
     depleted: life.remaining === 0, reason, disabledReason: near ? reason : '',
-    canGather: near && !reason, actionLabel: near ? (d.timberCost ? '回收长材' : '采集') : '走近', timberCost: d.timberCost,
+    unit, canGather: near && !reason, actionLabel: !life.remaining ? (d.timberCost?'已收取':'已采空') : near ? verb : '走近'+verb, timberCost: d.timberCost,
   };
 }
 

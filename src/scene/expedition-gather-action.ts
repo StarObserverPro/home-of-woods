@@ -1,3 +1,4 @@
+import {takeProduce,PLUCK_AT} from './forage-motion.ts';
 import * as THREE from 'three';
 import type {ExpeditionWorkBatch} from '../content/expedition-work.ts';
 import type {ExpeditionGatherMotion} from '../content/expedition-resources.ts';
@@ -8,7 +9,7 @@ import {palmRest,placeWorkProp,workFacing,workRamp,workYaw,worldPoint} from './e
 import type {ExpeditionWorkProp} from './expedition-work-props.ts';
 import type {Resources} from './resources.ts';
 
-export const EXPEDITION_DETACH_AT=.56;
+export const EXPEDITION_DETACH_AT=PLUCK_AT;
 type GatherStep={pose:ExpeditionWorkPose;hand:ExpeditionWorkProp|null;heldName:string|null;finish?:()=>void};
 
 function tool(resources:Resources,kind:'resin-scraper'|'timber-lever') {
@@ -65,10 +66,16 @@ export function createExpeditionGatherAction(resources:Resources,loose:THREE.Gro
     const receive=workRamp(progress,EXPEDITION_DETACH_AT,.94);
     const prop=handProp(batch);
     const rotation=source.orientation(remaining,new THREE.Quaternion())??workYaw(facing);
-    rotation.slerp(workYaw(facing),receive);
-    point.lerp(rest,receive);
+    if(motion==='pluck'){
+      const kind=source.support==='ground'?'soil':source.flex?'fruit':'fan';
+      const inward=takeProduce(player,facing,point,rotation,progress,kind);
+      prop.root.scale.setScalar(THREE.MathUtils.lerp(source.scale(remaining),1,inward));
+    }else{
+      rotation.slerp(workYaw(facing),receive);
+      point.lerp(rest,receive);
+    }
     placeWorkProp(prop.root,prop.grip,point,rotation);prop.root.visible=true;
-    return {pose:{name:`take-harvest-${batch.item}`,facing,...expeditionReachPosture(point.y-player.y,crouch),
+    return {pose:{name:`take-harvest-${batch.item}`,facing,...posture,
       hands:{r:{point,weight:1}}},hand:prop,heldName:batch.item};
   }
   return {reset,step};

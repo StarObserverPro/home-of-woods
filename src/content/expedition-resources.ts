@@ -104,3 +104,15 @@ export const EXPEDITION_RULES = {
   /** All three sample plots share one allowance; finite timber sources never recover. */
   mapIds: ['upper', 'mixed', 'lower'] as const,
 };
+
+export function harvestWording(role:ExpeditionResourceRole){
+  switch(role){
+    case 'tree-fruit':case 'berry':return {verb:'摘一串',unit:'串'};
+    case 'soil-fungus':case 'wood-fungus':case 'shelf-fungus':case 'wood-ear':return {verb:'采一簇',unit:'簇'};
+    case 'long-timber':return {verb:'回收长材',unit:'根'};
+    case 'branch':case 'curved-branch':return {verb:'拾起树枝',unit:'根'};
+    case 'nut':return {verb:'收坚果',unit:'份'};
+    case 'resin':return {verb:'刮取树脂',unit:'份'};
+    default:return {verb:'采集',unit:'份'};
+  }
+}

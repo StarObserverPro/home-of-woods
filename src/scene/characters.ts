@@ -53,7 +53,7 @@ export type CharacterImpact={treeId:string;point:THREE.Vector3};
 
 /** One scene adapter; samples the app's game time and never schedules frames or settles actions. */
 export function createCharacters(r:Resources,models:Models,trees:Tree[],selections:Map<string,THREE.Object3D>,
-    gatherWork:(id:string)=>CampGatherWork|undefined){
+    gatherWork:(id:string,anchor?:{x:number;z:number})=>CampGatherWork|undefined){
   const blockers=makeColliders(trees);
   const player=new THREE.Group(),visitor=new THREE.Group();player.name='player';visitor.name=CAMP_VISITOR.id;
   player.scale.setScalar(CHARACTER.worldScale);visitor.scale.setScalar(SHORT_VISITORS.merchant.scale);
@@ -352,7 +352,7 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       if(gather?.phase==='performing'){
         const action=gather.motionTag==='gather.climb'?'climb':gather.motionTag==='gather.pluck'?'gather':'pickup';
         const t=gather.progress*gather.durationSeconds;
-        const work=gatherWork(gather.sourceId);
+        const work=gatherWork(gather.sourceId,gather.targetAnchor);
         if(work){
           const sample=campGatherPose(work,gather,state.player,blockers,access,strideSample.groundAt!);
           campWork={id:gather.sourceId,work,t,sample};

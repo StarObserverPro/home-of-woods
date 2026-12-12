@@ -228,7 +228,7 @@ async function bridgeCrossing() {
 
 async function gather() {
   await fresh('gather'); const before = await world();
-  await stage('gather-ui'); await act(button(page, '采集'));
+  await stage('gather-ui'); await act(button(page, '采蘑菇'));
   const state = await drive('gather-action', state => state.gathering.action?.phase === 'completed');
   const reward = current.fixture.reward;
   assertInventoryDeltas(before.inventory, state.worldState.inventory,

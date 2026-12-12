@@ -76,10 +76,10 @@ try{
     await shot(`mobile-${viewport.width}`);report.flows.push(`mobile viewport ${viewport.width}x${viewport.height} bundle/deposit/no-overflow`);
   }
   if(flow==='all'||flow==='gather'){
-  await seed('gather');await page.getByRole('button',{name:'采集',exact:true}).click({force:true});
+  await seed('gather');await page.getByRole('button',{name:'采蘑菇',exact:true}).click({force:true});
   await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.items.length>0);
   assert.equal((await stats()).warehouse.total,0);assert.equal((await stats()).carrying.items[0].quantity,2);report.flows.push('actual gathering yields carried mushrooms, not warehouse stock');
-  await seed('gather-full');assert.equal(await page.getByRole('button',{name:'采集',exact:true}).isDisabled(),true);report.flows.push('full hands disable gathering without debiting source');
+  await seed('gather-full');assert.equal(await page.getByRole('button',{name:'采蘑菇',exact:true}).isDisabled(),true);report.flows.push('full hands disable gathering without debiting source');
   }
   if(flow==='all'||flow==='walking'){
   const walking=[];

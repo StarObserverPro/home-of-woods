@@ -291,6 +291,7 @@ export async function createRuntime(
       if(event.id!==RIDGE_NEIGHBOUR.id)neighbour.closeConversation();
       const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
       state.selected = event.id;
+      state.gatherPatch=event.patch===undefined?undefined:{sourceId:event.id,index:event.patch};
       if(event.id===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===event.id))woodcraft.activate();
       state.route = [];
       message = "已选中目标，可以查看详情。";
@@ -1331,7 +1332,7 @@ export async function createRuntime(
       clearPlacement();
       const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
       woodcraft.cancelRequest();view.setWoodcraftDrop(false);if(id===null)view.inspectScene(null);
-      state.selected = id;
+      state.selected = id;state.gatherPatch=undefined;
       if(id===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===id))woodcraft.activate();
       state.route = [];
       publishSnapshot();
@@ -1382,7 +1383,7 @@ export async function createRuntime(
     selectGathering(kind: 'branch' | 'mushroom' | 'scrap') {
       if(indoors()||crossing)return;
       const source=[...registry.sources.values()].find(s=>registry.items.get(registry.definitions.get(s.definitionId)!.itemId)?.typeId===({branch:'wood.branch',mushroom:'fungus.fresh',scrap:'wood.scrap'} as const)[kind] && state.gathering.sources[s.sourceId].remaining>0);
-      if(source){cancelPlayerAction(state);state.selected=source.sourceId;state.route=[];publishSnapshot();}
+      if(source){cancelPlayerAction(state);state.selected=source.sourceId;state.gatherPatch=undefined;state.route=[];publishSnapshot();}
     },
     getState:()=>state,
     requestTrailRest,chooseTrailRoute,takeForestTerrain,
@@ -1435,7 +1436,7 @@ export async function createRuntime(
       if (!loaded || destroyed) return false;
       resetRoomVisits();
       reading=false;view.setReading(false);view.resetPresentationHistory();
-      woodcraft.reset();view.setWoodcraftDrop(false);clearPlacement();delete state.wildlife;delete state.expedition;Object.assign(state, loaded);neighbour.reset();resumeWeather();synchronizeWildlife(); accumulator = 0; lastSampleAt = null;
+      woodcraft.reset();view.setWoodcraftDrop(false);clearPlacement();delete state.wildlife;delete state.expedition;delete state.gatherPatch;Object.assign(state, loaded);neighbour.reset();resumeWeather();synchronizeWildlife(); accumulator = 0; lastSampleAt = null;
       manualPause = !loaded.expedition?.active; keys.clear(); stick.x = stick.z = 0; syncPause(); view.render(state, 0); return true;
     },
     async restoreWorldCopy() {
@@ -1443,7 +1444,7 @@ export async function createRuntime(
       if (!loaded || destroyed) return false;
       resetRoomVisits();
       reading=false;view.setReading(false);view.resetPresentationHistory();
-      woodcraft.reset();view.setWoodcraftDrop(false);clearPlacement();delete state.wildlife;delete state.expedition;Object.assign(state, loaded);neighbour.reset();resumeWeather();synchronizeWildlife(); accumulator = 0; lastSampleAt = null;
+      woodcraft.reset();view.setWoodcraftDrop(false);clearPlacement();delete state.wildlife;delete state.expedition;delete state.gatherPatch;Object.assign(state, loaded);neighbour.reset();resumeWeather();synchronizeWildlife(); accumulator = 0; lastSampleAt = null;
       manualPause = !loaded.expedition?.active; keys.clear(); stick.x = stick.z = 0; syncPause(); view.render(state,0); return true;
     },
     inspectCharacter(kind:'horizontal'|'vertical'|'wardrobe'|null){

@@ -1,5 +1,9 @@
 # 资产登记与批准记录
 
+## 林下菌簇与果枝
+
+`forage-mushrooms.ts`、`forage-fruit.ts`、`forage-litter.ts` 及 `expedition-goods-shapes.ts` 在场景建立时按项目参数生成菌柄、菌盖、木生菌、果串和叶片。菌圈在营地由 `camp-mushrooms.ts` 合批，三片林地通过分支挂点和采集物模板挂接。几何与材质由各场景的 Resources 回收。旧 Kenney 菌簇 GLB 保留作登记和后备资源。以下历史批次的资产来源、许可和哈希不变。这批程序几何没有引入新外部模型或贴图。
+
 当前玩家、测试和活跃人物检视统一使用下方登记的正式 J01 与匹配动作，见 [当前人物合同](scopes/online-worker-integration.md#current-player-contract)。各日期批次保留原文件、hash、许可和当时测量；旧 `player.glb` 的玩家身份、旧私有缓存与回退说法属于历史记录，现仅保留动作驱动／NPC 所需资源。
 
 ## 人物衣料表面与做工（2026-12-07）

@@ -60,8 +60,12 @@ test('every reachable Juneberry bunch remains on the real tree until that bunch 
     for(let remaining=4;remaining>0;remaining--){
       const bunch=harvest.children[4-remaining],fruit=visualMesh(bunch);
       const point=visual.target(remaining,v())!;
-      assert.ok(Math.hypot(point.x-site.x,point.z-site.z) < .50);
-      assert.ok(point.y-site.y > 1.33 && point.y-site.y < 1.48);
+      const reach=Math.hypot(point.x-site.x,point.z-site.z);
+      assert.ok(reach>.46&&reach<.65,'hanging fruit clears the torso and stays within the common standing reach');
+      const brace=visual.support(remaining);
+      assert.ok(geometryNear(branch,brace)<.03,'left hand bears on a real fork');
+      assert.ok(brace.distanceTo(point)>.17,'hands remain separate');
+      assert.ok(point.y-site.y > 1.33 && point.y-site.y < 1.53);
       assert.ok(geometryNear(fruit,point)<.017,'the grasp is on the visible berry stem');
       assert.ok(crossesSurface(fruit,probe),`${site.id} bunch ${remaining} joins its pedicel`);
       assert.equal(fruit.geometry,handGeometry);
@@ -76,6 +80,10 @@ test('every reachable Juneberry bunch remains on the real tree until that bunch 
       visual.update(remaining-1);
       assert.equal(harvest.children.filter(cluster=>cluster.visible).length,remaining-1);
     }
+    const rest=visual.target(3,v())!;
+    visual.flex(.56);assert.ok(visual.target(3,v())!.y<rest.y-.02);
+    visual.flex(.69);assert.ok(visual.target(3,v())!.y>rest.y,'the remaining bunch follows the spring-back');
+    visual.flex(0);assert.ok(visual.target(3,v())!.distanceTo(rest)<1e-7);
     assert.equal(visual.target(0,v()),null);
     assert.ok(branch.visible);
     vegetation.dispose();resources.dispose();

@@ -266,7 +266,7 @@ async function forestProduceSmoke(){
     assert.deepEqual(selected,{kind:'source',id:siteId},phase);
     if(key==='edge-serviceberry'){
       const before=await page.evaluate(siteId=>window.__forestExpedition.snapshot().sources.find(s=>s.id===siteId).remaining,siteId);
-      await page.getByRole('button',{name:'采集',exact:true}).click();
+      await page.getByRole('button',{name:'摘一串',exact:true}).click();
       await page.evaluate(()=>window.__forestExpedition.advance(2));
       const after=await page.evaluate(siteId=>{
         const state=window.__forestExpedition.snapshot();
@@ -328,7 +328,7 @@ async function campForestRoundtrip(){
     if(near)break;
     await page.evaluate(()=>window.__forestExpedition.advance(5));
   }
-  await page.getByRole('button',{name:'采集',exact:true}).click();
+  await page.getByRole('button',{name:'摘一串',exact:true}).click();
   await page.evaluate(()=>window.__forestExpedition.advance(2));
   const berry='red-forest-berry';
   const saved=async()=>page.evaluate(async()=>{

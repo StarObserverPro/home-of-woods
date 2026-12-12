@@ -93,9 +93,20 @@ function inheritedShape(kind: ExpeditionTreeKind, profile: Profile, variant: num
   const whorled=kind==='fir'||kind==='spruce';
   // On the layered evergreens the terminal stem and its side bough follow
   // the reshaped foliage. Keep the inherited branch graph on other trees.
+  // Continuous sections share a ring at the elbow. Separately capped tubes
+  // open a wedge at every bend, especially on broad oak trunks.
+  const consumed=new Set<WoodSegment>();
   if(!whorled)for (const segment of segments) {
-    const r = segment.radius / baseRadius * radius;
-    wood.branch([point(segment.a),point(segment.b)],[r,r*.56],profile.bark);
+    if(consumed.has(segment))continue;
+    const r=segment.radius/baseRadius*radius;
+    const end=point(segment.b);
+    const next=segments.find(s=>s!==segment&&!consumed.has(s)&&s.a.every((v,i)=>v===segment.b[i]));
+    if(next){
+      const neck=next.radius/baseRadius*radius;
+      wood.branch([point(segment.a),end,point(next.b)],[r,neck,neck*.56],profile.bark);
+      consumed.add(next);
+    }else wood.branch([point(segment.a),end],[r,r*.56],profile.bark);
+    consumed.add(segment);
   }
   for (const [i,mesh] of crownMeshes.entries()) {
     const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
@@ -171,8 +182,9 @@ function authoredBroadleaf(kind: ExpeditionTreeKind, profile: Profile, seed: num
     const angle=(order[i]+noise(seed+i+31)*.35)/count*Math.PI*2;
     const dx=Math.cos(angle),dz=Math.sin(angle),reach=crownRadius*(.62+noise(seed+i*11)*.22);
     const start=shrub?V(dx*radius*.7,0,dz*radius*.7):V(lean*.7,crownStart-.4+i*.16,.05);
-    const mid=V(dx*reach*.52,shrub?3.0+noise(seed+i+67)*1.1:6+noise(seed+i+67)*.4,dz*reach*.52);
-    const tip=V(dx*reach,shrub?6.8+noise(seed+i+17)*.6:7.5+noise(seed+i+17)*.85,dz*reach);
+    const curve=fruitsOnTwigs?(noise(seed+i+20)-.5)*reach*.42:0;
+    const mid=V(dx*reach*.52-dz*curve,shrub?2.6+noise(seed+i+67)*1.5:6+noise(seed+i+67)*.4,dz*reach*.52+dx*curve);
+    const tip=V(dx*reach,shrub?5.3+noise(seed+i+17)*2.28:7.5+noise(seed+i+17)*(fruitsOnTwigs?1.42:.85),dz*reach);
     const r=radius*(shrub?.40:ash?.34:.43);
     wood.branch([start,mid,tip],[r,r*.53,r*.14],profile.bark);
     if(!shrub&&wood.quality!=='far'){
@@ -184,6 +196,13 @@ function authoredBroadleaf(kind: ExpeditionTreeKind, profile: Profile, seed: num
       const twigTip=twigRoot.clone().add(V(dx*crownRadius*.25,-(shrub?.38:.48),dz*crownRadius*.25));
       wood.branch([twigRoot,twigTip],[r*.25,r*.065],profile.bark,1,5);
       fruitTwigs.push(twigRoot.clone().lerp(twigTip,.9));
+      // A lower fork breaks the flat canopy skirt. Only registered plants carry fruit.
+      if(wood.quality!=='far'&&i%2===0){
+        const spur=mid.clone().add(V(dx*reach*.61-dz*curve,.52+noise(seed+2*i),dz*reach*.61+dx*curve));
+        wood.branch([mid,spur],[r*.46,r*.08],profile.bark,1,5);
+        crown.cluster(spur,V(crownRadius*.38,shrub?.94:.73,crownRadius*.32),
+          hue(profile.leaf,seed+i+17,.14),seed+134*i,0);
+      }
     }
     const blobWidth=crownRadius*(berry?.54:shrub?.47:beech?.50:ash?.40:.48);
     crown.cluster(tip.clone().add(V(0,berry?.38:.25,0)),V(blobWidth,berry?1.30:shrub?1.6:beech?1.35:1.1,blobWidth*.88),

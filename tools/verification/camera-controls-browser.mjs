@@ -367,7 +367,7 @@ async function housingFlow(name,viewport){
 async function gatheringFlow(name,viewport){
   await step(name+': gathering');const flow=await fresh('gather',viewport);
   const before=camera(await stats());await clearTrace();await capture(name+'-before-gather');
-  await click(button('采集'));
+  await click(button('采蘑菇'));
   await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.worldState.gathering.action?.phase==='performing');
   await capture(name+'-gathering');
   const during=camera(await stats());assert.ok(Math.abs(angular(actualYaw(during),actualYaw(before)))<.03,'Ordinary gathering respects the chosen camera bearing');

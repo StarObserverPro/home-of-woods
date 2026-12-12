@@ -8,8 +8,9 @@ import type {Resources} from './resources.ts';
 
 export type ExpeditionGood = {root:THREE.Group;grip:THREE.Object3D;otherGrip?:THREE.Object3D;toolContact?:THREE.Object3D};
 type Placement = 'hand'|'ground';
-type GatherDetails = {itemId:string;variant?:string;support:'ground'|'wood';stand:ExpeditionPoint};
+type GatherDetails = {stands?:ExpeditionPoint[];flex?:(progress:number)=>void;itemId:string;variant?:string;support:'ground'|'wood';stand:ExpeditionPoint};
 export type ExpeditionGatherVisual = GatherDetails & {
+  scale(remaining:number):number;
   target(remaining:number,out:THREE.Vector3):THREE.Vector3|null;
   toolTarget?(remaining:number,out:THREE.Vector3):THREE.Vector3|null;
   orientation(remaining:number,out:THREE.Quaternion):THREE.Quaternion|null;
@@ -86,6 +87,7 @@ export function createExpeditionGood(resources:Resources,itemId:string,placement
 export function registerExpeditionGatherVisual(harvest:THREE.Group,parts:readonly ExpeditionGood[],details:GatherDetails){
   const slot=(remaining:number)=>parts.length-Math.trunc(remaining);
   varietiesBySource.set(harvest,{...details,
+    scale:remaining=>parts[slot(remaining)]?.root.scale.x??1,
     target:(remaining,out)=>parts[slot(remaining)]?.grip.getWorldPosition(out)??null,
     toolTarget:(remaining,out)=>parts[slot(remaining)]?.toolContact?.getWorldPosition(out)??null,
     orientation:(remaining,out)=>parts[slot(remaining)]?.grip.getWorldQuaternion(out)??null,

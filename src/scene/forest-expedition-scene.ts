@@ -1,3 +1,4 @@
+import {createForageView} from './forage-view.ts';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ExpeditionId, ExpeditionPoint} from '../content/forest-expedition.ts';
@@ -140,6 +141,7 @@ export type ExpeditionTerrainPrep=ReturnType<typeof createExpeditionTerrainPrep>
 
 /** A mountable renderer. No RAF, input listeners, inventory mutation or save writer. */
 export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appearance?:ExpeditionAppearance) {
+  const reduced=appearance?.reducedMotion??window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const owner = new Resources(), renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: false});
   let shaderErrors = 0;
   renderer.debug.onShaderError = (gl, program) => {shaderErrors++; console.error('Forest expedition shader compilation', gl.getProgramInfoLog(program));};
@@ -163,6 +165,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
   const cameraTreeReveal=createCameraTreeReveal(),revealCenter=new THREE.Vector3();
   let vegetation: ReturnType<typeof createExpeditionVegetation> | null = null;
   let lighting: ReturnType<typeof createForestExpeditionLighting> | null = null;
+  let forage:ReturnType<typeof createForageView>;
   let detailShadows:ReturnType<typeof createNearDetailShadows>;
   let rockView:ReturnType<typeof createTerrainRockBatches>['updateView'];
   const detailSun=new THREE.Vector3();
@@ -316,8 +319,9 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       if (detailed) {
         setPick(fixedWork??harvest,pick);
         const size = bounds.getSize(new THREE.Vector3()).addScalar(.22);
-        const hit = new THREE.Mesh(resources.own(new THREE.BoxGeometry(size.x,size.y,size.z)),hitMaterial);
+        const hit = new THREE.Mesh(resources.geometry('source-box',()=>new THREE.BoxGeometry()),hitMaterial);hit.scale.copy(size);
         hit.position.copy(base.worldToLocal(center)); hit.userData.expeditionPick = pick; base.add(hit);
+        forage.add(site,harvest,hit,bounds);
       } else {
         setPick(base,pick);
         const hit = new THREE.Mesh(resources.geometry('source-hit', () => new THREE.CylinderGeometry(1.5, 1.5, 1.5, 10)),hitMaterial);
@@ -379,6 +383,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     detailShadows=createNearDetailShadows(mapOwner,terrain.material as THREE.Material,[mapRoot]);
     work=createExpeditionWorkPresentation(mapOwner,mapRoot,supplyStation(current,mapOwner),
       (x,z)=>expeditionHeightAt(current.id,x,z),root=>lighting?.bind(root));
+    forage=createForageView(mapOwner,current.id,detailShadows);
     createSourceModels(current,mapOwner);
     for (const landmark of current.landmarks) {
       const tree = current.trees.find(t => t.id === landmark.treeId)!;
@@ -433,17 +438,38 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     actor.update({...view.player,facing:pose?.facing??view.player.facing,y,groundAt,gathering:view.gathering,carryingWood:view.carryingWood,work:pose},dt);
     work.finish(actor.palm);
     const cameraDt=THREE.MathUtils.clamp(Number.isFinite(dt)?dt:0,0,OVERLOOK.maxDelta),cut=snapCamera;
+    // Keep the player's chosen bearing. A small framing change follows the
+    // working palm, with a lower eye line for a crouch and no orbit or cut.
+    const action=view.work?.action;
+    const focus=action?.kind==='gather'?forage.get(action.sourceId):null;
+    const p=view.work?.progress??0;
+    const amount=focus&&!reduced?THREE.MathUtils.smoothstep(p,0,.38)*(1-THREE.MathUtils.smoothstep(p,.67,1)):0;
     target.set(view.player.x, y + CAMERA.focusHeight, view.player.z);
+    if(focus&&amount){
+      target.x+=(focus.center.x-view.player.x)*amount*.36;
+      target.z+=(focus.center.z-view.player.z)*amount*.36;
+      target.y-=amount*(focus.ground?.83:.38);
+    }
+    const zoom=1+amount*THREE.MathUtils.clamp(.125+(targetDistance-5)*.071,.125,.54);
+    if(zoom!==camera.zoom){camera.zoom=zoom;camera.updateProjectionMatrix();}
     if (snapCamera) {cameraTarget.copy(target); distance = targetDistance; snapCamera = false;}
     else {cameraTarget.lerp(target, 1 - Math.exp(-7 * cameraDt)); distance += (targetDistance - distance) * (1 - Math.exp(-8 * cameraDt));}
     // The follow focus remains on the actor. Looking up lifts the optical
     // target instead of orbiting the eye underneath the ground.
     outdoorCameraTarget(target,cameraTarget,pitch,distance);
+    const shoulder=forage.shoulder(view.player,yaw,pitch,distance,view.sources,cameraDt,cut,!reduced&&!action);
+    target.x+=Math.cos(yaw)*shoulder;target.z-=Math.sin(yaw)*shoulder;
     const horizontal = Math.cos(pitch) * distance;
     camera.position.set(target.x + Math.sin(yaw) * horizontal, target.y + Math.sin(pitch) * distance, target.z + Math.cos(yaw) * horizontal);
+    // A portrait crop needs the parallax of a shoulder view too. Offset
+    // the optical centre just enough to keep the worker inside the frame.
+    const shift=shoulder*camera.projectionMatrix.elements[5]*height*.5/distance;
+    const crop=Math.sign(shift)*Math.max(0,Math.abs(shift)-width*.165);
+    if(crop)camera.setViewOffset(width,height,-crop,0,width,height);
+    else if(camera.view?.enabled)camera.clearViewOffset();
     range.group.visible=apron.group.visible=diagnostics==='final';
     camera.lookAt(target);
-    cameraClearance.update(camera,target,cameraDt,cut);
+    cameraClearance.update(camera,target,cameraDt,cut,1.5-amount*(focus?.ground?.83:.38));
     cameraTreeReveal.update(revealCenter.set(view.player.x,y+1.2,view.player.z),diagnostics==='final');
     // Foliage reveals the actor, including when the optical target is higher.
     direction.copy(cameraTarget).sub(camera.position); const lengthSq = direction.lengthSq();
@@ -471,8 +497,14 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     const position = selected?.kind === 'source' ? layout.resourceSites.find(s => s.id === selected.id)
       : selected?.kind === 'landmark' ? layout.landmarks.find(s => s.id === selected.id)
       : selected?.kind === 'supply' ? layout.supply : selected?.kind === 'drop' ? view.drops.find(d => d.key === selected.key) : null;
-    if (position) {selection.visible = true; selection.position.set(position.x, expeditionHeightAt(layout.id, position.x, position.z) + .08, position.z);}
+    if(position&&!action){
+      const patch=selected?.kind==='source'&&forage.get(selected.id);
+      const at=patch?patch.center:position;
+      selection.scale.setScalar(patch?.48:1);
+      selection.visible=true;selection.position.set(at.x,groundAt(at.x,at.z)+.055,at.z);
+    }
     camera.updateMatrixWorld();
+    forage.update(camera,height,view.sources,view.work?.action?.kind==='gather'?view.work.action.sourceId:undefined);
     stats.understory.grassTufts=nearbyGrass?.update(view.player,camera,height)??0;
     rockView(camera,height,view.player);
     lighting?.update({focus:[view.player.x,y,view.player.z],dt,camera,viewportHeight:height,feet:actor.feet()});
@@ -506,17 +538,22 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     project(point: ExpeditionPoint & {y?: number}) {const p = new THREE.Vector3(point.x, point.y ?? expeditionHeightAt(layout.id, point.x, point.z) + .5, point.z).project(camera); return {x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2, visible: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1};},
     pick(clientX: number, clientY: number): ExpeditionPick | null {
       const rect = canvas.getBoundingClientRect(); cursor.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2); ray.setFromCamera(cursor, camera);
-      const hits=ray.intersectObjects(pickRoots,true).filter(({object})=>object.userData.expeditionPick);
+      const hits=ray.intersectObjects(pickRoots,true).filter(({object})=>{
+        if(!object.userData.expeditionPick)return false;
+        for(let o:THREE.Object3D|null=object;o;o=o.parent)if(!o.visible)return false;
+        return true;
+      });
       const first=hits[0];
       if(first?.object===supplyPickVolume){
         // A visible item beside the rack should remain selectable inside the rack's generous hit area.
         const solid=hits.find(({object})=>object instanceof THREE.Mesh&&object!==supplyPickVolume&&object.material!==dropHitMaterial);
         if(solid?.object.userData.expeditionPick.kind==='drop')return solid.object.userData.expeditionPick as ExpeditionPick;
       }
-      if(first)return first.object.userData.expeditionPick as ExpeditionPick;
-      const ground = ray.intersectObject(terrain)[0]; return ground ? {kind: 'ground', point: {x: ground.point.x, z: ground.point.z}} : null;
+      const ground = ray.intersectObject(terrain)[0];
+      if(first&&(!ground||first.distance<=ground.distance+.08))return first.object.userData.expeditionPick as ExpeditionPick;
+      return ground ? {kind: 'ground', point: {x: ground.point.x, z: ground.point.z}} : null;
     },
-    stats: () => ({...stats, apron:apron?{...apron.stats(),visible:apron.group.visible,forest:horizonForest.userData.forest}:null, grass:nearbyGrass?.stats()??null, shaderErrors, groundSurfaces:groundSurfaceStats(), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
+    stats: () => ({...stats, harvest:forage?.stats(), apron:apron?{...apron.stats(),visible:apron.group.visible,forest:horizonForest.userData.forest}:null, grass:nearbyGrass?.stats()??null, shaderErrors, groundSurfaces:groundSurfaceStats(), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
       viewport: {width, height, dpr: renderer.getPixelRatio()}, camera: {position: camera.position.toArray(), target: target.toArray(), focus:cameraTarget.toArray(),
         distance:camera.position.distanceTo(target),requestedDistance:distance,targetDistance,yaw,pitch,clearance:cameraClearance.stats(),treeReveal:cameraTreeReveal.stats()}, mountainSource:range.source,renderer: renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL', postProcessing: false,
       crownViews:treeChunks.map(chunk=>chunk.view.stats()),detailShadows:detailShadows?.stats(),
