@@ -520,7 +520,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           speedReasons={{4:snapshot.neighbour.clockReason,12:snapshot.neighbour.clockReason}}
           disabledReason={!ready?'山谷准备中':readerOpen?'读书时暂停，合上书后恢复':warehouseOpen?'整理物品时暂停，关闭后恢复':snapshot.paused?'游戏已暂停，回到山谷后恢复':undefined}
           onSpeed={s=>runtime.current?.setClockSpeed(s)}/>
-        {!indoors&&<WeatherControls view={snapshot.weather} disabled={!ready||roomCrossing}
+        {!indoors&&<WeatherControls view={snapshot.weather} debug={runtime.current?.weatherDebug===true} disabled={!ready||roomCrossing}
           onWeather={kind=>runtime.current?.setWeather(kind)}
           onIntensity={value=>runtime.current?.setWeatherIntensity(value)}
           onAutomatic={value=>runtime.current?.setWeatherAutomatic(value)}/>}

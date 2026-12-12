@@ -130,9 +130,9 @@ export function createTentRoom() {
     setLighting(sample: ReturnType<typeof createSkySample>, hour: number) {
       lighting.setSky(sample, hour); occlusion.setNight(sample.night);
     },
-    update(time: number, dt: number, reducedMotion: boolean) {
+    update(time: number, dt: number, reducedMotion: boolean, windStrength = .25) {
       if (disposed) return;
-      tent.update({ time, delta: dt, reducedMotion, windStrength: .25 });
+      tent.update({ time, delta: dt, reducedMotion, windStrength });
       updateCamera();
       const cutLeft = camera.position.x < -.4, cutRight = camera.position.x > .4;
       const cutFront = camera.position.z > -.4, cutBack = !cutFront;

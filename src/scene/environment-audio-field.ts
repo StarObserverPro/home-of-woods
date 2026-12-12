@@ -6,7 +6,7 @@ import type {Tree} from '../world/layout.ts';
 
 export type AudioPoint={x:number;y:number;z:number};
 export type EnvironmentAudioSpace='outdoor'|'tent'|'cabin';
-export type EnvironmentAudioPose={listener:AudioPoint;forward:{x:number;z:number};space:EnvironmentAudioSpace;time:number};
+export type EnvironmentAudioPose={listener:AudioPoint;forward:{x:number;z:number};space:EnvironmentAudioSpace;time:number;wind?:number};
 export type EnvironmentAudioReviewOptions={seconds?:number;volume?:number;listener?:{x:number;z:number};forward?:{x:number;z:number};space?:EnvironmentAudioSpace};
 export type EnvironmentAudioSource={point:AudioPoint;distance:number;pan:number;gain:number;id?:string};
 export type EnvironmentAudioMix={
@@ -76,10 +76,11 @@ export function createEnvironmentAudioField(trees:readonly Tree[]){
       foliage.sort((a,b)=>a.distance-b.distance||a.id!.localeCompare(b.id!));
       const enclosureGain=pose.space==='cabin'?.12:pose.space==='tent'?.36:1;
       const lowpass=pose.space==='cabin'?720:pose.space==='tent'?1550:4200;
+      const wind=clamp(pose.wind??.24,0,1);
       const breath=.78+.12*Math.sin(pose.time*.17)+.1*Math.sin(pose.time*.071+1.2);
       return {listener:{...pose.listener},forward:{...pose.forward},space:pose.space,lowpass,enclosureGain,
-        windGain:.24*breath,creek:creekPoint?spatialAudioSource(creekPoint,pose,12,85):null,
-        leaves:foliage.slice(0,2).map(source=>({...source,gain:source.gain*.28*breath}))};
+        windGain:(.16+.32*wind)*breath,creek:creekPoint?spatialAudioSource(creekPoint,pose,12,85):null,
+        leaves:foliage.slice(0,2).map(source=>({...source,gain:source.gain*(.20+.33*wind)*breath}))};
     },
   };
 }

@@ -57,3 +57,15 @@ test('dry and distant points still resolve only to positive shared river depth',
     assert.ok(sampleRiverBed(source.x,source.z).depth>=.045);
   }
 });
+
+test('a gust raises wind and foliage without moving or amplifying the creek',()=>{
+  const bank=pose(49,38);
+  const breeze=field.sample({...bank,wind:.2}), gust=field.sample({...bank,wind:.9});
+  assert.ok(gust.windGain>breeze.windGain);
+  assert.ok(gust.leaves.length>0);
+  gust.leaves.forEach((source,i)=>{
+    assert.equal(source.id,breeze.leaves[i].id);
+    assert.ok(source.gain>breeze.leaves[i].gain);
+  });
+  assert.deepEqual(gust.creek,breeze.creek);
+});
