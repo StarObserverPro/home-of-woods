@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { forestFixture } from './forest-fixture.mjs';
 import { isGraphicsFailure } from './tent-portal-browser.mjs';
 
 const toolRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -323,7 +324,8 @@ async function capture(name, modes = { atmosphere: 'final', optics: 'final' }) {
     assert.deepEqual([image.width, image.height], [flow.viewport.width, flow.viewport.height]);
     assert.ok(bytes.length > 10000, 'Nonempty PNG; visual inspection remains required');
     report.frames.push({ name, preset: s.scenePreset, modes, viewport: flow.viewport, dpr: 1, seed: s.seed, gameTime: s.gameTime,
-      worldSha256: digest(JSON.stringify(s.worldState)), camera: s.sceneSpace.outdoorCamera, model: s.characters.model,
+      worldSha256: digest(JSON.stringify(s.worldState)), fixture: forestFixture(s.worldState),
+      camera: s.sceneSpace.outdoorCamera, model: s.characters.model,
       appearance: s.appearance, rocks: s.rocks ?? s.scenery?.rocks ?? null, drawCalls: s.drawCalls, triangles: s.triangles,
       entryWarmup: s.entryWarmup ?? null, streaming: s.streaming, understory: s.understory, forestView: s.forestView,
       groundSurfaces: s.groundSurfaces, shadows: s.shadows,
