@@ -541,9 +541,9 @@ async function capture(page,name,options={}){
   const grid=await gridGeometry(page);
   for(const window of grid.windows){
     const expected=report.gridChecks.filter(check=>check.viewport.width===grid.viewport.width&&check.viewport.height===grid.viewport.height)
-      .flatMap(check=>check.windows).find(prior=>prior.widthClass===window.widthClass);
+      .flatMap(check=>check.windows.map(prior=>({...prior,frame:check.frame}))).find(prior=>prior.widthClass===window.widthClass);
     if(!expected)continue;
-    for(const edge of ['left','right'])if(Math.abs(window.rect[edge]-expected.rect[edge])>1)grid.issues.push({kind:'main-windows-share-rails',element:window.element,edge,actual:window.rect[edge],expected:expected.rect[edge],referenceFrame:previous.frame,referenceWindow:expected.element});
+    for(const edge of ['left','right'])if(Math.abs(window.rect[edge]-expected.rect[edge])>1)grid.issues.push({kind:'main-windows-share-rails',element:window.element,edge,actual:window.rect[edge],expected:expected.rect[edge],referenceFrame:expected.frame,referenceWindow:expected.element});
   }
   report.gridChecks.push({frame:name,...grid});
   measured.issues.push(...grid.issues);

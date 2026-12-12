@@ -744,7 +744,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
                 <p>“车上有新到的货，过来瞧瞧？”</p>
                 <SceneAction icon="approach" onClick={()=>runtime.current?.approachMerchant()}>走近货车</SceneAction>
               </div>):
-              <span className="merchant-empty">{snapshot.merchant.active?'行商正赶着小车过来':'行商暂时不在'}</span>
+              <span className="merchant-empty">{snapshot.merchant.departing?'行商赶着驴车回去了。':snapshot.merchant.active?'行商正赶着小车过来':'行商暂时不在'}</span>
           )}
           {snapshot.selected===CAMP_PROPS.logs.id&&snapshot.interaction?.near&&
             <LogRack carrying={snapshot.carrying.items.length>0} onStore={()=>runtime.current?.carry({kind:'store'})}
