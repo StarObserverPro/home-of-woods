@@ -5,7 +5,7 @@ import {canStand} from '../domain/navigation.ts';
 import { makeTrees, makeColliders } from './layout.ts';
 import type { Tree } from './layout.ts';
 import { START } from '../content/world.ts';
-import { CAMP_LOW_BRANCH_STANDS,TREE_RESOURCE_HOSTS,TREE_RESOURCE_PROFILES } from '../content/tree-resources.ts';
+import { CAMP_LOW_BRANCH_STANDS,REGIONAL_RESOURCE_HOSTS,TREE_RESOURCE_HOSTS,TREE_RESOURCE_PROFILES } from '../content/tree-resources.ts';
 export type ResourcePatch = { x: number; y: number; z: number; scale: number; rotation: number };
 export type GatheringSource = {
   sourceId: string; definitionId: string; region: string; x: number; z: number;
@@ -19,6 +19,14 @@ export type GatheringSource = {
 export function gatheringHostTrees(trees:readonly Tree[]){
   const extra:Tree[]=[];
   for(const region of REGIONS.filter(r=>!r.initiallyOpen)){
+    const fixed=REGIONAL_RESOURCE_HOSTS[region.id];
+    if(fixed){
+      for(const id of fixed){
+        const host=trees.find(t=>t.id===id&&t.regionId===region.id&&t.role==='managed');
+        if(host)extra.push(host);
+      }
+      continue;
+    }
     const hosts:Tree[]=[],bounds=region.resourceArea??region.bounds;
     for(const tree of trees.filter(t=>t.role==='managed'&&!t.id.startsWith('camp-regeneration:')&&t.regionId===region.id&&t.x>bounds.minX&&t.x<bounds.maxX&&t.z>bounds.minZ&&t.z<bounds.maxZ).sort((a,b)=>a.id<b.id?-1:1)){
       if(hosts.every(t=>Math.hypot(t.x-tree.x,t.z-tree.z)>8))hosts.push(tree);
