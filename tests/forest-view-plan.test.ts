@@ -125,3 +125,17 @@ test('queued stale views never resurrect falling trees, and world replacement ca
   const planner=createForestViewPlanner(f.forest.sceneryBatches),view=camera();view.position.set(100,40,30);view.lookAt(100,30,0);view.updateMatrixWorld();
   assert.equal(planner.plan({camera:view,state:restored,guard:0}).wantedIDs.size,0,'dead hosts also leave the visibility plan');
 });
+
+test('portrait restoration accounts for all crown profiles and rejects missing or duplicated colour submissions',async()=>{
+  const {assertForestSubmission}=await import('../tools/verification/forest-submission.mjs');
+  const scene=(profile:number,directInstances:number,sceneryInstances=directInstances)=>({
+    streaming:{detailTrees:99,sceneryInstances},
+    forestView:{direct:529,ready:true,passes:{near:0,full:0,profile,directInstances,shadow:282,mirror:0}},
+  });
+  assertForestSubmission(scene(523,6),'portrait');
+  assertForestSubmission(scene(529,0),'restored');
+  assert.throws(()=>assertForestSubmission(scene(528,0),'missing'),/account for every/);
+  assert.throws(()=>assertForestSubmission(scene(529,1),'duplicate'),/account for every/);
+  assert.throws(()=>assertForestSubmission(scene(523,6,0),'unsubmitted'),/batch count/);
+  assert.throws(()=>assertForestSubmission(scene(0,0),'only shadows'),/scenery is populated/);
+});

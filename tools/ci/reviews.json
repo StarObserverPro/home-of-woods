@@ -252,6 +252,7 @@
       "tests/tree-shadow-range.test.ts",
       "tests/entry-models.test.ts",
       "tools/verification/frame-budget-review.mjs",
+      "tools/verification/forest-submission.mjs",
       "tools/verification/rocks-review.mjs",
       "package.json",
       "package-lock.json",
@@ -349,6 +350,7 @@
       "tools/impostors/**",
       "tools/verification/overlook-optics-probe.mjs",
       "tools/verification/rainier-optics-review.mjs",
+      "tools/verification/forest-submission.mjs",
       "public/assets/forest-impostors/**",
       "package*.json"
     ]
