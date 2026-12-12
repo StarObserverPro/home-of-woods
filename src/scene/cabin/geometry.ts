@@ -11,6 +11,7 @@ export type CabinTimberOptions = {
   bevel?: number;
   edgeWear?: number;
   cup?: number;
+  bow?: number;
   flatTop?: boolean;
   wearProfile?: CabinTimberWear;
 };
@@ -134,6 +135,12 @@ export function createCabinTimberGeometry(size: CabinSize, options: CabinTimberO
       ? wear * Math.max(0, 1 - Math.abs(t - scarAt) / .15) : 0;
     let ub = u - Math.sign(u) * (endInset + slow * wear * .24 + nick);
     let vc = v - Math.sign(v) * (endInset + slow * wear * .19 + nick * .65);
+    const bow = options.bow ?? 0;
+    if (!options.flatTop && bow && row > 0 && row < sorted.length - 1) {
+      const bend = Math.sin(t * Math.PI);
+      ub += bow * bend;
+      vc += bow * .28 * Math.sin(t * Math.PI * 2);
+    }
     // Flat top preserves the contact datum of floor boards and stair treads.
     if (b === 1) {
       if (options.flatTop && row > 0 && row < sorted.length - 1 && Math.abs(Math.abs(u) - size[b] / 2) < 1e-8) ub = u;

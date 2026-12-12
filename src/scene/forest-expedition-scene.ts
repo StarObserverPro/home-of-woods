@@ -12,19 +12,24 @@ import {Resources} from './resources.ts';
 import {createExpeditionActor} from './expedition-actor.ts';
 import type {ExpeditionAppearance} from './expedition-actor.ts';
 import {createExpeditionVegetation} from './expedition-vegetation.ts';
+import {createExpeditionCrownView} from './expedition-crown-view.ts';
 import type {ExpeditionCrownVolume} from './expedition-vegetation.ts';
 import {populateExpeditionProduce} from './expedition-produce.ts';
 import {createForestExpeditionLighting} from './lighting/forest-expedition-lighting.ts';
+import {createNearDetailShadows} from './lighting/near-detail-shadows.ts';
 import {createExpeditionWorkPresentation} from './expedition-work-presentation.ts';
 import {createExpeditionWorkObject,placeExpeditionGroundObject} from './expedition-work-item.ts';
-import {applyGroundSurface,groundSurfaceStats} from './ground-surface.ts';
+import {groundSurfaceStats} from './ground-surface.ts';
+import {createExpeditionGroundMaterial} from './ground-material.ts';
 import {createTerrainRockBatches} from './terrain-rocks.ts';
 import type {RockPlacement} from '../world/rock-layout.ts';
-import {groundCoverAt,routeFrameAt} from '../world/ground-cover.ts';
+import {groundCoverAt,roadEdgeOffset,roadPressure,routeFrameAt} from '../world/ground-cover.ts';
 import type {ExpeditionWorkView} from './expedition-work-view.ts';
 import {createCameraClearance} from './camera-clearance.ts';
 import {outdoorCameraTarget} from './camera-framing.ts';
 import {createCameraTreeReveal} from './camera-tree-reveal.ts';
+import {clayGrassColorAt} from './understory-clay-geometry.js';
+import {createNearbyGrass} from './nearby-grass.ts';
 
 export type ExpeditionPick = {kind: 'source' | 'landmark'; id: string} | {kind: 'drop'; key: string} | {kind: 'supply'} | {kind: 'ground'; point: ExpeditionPoint};
 export type ExpeditionSceneView = {
@@ -39,7 +44,7 @@ function seeded(seed: number) {let value = seed >>> 0; return () => {value = Mat
 function setPick(root: THREE.Object3D, pick: ExpeditionPick) {root.traverse(object => {object.userData.expeditionPick = pick;});}
 
 /** Terrain vertices and natural-stone contact colors share the same cover semantics. */
-export function expeditionSurfaceCover(current:ExpeditionLayout,x:number,y:number,z:number,roadCoverage=0,normalY?:number){
+export function expeditionSurfaceCover(current:ExpeditionLayout,x:number,y:number,z:number,roadCoverage?:number,normalY?:number){
   const habitat=expeditionHabitatAt(current,x,z),water=expeditionWaterAt(current.id,z);
   const bankDistance=Math.abs(x-water.x);
   const shore=1-THREE.MathUtils.smoothstep(bankDistance,current.definition.stream.halfWidth,current.definition.stream.bankWidth);
@@ -51,8 +56,65 @@ export function expeditionSurfaceCover(current:ExpeditionLayout,x:number,y:numbe
   }
   const rock=1-THREE.MathUtils.smoothstep(up,.5,.86);
   const scree=shore*(1-rock)*THREE.MathUtils.smoothstep(y-water.y,-.1,.8)*(1-THREE.MathUtils.smoothstep(y-water.y,1.5,3.2));
-  const cover=groundCoverAt(x,z,{forest:1-habitat.openness*.82,roadCoverage,exposedRock:rock,scree,soilPocket:1-rock*.7});
+  // A zero override requests the pre-road habitat for the terrain vertices.
+  // Actual plants and rock contacts use the same corridors as the material.
+  let roadDistance=0,roadHalfWidth:number|undefined;
+  if(roadCoverage===undefined){
+    let frame=routeFrameAt(current.routes[0].points,x,z,current.routes[0].halfWidth);
+    for(const route of current.routes.slice(1)){
+      const candidate=routeFrameAt(route.points,x,z,route.halfWidth);
+      if(candidate.distance-candidate.width<frame.distance-frame.width)frame=candidate;
+    }
+    const stationDistance=Math.min(Math.hypot(x-current.spawn.x,z-current.spawn.z)*.53,Math.hypot(x-current.supply.x,z-current.supply.z)*.5);
+    const station=1-THREE.MathUtils.smoothstep(stationDistance,1.2,3.2);
+    roadDistance=frame.distance;roadHalfWidth=frame.width;
+    roadCoverage=Math.max(roadPressure(roadDistance,roadHalfWidth,roadEdgeOffset(x,z)),station);
+  }
+  const cover=groundCoverAt(x,z,{forest:1-habitat.openness*.82,moisture:habitat.moisture,
+    roadDistance,roadHalfWidth,roadCoverage,exposedRock:rock,scree,soilPocket:1-rock*.7});
   return {habitat,water,shore,rock,scree,cover};
+}
+
+/** Stable local grass colonies: the same planner serves all three habitats. */
+export function planExpeditionGrass(current:ExpeditionLayout){
+  const random=seeded(current.definition.seed+1741),routeCandidates:{x:number;z:number}[]=[],candidates:{x:number;z:number}[]=[];
+  // Reserve a few rooted colonies around the actual entry, outside the route
+  // and supply clearing, so the first near-player load has meaningful coverage.
+  for(const radius of [5,7,9])for(let i=0;i<16;i++){
+    if(candidates.length>=6)break;
+    const a=(i+.17*radius)*TAU/16,x=current.spawn.x+Math.cos(a)*radius,z=current.spawn.z+Math.sin(a)*radius;
+    if(expeditionPathDistance(current,x,z)<3.5||Math.hypot(x-current.supply.x,z-current.supply.z)<4||
+      current.resourceSites.some(s=>Math.hypot(s.x-x,s.z-z)<3)||candidates.some(c=>Math.hypot(c.x-x,c.z-z)<2.3))continue;
+    const y=expeditionHeightAt(current.id,x,z),{cover}=expeditionSurfaceCover(current,x,y,z);
+    if(cover.sunGrass>=.13&&cover.scree<=.2)candidates.push({x,z});
+  }
+  for(const route of current.routes)for(let i=1;i<route.points.length;i++){
+    const a=route.points[i-1],b=route.points[i],dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);if(length<.01)continue;
+    const steps=Math.max(1,Math.floor(length/7));
+    for(let j=0;j<steps;j++)for(const side of [-1,1]){
+      const t=(j+.5)/steps,edge=route.halfWidth+1.55;
+      routeCandidates.push({x:a.x+dx*t-dz/length*side*edge,z:a.z+dz*t+dx/length*side*edge});
+    }
+  }
+  // Sample across the complete route, reserving space for clearing colonies.
+  for(let i=0;i<44&&routeCandidates.length;i++)candidates.push(routeCandidates[Math.floor(i*(routeCandidates.length-1)/43)]);
+  for(let i=0;i<120;i++)candidates.push({x:(random()-.5)*150,z:(random()-.5)*150});
+  const result:{x:number;y:number;z:number;angle:number;scale:number;heightScale:number;patch:number;colonyX:number;colonyZ:number}[]=[];
+  for(let colony=0;colony<candidates.length&&result.length<768;colony++){
+    const {x,z}=candidates[colony];
+    if(expeditionPathDistance(current,x,z)<3.5||current.resourceSites.some(s=>Math.hypot(s.x-x,s.z-z)<3))continue;
+    const y=expeditionHeightAt(current.id,x,z),{cover}=expeditionSurfaceCover(current,x,y,z);
+    if(cover.sunGrass<.13||cover.scree>.2)continue;
+    for(let j=0;j<12&&result.length<768;j++){
+      const angle=j*2.399+colony,dist=Math.sqrt((j+.3)/12),gx=x+Math.cos(angle)*dist,gz=z+Math.sin(angle)*dist;
+      if(expeditionPathDistance(current,gx,gz)<3.2||current.resourceSites.some(s=>Math.hypot(s.x-gx,s.z-gz)<2.5))continue;
+      const gy=expeditionHeightAt(current.id,gx,gz),local=expeditionSurfaceCover(current,gx,gy,gz).cover;
+      if(local.sunGrass<.12||local.scree>.2)continue;
+      const scale=.90+local.patch*.3+(.5+.5*Math.sin(j*4.8+colony))*.40;
+      result.push({x:gx,y:gy,z:gz,angle,scale,heightScale:scale*(.80+.35*(.5+.5*Math.sin(j*2.1+colony))),patch:local.patch,colonyX:x,colonyZ:z});
+    }
+  }
+  return result;
 }
 
 /** A mountable renderer. No RAF, input listeners, inventory mutation or save writer. */
@@ -78,9 +140,13 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
   const cameraTreeReveal=createCameraTreeReveal(),revealCenter=new THREE.Vector3();
   let vegetation: ReturnType<typeof createExpeditionVegetation> | null = null;
   let lighting: ReturnType<typeof createForestExpeditionLighting> | null = null;
+  let detailShadows:ReturnType<typeof createNearDetailShadows>;
+  let rockView:ReturnType<typeof createTerrainRockBatches>['updateView'];
+  const detailSun=new THREE.Vector3();
   let work:ReturnType<typeof createExpeditionWorkPresentation>;
   let terrain: THREE.Mesh, sources = new Map<string, THREE.Group>(), dropRoot = new THREE.Group(), dropKey = '';
-  let pickRoots: THREE.Object3D[] = [], treeChunks: {group: THREE.Group; volumes: ExpeditionCrownVolume[]}[] = [];
+  let pickRoots: THREE.Object3D[] = [], treeChunks: {group: THREE.Group; volumes: ExpeditionCrownVolume[]; view:ReturnType<typeof createExpeditionCrownView>}[] = [];
+  let nearbyGrass:{mesh:THREE.InstancedMesh;update(player:{x:number;z:number},camera:THREE.PerspectiveCamera,viewportHeight:number):number;stats():unknown}|null=null;
   let selection: THREE.Object3D, destination: THREE.Object3D, supplyGlow: THREE.Object3D;
   let supplyPickVolume: THREE.Mesh;
   let dropHitMaterial: THREE.MeshBasicMaterial | null = null;
@@ -88,7 +154,8 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     targetDistance:number = CAMERA.distance, snapCamera = true, disposed = false;
   let diagnostics: 'final' | 'terrain' | 'wood' = 'final';
   let width = 1, height = 1;
-  const stats = {mapBuilds: 0, vegetation: {} as unknown, rocks:{} as unknown, visibleTrees: 0};
+  const stats = {mapBuilds: 0, vegetation: {} as unknown, rocks:{} as unknown, visibleTrees: 0,
+    understory:{grassTufts:0,grassCandidates:0,ferns:0,shrubs:0,mossRocks:0}};
 
   function primitive(geo: THREE.BufferGeometry, material: THREE.Material, root: THREE.Object3D, x: number, y: number, z: number) {
     const mesh = new THREE.Mesh(geo, material); mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; root.add(mesh); return mesh;
@@ -103,34 +170,21 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     const geometry = resources.own(new THREE.BufferGeometry());
     geometry.setAttribute('position', new THREE.BufferAttribute(current.grid.positions, 3)); geometry.setIndex(new THREE.BufferAttribute(current.grid.indices, 1));
     geometry.computeVertexNormals();
-    const colors=new Float32Array(current.grid.positions.length),habitats=new Float32Array(colors.length),covers=new Float32Array(colors.length);
-    const routeFrames=new Float32Array(colors.length/3*4),roads=new Float32Array(colors.length/3),palette=current.definition.palette;
-    const grassColor=new THREE.Color(palette.ground),shade=new THREE.Color(palette.shade),pathColor=new THREE.Color(palette.path);
+    const colors=new Float32Array(current.grid.positions.length),landforms=new Float32Array(colors.length/3*4);
+    const palette=current.definition.palette,grassColor=new THREE.Color(palette.ground),shade=new THREE.Color(palette.shade);
     const bare=new THREE.Color('#8c795b'),litter=new THREE.Color('#77674b'),stone=new THREE.Color(palette.rock),color=new THREE.Color();
     const normals=geometry.getAttribute('normal');
     for(let i=0;i<colors.length;i+=3){
       const x=current.grid.positions[i],y=current.grid.positions[i+1],z=current.grid.positions[i+2];
-      let frame=routeFrameAt(current.routes[0].points,x,z,current.routes[0].halfWidth);
-      for(const route of current.routes.slice(1)){const candidate=routeFrameAt(route.points,x,z,route.halfWidth);if(candidate.distance-candidate.width<frame.distance-frame.width)frame=candidate;}
-      const stationDistance=Math.min(Math.hypot(x-current.spawn.x,z-current.spawn.z)*.53,Math.hypot(x-current.supply.x,z-current.supply.z)*.5);
-      const station=1-THREE.MathUtils.smoothstep(stationDistance,1.2,3.2);
-      const road=groundCoverAt(x,z,{roadDistance:frame.distance,roadHalfWidth:frame.width});
-      const roadCoverage=Math.max(road.roadCoverage,station);
-      const {habitat,water,shore,rock,scree,cover}=expeditionSurfaceCover(current,x,y,z,roadCoverage,normals.getY(i/3));
-      habitats[i]=Math.max(road.compaction,station*.78);
-      habitats[i+1]=Math.max(habitat.moisture*.42,shore*(1-THREE.MathUtils.smoothstep(y-water.y,.18,2)));
-      habitats[i+2]=rock;
-      covers.set([cover.grass,cover.litter,cover.scree],i);
-      routeFrames.set([frame.along,frame.cross,frame.tangentX,frame.tangentZ],i/3*4);roads[i/3]=roadCoverage;
+      const {habitat,water,shore,rock,scree,cover}=expeditionSurfaceCover(current,x,y,z,0,normals.getY(i/3));
+      const moisture=Math.max(habitat.moisture*.42,shore*(1-THREE.MathUtils.smoothstep(y-water.y,.18,2)));
+      landforms.set([rock,scree,cover.forest,moisture],i/3*4);
       color.copy(bare).lerp(grassColor,cover.grass).lerp(litter,cover.litter).lerp(stone,Math.max(rock,scree));
-      color.lerp(shade,habitat.moisture*.10*(1-roadCoverage)).lerp(pathColor,roadCoverage);color.toArray(colors,i);
+      color.lerp(shade,habitat.moisture*.10);color.toArray(colors,i);
     }
     geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    geometry.setAttribute('surfaceHabitat',new THREE.BufferAttribute(habitats,3));
-    geometry.setAttribute('surfaceCover',new THREE.BufferAttribute(covers,3));
-    geometry.setAttribute('surfaceRoute',new THREE.BufferAttribute(routeFrames,4));
-    geometry.setAttribute('surfaceRoad',new THREE.BufferAttribute(roads,1));
-    const material=applyGroundSurface(resources.own(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92})),resources,{habitatAttribute:true,waterLevel:current.definition.stream.y,waterSlope:current.definition.stream.slope});
+    geometry.setAttribute('groundLandform',new THREE.BufferAttribute(landforms,4));
+    const material=createExpeditionGroundMaterial(resources,current);
     const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.name = 'authoritative-terrain';
     return mesh;
   }
@@ -156,6 +210,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     }
   }
   function decorations(current: ExpeditionLayout, resources: Resources) {
+    stats.understory={grassTufts:0,grassCandidates:0,ferns:0,shrubs:0,mossRocks:0};
     const random = seeded(current.definition.seed + 91),placements:RockPlacement[]=[];
     for (let i = 0; i < 200; i++) {
       const x = (random() - .5) * 169, z = (random() - .5) * 169;
@@ -176,14 +231,17 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
         return {...cover,scree:cover.scree+rock*(1-cover.roadCoverage)};
       },
     });
-    mapRoot.add(rocks.group);stats.rocks=rocks.stats();
+    mapRoot.add(rocks.group);stats.rocks=rocks.stats();rockView=rocks.updateView;
     const features: THREE.Group[] = [];
     for (let i = 0; i < 120; i++) {
       const tree = current.trees[Math.floor(random() * current.trees.length)], angle = random() * TAU, radius = tree.trunkRadius + 1 + random() * 3;
       const x = tree.x + Math.cos(angle) * radius, z = tree.z + Math.sin(angle) * radius;
       if (expeditionPathDistance(current, x, z) < 3.2 || current.resourceSites.some(s => Math.hypot(s.x - x, s.z - z) < 3)) continue;
-      const h = expeditionHabitatAt(current, x, z);
-      features.push(vegetation!.createFeature({id: `understory-${i}`, kind: h.moisture > .7 ? 'fern' : i % 3 ? 'shrub' : 'moss-rock', x, y: expeditionHeightAt(current.id, x, z), z, height: .5 + random() * .65, radius: .65, rotation: random() * TAU, variant: i % 3}));
+      const y=expeditionHeightAt(current.id,x,z),{cover}=expeditionSurfaceCover(current,x,y,z);
+      if(cover.fern+cover.shrub<.18)continue;
+      const kind=cover.fern > .31 ? 'fern' : i % 3 ? 'shrub' : 'moss-rock';
+      stats.understory[kind==='fern'?'ferns':kind==='shrub'?'shrubs':'mossRocks']++;
+      features.push(vegetation!.createFeature({id: `understory-${i}`, kind, x, y, z, height: .5 + random() * .65, radius: .65, rotation: random() * TAU, variant: i % 3}));
     }
     // Decoration never needs individual interaction: collapse it into shared material batches.
     const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -199,6 +257,16 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       geometries.forEach(g => g.dispose());
       if (merged) {const mesh = new THREE.Mesh(resources.own(merged), material); mesh.castShadow = true; mesh.receiveShadow = true; mapRoot.add(mesh);}
     }
+    // The same rooted tuft and habitat weights serve all three independent
+    // woodland maps; their own terrain, openness, moisture and paths remain authoritative.
+    const up=new THREE.Vector3(0,1,0),normal=new THREE.Vector3(),yaw=new THREE.Quaternion(),grassPlacements=planExpeditionGrass(current);
+    nearbyGrass=createNearbyGrass(resources,grassPlacements,(p,transform,color)=>{
+      const e=.2;normal.set(expeditionHeightAt(current.id,p.x-e,p.z)-expeditionHeightAt(current.id,p.x+e,p.z),2*e,
+        expeditionHeightAt(current.id,p.x,p.z-e)-expeditionHeightAt(current.id,p.x,p.z+e)).normalize();
+      transform.position.set(p.x,p.y-.008,p.z);transform.quaternion.setFromUnitVectors(up,normal).multiply(yaw.setFromAxisAngle(up,p.angle));
+      transform.scale.set(p.scale,p.heightScale,p.scale);color.copy(clayGrassColorAt(p.colonyX,p.colonyZ,p.patch));
+    },'expedition-sunlit-grass');
+    stats.understory.grassCandidates=grassPlacements.length;mapRoot.add(nearbyGrass.mesh);
   }
   function createSourceModels(current: ExpeditionLayout, resources: Resources) {
     const sphere = resources.geometry('source-seed', () => new THREE.IcosahedronGeometry(1, 1));
@@ -269,7 +337,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     lighting?.dispose(); lighting=null;
     mapRoot.removeFromParent(); vegetation?.dispose(); mapOwner?.dispose(); mapOwner = new Resources();
     dropHitMaterial = mapOwner.own(new THREE.MeshBasicMaterial({visible: false}));
-    layout = current; sources = new Map(); pickRoots = []; treeChunks = []; dropKey = '';
+    layout = current; sources = new Map(); pickRoots = []; treeChunks = []; nearbyGrass=null; dropKey = '';
     mapRoot = new THREE.Group(); mapRoot.name = `forest-${current.id}`; scene.add(mapRoot);
     const palette = current.definition.palette;
     scene.background = new THREE.Color(palette.sky); scene.fog = new THREE.Fog(palette.fog, current.id === 'upper' ? 48 : 75, current.id === 'upper' ? 175 : 240);
@@ -281,8 +349,9 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     // A level view can pass through the trunk below its crown. Reveal only
     // obstructing vegetation fragments; terrain and physical shadows stay solid.
     cameraTreeReveal.bind(group);
-    mapRoot.add(group); treeChunks.push({group, volumes: group.userData.crownVolumes});
+    mapRoot.add(group); treeChunks.push({group, volumes: group.userData.crownVolumes,view:createExpeditionCrownView(group)});
     decorations(current,mapOwner);
+    detailShadows=createNearDetailShadows(mapOwner,terrain.material as THREE.Material,[mapRoot]);
     work=createExpeditionWorkPresentation(mapOwner,mapRoot,supplyStation(current,mapOwner),
       (x,z)=>expeditionHeightAt(current.id,x,z),root=>lighting?.bind(root));
     createSourceModels(current,mapOwner);
@@ -362,6 +431,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
         const blocks = crown.halfSize[1] > 1.15 && t > .04 && t < 1 && segment.distanceTo(probe) < crown.radius + 1.4;
         vegetation!.setCrownOpacity(chunk.group, crown.id, diagnostics === 'wood' ? .02 : blocks ? .17 : 1);
       }
+      if(chunk.group.visible)chunk.view.update(camera);
     }
     for(const [id,root] of sources)root.getObjectByName('harvest')!.visible=root.userData.fixedWork===true||(view.sources[id]?.remaining??0)>0;
     const transfer=view.work?.transfer;
@@ -376,7 +446,11 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       : selected?.kind === 'landmark' ? layout.landmarks.find(s => s.id === selected.id)
       : selected?.kind === 'supply' ? layout.supply : selected?.kind === 'drop' ? view.drops.find(d => d.key === selected.key) : null;
     if (position) {selection.visible = true; selection.position.set(position.x, expeditionHeightAt(layout.id, position.x, position.z) + .08, position.z);}
+    camera.updateMatrixWorld();
+    stats.understory.grassTufts=nearbyGrass?.update(view.player,camera,height)??0;
+    rockView(camera,height,view.player);
     lighting?.update({focus:[view.player.x,y,view.player.z],dt,camera,viewportHeight:height,feet:actor.feet()});
+    detailShadows.update(view.player,detailSun.subVectors(sun.position,sun.target.position).normalize());
     renderer.render(scene, camera);
   }
   return {
@@ -416,9 +490,10 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
       if(first)return first.object.userData.expeditionPick as ExpeditionPick;
       const ground = ray.intersectObject(terrain)[0]; return ground ? {kind: 'ground', point: {x: ground.point.x, z: ground.point.z}} : null;
     },
-    stats: () => ({...stats, shaderErrors, groundSurfaces:groundSurfaceStats(), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
+    stats: () => ({...stats, grass:nearbyGrass?.stats()??null, shaderErrors, groundSurfaces:groundSurfaceStats(), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
       viewport: {width, height, dpr: renderer.getPixelRatio()}, camera: {position: camera.position.toArray(), target: target.toArray(), focus:cameraTarget.toArray(),
         distance:camera.position.distanceTo(target),requestedDistance:distance,targetDistance,yaw,pitch,clearance:cameraClearance.stats(),treeReveal:cameraTreeReveal.stats()}, renderer: renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL', postProcessing: false,
+      crownViews:treeChunks.map(chunk=>chunk.view.stats()),detailShadows:detailShadows?.stats(),
       lighting:lighting?.stats(),footAnchors:actor.footStats(),character:actor.stats(),work:work.stats(),
       sourceVisuals:Object.fromEntries([...sources].map(([id,root])=>[id,root.userData.visualPoint]))}),
     dispose() {if (disposed) return; disposed = true; lighting?.dispose(); cameraTreeReveal.dispose(); actor.dispose(); vegetation?.dispose(); mapOwner?.dispose(); owner.dispose(); sun.shadow.dispose(); renderer.dispose(); renderer.forceContextLoss(); scene.clear();},

@@ -3,6 +3,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {ALTAR_LAYOUT,oracleFor} from '../content/altar.ts';
 import type {SceneAppearance} from '../content/scene-props.ts';
 import type {Resources} from './resources.ts';
+import {campRoundTimber} from './camp-timber.ts';
+import {woodCoordinates,woodMaterial} from './wood-grain.ts';
 
 function createOracleTexture(r:Resources){
   const canvas=typeof document==='undefined'?null:document.createElement('canvas');
@@ -48,10 +50,18 @@ export function createAltarCrown(r:Resources){
   for(const [x,z,h] of [[-.12,-.05,.23],[.11,.08,.27]]){stems.push(new THREE.CylinderGeometry(.045,.055,h,6).translate(x,h/2,z));caps.push(new THREE.SphereGeometry(.17,7,4,0,Math.PI*2,0,Math.PI/2).translate(x,h,z));}
   const batch=(root:THREE.Object3D,parts:THREE.BufferGeometry[],material:THREE.Material)=>{const merged=mergeGeometries(parts);parts.forEach(p=>p.dispose());if(!merged)throw new Error('Altar item batch failed');return add(root,merged,material);};
   batch(slots[0].contents,stems,r.material('#e7d5aa'));batch(slots[0].contents,caps,r.material('#bf8564'));
-  const branches:THREE.BufferGeometry[]=[];for(let i=0;i<4;i++)branches.push(new THREE.CylinderGeometry(.035,.045,.48,6).rotateZ(Math.PI/2).rotateY(-.4+i*.2).translate(0,.04+(i%2)*.065,(i-1.5)*.06));batch(slots[1].contents,branches,r.material('#9c744b'));
+  const branches:THREE.BufferGeometry[]=[];
+  for(let i=0;i<4;i++)branches.push(campRoundTimber(.035,.045,.48,`offered-branch:${i}`,{kind:'branch',sides:7})
+    .rotateZ(Math.PI/2).rotateY(-.4+i*.2).translate(0,.04+(i%2)*.065,(i-1.5)*.06));
+  batch(slots[1].contents,branches,woodMaterial(r,'#9c744b')).name='offering-branches';
   const logs:THREE.BufferGeometry[]=[],ends:THREE.BufferGeometry[]=[];
-  for(const [x,y] of [[-.11,.1],[.11,.1],[0,.28]]){logs.push(new THREE.CylinderGeometry(.10,.115,.43,8).rotateX(Math.PI/2).translate(x,y,0));ends.push(new THREE.CircleGeometry(.088,8).translate(x,y,.217));}
-  batch(slots[2].contents,logs,r.material('#785438'));batch(slots[2].contents,ends,r.material('#d8b780'));
+  for(const [x,y] of [[-.11,.1],[.11,.1],[0,.28]]){
+    const seed=`offered-log:${x}:${y}`;
+    logs.push(campRoundTimber(.10,.115,.43,seed,{sides:8}).rotateX(Math.PI/2).translate(x,y,0));
+    ends.push(woodCoordinates(new THREE.CircleGeometry(.088,8),'end','z',seed).translate(x,y,.217));
+  }
+  batch(slots[2].contents,logs,woodMaterial(r,'#785438')).name='offering-logs';
+  batch(slots[2].contents,ends,woodMaterial(r,'#d8b780')).name='offering-log-cuts';
   const fragments:Array<{root:THREE.Group;home:THREE.Vector3;phase:number}>=[];
   for(let i=0;i<7;i++){
     const a=-.22+i/7*Math.PI*2,span=.64+(i%3)*.035,mid=a+span/2,root=new THREE.Group();root.name=`altar-floating-stone-${i}`;

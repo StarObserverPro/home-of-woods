@@ -151,7 +151,7 @@ function woodGLSL(finish: CabinWoodFinish) {
   float cabinSplit = (1. - smoothstep(${CABIN_SURFACES.wood.splitWidth.toFixed(3)} - cabinCheckAA,
     ${CABIN_SURFACES.wood.splitWidth.toFixed(3)} + cabinCheckAA, cabinCheckDistance))
     * cabinEndCheck * smoothstep(.025, .11, cabinRadius)
-    * cabinResolved(cabinFootprint, .045);
+    * cabinResolved(cabinFootprint, .045) * (1. - cabinEnd);
   // Saw marks belong to a cut face. Their strength falls before they can
   // become a distant screen-space moire pattern.
   float cabinSaw = sin((cabinP.y + cabinP.z * .17) * 125. + cabinSeed)
@@ -167,10 +167,11 @@ function woodGLSL(finish: CabinWoodFinish) {
   float cabinGrey = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(cabinGrey * 1.10, cabinGrey * 1.07, cabinGrey), cabinWeather);
   diffuseColor.rgb *= 1. + cabinEdgeWear * .045 + cabinWear * .055 - cabinEnd * .035;
-  float cabinHeight = ${growth.relief.toFixed(4)} * (cabinGrowth * .72 + cabinFibre * .25)
-    - ${CABIN_SURFACES.wood.splitRelief.toFixed(4)} * cabinSplit + .00025 * cabinSaw;
-  float cabinRoughDelta = cabinGrowth * ${log ? '.07' : '.035'} + cabinFibre * .025 + cabinSplit * .055
-    + cabinWeather * .15 - cabinEdgeWear * .035 - cabinWear * .12;
+  float cabinHeight = (1. - cabinEnd) * (${growth.relief.toFixed(4)} * (cabinGrowth * .72 + cabinFibre * .25)
+    - ${CABIN_SURFACES.wood.splitRelief.toFixed(4)} * cabinSplit - ${log || weathered ? '.0028' : '.0005'} * cabinKnotBands);
+  diffuseColor.rgb *= 1. - cabinSaw * .012;
+  float cabinRoughDelta = (1. - cabinEnd) * (cabinGrowth * ${log ? '.07' : '.035'} + cabinFibre * .025 + cabinSplit * .055
+    + cabinWeather * .15 - cabinEdgeWear * .035 - cabinWear * .12) - cabinEnd * .055;
   vec3 cabinIdentity = vec3(.64, .36, .13);
   `;
 }

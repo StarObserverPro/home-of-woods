@@ -79,6 +79,8 @@ import { createScene } from "../scene/create-scene.ts";
 import type {EnvironmentAudioReviewOptions} from '../scene/environment-audio-field.ts';
 import type {AtmosphereDebug} from '../scene/atmosphere-lite.ts';
 import type {CabinSurfaceDebug} from '../scene/cabin/surface.ts';
+import {setWoodSurfaceDebug,woodSurfaceDebugModes} from '../scene/wood-grain.ts';
+import type {WoodSurfaceDebug} from '../scene/wood-grain.ts';
 import type {FoxReviewPose} from '../scene/fox-expression.ts';
 import type {CreekDebugMode} from '../scene/creek-surface.ts';
 import type {OverlookOpticsMode} from '../content/overlook-optics.ts';
@@ -923,7 +925,10 @@ export async function createRuntime(
     }>};
     __HOW_ADVANCE_SIMULATION__?:(seconds:number)=>void;
     __HOW_CAPTURE_HOLD__?:ReturnType<typeof createCaptureHoldInspection>;
-    __HOW_RENDER_REVIEW__?:{set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;cabinSurface?:CabinSurfaceDebug;ground?:GroundDebugMode})=>ReturnType<typeof view.stats>['sceneSpace']['outdoorCamera']};
+    __HOW_RENDER_REVIEW__?:{
+      campWood:typeof view.auditCampWood;
+      set:(modes:{atmosphere?:AtmosphereDebug;optics?:OverlookOpticsMode;cabinSurface?:CabinSurfaceDebug;ground?:GroundDebugMode;wood?:WoodSurfaceDebug})=>ReturnType<typeof view.stats>['sceneSpace']['outdoorCamera'];
+    };
     __HOW_FOX_REVIEW__?:{sample:(pose:FoxReviewPose)=>void};
     __HOW_CHARACTER_REVIEW__?:{sample:(pose:{seconds:number})=>void};
     __HOW_WATER_REVIEW__?:{sample:(pose:{seconds:number;mode:CreekDebugMode})=>void};
@@ -972,7 +977,7 @@ export async function createRuntime(
       finally{syncFrameMode();publishSnapshot();}
     };
     inspectionWindow.__HOW_ADVANCE_SIMULATION__=advanceInspection;
-    renderInspection={set(modes){
+    renderInspection={campWood:view.auditCampWood,set(modes){
       if(destroyed||contextLost||captureHoldToken===null)throw new Error('Render review requires a capture hold');
       if(modes.atmosphere){
         if(!['final','off','transmittance','inscatter'].includes(modes.atmosphere))throw new Error('Unknown atmosphere mode');
@@ -989,6 +994,10 @@ export async function createRuntime(
       if(modes.ground){
         if(!GROUND_DEBUG_MODES.includes(modes.ground))throw new Error('Unknown ground surface mode');
         setGroundDebugMode(modes.ground);
+      }
+      if(modes.wood){
+        if(!woodSurfaceDebugModes.includes(modes.wood))throw new Error('Unknown wood surface mode');
+        setWoodSurfaceDebug(modes.wood);
       }
       view.render(state,0,0,false);publishSnapshot();
       // The inspect caller needs this rendered camera, not a React snapshot queued for publication.
@@ -1417,7 +1426,10 @@ export async function createRuntime(
       if(import.meta.env.DEV&&inspectionWindow.__HOW_FOX_REVIEW__===foxInspection)delete inspectionWindow.__HOW_FOX_REVIEW__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_CHARACTER_REVIEW__===characterInspection)delete inspectionWindow.__HOW_CHARACTER_REVIEW__;
       if(import.meta.env.DEV&&inspectionWindow.__HOW_WATER_REVIEW__===waterInspection)delete inspectionWindow.__HOW_WATER_REVIEW__;
-      if(import.meta.env.DEV&&inspectionWindow.__HOW_RENDER_REVIEW__===renderInspection)delete inspectionWindow.__HOW_RENDER_REVIEW__;
+      if(import.meta.env.DEV&&inspectionWindow.__HOW_RENDER_REVIEW__===renderInspection){
+        delete inspectionWindow.__HOW_RENDER_REVIEW__;
+        setWoodSurfaceDebug('beauty');
+      }
       if(import.meta.env.DEV&&inspectionWindow.__HOW_AUDIO_REVIEW__===audioInspection)delete inspectionWindow.__HOW_AUDIO_REVIEW__;
       captureHoldToken=null;
       unsubscribeSave();

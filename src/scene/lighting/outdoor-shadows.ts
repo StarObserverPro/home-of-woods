@@ -139,6 +139,9 @@ export function createOutdoorShadows(resources:Resources,options:OutdoorShadowOp
       let lighting=THREE.ShaderChunk.lights_fragment_begin.replace(primary,`${primary}
         #if UNROLLED_LOOP_INDEX == 0
           directLight.color *= howPrimaryCrownTransmission(vHowCrownPosition);
+          #ifdef HOW_NEAR_DETAIL
+            directLight.color *= 1. - howNearShade.g;
+          #endif
         #endif`);
       if(groundReceiver)lighting=lighting.replace(depthAnchor,`${depthAnchor}
         #if UNROLLED_LOOP_INDEX == 0

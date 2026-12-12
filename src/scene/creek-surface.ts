@@ -78,7 +78,12 @@ function waveEdgeCycles(a:RiverWaterPoint,b:RiverWaterPoint){
   return CREEK_WAVES.filter(w=>w.macro).map(w=>Math.abs(w.across*du+w.downstream*ds)/w.wavelength+warpBound);
 }
 
-function refineWaterTriangles(source:RiverWaterTriangle[],spacing:number){
+// Descendants keep their parent's section, even when an edge crosses a bin.
+// The source wet polygons and submitted index ranges consequently agree exactly.
+export const creekSection = (triangle: RiverWaterTriangle) =>
+  Math.floor((triangle.points[0].z + triangle.points[1].z + triangle.points[2].z) / (3 * 12));
+type SectionTriangle = RiverWaterTriangle & {section: number};
+function refineWaterTriangles(source:SectionTriangle[],spacing:number){
   let triangles=source;
   for(let iteration=0;iteration<10;iteration++){
     const midpoints=new Map<string,RiverWaterPoint>();
@@ -99,7 +104,7 @@ function refineWaterTriangles(source:RiverWaterTriangle[],spacing:number){
       if(!midpoints.has(key))midpoints.set(key,{x:(a.x+b.x)/2,z,level:(a.level+b.level)/2,depth:(a.depth+b.depth)/2});
     }
     if(!midpoints.size)break;
-    const next:RiverWaterTriangle[]=[];
+    const next:SectionTriangle[]=[];
     for(const triangle of triangles){
       const [a,b,c]=triangle.points,ab=midpoints.get(riverWaterEdgeKey(a,b)),bc=midpoints.get(riverWaterEdgeKey(b,c)),ca=midpoints.get(riverWaterEdgeKey(c,a));
       const add=(points:[RiverWaterPoint,RiverWaterPoint,RiverWaterPoint])=>next.push({...triangle,points});
@@ -118,10 +123,13 @@ function refineWaterTriangles(source:RiverWaterTriangle[],spacing:number){
   return triangles;
 }
 
-function waterGeometry(triangles:RiverWaterTriangle[],reach:-1|0|1){
+function waterGeometry(triangles:SectionTriangle[],reach:-1|0|1){
   const position:number[]=[],uv:number[]=[],depths:number[]=[],gradients:number[]=[],indices:number[]=[],vertices=new Map<string,number>();
+  const sections: {section:number;start:number;count:number}[]=[];
   for(const triangle of triangles){
     if(triangle.reach!==reach)continue;
+    if(sections.at(-1)?.section!==triangle.section)sections.push({section:triangle.section,start:indices.length,count:0});
+    sections.at(-1)!.count+=3;
     for(const p of triangle.points){
       const key=`${Math.round(p.x*1e5)}:${Math.round(p.z*1e5)}:${Math.round(triangle.gradient[0]*1e6)}:${Math.round(triangle.gradient[1]*1e6)}`;
       let index=vertices.get(key);
@@ -138,14 +146,15 @@ function waterGeometry(triangles:RiverWaterTriangle[],reach:-1|0|1){
   geometry.setAttribute('streamDepthGradient',new THREE.Float32BufferAttribute(gradients,2));geometry.setIndex(indices);
   geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
   if(position.length){geometry.boundingBox!.min.y-=.05;geometry.boundingBox!.max.y+=.05;geometry.boundingSphere!.radius+=.05;}
-  geometry.userData={kind:'terrain-clipped-river-water',reach,triangles:indices.length/3};
+  geometry.userData={kind:'terrain-clipped-river-water',reach,triangles:indices.length/3,sections};
   return geometry;
 }
 
 /** Borrow the already-created terrain and apron; no hidden duplicate landscape or water target. */
 export function buildCreekWaterSurfaces(ground:THREE.BufferGeometry,apron:THREE.BufferGeometry,minZ=-720,maxZ=720){
   const domain=createRiverWaterDomain(ground,apron,minZ,maxZ);
-  const spacing=CREEK_SURFACE.nearMaxEdge,triangles=refineWaterTriangles(domain.triangles,spacing);
+  const grouped=domain.triangles.map(t=>({...t,section:creekSection(t)})).sort((a,b)=>a.section-b.section);
+  const spacing=CREEK_SURFACE.nearMaxEdge,triangles=refineWaterTriangles(grouped,spacing);
   const main=waterGeometry(triangles,0),extensions=[waterGeometry(triangles,-1),waterGeometry(triangles,1)];
   const nearPhaseMax=[0,0,0];
   for(const {points} of triangles)for(let j=0;j<3;j++){
@@ -277,7 +286,7 @@ export function createCreekShader() {
   return {
     name: 'Flow-aligned creek waves',
     uniforms: {color: {value: new THREE.Color()}, tDiffuse: {value: null}, textureMatrix: {value: new THREE.Matrix4()},
-      time: {value: 0}, day: {value: 1}, hasReflection: {value: 1}, debugMode: {value: 0},
+      time: {value: 0}, day: {value: 1}, hasReflection: {value: 0}, debugMode: {value: 0},
       sunDirection: {value: new THREE.Vector3(0, 1, 0)}, sunColor: {value: new THREE.Color(1, 1, 1)}, sunIntensity: {value: 0}},
     vertexShader: `
 uniform mat4 textureMatrix;
@@ -290,6 +299,7 @@ varying vec4 reflectionUv;
 varying vec3 w;
 varying vec2 riverUv;
 varying vec2 baseSlope;
+varying vec3 broadWave;
 ${sharedWaves}
 void main() {
   vec4 world=modelMatrix*vec4(position,1.);
@@ -297,6 +307,7 @@ void main() {
   baseSlope=-baseNormal.xz/max(.001,baseNormal.y);
   bedDepth=streamDepth;bedDepthGradient=streamDepthGradient;
   vec3 wave=creekMacro(world.xz,streamDepth,streamDepthGradient);
+  broadWave=wave;
   world.y+=wave.x;
   w=world.xyz;riverUv=uv;
   reflectionUv=textureMatrix*vec4(position,1.);
@@ -313,7 +324,11 @@ varying vec4 reflectionUv;
 varying vec3 w;
 varying vec2 riverUv;
 varying vec2 baseSlope;
+varying vec3 broadWave;
 ${sharedWaves}
+vec3 creekSky(float dayLight,float elevation){
+  return mix(vec3(.025,.065,.11),mix(vec3(.10,.22,.18),vec3(.42,.64,.76),elevation),dayLight);
+}
 float creekNoise(vec2 p) {
   return .5+.25*sin(p.x*1.71+sin(p.y*.73))+.25*sin(p.y*2.17+sin(p.x*.91));
 }
@@ -322,6 +337,27 @@ float creekGgx(float normalHalf,float alphaSquared) {
   return alphaSquared/(3.14159265*denominator*denominator);
 }
 void main() {
+  // All tiers share bounded vertex displacement at their common edges.
+  // Distant fragments skip the fine wave field, GGX, foam and mirror fetch.
+  #ifdef CREEK_BAND
+  vec3 viewDirection=normalize(cameraPosition-w);
+  vec2 slope=baseSlope;
+  #if CREEK_BAND == 2
+    slope+=broadWave.yz;
+  #endif
+  vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
+  float fresnel=.0204+.9796*pow(1.-clamp(dot(normal,viewDirection),0.,1.),5.);
+  vec3 deep=mix(vec3(.012,.052,.083),vec3(.035,.24,.25),day);
+  vec3 shallow=mix(vec3(.035,.1,.14),vec3(.15,.49,.40),day);
+  vec3 base=mix(deep,shallow,(1.-smoothstep(.04,.5,max(0.,bedDepth)))*.8);
+  #if CREEK_BAND == 2
+    base*=1.+clamp(broadWave.x*1.2+dot(normal,sunDirection)*.04,-.09,.09);
+  #endif
+  vec3 water=mix(base,creekSky(day,clamp(reflect(-viewDirection,normal).y,0.,1.)),.29+.47*fresnel);
+  if(debugMode>.5&&debugMode<1.5)water=normal*.5+.5;
+  else if(debugMode>1.5&&debugMode<3.5)water=vec3(0.);
+  else if(debugMode>3.5){vec4 c=creekCoordinates(w.xz);water=vec3(.5+.5*c.z/c.w,.5+.5/c.w,.35+.2*sin((c.y-time)*2.));}
+  #else
   vec4 c=creekCoordinates(w.xz);
   vec3 macro=creekMacro(w.xz,bedDepth,bedDepthGradient);
   float warpPhase=c.x*.63+c.y*.19-time*.24;
@@ -342,7 +378,8 @@ void main() {
   vec4 q=reflectionUv;
   q.xy+=clamp(deltaNormal.xy*.020,vec2(-.007),vec2(.007))*q.w;
   vec2 reflectionPoint=clamp(q.xy/max(q.w,.0001),vec2(.002),vec2(.998));
-  vec3 reflected=texture2D(tDiffuse,reflectionPoint).rgb;
+  vec3 reflected=hasReflection>.5 ? texture2D(tDiffuse,reflectionPoint).rgb
+    : creekSky(day,clamp(reflect(-viewDirection,normal).y,0.,1.));
   vec3 deep=mix(vec3(.012,.052,.083),vec3(.035,.24,.25),day);
   vec3 shallow=mix(vec3(.035,.1,.14),vec3(.15,.49,.40),day);
   vec3 base=mix(deep,shallow,(1.-smoothstep(.04,.5,max(0.,bedDepth)))*.8);
@@ -360,7 +397,7 @@ void main() {
   float facetLighting=clamp((dot(bodyNormal,lightDirection)-dot(referenceNormal,lightDirection))*1.8,-.12,.12);
   base*=vec3(1.)+sunColor*(facetLighting*lightStrength);
   // Preserve the accepted stylised reflection balance; Fresnel responds to the actual surface normal.
-  vec3 water=mix(base,reflected,hasReflection*(.29+.47*fresnel));
+  vec3 water=mix(base,reflected,.29+.47*fresnel);
   // A broad, capped highlight uses that same normal and light. Only the extra
   // response above the flat surface is added; reflected sky remains the dominant specular cue.
   vec3 halfSum=lightDirection+viewDirection;
@@ -382,6 +419,7 @@ void main() {
   else if(debugMode<2.5&&debugMode>1.5)water=vec3(crest);
   else if(debugMode<3.5&&debugMode>2.5)water=vec3(foam);
   else if(debugMode>3.5)water=vec3(.5+.5*c.z/c.w,.5+.5/c.w,.35+.2*sin((c.y-time)*2.));
+  #endif
   float depthCover=1.-exp(-max(0.,bedDepth)*2.2);
   float opacity=clamp(.30+.57*depthCover+.13*fresnel,.30,.98);
   gl_FragColor=vec4(water,debugMode>.5?1.:opacity);

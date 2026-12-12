@@ -66,7 +66,8 @@ export function createScenery(r: Resources, trees: readonly Tree[] = []) {
     rng = random(20261029);
   const dummy = new THREE.Object3D();
   const rocks = createCampRocks(r, trees);
-  group.add(rocks.group,createGorgeDebris(r),createRoadDebris(r));
+  const road=createRoadDebris(r),gorge=createGorgeDebris(r);
+  group.add(rocks.group,gorge,road);
   // Sparse low flower groups, shared geometry/material, no high-frequency leaf textures.
   const flowerGeo = r.geometry(
     "flower",
@@ -90,5 +91,11 @@ export function createScenery(r: Resources, trees: readonly Tree[] = []) {
   }
   flowers.count = flowerCount;
   group.add(flowers);
-  return { group, rocks: rocks.stats };
+  return { group, rocks: rocks.stats,road,
+    updateView(camera:THREE.PerspectiveCamera,height:number,player:{x:number;z:number}){
+      road.updateView(camera,height,player);
+      rocks.updateView(camera,height,player);
+      gorge.updateView(camera,height,player);
+    }
+  };
 }

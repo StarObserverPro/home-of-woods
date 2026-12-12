@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {GROUND_PLAN} from '../content/biomes.ts';
 import {groundCoverGLSL} from '../world/ground-cover.ts';
 import {PALETTE,PATH,RIVER_KNOTS,WORLD} from '../content/world.ts';
+import type {ExpeditionLayout} from '../world/forest-expedition.ts';
 import type {Resources} from './resources.ts';
 import {applyGroundSurface} from './ground-surface.ts';
 
@@ -9,36 +10,63 @@ const number=(v:number)=>v.toFixed(5);
 const rgb=(hex:string)=>{
   const c=new THREE.Color(hex);return `vec3(${number(c.r)},${number(c.g)},${number(c.b)})`;
 };
+
+const groundInputs={
+  weights:'vec3(groundRoadWeight,groundMoistureWeight,groundRockWeight)',cover:'groundSurfaceCover',
+  route:'groundRoute',roadCoverage:'groundRoadCoverage',trailColor:'groundTrailColor',
+};
+const groundFields=`
+varying vec2 vGroundXZ;
+varying vec4 vGroundLandform;
+vec3 groundSurfaceCover=vec3(0.);
+vec3 groundTrailColor=vec3(0.);
+vec4 groundRoute=vec4(0.,10000.,1.,0.);
+float groundEdgeOffset=0.;
+float groundRoadCoverage=0.;
+float groundRoadWeight=0.;
+float groundMoistureWeight=0.;
+float groundRockWeight=0.;
+${groundCoverGLSL}`;
+
+/** Project the authored centerlines at the fragment, before selecting a
+ * material. Never interpolate a thresholded mask across a terrain triangle. */
+function projectRoutes(routes:readonly {halfWidth:number;points:readonly {x:number;z:number}[]}[]){
+  const segments=routes.map(({points,halfWidth})=>{
+    let offset=0;
+    return points.slice(1).map((b,i)=>{
+      const a=points[i],length=Math.hypot(b.x-a.x,b.z-a.z),start=offset;offset+=length;
+      if(length<1e-8)return '';
+      return `{vec2 a=vec2(${number(a.x)},${number(a.z)}),v=vec2(${number(b.x-a.x)},${number(b.z-a.z)});
+        float t=clamp(dot(p-a,v)/dot(v,v),0.,1.);vec2 delta=p-a-v*t;float d=length(delta);
+        if(d-${number(halfWidth)}<roadD-roadWidth){
+          roadD=d;roadWidth=${number(halfWidth)};vec2 axis=v/${number(length)};
+          groundRoute=vec4(${number(start)}+t*${number(length)},dot(delta,vec2(-axis.y,axis.x)),axis);
+        }}`;
+    }).join('\n');
+  }).join('\n');
+  return `
+    float roadD=10000.,roadWidth=0.;
+    ${segments}
+    float coverPatch=howCoverPatch(p);
+    groundEdgeOffset=howRoadEdgeOffset(p,coverPatch);
+    groundRoadCoverage=howRoadPressure(roadD,roadWidth,groundEdgeOffset);
+    float centerWear=1.-smoothstep(.27*roadWidth,.79*roadWidth,roadD);`;
+}
+
 export function createGroundMaterial(r:Resources){
   const material=r.own(new THREE.MeshStandardMaterial({color:PALETTE.grass,roughness:.76,metalness:0}));
   const zones=(list:typeof GROUND_PLAN.woodland|typeof GROUND_PLAN.clearings,name:string)=>list.map(p=>
     `${name}=max(${name},(1.-smoothstep(.5,1.,length((p-vec2(${number(p.x)},${number(p.z)}))/vec2(${number(p.rx)},${number(p.rz)}))))*${number(p.weight)});`).join('\n');
-  let routeOffset=0;
-  const roads=PATH.slice(1).map((b,i)=>{
-    const a=PATH[i],length=Math.hypot(b.x-a.x,b.z-a.z),offset=routeOffset;routeOffset+=length;
-    return `{vec2 a=vec2(${number(a.x)},${number(a.z)}),v=vec2(${number(b.x-a.x)},${number(b.z-a.z)});
-      float t=clamp(dot(p-a,v)/dot(v,v),0.,1.);vec2 delta=p-a-v*t;float d=length(delta);
-      if(d<roadD){roadD=d;vec2 axis=v/${number(length)};groundRoute=vec4(${number(offset)}+t*${number(length)},dot(delta,vec2(-axis.y,axis.x)),axis);}}`;
-  }).join('\n');
   const river=RIVER_KNOTS.slice(1).map((b,i)=>{
     const a=RIVER_KNOTS[i];
     const condition=i===0?`p.y<${number(b.z)}`:i===RIVER_KNOTS.length-2?`p.y>=${number(a.z)}`:`p.y>=${number(a.z)}&&p.y<${number(b.z)}`;
     return `if(${condition})bedX=${number(a.x)}+(${number(b.x-a.x)})*(p.y-(${number(a.z)}))/${number(b.z-a.z)};`;
   }).join('\n');
-  const helpers=`
-varying vec2 vGroundXZ;
+  const helpers=`${groundFields}
 varying float vGroundUp;
 varying vec3 vGroundWorld;
-varying vec4 vGroundLandform;
-vec3 groundSurfaceCover=vec3(0.);
-vec4 groundRoute=vec4(0.,10000.,1.,0.);
-float groundRoadCoverage=0.;
-float groundRoadWeight=0.;
-float groundMoistureWeight=0.;
-float groundRockWeight=0.;
 float patchHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float patchNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(patchHash(i),patchHash(i+vec2(1.,0.)),f.x),mix(patchHash(i+vec2(0.,1.)),patchHash(i+vec2(1.,1.)),f.x),f.y);}
-${groundCoverGLSL}
 vec3 groundCover(vec2 p){
  float forest=0.,clearing=0.;
  ${zones(GROUND_PLAN.woodland,'forest')}
@@ -57,24 +85,18 @@ vec3 groundCover(vec2 p){
  float soilPocket=landform.z;
  float scree=landform.y;
  groundMoistureWeight=max(landform.w*.36,(1.-smoothstep(4.3,11.,bankD))*(1.-smoothstep(${number(WORLD.waterY+.2)},${number(WORLD.waterY+3)},vGroundWorld.y)));
- float roadD=10000.;${roads}
- float coverPatch=howCoverPatch(p);
- float vergeNoise=(coverPatch-.5)*.26;
- groundRoadCoverage=1.-smoothstep(2.24+vergeNoise,2.55+vergeNoise,roadD);
- float centerWear=1.-smoothstep(.648,1.896,roadD);
+ ${projectRoutes([{points:PATH,halfWidth:2.4}])}
  groundRoadCoverage*=howMainRoadBankMask(bankD);
  groundRoadWeight=groundRoadCoverage*(.58+.42*centerWear);
- // Organic coverage occludes the mineral surface. The material consumes separate grass/litter fields.
- groundSurfaceCover=howCoverWeights(forest,coverPatch,groundRoadCoverage,groundRockWeight,scree,soilPocket);
+ groundSurfaceCover=howCoverWeights(forest,coverPatch,groundRockWeight,scree,soilPocket);
  vec3 soil=mix(${rgb('#94734f')},${rgb('#b2956c')},cellTone);
  vec3 litter=mix(${rgb('#665b3f')},${rgb('#94815a')},cellTone);
  vec3 cover=mix(soil,meadow,groundSurfaceCover.x);
  cover=mix(cover,litter,groundSurfaceCover.y);
  cover=mix(cover,${rgb(GROUND_PLAN.scree)}*(.89+.19*cellTone),scree);
  cover=mix(cover,${rgb('#a0aa9b')}*(.91+.14*cellTone),groundRockWeight);
- vec3 trail=mix(${rgb(PALETTE.path)},${rgb('#c5a077')},centerWear*.30);
- trail*=.94+patchNoise(vec2(groundRoute.x*.19,groundRoute.y*.52))*.12;
- return mix(cover,trail,groundRoadCoverage);
+ groundTrailColor=mix(${rgb(PALETTE.path)},${rgb('#c5a077')},cellTone*.55);
+ return cover;
 }`;
   material.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec4 groundLandform;varying vec4 vGroundLandform;varying vec2 vGroundXZ;varying float vGroundUp;varying vec3 vGroundWorld;\n'+shader.vertexShader;
@@ -83,7 +105,33 @@ vec3 groundCover(vec2 p){
     shader.fragmentShader=helpers+'\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=groundCover(vGroundXZ);');
   };
-  material.customProgramCacheKey=()=>`r6-semantic-ground-${JSON.stringify(GROUND_PLAN)}-${JSON.stringify(PATH)}-${JSON.stringify(RIVER_KNOTS)}`;
+  material.customProgramCacheKey=()=>`r7-semantic-ground-${JSON.stringify(GROUND_PLAN)}-${JSON.stringify(PATH)}-${JSON.stringify(RIVER_KNOTS)}`;
   material.name='layered-soil-litter-and-trail';
-  return applyGroundSurface(material,r,{weights:'vec3(groundRoadWeight,groundMoistureWeight,groundRockWeight)',cover:'groundSurfaceCover',route:'groundRoute',roadCoverage:'groundRoadCoverage'});
+  return applyGroundSurface(material,r,groundInputs);
+}
+
+/** Only large habitat fields are interpolated in the three woodland maps. */
+export function createExpeditionGroundMaterial(r:Resources,current:ExpeditionLayout){
+  const {palette,stream}=current.definition;
+  const material=r.own(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92}));
+  const point=(p:{x:number;z:number})=>`vec2(${number(p.x)},${number(p.z)})`;
+  const code=`${groundFields}
+    void expeditionGround(vec2 p){
+      ${projectRoutes(current.routes)}
+      float stationD=min(length(p-${point(current.spawn)})*.53,length(p-${point(current.supply)})*.5);
+      float station=1.-smoothstep(1.2,3.2,stationD);
+      groundRoadWeight=max(groundRoadCoverage*(.58+.42*centerWear),station*.78);
+      groundRoadCoverage=max(groundRoadCoverage,station);
+      groundTrailColor=${rgb(palette.path)};
+      groundRockWeight=vGroundLandform.x;
+      groundMoistureWeight=vGroundLandform.w;
+      groundSurfaceCover=howCoverWeights(vGroundLandform.z,coverPatch,groundRockWeight,vGroundLandform.y,1.-groundRockWeight*.7);
+    }`;
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec4 groundLandform;varying vec4 vGroundLandform;varying vec2 vGroundXZ;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGroundLandform=groundLandform;vGroundXZ=position.xz;');
+    shader.fragmentShader=code+'\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nexpeditionGround(vGroundXZ);');
+  };
+  material.customProgramCacheKey=()=>`woodland-ground-${current.id}-${JSON.stringify(current.routes)}`;
+  return applyGroundSurface(material,r,{...groundInputs,waterLevel:stream.y,waterSlope:stream.slope});
 }

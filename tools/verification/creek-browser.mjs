@@ -149,8 +149,19 @@ function checkScene(s, name) {
   assert.ok(transport.packetCapacity <= transport.maxPacketCapacity && transport.maxPacketCapacity <= 72,
     name + ': bounded foam packets');
   assert.ok(transport.activePackets >= 0 && transport.activePackets <= transport.packetCapacity);
-  assert.equal(transport.drawCalls, 1); assert.equal(transport.extraRenderTargets, 0);
-  assert.equal(transport.perFrameBufferUploads, 0, name + ': transport only updates the shared visual-time uniform');
+  const rapids = s.river.rapids;
+  const visible = rapids.visibleFoamTriangles > 0;
+  assert.equal(transport.drawCalls, Number(visible), name + ': one batch for visible foam only');
+  if (flow.currentView?.name === 'creekCoverage' || flow.currentView?.name === 'creekBank')
+    assert.equal(transport.drawCalls, 1, name + ': rapid foam is visible');
+  if (!visible) assert.equal(transport.activePackets, 0, name + ': hidden foam is dormant');
+  assert.equal(transport.extraRenderTargets, 0);
+  const bytes = s.river.work.frame.foamIndexUploadBytes;
+  assert.equal(transport.perFrameBufferUploads, Number(bytes > 0));
+  assert.ok(bytes <= rapids.visibleFoamTriangles * 3 * 4, name + ': only visible indices may upload');
+  if (name.includes('-motion-') && !name.endsWith('-000'))
+    assert.equal(bytes, 0, name + ': stable camera only updates the foam time uniform');
+
 }
 
 async function fresh(viewport) {

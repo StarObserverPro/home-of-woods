@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {HOUSING} from '../content/housing.ts';
 import type {RarityVfxMode} from '../content/item-vfx.ts';
@@ -13,6 +12,8 @@ import {createItemSurface} from './item-surface.ts';
 import {createDoorbellAudio} from './bell-audio.ts';
 import {createSupportedSurfaceFactory} from './supported-surface-presentation.ts';
 import type {SupportedSurfaceLook} from './supported-surface-presentation.ts';
+import {campBoard} from './camp-timber.ts';
+import {woodCoordinates,woodMaterial} from './wood-grain.ts';
 
 type XYZ=[number,number,number];
 type Display={root:THREE.Group;swing:THREE.Group|null;age:number|null;key:string;unregister:()=>void};
@@ -24,7 +25,8 @@ export function createHousingPresentation(r:Resources,cabin:THREE.Object3D){
   const hits=new InteractionRegistry(),surfaces=createItemSurface(r),audio=createDoorbellAudio();
   const supported=createSupportedSurfaceFactory(r);
   const placed=new Map<string,Display>();
-  const lightWood=r.material('#d1ac72',.78),wood=r.material('#9d7246',.84),darkWood=r.material('#624936',.88),cord=r.material('#e3d3a6',.93);
+  const lightWood=woodMaterial(r,'#d1ac72',.78),wood=woodMaterial(r,'#9d7246',.84),
+    coneScale=woodMaterial(r,'#624936',.88),cord=r.material('#e3d3a6',.93);
   let preview:PlacementDraft|null=null,disposed=false;
 
   function merged(key:string,parts:THREE.BufferGeometry[]){
@@ -37,14 +39,13 @@ export function createHousingPresentation(r:Resources,cabin:THREE.Object3D){
       });
     }finally{for(const part of parts)part.dispose();}
   }
-  const block=(dimensions:XYZ,position:XYZ)=>new RoundedBoxGeometry(...dimensions,1,.045).translate(...position);
   const cylinder=(top:number,bottom:number,height:number,position:XYZ,segments=8)=>new THREE.CylinderGeometry(top,bottom,height,segments).translate(...position);
   function addMesh(parent:THREE.Group,geometry:THREE.BufferGeometry,material:THREE.Material,name:string){
     const mesh=new THREE.Mesh(geometry,material);mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);return mesh;
   }
   function doorbell(){
     const root=new THREE.Group(),swing=new THREE.Group();swing.name='doorbell-swing';root.add(swing);
-    const crossbar=block([1.03,.14,.18],[0,-.05,0]);
+    const crossbar=campBoard([1.03,.14,.18],'doorbell-crossbar',{finish:'sawn'}).translate(0,-.05,0);
     addMesh(root,merged('housing-doorbell-crossbar',[crossbar]),wood,'doorbell-wooden-crossbar');
     const cords:THREE.BufferGeometry[]=[],cones:THREE.BufferGeometry[]=[],ends:THREE.BufferGeometry[]=[];
     for(const [i,x] of [-.32,0,.32].entries()){
@@ -54,14 +55,16 @@ export function createHousingPresentation(r:Resources,cabin:THREE.Object3D){
       // Broad, overlapping whorls keep the pinecone silhouette clear at normal camera scale.
       for(let tier=0;tier<4;tier++){
         const radius=.19-tier*.033;
-        cones.push(new THREE.ConeGeometry(radius,.24,7).rotateZ(Math.PI).translate(x,bodyY+tier*.10,0));
+        cones.push(woodCoordinates(new THREE.ConeGeometry(radius,.24,7),'round-board','y',`cone:${i}:${tier}`,()=> 'bark')
+          .rotateZ(Math.PI).translate(x,bodyY+tier*.10,0));
       }
-      ends.push(cylinder(.06,.09,.09,[x,bodyY+.38,0],7));
+      ends.push(woodCoordinates(new THREE.CylinderGeometry(.06,.09,.09,7),'round-board','y',`bell-bead:${i}`)
+        .translate(x,bodyY+.38,0));
     }
     cords.push(cylinder(.028,.028,.70,[.52,-.43,.08],6));
-    ends.push(new THREE.SphereGeometry(.095,7,4).translate(.52,-.83,.08));
+    ends.push(woodCoordinates(new THREE.SphereGeometry(.095,7,4),'round-board','y','bell-pull',()=> 'worked').translate(.52,-.83,.08));
     addMesh(swing,merged('housing-doorbell-cords',cords),cord,'doorbell-cords');
-    addMesh(swing,merged('housing-doorbell-cones',cones),darkWood,'doorbell-three-pinecones');
+    addMesh(swing,merged('housing-doorbell-cones',cones),coneScale,'doorbell-three-pinecones');
     addMesh(swing,merged('housing-doorbell-ends',ends),lightWood,'doorbell-ties-and-pull');
     return {root,swing};
   }

@@ -300,9 +300,10 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
       uniforms.chromaPx.value=lastChroma;uniforms.astigmatismPx.value=lastAstig;uniforms.motionScale.value=lastMotionScale;
       uniforms.motionMax.value=O.motionMaxLengthPx*compactScale;
       uniforms.opticalCenter.value.set(.5-.5*camera.projectionMatrix.elements[8],.5-.5*camera.projectionMatrix.elements[9]);
+      const pixelRatio=renderer.getPixelRatio();
       uniforms.radiusPx.value.set(
-        THREE.MathUtils.lerp(frame.compact?O.compactNearRadiusPx:O.nearRadiusPx,O.closeNearRadiusPx*compactScale,lastWeights.close),
-        THREE.MathUtils.lerp(frame.compact?O.compactFarRadiusPx:O.farRadiusPx,O.closeFarRadiusPx*compactScale,lastWeights.close));
+        THREE.MathUtils.lerp((frame.compact?O.compactNearRadiusPx:O.nearRadiusPx)*pixelRatio,O.closeNearRadiusPx*compactScale,lastWeights.close),
+        THREE.MathUtils.lerp((frame.compact?O.compactFarRadiusPx:O.farRadiusPx)*pixelRatio,O.closeFarRadiusPx*compactScale,lastWeights.close));
       uniforms.debugMode.value=debugMode==='depth'?1:debugMode==='coc'?2:0;
       const previousTarget=renderer.getRenderTarget(),previousAutoClear=renderer.autoClear,previousScissorTest=renderer.getScissorTest();
       renderer.getViewport(savedViewport);renderer.getScissor(savedScissor);

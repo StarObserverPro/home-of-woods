@@ -1,7 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {clayFernLeaves,clayFernRachis,clayGrassTuft,clayShrub,clayShrubPostures} from '../src/scene/understory-clay-geometry.js';
+import {clayFernLeaves,clayFernRachis,clayGrassTuft,clayGrassColorAt,clayShrub,clayShrubPostures} from '../src/scene/understory-clay-geometry.js';
+
+test('grass blades form thick varied-height fans and stable regional color families',()=>{
+  const grass=clayGrassTuft(),p=grass.getAttribute('position'),color=grass.getAttribute('color');
+  const blades=grass.userData.clayPlant.blades,stride=p.count/blades,heights:number[]=[],feet=new Set<string>();
+  for(let blade=0;blade<blades;blade++){
+    let top=-Infinity;for(let i=blade*stride;i<(blade+1)*stride;i++){
+      top=Math.max(top,p.getY(i));if(p.getY(i)===0)feet.add(p.getX(i).toFixed(3)+','+p.getZ(i).toFixed(3));
+    }
+    heights.push(top);
+  }
+  assert.ok(feet.size>=blades*2,'the tuft has a broad, planted root bed');
+  assert.ok(Math.max(...heights)>.55&&Math.min(...heights)<.35,'leaf tips have several visible heights');
+  assert.ok(new Set(Array.from({length:color.count},(_,i)=>`${color.getX(i).toFixed(3)}:${color.getY(i).toFixed(3)}:${color.getZ(i).toFixed(3)}`)).size>5,'root and tip colors differ');
+  const palette=new Set<number>();for(let x=-80;x<=80;x+=10)palette.add(clayGrassColorAt(x,4,.5).getHex());
+  assert.ok(palette.size>=3,'world-space grass patches do not all use one green');
+  assert.deepEqual(clayGrassColorAt(14,20,.5).toArray(),clayGrassColorAt(14,20,.5).toArray());grass.dispose();
+});
 
 test('clay foliage has closed outward shells and finite smooth normals within its geometry budget',()=>{
   for(const [create,budget] of [[clayFernLeaves,108],[clayFernRachis,44],[clayGrassTuft,80],

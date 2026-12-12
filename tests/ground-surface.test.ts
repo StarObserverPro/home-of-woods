@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import {Resources} from '../src/scene/resources.ts';
 import {groundDetailData,groundDetailTexture} from '../src/scene/ground-detail-texture.ts';
 import {applyGroundSurface,createStoneSurface,groundSurfaceStats,setGroundDebugMode} from '../src/scene/ground-surface.ts';
-import {createGroundMaterial} from '../src/scene/ground-material.ts';
+import {createExpeditionGroundMaterial,createGroundMaterial} from '../src/scene/ground-material.ts';
+import {createExpeditionLayout} from '../src/world/forest-expedition.ts';
 import {paintSceneryTrails} from '../src/scene/trail-material.js';
 import {createExpeditionVegetation} from '../src/scene/expedition-vegetation.ts';
 
@@ -38,7 +39,7 @@ test('ground and stone share one linear mipmapped tile per scene and release the
   assert.equal(released,1);assert.equal(groundSurfaceStats().materials,before);
 });
 
-test('organic fields contain finite blades and leaves rather than recolored earth relief',()=>{
+test('meadow pigment has continuous color patches and litter retains finite silhouettes',()=>{
   const data=groundDetailData(128),count=data.length/4;
   for(const channel of [2,3]){
     let empty=0,marked=0,sumR=0,sumC=0,sumRR=0,sumCC=0,sumRC=0;
@@ -48,9 +49,27 @@ test('organic fields contain finite blades and leaves rather than recolored eart
       sumR+=r;sumC+=c;sumRR+=r*r;sumCC+=c*c;sumRC+=r*c;
     }
     const correlation=(sumRC-sumR*sumC/count)/Math.sqrt((sumRR-sumR*sumR/count)*(sumCC-sumC*sumC/count));
-    assert.ok(empty/count>.42&&marked/count>.035,'Finite organic silhouettes keep interstitial ground visible');
-    assert.ok(Math.abs(correlation)<.18,'Organic relief is not the earth pattern with a different tint');
+    if(channel===2){
+      assert.ok(marked/count>.68&&empty/count<.1,'Meadow color extends between the modeled blades');
+      assert.ok(sumCC/count-(sumC/count)**2>.009,'Pigment variation remains visible across the patch');
+    }else assert.ok(empty/count>.42&&marked/count>.035,'Litter leaves space for the surrounding ground');
+    assert.ok(Math.abs(correlation)<.23,'Organic pigment has a distribution independent of earth relief');
   }
+});
+
+test('grass, litter and compacted path receive color and keep their geometric normals',()=>{
+  const owner=new Resources();
+  try{
+    const material=createGroundMaterial(owner);
+    const shader={vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};
+    material.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms,{} as THREE.WebGLRenderer);
+    const source=shader.fragmentShader;
+    assert.match(source,/bareMineral=1\.-smoothstep\(0\.,\.02,grass\+litter\+roadCoverage\)/);
+    assert.match(source,/aggregateVisibility\)\*bareMineral/);
+    assert.match(source,/earthColor=mix\(earthColor,mineral/);
+    assert.match(source,/grassColor=mix\(meadowColor/);
+    assert.doesNotMatch(source,/organicHeight|grassRelief|grassBlade|roadGravelRelief|pathHeight/);
+  }finally{owner.dispose();}
 });
 
 test('pure stone compilation excludes road and organic inputs',()=>{
@@ -88,11 +107,34 @@ test('painted scenery trails feed the shared surface response and keep separate 
   const shader={vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};
   ground.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms,{} as THREE.WebGLRenderer);
   assert.equal(ground.userData.groundSurface.textureFetches,10);
-  assert.ok(shader.fragmentShader.indexOf('float groundRoadWeight=0.')<shader.fragmentShader.indexOf('vec3 sceneryTrail('));
-  assert.ok(shader.fragmentShader.indexOf('diffuseColor.rgb=sceneryTrail')<shader.fragmentShader.indexOf('float compacted=surfaceWeights.x'));
+  const source=shader.fragmentShader;
+  const main=source.indexOf('groundCover(vGroundXZ)'),junction=source.indexOf('sceneryTrail(vGroundXZ)');
+  assert.ok(main>=0&&junction>main&&source.indexOf('groundCut(edgeScore)')>junction,
+    'Main and side routes are resolved before cutting the shared material silhouette');
+  assert.doesNotMatch(source,/groundSurfaceCover\s*\*=|diffuseColor\.rgb\s*=\s*sceneryTrail/,
+    'A junction cannot suppress cover twice or repaint the substrate');
   assert.notEqual(ground.customProgramCacheKey(),stone.customProgramCacheKey());
   setGroundDebugMode('roughness');assert.equal(groundSurfaceStats().mode,'roughness');
   setGroundDebugMode('final');owner.dispose();
+});
+
+test('woodland paths cut the same turf profile per fragment without vertex-painted route masks',()=>{
+  const owner=new Resources();
+  try{
+    const keys=new Set<string>();
+    for(const id of ['upper','mixed','lower'] as const){
+      const material=createExpeditionGroundMaterial(owner,createExpeditionLayout(id));
+      const shader={vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};
+      material.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms,{} as THREE.WebGLRenderer);
+      assert.doesNotMatch(shader.vertexShader,/attribute \w+ surface(Road|Route)/);
+      const source=shader.fragmentShader,project=source.indexOf('expeditionGround(vGroundXZ)');
+      assert.ok(project>=0&&source.indexOf('groundCut(edgeScore)')>project);
+      assert.match(source,/fwidth\(score\)/,'Only the current pixel footprint softens the cut');
+      assert.equal(material.userData.groundSurface.textureFetches,10);
+      keys.add(material.customProgramCacheKey());
+    }
+    assert.equal(keys.size,3,'Map-specific route programs cannot alias each other');
+  }finally{owner.dispose();}
 });
 
 test('leaving forest features keeps a live ground tile and releases an unshared tile',()=>{

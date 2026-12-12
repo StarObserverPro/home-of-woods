@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {random,riverX,riverY,routeDistance,smooth} from '../world/horizon.js';
 import {clusterDistantForest} from './distant-forest-mass.js';
+import {createOuterStands} from './outer-stands.ts';
 import {createImpostorBatch} from './impostors/runtime.ts';
 import {RAINIER_CAMP,RAINIER_TREE_ARCHETYPES,rainierForestWeights,rainierDensityAt,rainierTreeScale} from '../content/rainier-ecology.ts';
 
@@ -60,6 +61,7 @@ export function planOuterForest(sample,triangleCounts,existing=[]){
 }
 
 export function createOuterForest(r,sample,existing=[],options={}){
+ if(options.mode==='stands')return createOuterStands(r,sample,existing,options.coverageDebug);
  const group=new THREE.Group();group.name='scenery-only-altitude-forest';
  const geometries=Object.fromEntries(Object.keys(definitions).map(key=>[key,r.own(distantTreeGeometry(key))]));
  const counts=Object.fromEntries(Object.entries(geometries).map(([key,g])=>[key,(g.index?.count??g.getAttribute('position').count)/3]));
@@ -134,5 +136,6 @@ export function createOuterForest(r,sample,existing=[],options={}){
     replacedProxyTriangles:cardCount*20,minExtent:OUTER_FOREST.impostorMinExtent},
   species:summary,biome:RAINIER_CAMP.id,speciesNames:Object.fromEntries(Object.entries(definitions).map(([key,s])=>[key,s.name])),
   placement:'rendered-terrain',representation:'scenery-only',triangleBudget:OUTER_FOREST.triangleBudget};
+ group.traverse(object=>{if(object.isMesh)object.userData.forestChannel='outer';});
  return group;
 }

@@ -17,9 +17,11 @@ import {barkUV,createBarkSurface,configureForestBark} from './bark-surface.ts';
 import {treeVisual} from '../world/tree-appearance.ts';
 import {usesActionTree} from '../world/tree-dimensions.ts';
 import {makeCampTreeShape} from './camp-tree-shape.ts';
+import {dressCampCrowns} from './camp-crown-volume.ts';
 import type { EntryWarmup } from '../app/entry-warmup.ts';
 import {loadLocalCharacter} from './local-character-model.ts';
 import {applyCharacterSurfaces} from './character-surfaces.ts';
+import {applyCampWoodAsset} from './camp-wood-assets.ts';
 import {createDetailedCabin} from './cabin/exterior.ts';
 import {mergeTreeGeometry} from './tree-shadow-range.ts';
 import {createSceneryCrownLodGeometry} from './forest-crown-lod.ts';
@@ -37,7 +39,8 @@ export class Models {
   sourceForTree(tree:Tree,distant=false){
     const visual=treeVisual(tree),key=`${visual.key}-${distant}`;let source=this.shapeTemplates.get(key);
     if (!source) {
-      source = tree.woodland ? makeCampTreeShape(tree.woodland,visual.seed,distant) : makeTree(visual.species,visual.seed,distant?1:2);
+      source = tree.woodland ? makeCampTreeShape(tree.woodland,visual.seed,distant) :
+        dressCampCrowns(makeTree(visual.species,visual.seed,distant?1:2),visual.species,visual.seed);
       source.traverse(o => {
         if (!(o instanceof THREE.Mesh)) return;
         this.r.own(o.geometry);
@@ -92,6 +95,7 @@ export class Models {
         if(name==='ranger'||name==='visitor')applyCharacterSurfaces(this.r,gltf.scene,'kaykit');
         else if(name==='j01')applyCharacterSurfaces(this.r,gltf.scene,'j01');
         else if(name.startsWith('villager-'))applyCharacterSurfaces(this.r,gltf.scene,'np120');
+        applyCampWoodAsset(this.r,name,gltf.scene);
         // The authored cabin still owns the envelope and repair anchors. Compile
         // close-view construction before cloning, batching and indoor casters.
         this.templates.set(name,name==='cabin'?createDetailedCabin(this.r,gltf.scene):gltf.scene);
@@ -193,22 +197,23 @@ export class Models {
     source.updateMatrixWorld(true);
     const groups = new Map<
       THREE.Material,
-      { material: THREE.Material; parts: THREE.BufferGeometry[] }
+      { material: THREE.Material; parts: THREE.BufferGeometry[]; sourceParts: string[] }
     >();
     source.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         const material = o.material as THREE.Material;
         if (!groups.has(material))
-          groups.set(material, { material, parts: [] });
+          groups.set(material, { material, parts: [], sourceParts: [] });
         const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
         g.deleteAttribute("uv");
         groups.get(material)!.parts.push(g);
+        if(import.meta.env?.DEV&&o.name)groups.get(material)!.sourceParts.push(o.name);
       }
     });
     const root = new THREE.Group();
     root.name = name;
     let index = 0;
-    groups.forEach(({ material, parts }) => {
+    groups.forEach(({ material, parts, sourceParts }) => {
       const geometry = this.r.geometry(`static-${name}-${index++}`, () => {
         const merged = mergeGeometries(parts, false);
         if (!merged) throw new Error("Static model merge failed");
@@ -216,6 +221,10 @@ export class Models {
       });
       parts.forEach((p) => p.dispose());
       const mesh = new THREE.Mesh(geometry, material);
+      if(import.meta.env?.DEV&&sourceParts.length){
+        mesh.name=material.name||name;
+        mesh.userData.campWoodSourceParts=sourceParts;
+      }
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       root.add(mesh);

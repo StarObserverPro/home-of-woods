@@ -10,11 +10,15 @@ import type {Models} from './models.ts';
 import {createFrameWorkQueue,type FrameWorkQueue} from './frame-work-queue.ts';
 
 /** Residency is committed atomically; queued preparation never owns gameplay state. */
-export function createStreamedForest(forest:ReturnType<Models['createForest']>,trees:Tree[],sharedQueue?:FrameWorkQueue){
+export function createStreamedForest(forest:ReturnType<Models['createForest']>,trees:Tree[],sharedQueue?:FrameWorkQueue,
+  groundChunks:Iterable<string>=[]){
   const queue=sharedQueue??createFrameWorkQueue(),managed=trees.filter(t=>t.role!=='scenery');
   const chunks=new Map<string,Tree[]>(),treeChunk=new Map<string,string>();
   const prototypes=new Map(managed.map(t=>[t.id,(forest.selections.get(t.id) as THREE.Mesh).geometry]));
   for(const tree of managed){const key=chunkKey(tree);treeChunk.set(tree.id,key);const members=chunks.get(key)??[];members.push(tree);chunks.set(key,members);}
+  // A clearing may contain grass or rocks and no managed trees at all. Its
+  // ground cover follows the same load/release distances as the forest.
+  for(const key of groundChunks)if(!chunks.has(key))chunks.set(key,[]);
   const activeChunks=new Set(chunks.keys()),desiredChunks=new Set(activeChunks),plans=new Map<string,boolean>();
   const batches=forest.sceneryBatches.map((batch,index)=>({...batch,submitted:[] as Tree[],indices:new Map<string,number>(),
     viewKey:`forest:view:${index}`,pendingView:new Set<Tree>()}));
@@ -32,12 +36,13 @@ export function createStreamedForest(forest:ReturnType<Models['createForest']>,t
   let lastX=NaN,lastZ=NaN;
   let viewIDs:Set<string>|undefined,viewRevision=0,viewSteps=0,viewProcessedTrees=0,maxViewStepTrees=0,immediateViewRepairs=0,immediateViewRepairCalls=0;
   const viewStepLimit=8;
+  let matrixWrites=0,frameMatrixWrites=0;
 
   function writeTree(batch:typeof batches[number],tree:Tree,index:number){
     dummy.position.set(tree.x,heightAt(tree.x,tree.z),tree.z);
     dummy.rotation.set(0,tree.variant*Math.PI*2,0);
     dummy.scale.setScalar(tree.scale*(latest?treeScaleFactor(latest.forestry.slots[tree.id],latest.time):1));
-    dummy.updateMatrix();batch.mesh.setMatrixAt(index,dummy.matrix);
+    dummy.updateMatrix();batch.mesh.setMatrixAt(index,dummy.matrix);matrixWrites++;frameMatrixWrites++;
     batch.mesh.instanceMatrix.addUpdateRange(index*16,16);batch.mesh.instanceMatrix.needsUpdate=true;
   }
   function setFar(tree:Tree,visible:boolean,refresh=false){
@@ -53,7 +58,7 @@ export function createStreamedForest(forest:ReturnType<Models['createForest']>,t
       const last=batch.submitted.length-1,tail=batch.submitted[last];
       if(index!==last){
         batch.submitted[index]=tail;batch.indices.set(tail.id,index);
-        batch.mesh.getMatrixAt(last,matrix);batch.mesh.setMatrixAt(index,matrix);
+        batch.mesh.getMatrixAt(last,matrix);batch.mesh.setMatrixAt(index,matrix);matrixWrites++;frameMatrixWrites++;
         batch.mesh.instanceMatrix.addUpdateRange(index*16,16);batch.mesh.instanceMatrix.needsUpdate=true;
       }
       batch.submitted.pop();batch.indices.delete(tree.id);
@@ -148,6 +153,28 @@ export function createStreamedForest(forest:ReturnType<Models['createForest']>,t
     get revision(){return revision;},
     /** Only committed activeChunks membership changes invalidate its dependants. */
     get residencyRevision(){return residencyRevision;},
+    /** Commit the actual color list at the frame boundary. The CPU forecast
+     * queue must never leave yesterday's instances in a different pass. */
+    submitColor(ids:ReadonlySet<string>){
+      if(disposed)return 0;
+      const first=!viewIDs;if(!viewIDs)viewIDs=new Set();
+      let changed=first,added=0;
+      for(const batch of batches){
+        if(batch.pendingView.size){queue.cancel(batch.viewKey);batch.pendingView.clear();}
+        for(const tree of batch.members){
+          const wanted=ids.has(tree.id);
+          if(wanted!==viewIDs.has(tree.id)){
+            if(wanted)viewIDs.add(tree.id);else viewIDs.delete(tree.id);
+            changed=true;
+          }
+          const visible=wanted&&eligibleFar(tree);
+          if(visible===batch.indices.has(tree.id))continue;
+          setFar(tree,visible);if(visible)added++;
+        }
+      }
+      if(changed)viewRevision++;
+      return added;
+    },
     /** Queue only changed far visibility; caller supplies current + bounded future views. */
     requestView(wantedIDs:ReadonlySet<string>){
       if(disposed)return;
@@ -187,7 +214,7 @@ export function createStreamedForest(forest:ReturnType<Models['createForest']>,t
     },
     update(state:GameState){
       if(disposed)return;
-      latest=state;
+      frameMatrixWrites=0;latest=state;
       if(slots!==state.forestry.slots){cancelPlans();slots=state.forestry.slots;lifeCache.clear();lastX=lastZ=NaN;}
       for(const [key,members] of chunks){
         const distance=chunkDistance(key,state.player),loaded=activeChunks.has(key);
@@ -220,7 +247,7 @@ export function createStreamedForest(forest:ReturnType<Models['createForest']>,t
       coarseBatches:batches.length,sceneryInstances:batches.reduce((sum,b)=>sum+b.mesh.count,0),loads,unloads,commits,preparedTrees,
       pendingChunks:plans.size,revision,residencyRevision,epoch,viewEnabled:!!viewIDs,viewRevision,viewWanted:viewIDs?.size??farTrees.size,
       pendingViewTrees:batches.reduce((sum,batch)=>sum+batch.pendingView.size,0),viewSteps,viewProcessedTrees,maxViewStepTrees,
-      immediateViewRepairs,immediateViewRepairCalls}),
+      immediateViewRepairs,immediateViewRepairCalls,matrixWrites,frameMatrixWrites,requestedUploadBytes:frameMatrixWrites*64}),
     dispose(){if(disposed)return;disposed=true;cancelPlans();if(!sharedQueue)queue.dispose();activeChunks.clear();desiredChunks.clear();
       prototypes.clear();chunks.clear();treeChunk.clear();lifeCache.clear();batchFor.clear();farTrees.clear();viewIDs?.clear();batches.forEach(b=>b.mesh.removeFromParent());},
   };

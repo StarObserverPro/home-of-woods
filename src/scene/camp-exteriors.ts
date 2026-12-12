@@ -8,6 +8,9 @@ import type {WorkshopState} from '../domain/workshop.ts';
 import {FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from '../content/food.ts';
 import {createOatFlatbread,OAT_FLATBREAD,setFlatbreadDoneness} from './oat-flatbread.ts';
 import {createGrilledMushrooms,GRILLED_MUSHROOM_BOTTOM,setGrilledMushroomDoneness} from './grilled-mushrooms.ts';
+import {campBoard,campRoundTimber} from './camp-timber.ts';
+import {woodMaterial} from './wood-grain.ts';
+import type {WoodFinish} from '../content/wood-grain.ts';
 
 type Parent = THREE.Object3D;
 type Point3 = [number,number,number];
@@ -60,12 +63,17 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
     const g=new THREE.Group();g.name='fitting-'+id;g.visible=false;parent.add(g);groups.set(id,g);return g;
   };
   const material=(color:string)=>r.material(color,.86);
-  const box=(parent:Parent,name:string,p:Point3,s:Point3,color:string)=>{
-    const mesh=new THREE.Mesh(r.own(new THREE.BoxGeometry(...s)),material(color));
+  const box=(parent:Parent,name:string,p:Point3,s:Point3,color:string,fitted=false)=>{
+    const geometry=campBoard(s,`${name}:${p}`,{fitted,finish:fitted?'sawn':'weathered'});
+    const mesh=new THREE.Mesh(r.own(geometry),woodMaterial(r,color));
     mesh.name=name;mesh.position.set(...p);mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);return mesh;
   };
-  const rod=(parent:Parent,name:string,a:Point3,b:Point3,width:number,color:string)=>{
-    const v=new THREE.Vector3(...b).sub(new THREE.Vector3(...a)),mesh=new THREE.Mesh(r.own(new THREE.CylinderGeometry(width,width,v.length(),6)),material(color));
+  const rod=(parent:Parent,name:string,a:Point3,b:Point3,width:number,color:string,finish?:WoodFinish)=>{
+    const v=new THREE.Vector3(...b).sub(new THREE.Vector3(...a)),length=v.length();
+    const geometry=finish
+      ?campRoundTimber(width*.94,width,length,`${name}:${a}`,{finish,kind:finish==='worked'?'turned':'branch',sides:8})
+      :new THREE.CylinderGeometry(width,width,length,6);
+    const mesh=new THREE.Mesh(r.own(geometry),finish?woodMaterial(r,color):material(color));
     mesh.name=name;mesh.position.copy(new THREE.Vector3(...a).add(new THREE.Vector3(...b)).multiplyScalar(.5));
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());
     mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);return mesh;
@@ -89,12 +97,12 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
   const ropes=part('tent:ropes',owners[0]);
   if(!setTentStructure)for(const x of [-1,1])for(const z of [-1,1]){
     rod(ropes,'taut-guy-line',[x*2.36,2.25,z*2.18],[x*4.03,.18,z*3.65],.047,'#ded2a5');
-    rod(ropes,'wooden-tent-peg',[x*4.03,.04,z*3.65],[x*4.03,.60,z*3.65],.12,'#88643e');
+    rod(ropes,'wooden-tent-peg',[x*4.03,.04,z*3.65],[x*4.03,.60,z*3.65],.12,'#88643e','weathered');
   }
   const poles=part('tent:poles',owners[0]);
   if(!setTentStructure)for(const z of [-2.54,2.54]){
-    rod(poles,'reinforced-side-pole',[-2.59,.21,z],[0,3.87,z],.13,'#95734b');
-    rod(poles,'reinforced-side-pole',[2.59,.21,z],[0,3.87,z],.13,'#95734b');
+    rod(poles,'reinforced-side-pole',[-2.59,.21,z],[0,3.87,z],.13,'#95734b','weathered');
+    rod(poles,'reinforced-side-pole',[2.59,.21,z],[0,3.87,z],.13,'#95734b','weathered');
     box(poles,'ridge-binding',[0,3.84,z],[.54,.17,.38],'#c2a079');
   }
   const ornament=part('tent:chimes',owners[0]);
@@ -104,30 +112,30 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
     rod(ornament,'chime-loop',[0,-.12,.04],[0,-.34,.04],.024,'#e0d1aa');
     box(ornament,'chime-crossbar',[0,-.34,.04],[.49,.055,.07],'#c29f6c');
     for(const [i,x] of [-.16,0,.16].entries())
-      rod(ornament,'hanging-wood-chime',[x,-.37,.04],[x,-.66-(i%2)*.12,.04],.043,'#a87b4b');
+      rod(ornament,'hanging-wood-chime',[x,-.37,.04],[x,-.66-(i%2)*.12,.04],.043,'#a87b4b','worked');
   }else{
     rod(ornament,'chime-loop',[.6,3.83,2.89],[.6,3.27,2.89],.035,'#e0d1aa');
     for(const [i,x] of [-.15,.15,.45].entries())
-      rod(ornament,'hanging-wood-chime',[x+.6,3.20,2.91],[x+.6,2.92-(i%2)*.15,2.91],.07,'#a87b4b');
+      rod(ornament,'hanging-wood-chime',[x+.6,3.20,2.91],[x+.6,2.92-(i%2)*.15,2.91],.07,'#a87b4b','worked');
     box(ornament,'chime-crossbar',[.76,3.23,2.9],[.93,.08,.09],'#c29f6c');
   }
 
   // Existing cabin repair remains the prerequisite for later envelope work.
   const roof=part('cabin:roof',owners[1]);
-  rod(roof,'new-ridge-cap',[0,6.20,-3.5],[0,6.20,3.55],.18,'#d3a16b');
+  rod(roof,'new-ridge-cap',[0,6.20,-3.5],[0,6.20,3.55],.18,'#d3a16b','weathered');
   for(const side of [-1,1]){
-    rod(roof,'new-eave-trim',[side*4.65,3.97,-3.5],[side*4.65,3.97,3.5],.16,'#c2925b');
-    for(const z of [-2.5,0,2.5])rod(roof,'roof-strap',[side*3.2,4.65,z],[side*.25,6.12,z],.07,'#aa7749');
+    rod(roof,'new-eave-trim',[side*4.65,3.97,-3.5],[side*4.65,3.97,3.5],.16,'#c2925b','weathered');
+    for(const z of [-2.5,0,2.5])rod(roof,'roof-strap',[side*3.2,4.65,z],[side*.25,6.12,z],.07,'#aa7749','sawn');
   }
   const windows=part('cabin:windows',owners[1]);
   for(const x of [1.33,3.58]){
     box(windows,'open-window-shutter',[x,2.55,3.63],[.47,1.48,.15],'#af8254');
-    for(const y of [2.12,2.88])box(windows,'shutter-crossbar',[x,y,3.74],[.51,.12,.10],'#d9b17b');
+    for(const y of [2.12,2.88])box(windows,'shutter-crossbar',[x,y,3.74],[.51,.12,.10],'#d9b17b',true);
   }
   const entry=part('cabin:entry',owners[1]);
-  for(const x of [-2.02,.85])rod(entry,'porch-post',[x,.45,4.55],[x,3.58,4.55],.18,'#a87b4b');
+  for(const x of [-2.02,.85])rod(entry,'porch-post',[x,.45,4.55],[x,3.58,4.55],.18,'#a87b4b','weathered');
   box(entry,'porch-canopy',[-.60,3.65,4.05],[3.40,.22,2.45],'#bf915d');
-  box(entry,'house-name-board',[-.60,3.00,3.66],[1.70,.38,.12],'#e4c493');
+  box(entry,'house-name-board',[-.60,3.00,3.66],[1.70,.38,.12],'#e4c493',true);
 
   // Re-stack the hearth's original stones first; outside supports can then be mounted.
   const stones=part('camp-fire:stones',owners[2]);
@@ -139,8 +147,8 @@ export function createCampExteriors(r:Resources,tent:THREE.Group,cabin:THREE.Gro
   const support=part('camp-fire:support',owners[2]);
   const beamHeight=2.60,beamRadius=.12;
   for(const x of [-1.9,1.9]){
-    rod(support,'outside-fire-support',[x,.10,0],[x,beamHeight,0],.16,'#8d7050');
-    rod(support,'support-brace',[x,.3,-.55],[x,2.12,0],.10,'#816044');
+    rod(support,'outside-fire-support',[x,.10,0],[x,beamHeight,0],.16,'#8d7050','weathered');
+    rod(support,'support-brace',[x,.3,-.55],[x,2.12,0],.10,'#816044','weathered');
   }
   rod(support,'cooking-crossbeam',[-2.02,beamHeight,0],[2.02,beamHeight,0],beamRadius,'#5c625f');
 

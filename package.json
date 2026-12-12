@@ -16,6 +16,7 @@
     "test:prototype": "node --test --test-concurrency=4 tests/item-transfers.test.ts tests/local-clock-resume.test.ts tests/save-checkpoints.test.ts tests/character-wardrobe.test.ts tests/release-integration.test.ts tests/housing.test.ts tests/movement.test.ts tests/east-bank.test.ts tests/navigation-route.test.ts tests/navigation-escape.test.ts tests/route-progress.test.ts tests/navigation-feedback.test.ts tests/gravel-bar-traversal.test.ts",
     "test:navigation": "node --test tests/navigation-route.test.ts tests/navigation-escape.test.ts tests/movement.test.ts tests/route-progress.test.ts tests/navigation-feedback.test.ts tests/terrain.test.ts tests/east-bank.test.ts tests/npc-camp-navigation.test.ts tests/tree-surface.test.ts",
     "verify:navigation-browser": "node tools/verification/navigation-browser.mjs",
+    "verify:camp-wood": "node tools/verification/camp-wood-browser.mjs",
     "check": "npm run verify:assets && npm test && npm run build",
     "verify:evidence": "node tools/run-archived-evidence-audits.mjs",
     "freeze:runtime": "node tools/freeze-runtime.mjs",

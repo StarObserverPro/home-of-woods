@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {Models} from '../src/scene/models.ts';
 import {Resources} from '../src/scene/resources.ts';
 import {createUnderstory} from '../src/scene/understory.js';
+import {createStreamedForest} from '../src/scene/streamed-forest.ts';
 import {makeTrees} from '../src/world/layout.ts';
 import {chunkKey} from '../src/world/regions.ts';
 import {createState} from '../src/domain/state.ts';
@@ -12,11 +13,13 @@ import {FORESTRY} from '../src/content/forestry.ts';
 import {heightAt,pathDistance} from '../src/world/surface.ts';
 import {groundCoverAt} from '../src/world/ground-cover.ts';
 import {sampleGorgeLandform} from '../src/world/gorge-landform.ts';
+import {NEAR_DETAIL} from '../src/content/forest-detail.ts';
 
 function fixture() {
   const resources=new Resources(),trees=makeTrees(),models=new Models(resources);
   const forest=models.createForest(trees),understory=createUnderstory(resources,trees,forest.selections);
   const state=createState(trees);
+  understory.update(state);
   const batches=understory.group.children.map(object=>{
     const mesh=object as THREE.InstancedMesh;
     const matrices=Float32Array.from(mesh.instanceMatrix.array),colors=Float32Array.from(mesh.instanceColor!.array);
@@ -27,8 +30,37 @@ function fixture() {
       .map(name=>[name,Float32Array.from(mesh.geometry.getAttribute(name).array)]));
     return {mesh,matrices,colors,chunks,count:mesh.count,morph,contacts};
   });
-  return {resources,trees,understory,state,batches};
+  return {resources,trees,forest,understory,state,batches};
 }
+
+test('camp clearings keep rooted grass when their chunk has no managed tree, including after return',t=>{
+  const {resources,trees,forest,understory,state,batches}=fixture();
+  const stream=createStreamedForest(forest,trees,undefined,understory.chunkKeys);
+  t.after(()=>{stream.dispose();resources.dispose();});
+  const grass=batches.find(b=>b.mesh.name==='understory-grass')!.mesh;
+  const start={x:state.player.x,z:state.player.z},key=chunkKey(start);
+  const camera=new THREE.PerspectiveCamera(51,1100/760,.1,1100);
+  camera.position.set(start.x-1.8,heightAt(start.x,start.z)+1.15,start.z+13.88);
+  camera.lookAt(start.x,camera.position.y,start.z);camera.updateMatrixWorld();
+  const matrix=new THREE.Matrix4(),point=new THREE.Vector3();
+  const visible=()=>{
+    stream.update(state);
+    understory.update(state,stream.activeChunks,stream.residencyRevision,{camera,viewport:{width:1100,height:760}});
+    let n=0;
+    for(let i=0;i<grass.count;i++){
+      grass.getMatrixAt(i,matrix);point.setFromMatrixPosition(matrix);
+      if(chunkKey(point)!==key||Math.hypot(point.x-start.x,point.z-start.z)>12)continue;
+      point.project(camera);
+      if(Math.abs(point.x)<.95&&Math.abs(point.y)<.95&&point.z<1&&point.z>0)n++;
+    }
+    return n;
+  };
+  const original=visible();assert.ok(original>0,'near grass must survive the actual forest residency filter');
+  assert.ok(stream.activeChunks.has(key));
+  state.player.x+=125;assert.equal(visible(),0);assert.ok(!stream.activeChunks.has(key));
+  Object.assign(state.player,start);assert.equal(visible(),original);
+  const version=grass.instanceMatrix.version;assert.equal(visible(),original);assert.equal(grass.instanceMatrix.version,version);
+});
 
 test('understory preserves matrix, color, posture and stone contact identity through compaction and restoration',t=>{
   const {resources,understory,state,batches}=fixture();t.after(()=>resources.dispose());
@@ -75,7 +107,8 @@ test('understory preserves matrix, color, posture and stone contact identity thr
     for(const [name,values] of Object.entries(batch.contacts))
       assert.deepEqual(Float32Array.from(batch.mesh.geometry.getAttribute(name).array),values,`${name} restores the original terrain identity`);
   }
-  assert.equal(understory.stats().triangles,understory.stats().capacityTriangles);
+  const restored=batches.reduce((total,b)=>total+b.count*(b.mesh.geometry.index?.count??b.mesh.geometry.attributes.position.count)/3,0);
+  assert.equal(understory.stats().triangles,restored,'restore every loaded plant without filling unused grass slots');
 
   // Callers without a revision may retain and mutate the same Set.
   active.add(allChunks[0]);understory.update(state,active);
@@ -122,9 +155,11 @@ test('shrub morph targets and instance weights retain the scene resource owner a
   const {mesh}=batches.find(batch=>batch.mesh.name==='understory-shrub')!;
   const texture=mesh.morphTexture!;let textureReleased=0,geometryReleased=0;
   texture.addEventListener('dispose',()=>textureReleased++);mesh.geometry.addEventListener('dispose',()=>geometryReleased++);
-  assert.deepEqual(understory.stats().shrubPostures,{compact:20,upright:13,spreading:7});
-  assert.equal(understory.stats().capacityTriangles,98950);assert.equal(understory.stats().batches,10);
-  assert.equal(understory.stats().capacityInstances,1570);
+  const postures=understory.stats().shrubPostures as Record<string,number>;
+  assert.ok(['compact','upright','spreading'].every(name=>postures[name]>0),'all authored shrub silhouettes remain represented');
+  assert.equal(Object.values(postures).reduce((a,b)=>a+b,0),mesh.count,'every submitted shrub has one posture');
+  assert.ok(Number(understory.stats().capacityTriangles)<160000);assert.equal(understory.stats().batches,10);
+  assert.ok(Number(understory.stats().capacityInstances)<3000);
   assert.deepEqual(understory.stats().morph,{targetBytes:8064,textureBytes:11232,textures:2});
   resources.dispose();resources.dispose();
   assert.equal(textureReleased,1,'InstancedMesh releases its owned weight texture exactly once');
@@ -141,7 +176,7 @@ test('low cover follows the shared slope with planted roots and bounded road-edg
     const vertices=mesh.geometry.getAttribute('position');
     mesh.geometry.computeBoundingBox();const bounds=mesh.geometry.boundingBox!;
     const lowerHull=bounds.min.y+(bounds.max.y-bounds.min.y)*.34;
-    if(grass){assert.ok(mesh.count<=320);assert.ok(vertices.count/3<=80);assert.ok(mesh.geometry.hasAttribute('color'));}
+    if(grass){assert.ok(mesh.count<=1280);assert.ok(vertices.count/3<=80);assert.ok(mesh.geometry.hasAttribute('color'));}
     for(let instance=0;instance<mesh.count;instance++){
       mesh.getMatrixAt(instance,matrix);let min=Infinity,max=-Infinity;
       if(grass){
@@ -175,8 +210,19 @@ test('low cover follows the shared slope with planted roots and bounded road-edg
     }
   }
   assert.ok(rootSpread<.06,'the complete tuft root stays near the terrain, not only its center');
-  assert.ok(roadEdgeTufts>0,'broken low cover can reach the road shoulder within the existing tuft budget');
-  assert.ok(Number(understory.stats().grassTufts)<=320);
+  // Move the player to the verge. A camera pointed at the road alone must not plant grass there.
+  const next=createState(makeTrees());
+  const tuft=batches.find(b=>b.mesh.name==='understory-grass')!.mesh;
+  for(const point of [{x:-35,z:39},{x:-21,z:8},{x:-14,z:-27},{x:-29,z:53}]){
+    Object.assign(next.player,point);understory.update(next);
+    for(let i=0;i<tuft.count;i++){
+      tuft.getMatrixAt(i,matrix);
+      assert.ok(Math.hypot(matrix.elements[12]-point.x,matrix.elements[14]-point.z)<=NEAR_DETAIL.draw+.001);
+      if(pathDistance(matrix.elements[12],matrix.elements[14])<2.8)roadEdgeTufts++;
+    }
+  }
+  assert.ok(roadEdgeTufts>0,'the road shoulder is planted when the player reaches it');
+  assert.ok(Number(understory.stats().grassTufts)<=1280);
   const grouped=roots.filter((p,i)=>roots.some((q,j)=>i!==j&&Math.hypot(p.x-q.x,p.z-q.z)<.55));
   assert.ok(grouped.length>roots.length*.8,'The fixed instance budget forms volumes rather than scattered single tufts');
 });
@@ -202,6 +248,10 @@ test('near views submit complete plants without losing in-frame parts, and rotat
     batch.mesh.geometry.computeBoundingSphere();
     for(let i=0;i<batch.count;i++){
       matrix.fromArray(batch.matrices,i*16);bounds.copy(batch.mesh.geometry.boundingSphere!).applyMatrix4(matrix);
+      if(batch.mesh.userData.nearStone&&Math.hypot(matrix.elements[12]-state.player.x,matrix.elements[14]-state.player.z)>NEAR_DETAIL.draw){
+        assert.ok(!actual.has(sourceKeys.get(batch.mesh)![i]),'a visible but distant chip stays out of the draw');
+        continue;
+      }
       if(frustum.intersectsSphere(bounds))assert.ok(actual.has(sourceKeys.get(batch.mesh)![i]),`${batch.mesh.name} keeps every possibly visible part`);
     }
   }
@@ -210,8 +260,17 @@ test('near views submit complete plants without losing in-frame parts, and rotat
   assert.deepEqual(batches.map(({mesh})=>[mesh.instanceMatrix.version,mesh.instanceColor!.version,mesh.morphTexture?.version]),versions,'unchanged visibility does not upload instance attributes or posture weights');
   const previous=camera.clone();camera.lookAt(camera.position.clone().multiplyScalar(2).sub(target));camera.updateMatrixWorld();
   understory.update(state,undefined,1,{camera,guard:2});assert.notDeepEqual(batches.map(({mesh})=>mesh.count),counts);
+  const currentCounts=batches.map(({mesh})=>mesh.count);
   understory.update(state,undefined,1,{camera,forecastCameras:[previous],guard:2});
-  batches.forEach(({mesh},i)=>assert.ok(mesh.count>=counts[i],'the bounded upcoming view is prepared before its plants enter the frame'));
+  assert.deepEqual(batches.map(({mesh})=>mesh.count),currentCounts,'forecast-only plants are prepared by residency without entering the current draw');
+  understory.update(state,undefined,1,{camera:previous,guard:2});
+  assert.deepEqual(batches.map(({mesh})=>mesh.count),counts,'the real turn restores all current-view plants');
+  const grassBatch=batches.find(({mesh})=>mesh.name==='understory-grass')!,grass=grassBatch.mesh;
+  const grassTarget=new THREE.Vector3(grassBatch.matrices[12],grassBatch.matrices[13],grassBatch.matrices[14]);
+  const grassCamera=new THREE.PerspectiveCamera(42,1.6,.1,80);grassCamera.position.copy(grassTarget).add(new THREE.Vector3(6,2,4));grassCamera.lookAt(grassTarget);grassCamera.updateMatrixWorld();
+  understory.update(state,undefined,1,{camera:grassCamera,guard:0,viewport:{width:1100,height:760}});const detailed=grass.count;
+  understory.update(state,undefined,1,{camera:grassCamera,guard:0,viewport:{width:12,height:8}});
+  assert.ok(grass.count<detailed,'grass below the pixel-footprint threshold retires from distant views');
   understory.group.position.x=1000;understory.update(state,undefined,1,{camera:previous,guard:0});
   assert.equal(understory.stats().instances,0,'parent transforms participate in the view bound');
   understory.group.position.x=0;understory.update(state,undefined,1);

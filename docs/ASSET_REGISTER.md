@@ -85,7 +85,7 @@ J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；
 | 资产 / 状态 | 来源、加工与输出 | 接入与所有权 |
 | --- | --- | --- |
 | Rainier 树型预设 / 本轮实现 | NPS Rainier 群落与树种说明、Wind River 论文汇总统计；`src/content/rainier-ecology.ts` 中原创配色、比例、权重与确定性密度场 | 外围沿用五个 mesh kind，近景沿用既有经营树；不新增资源、碰撞或持久身份 |
-| `rainier-conifer-cluster` / 已交付当前分支，CI 导出及独立 WebGL 校验通过，主营地组合待完成 | `tools/impostors/source.ts` 组合项目自有 `distantTreeGeometry`，源簇 74 三角形；25 视角，默认每帧 128²，输出 1024×512 albedo/alpha 与资产空间 normal 两张 RGBA8 图集。无 mipmap 时合计 4 MiB 是纹理存储估算，非 PNG 下载大小 | 正式文件位于 `public/assets/forest-impostors/`，来自 `rainier-generated-impostor-assets` artifact；JSON 记录尺寸、包围盒、视图、源三角形及源码/图集 hash。`src/scene/impostors/runtime.ts` 加载；默认 `mass`，`farForest=impostor` 比较；批次与图集分别释放 |
+| `rainier-conifer-cluster` / 已交付当前分支，CI 导出及独立 WebGL 校验通过，主营地组合待完成 | `tools/impostors/source.ts` 组合项目自有 `distantTreeGeometry`，源簇 74 三角形；25 视角，默认每帧 128²，输出 1024×512 albedo/alpha 与资产空间 normal 两张 RGBA8 图集。无 mipmap 时合计 4 MiB 是纹理存储估算，非 PNG 下载大小 | 正式文件位于 `public/assets/forest-impostors/`，来自 `rainier-generated-impostor-assets` artifact；JSON 记录尺寸、包围盒、视图、源三角形及源码/图集 hash。`src/scene/impostors/runtime.ts` 加载；默认 `stands` 不加载图集，`farForest=impostor` 比较；批次与图集分别释放 |
 | 空气透视 LUT / 本轮运行时生成 | `src/scene/atmosphere-rules.ts` 根据当前量化天气生成 128×2 RGBA16F 消光表，2 KiB；不下载外部天空纹理或预计算数据 | `src/scene/atmosphere-lite.ts` 独占 LUT，接入共享天光和太阳，销毁控制器时释放；不加入资产下载包 |
 
 2026-11-23（America/New_York）核对 [CI run 45303052228](https://github.com/StarObserverPro/home-of-woods/actions/runs/45303052228)，提交 `f3c200ef81e325aeb2a8027e2fbc5703dbf02e25`：`baker/report.json` 为 `passed`，重复烘焙一致，25 帧边缘 alpha 为 0，PNG 保留透明像素 RGB 和部分覆盖的全部 RGBA 字节；albedo/normal 各 35,557 个扩边 texel 在运行时重新加载后仍存在。21 次视角/模式渲染无 shader 错误，释放后回到 0 geometries / 1 texture 的预热基线，保留的一张 `DFG_LUT` 归 renderer 共享 Standard 缓存所有。此为 Chromium / SwiftShader 的实际 WebGL 校验，不是硬件帧率测量。
@@ -402,6 +402,8 @@ Three、React、ReactDOM、Scheduler的完整MIT版权与许可文字随[公开�
 ## 近身地表程序资产（2026-12-07）
 
 `src/scene/ground-detail-texture.ts` 为本项目新增确定性土石结构数据纹理生成器；固定 seed、世界尺度和通道含义在 `src/content/ground-surfaces.ts`。纹理为程序生成的线性物性场，配色复用既有地景调色，无外部图像输入。`ground-rocks.ts` 的破碎散石和七叶折脊草簇为现有 Three.js 基础几何的程序修整。材质、生成器与最终世界接线见 [本批范围](scopes/close-ground-surfaces.md)；运行时缓存由 `Resources` 释放。
+
+2026-12-11 的[路缘与林下覆盖](RENDERING.md)在同一张 256×256 数据纹理的 B 通道内生成成簇草斑，复用 A 通道的枯叶轮廓。没有新增外部素材、纹理对象或独立覆盖网格。
 
 
 ## 帐篷接地与木构细节（2026-12-07）

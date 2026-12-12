@@ -19,6 +19,7 @@ import { InteractionRegistry } from './interaction-registry.ts';
 export function createGatheringPresentation(r: Resources, models: Models, registry: GatheringRegistry) {
   const trees=new Map(makeTrees().map(t=>[t.id,t]));
   const group = new THREE.Group(), hits = new InteractionRegistry();
+  group.name='camp-gathering';
   const proxyMaterial = r.own(new THREE.MeshBasicMaterial({ visible: false }));
   const batches: { mesh: THREE.InstancedMesh; records: { sourceId: string; matrix: THREE.Matrix4 }[]; local: THREE.Matrix4; woodTone: boolean }[] = [];
   const visibility = new Map<string, boolean>();
@@ -77,6 +78,7 @@ export function createGatheringPresentation(r: Resources, models: Models, regist
     template.traverse(object=>{
       if(!(object instanceof THREE.Mesh))return;
       const mesh = r.own(new THREE.InstancedMesh(object.geometry,object.material,records.length));
+      mesh.name=object.name||definition.itemId;
       const local=object.matrixWorld.clone();
       mesh.castShadow=true;mesh.receiveShadow=true;
       records.forEach((record,index)=>{mesh.setMatrixAt(index,record.matrix.clone().multiply(local));if(definition.itemId==='scrap-fuel')setWoodInstanceTone(mesh,index,record.sourceId);});

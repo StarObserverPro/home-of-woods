@@ -58,8 +58,12 @@ export function createFrameWorkQueue(clock: () => number = () => performance.now
       lastMs = Math.max(0, clock() - start);
       if (lastMs > lastBudgetMs) overruns++;
     },
-    stats: () => ({pending: jobs.size, completed, cancelled, replaced, totalSteps, frame,
-      lastMs, lastSteps, lastBudgetMs, longestStepMs, overruns, peakPending, disposed}),
+    stats() {
+      let oldestFrames = 0;
+      for (const job of jobs.values()) oldestFrames = Math.max(oldestFrames, frame - job.bornFrame);
+      return {pending: jobs.size, oldestFrames, completed, cancelled, replaced, totalSteps, frame,
+        lastMs, lastSteps, lastBudgetMs, longestStepMs, overruns, peakPending, disposed};
+    },
     dispose() { if (disposed) return; disposed = true; clear(); },
   };
 }

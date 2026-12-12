@@ -11,6 +11,7 @@ import {createStoneSurface} from './ground-surface.ts';
 import {clipCreekFoam,creekDropSweepIsWet,creekRockSupportY} from './creek-wet-region.ts';
 import {buildCreekFoamFlow,sampleFoamPacket} from './creek-foam-flow.ts';
 import {CREEK_FOAM_CLUSTER_GLSL} from './creek-foam-shape.ts';
+import type {WaterTier} from './creek-visibility.ts';
 
 /** These are the existing nine river stones, with stable placement and identity. */
 export const RAPID_GROUPS = [{ z: 36, offset: -1.1 }, { z: 54, offset: .7 }, { z: 77, offset: -.8 }] as const;
@@ -152,6 +153,8 @@ export function createCreekRapids(r: Resources) {
   group.add(rocks);
 
   const fields: number[] = [], flows: number[] = [], indices: number[] = [], vertices: FoamVertex[] = [];
+  const ranges:{end:number;minTier:2|3;start:number;count:number;box:THREE.Box3}[]=[];
+  const recordRange=(minTier:2|3)=>ranges.push({end:indices.length,minTier,start:0,count:0,box:new THREE.Box3()});
   function vertex(x: number, z: number, lift: number, lateral: number, downstream: number, mask: number, seed: number,
     flow: readonly number[] = [0,0,0,0]) {
     // The final bed-plane clipping below owns the shore, including wider bends.
@@ -180,8 +183,10 @@ export function createCreekRapids(r: Resources) {
     for (let a = 0; a < steps; a++) for (let b = 0; b < bands; b++) {
       const p = start + a * (bands + 1) + b; quad(p, p + 1, p + bands + 1, p + bands + 2);
     }
+    recordRange(3);
   });
   const transport=buildCreekFoamFlow(profiles.map((waterline,id)=>({id,waterline})));
+  const leeRocks=new Set<number>();
   for(const path of transport.paths){
     const start=vertices.length;
     path.points.forEach((point,j)=>{
@@ -193,6 +198,8 @@ export function createCreekRapids(r: Resources) {
     for(let j=0;j<path.points.length-1;j++)for(let k=0;k<2;k++){
       const p=start+j*3+k;quad(p,p+1,p+3,p+4);
     }
+    // W2 retains just one transported lee path per contributing rock.
+    recordRange(leeRocks.has(path.rock)?3:2);leeRocks.add(path.rock);
   }
   const wetPositions: number[] = [], wetFields: number[] = [], wetFlows: number[] = [], wetDepths: number[] = [], wetGradients: number[] = [], wetIndices: number[] = [];
   const wetVertices = new Map<string,number>();
@@ -201,7 +208,11 @@ export function createCreekRapids(r: Resources) {
     field: a.field.map((value,j) => value + (b.field[j] - value) * t),
     flow: a.flow.map((value,j) => value + (b.flow[j] - value) * t),
   });
+  let rangeIndex=0;
+  const extent=new THREE.Vector3();
   for(let i=0;i<indices.length;i+=3){
+    while(i>=ranges[rangeIndex].end)rangeIndex++;
+    const range=ranges[rangeIndex];
     const triangle = indices.slice(i,i+3).map(index => ({...vertices[index],field:fields.slice(index*4,index*4+4),flow:flows.slice(index*4,index*4+4)}));
     for(const piece of clipCreekFoam(triangle,interpolateFoam)) for(let j=1;j<piece.vertices.length-1;j++){
       const [a,b,c]=[piece.vertices[0],piece.vertices[j],piece.vertices[j+1]];
@@ -218,6 +229,8 @@ export function createCreekRapids(r: Resources) {
           wetDepths.push(piece.depths[index]);wetGradients.push(...piece.depthGradient);
         }
         wetIndices.push(vertex);
+        if(!range.count)range.start=wetIndices.length-1;
+        range.count++;range.box.expandByPoint(extent.set(p.x,WORLD.waterY+p.lift,p.z));
       }
     }
   }
@@ -228,6 +241,8 @@ export function createCreekRapids(r: Resources) {
   foamGeometry.setAttribute('streamDepth',new THREE.Float32BufferAttribute(wetDepths,1));
   foamGeometry.setAttribute('streamDepthGradient',new THREE.Float32BufferAttribute(wetGradients,2));
   foamGeometry.setIndex(wetIndices);
+  for(const range of ranges)range.box.expandByScalar(.055);
+  const foamIndex=foamGeometry.index!.setUsage(THREE.DynamicDrawUsage),sourceIndices=foamIndex.array.slice();
   foamGeometry.computeBoundingBox(); foamGeometry.boundingBox!.expandByScalar(.15); foamGeometry.computeBoundingSphere(); foamGeometry.boundingSphere!.radius += .15;
   const foamMaterial = r.own(new THREE.ShaderMaterial({ name: 'transported-stone-foam', vertexShader: foamVertexShader, fragmentShader: foamFragmentShader,
     uniforms: { time: { value: 0 }, day: { value: 1 }, debugMode: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
@@ -250,12 +265,54 @@ export function createCreekRapids(r: Resources) {
       life: .48 + hash(i + 27) * .3, phase: hash(i + 42), radius: (.017 + hash(i + 17) * .018) * .68 };
   }).filter(e=>e!==null).filter(e=>creekDropSweepIsWet(e.x,e.z,e.vx*e.life,e.vz*e.life,e.radius*1.8));
   spray.count=emitters.length;
+  const sweeps=emitters.map(e=>new THREE.Box3().setFromPoints([
+    new THREE.Vector3(e.x,WORLD.waterY-.06,e.z),
+    new THREE.Vector3(e.x+e.vx*e.life,WORLD.waterY+.08+.6*e.life*e.life,e.z+e.vz*e.life),
+  ]).expandByScalar(e.radius*1.8));
   const dropUp = new THREE.Vector3(0, 1, 0), dropVelocity = new THREE.Vector3();
   let time = 0, mode: CreekDebugMode = 'final';
-  function update(seconds: number, day: number) {
-    time = seconds; foamMaterial.uniforms.time.value = seconds; foamMaterial.uniforms.day.value = day;
-    for (let i = 0; i < emitters.length; i++) {
-      const e = emitters[i], phase = (seconds / e.life + e.phase) % 1, age = phase * e.life;
+  const active:number[]=[],next:number[]=[];
+  let sprayTime=NaN,foamMask=-1;
+  const work={foamUpdates:0,sprayWrites:0,sprayUploadBytes:0,foamIndexUploadBytes:0};
+  function update(seconds: number, day: number, tier?:(box:THREE.Box3)=>WaterTier, dormant=false) {
+    work.foamUpdates=work.sprayWrites=work.sprayUploadBytes=work.foamIndexUploadBytes=0;
+    if(dormant){
+      foam.visible=spray.visible=false;spray.count=0;
+      return work;
+    }
+    let mask=0;
+    if(mode==='final'||mode==='foam')for(let i=0;i<ranges.length;i++){
+      const range=ranges[i];
+      if(range.count && (!tier||tier(range.box)>=range.minTier))mask|=1<<i;
+    }
+    foam.visible=mask!==0;
+    // Inspector seeks also set the hidden foam clock in normal/crest views.
+    if(!foam.visible&&mode!=='final'){
+      time=seconds;foamMaterial.uniforms.time.value=seconds;foamMaterial.uniforms.day.value=day;
+    }
+    if(foam.visible){
+      if(foamMask!==mask){
+        let offset=0;
+        for(let i=0;i<ranges.length;i++)if(mask&(1<<i)){
+          const {start,count}=ranges[i];
+          foamIndex.array.set(sourceIndices.subarray(start,start+count),offset);offset+=count;
+        }
+        foamGeometry.setDrawRange(0,offset);
+        foamIndex.clearUpdateRanges();foamIndex.addUpdateRange(0,offset);foamIndex.needsUpdate=true;
+        work.foamIndexUploadBytes=offset*foamIndex.array.BYTES_PER_ELEMENT;
+        foamMask=mask;
+      }
+      if(time!==seconds)work.foamUpdates++;
+      time=seconds;foamMaterial.uniforms.time.value=seconds;foamMaterial.uniforms.day.value=day;
+    }
+    next.length=0;
+    if(mode==='final')for(let i=0;i<emitters.length;i++)if(!tier || tier(sweeps[i])===3)next.push(i);
+    spray.count=next.length;spray.visible=next.length>0;
+    if(!spray.visible || (sprayTime===seconds&&next.length===active.length&&next.every((id,i)=>id===active[i])))return work;
+    sprayTime=seconds;active.length=0;
+    for (let i = 0; i < next.length; i++) {
+      active.push(next[i]);
+      const e = emitters[next[i]], phase = (seconds / e.life + e.phase) % 1, age = phase * e.life;
       const x = e.x + e.vx * age, z = e.z + e.vz * age;
       const height = .5 * 4.8 * e.life * e.life * phase * (1 - phase);
       const envelope = Math.min(1, phase * 12, (1 - phase) * 10);
@@ -266,25 +323,30 @@ export function createCreekRapids(r: Resources) {
       const radius = e.radius * Math.max(.001, envelope);
       transform.scale.set(radius, radius * (1 + Math.min(.8, Math.abs(verticalSpeed) * .5)), radius); transform.updateMatrix();
       spray.setMatrixAt(i, transform.matrix);
+      work.sprayWrites++;
     }
+    spray.instanceMatrix.clearUpdateRanges();spray.instanceMatrix.addUpdateRange(0,next.length*16);
+    work.sprayUploadBytes=next.length*16*Float32Array.BYTES_PER_ELEMENT;
     spray.instanceMatrix.needsUpdate = true;
     if (!spray.boundingSphere) { spray.computeBoundingSphere(); spray.boundingSphere!.radius += 2; }
+    return work;
   }
   update(0, 1);
   return { group, update,
     setDebugMode(value: CreekDebugMode) { mode = value; foam.visible = value === 'final' || value === 'foam'; spray.visible = value === 'final'; foamMaterial.uniforms.debugMode.value = value === 'foam' ? 1 : 0; },
-    stats: () => ({ rocks: rocks.count, spray: spray.count, sprayCapacity: DROP_COUNT, foam: 1, foamTriangles: wetIndices.length / 3,
+    stats: () => ({ rocks: rocks.count, spray: spray.count, sprayCapacity: DROP_COUNT, foam: Number(foam.visible), foamTriangles: wetIndices.length / 3,
+      visibleFoamTriangles:foam.visible?foamGeometry.drawRange.count/3:0, visibleEmitters:spray.visible?active.slice():[],
       foamVertices: wetDepths.length, emitters: emitters.length, wetRocks:contacts.filter(p=>p.wet).length, contactPoints: profiles.map(p => p.length), visualTime: time, debugMode: mode,
       simulation: 'bounded-stone-streamline-transport', extraRenderTargets: 0,
       foamTransport:{paths:transport.paths.length,packetsPerPath:CREEK_FOAM.packetsPerPath,
         clusterShapes:CREEK_FOAM_CLUSTER.shapes.length,clusterLobes:3,clusterMirroring:true,
         packetCapacity:transport.paths.length*CREEK_FOAM.packetsPerPath,maxPacketCapacity:RAPID_ROCKS.length*CREEK_FOAM.pathsPerRock*CREEK_FOAM.packetsPerPath,
-        activePackets:transport.paths.reduce((sum,path)=>sum+Array.from({length:CREEK_FOAM.packetsPerPath},(_,slot)=>sampleFoamPacket(path,time,slot)).filter(packet=>packet.opacity>.02).length,0),
+        activePackets:foam.visible?transport.paths.reduce((sum,path)=>sum+Array.from({length:CREEK_FOAM.packetsPerPath},(_,slot)=>sampleFoamPacket(path,time,slot)).filter(packet=>packet.opacity>.02).length,0):0,
         rejectedSources:transport.rejectedSources,shortenedPaths:transport.shortenedPaths,
         guidePoints:transport.paths.reduce((sum,path)=>sum+path.points.length,0),
         sourceRockIds:[...new Set(transport.paths.map(path=>path.rock))],
         speedWorldUnitsPerSecond:transport.paths.map(path=>path.speed),lifeSeconds:transport.paths.map(path=>path.life),
-        tracked:transport.paths.filter(path=>path.rock>=3&&path.rock<=5).map(path=>sampleFoamPacket(path,time,0)),
-        drawCalls:1,extraRenderTargets:0,perFrameBufferUploads:0} }),
+        tracked:foam.visible?transport.paths.filter(path=>path.rock>=3&&path.rock<=5).map(path=>sampleFoamPacket(path,time,0)):[],
+        drawCalls:Number(foam.visible),extraRenderTargets:0,perFrameBufferUploads:Number(work.foamIndexUploadBytes>0)} }),
   };
 }

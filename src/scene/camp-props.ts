@@ -4,7 +4,7 @@ import {woodCoordinates,woodMaterial} from './wood-grain.ts';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {beveledTimber} from './beveled-timber.ts';
+import {campBoard,campRoundTimber} from './camp-timber.ts';
 import {CAMP_PROPS,DINING_SEAT} from '../content/scene-props.ts';
 import {LOG_SHELTER_POSTS} from '../content/weather.ts';
 import type {SceneAppearance} from '../content/scene-props.ts';
@@ -19,6 +19,7 @@ import {createFlames} from './fire.ts';
 import {planStoneFoundation} from '../world/prop-foundation.ts';
 import {createStoneFoundation} from './stone-foundation.ts';
 import {createAltarCrown} from './altar.ts';
+import {supportedWood} from './camp-ground-wood.ts';
 
 export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   const group=new THREE.Group();group.name='r5-camp-and-grove';
@@ -30,11 +31,14 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   const mesh=(parent:THREE.Object3D,g:THREE.BufferGeometry,color:string,x=0,y=0,z=0)=>{const m=new THREE.Mesh(r.own(g),r.material(color,.78));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;};
   const merge=(parent:THREE.Object3D,parts:THREE.BufferGeometry[],color:string)=>{const g=mergeGeometries(parts);parts.forEach(p=>p.dispose());if(!g)throw new Error('Cannot merge prop');return mesh(parent,g,color);};
   const woodMesh=(parent:THREE.Object3D,g:THREE.BufferGeometry,color:string,x=0,y=0,z=0)=>{const m=new THREE.Mesh(r.own(g),woodMaterial(r,color,.78));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m;};
-  const woodCylinder=(top:number,bottom:number,height:number,segments=8)=>woodCoordinates(new THREE.CylinderGeometry(top,bottom,height,segments),'raw','y');
-  const woodBox=(x:number,y:number,z:number,axis?:'x'|'y'|'z')=>woodCoordinates(beveledTimber(x,y,z,.022),'board',axis);
+  const board=(parent:THREE.Object3D,name:string,size:[number,number,number],at:[number,number,number],color:string,
+    options?:Parameters<typeof campBoard>[2])=>{
+    const m=woodMesh(parent,campBoard(size,`${parent.name}:${name}:${at}`,options),color,...at);
+    m.name=name;return m;
+  };
   const timberBrace=(parent:THREE.Object3D,a:THREE.Vector3,b:THREE.Vector3,width:number)=>{
     const line=b.clone().sub(a),center=a.clone().lerp(b,.5);
-    const brace=woodMesh(parent,woodBox(width,line.length(),width,'y'),'#886549',center.x,center.y,center.z);
+    const brace=board(parent,'diagonal-brace',[width,line.length(),width],center.toArray(),'#886549',{axis:'y'});
     brace.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),line.normalize());
   };
   const stones:THREE.BufferGeometry[]=[];
@@ -42,11 +46,20 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   merge(fire,stones,'#8c9690');mesh(fire,new THREE.CylinderGeometry(1.04,1.1,.11,12),'#41392e',0,.06);
   const fireLogs:THREE.BufferGeometry[]=[];
   const charHeads:THREE.BufferGeometry[]=[],ashEnds:THREE.BufferGeometry[]=[];
-  for(let i=0;i<5;i++){const a=i/5*Math.PI,y=.24+(i%2)*.14;fireLogs.push(new THREE.CylinderGeometry(.18,.21,1.75,7).rotateZ(Math.PI/2).rotateY(a).translate(0,y,0));
-    for(const side of [-1,1]){const x=Math.cos(a)*.87*side,z=-Math.sin(a)*.87*side;charHeads.push(new THREE.IcosahedronGeometry(.22,0).scale(1,.72,.85).rotateY(a).translate(x,y,z));ashEnds.push(new THREE.RingGeometry(.13,.185,7,1,0,4.5).rotateY(a+Math.PI/2+(side<0?Math.PI:0)).translate(x*1.04,y,z*1.04));}
+  for(let i=0;i<5;i++){const a=i/5*Math.PI,y=.24+(i%2)*.14;
+    fireLogs.push(campRoundTimber(.18,.21,1.75,`hearth:${i}`,{finish:'charred',end:'charred',sides:7})
+      .rotateZ(Math.PI/2).rotateY(a).translate(0,y,0));
+    for(const side of [-1,1]){const x=Math.cos(a)*.87*side,z=-Math.sin(a)*.87*side;
+      charHeads.push(woodCoordinates(new THREE.IcosahedronGeometry(.22,0).scale(1,.72,.85),'board','x',`coal:${i}:${side}`,()=> 'charred').rotateY(a).translate(x,y,z));
+      ashEnds.push(new THREE.RingGeometry(.13,.185,7,1,0,4.5).rotateY(a+Math.PI/2+(side<0?Math.PI:0)).translate(x*1.04,y,z*1.04));}
   }
-  const hearthLogs=merge(fire,fireLogs,'#69503a'),warmLogs=hearthLogs.material,coldLogs=r.material('#383c38',.92);hearthLogs.name='charred-hearth-logs';
-  merge(fire,charHeads,'#272e2b').name='blackened-charcoal-heads';
+  const mergeWood=(parts:THREE.BufferGeometry[],name:string,color:string)=>{
+    const geometry=mergeGeometries(parts);parts.forEach(g=>g.dispose());
+    if(!geometry)throw new Error(`Cannot merge ${name}`);
+    const m=woodMesh(fire,geometry,color);m.name=name;return m;
+  };
+  const hearthLogs=mergeWood(fireLogs,'charred-hearth-logs','#69503a'),warmLogs=hearthLogs.material,coldLogs=woodMaterial(r,'#383c38',.83);
+  mergeWood(charHeads,'blackened-charcoal-heads','#272e2b');
   const ashes=merge(fire,ashEnds,'#a4a797');ashes.name='cold-ash-on-log-ends';
   const coalMaterial=r.own(new THREE.MeshStandardMaterial({color:'#6b3520',emissive:'#ff3e09',emissiveIntensity:.5,roughness:.85}));
   const coals=new THREE.Mesh(r.own(new THREE.IcosahedronGeometry(.65,0).scale(1,.25,1)),coalMaterial);coals.position.y=.3;fire.add(coals);
@@ -55,26 +68,31 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   // The unbuilt station needs a visible worksite; an invisible hit target is not discoverable.
   const dryerSite=new THREE.Group();dryerSite.name='unbuilt-drying-rack-worksite';dryer.add(dryerSite);
   for(const [x,z] of [[-.95,-.5],[.95,-.5],[-.95,.5],[.95,.5]]){
-    woodMesh(dryerSite,woodCylinder(.09,.11,.38,6),'#b28b5e',x,.19,z);
+    woodMesh(dryerSite,campRoundTimber(.09,.11,.38,`dryer:stake:${x}:${z}`,{kind:'branch',sides:7}),'#b28b5e',x,.19,z).name='dryer-site-stake';
   }
-  woodMesh(dryerSite,woodCylinder(.08,.08,1.7,6).rotateZ(Math.PI/2).rotateY(.45),'#97754b',0,.18,0);
+  const looseTimber=campRoundTimber(.08,.08,1.7,'dryer:loose-pole',{kind:'branch',sides:7}).rotateZ(Math.PI/2).rotateY(.45);
+  const loosePole=woodMesh(dryerSite,looseTimber,'#97754b');loosePole.name='dryer-loose-pole';
+  supportedWood(looseTimber,CAMP_PROPS.dryer,new THREE.Quaternion(),new THREE.Vector3(1,1,1),heightAt)
+    .decompose(loosePole.position,loosePole.quaternion,loosePole.scale);
+  loosePole.position.sub(dryer.position);
   const dryerFrame=new THREE.Group();dryerFrame.name='built-drying-rack';dryer.add(dryerFrame);
   for(const x of [-.95,.95])for(const z of [-.5,.5]){
     const foot=heightAt(CAMP_PROPS.dryer.x+x,CAMP_PROPS.dryer.z+z)-dryer.position.y;
     const base=foot+.09,top=2.09;
-    woodMesh(dryerFrame,woodBox(.14,top-base,.145,'y'),'#856747',x,(top+base)/2,z);
+    board(dryerFrame,'dryer-upright',[.14,top-base,.145],[x,(top+base)/2,z],'#856747',{axis:'y'});
     mesh(dryerFrame,new RoundedBoxGeometry(.235,.13,.23,1,.025),'#858074',x,foot+.055,z);
   }
   for(const z of [-.5,.5]){
-    woodMesh(dryerFrame,woodBox(2.21,.16,.15,'x'),'#b38a60',0,2.10,z);
+    board(dryerFrame,'dryer-top-rail',[2.21,.16,.15],[0,2.10,z],'#b38a60');
     for(const x of [-.95,.95])timberBrace(dryerFrame,new THREE.Vector3(x,1.62,z),new THREE.Vector3(x*.66,2.05,z),.09);
   }
   for(const x of [-.95,.95]){
-    woodMesh(dryerFrame,woodBox(.12,.11,1.18,'z'),'#a88056',x,1.98,0);
-    woodMesh(dryerFrame,woodBox(.15,.11,1.14,'z'),'#a88056',x,.695,0);
+    board(dryerFrame,'dryer-upper-tie',[.12,.11,1.18],[x,1.98,0],'#a88056');
+    board(dryerFrame,'dryer-shelf-bearer',[.15,.11,1.14],[x,.695,0],'#a88056',{fitted:true});
   }
-  woodMesh(dryerFrame,woodBox(2.04,.07,.075,'x'),'#b88d62',0,1.95,0);
-  for(const z of [-.38,-.23,-.08,.08,.23,.38])woodMesh(dryerFrame,woodBox(2.05,.05,.115,'x'),'#bd986b',0,.77,z);
+  board(dryerFrame,'dryer-hanging-rail',[2.04,.07,.075],[0,1.95,0],'#b88d62');
+  for(const z of [-.38,-.23,-.08,.08,.23,.38])
+    board(dryerFrame,'dryer-shelf-slat',[2.05,.05,.115],[0,.77,z],'#bd986b',{finish:'sawn',fitted:true});
   if(dryingVessels){
     dryingVessels.position.y=.795;
     dryerFrame.add(dryingVessels);
@@ -90,8 +108,9 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   const sitX=DINING_SEAT.x-CAMP_PROPS.fire.x,sitZ=DINING_SEAT.z-CAMP_PROPS.fire.z;
   const seatGround=heightAt(DINING_SEAT.x,DINING_SEAT.z)-heightAt(CAMP_PROPS.fire.x,CAMP_PROPS.fire.z);
   const capThickness=.04,stumpHeight=DINING_SEAT.height-capThickness;
-  woodMesh(fire,woodCylinder(.45,.51,stumpHeight,9),'#86613e',sitX,seatGround+stumpHeight/2,sitZ).name='evening-reading-stump-body';
-  const seatTop=woodMesh(fire,woodCylinder(.43,.43,capThickness,9),'#c29a62',sitX,seatGround+DINING_SEAT.height-capThickness/2,sitZ);
+  woodMesh(fire,campRoundTimber(.45,.51,stumpHeight,'reading-stump',{kind:'stump'}),'#86613e',sitX,seatGround+stumpHeight/2,sitZ).name='evening-reading-stump-body';
+  const seatTop=woodMesh(fire,woodCoordinates(new THREE.CylinderGeometry(.43,.43,capThickness,9),'round-board','y','reading-seat'),
+    '#c29a62',sitX,seatGround+DINING_SEAT.height-capThickness/2,sitZ);
   seatTop.name='evening-reading-stump';
   const coreMat=r.own(new THREE.MeshBasicMaterial({color:'#ffe7a0',transparent:true,opacity:.92,depthWrite:false}));
   const flames=createFlames(r);fire.add(flames.group);
@@ -102,32 +121,52 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
   // Low-poly smoke uses a single transparent draw; texture is optional, licensed separately.
   const smokeMat=r.own(new THREE.MeshBasicMaterial({color:'#b6b7a9',transparent:true,opacity:.12,depthWrite:false}));
   const smoke=new THREE.InstancedMesh(r.geometry('r5-smoke',()=>new THREE.IcosahedronGeometry(.4,0)),smokeMat,6);fire.add(smoke);
-  for(const x of [-1.8,1.8])woodMesh(store,woodBox(.18,1.9,3),'#786044',x,.9);
-  for(const z of [-1.4,1.4])woodMesh(store,woodBox(4,.2,.2),'#786044',0,.15,z);
+  for(const x of [-1.8,1.8])board(store,'stock-side-plank',[.18,1.9,3],[x,.9,0],'#786044');
+  for(const z of [-1.4,1.4])board(store,'stock-bearer',[4,.2,.2],[0,.15,z],'#786044',{fitted:true});
+  // Short stock also crosses both sleepers. The outer frame stays clear of
+  // the cut ends and the ground beneath the lowest tier reads through the gaps.
+  const sleeperZ=[-.48,.48],sleeperTop=.265,sleeperHeight=.23;
+  for(const z of sleeperZ)board(store,'stock-sleeper',[3.55,sleeperHeight,.24],[0,sleeperTop-sleeperHeight/2,z],
+    '#786044',{fitted:true});
   // The stored stock has a real roof matching the sheltered weather footprint.
   const canopy=new THREE.Group();canopy.name='log-store-rain-canopy';store.add(canopy);
   for(const post of LOG_SHELTER_POSTS){
     const foot=heightAt(CAMP_PROPS.logs.x+post.x,CAMP_PROPS.logs.z+post.z)-store.position.y-.06;
-    woodMesh(canopy,woodBox(.14,2.58-foot,.14,'y'),'#795b3b',post.x,(foot+2.58)/2,post.z);
+    board(canopy,'stock-canopy-post',[.14,2.58-foot,.14],[post.x,(foot+2.58)/2,post.z],'#795b3b');
     timberBrace(canopy,new THREE.Vector3(post.x,2.16,post.z),new THREE.Vector3(post.x,2.52,post.z*.64),.10);
   }
-  for(const side of [-1,1])woodMesh(canopy,woodBox(.16,.22,3.46,'z'),'#856244',side*1.9,2.595,0);
+  for(const side of [-1,1])board(canopy,'stock-canopy-eave',[.16,.22,3.46],[side*1.9,2.595,0],'#856244');
   const roofAngle=Math.atan2(.55,2.2),roofLength=Math.hypot(2.2,.55);
   for(const side of [-1,1]){
-    const slope=new THREE.Group();
+    const slope=new THREE.Group();slope.name=`log-store-slope:${side}`;
     slope.position.set(side*1.1,2.925,0);slope.rotation.z=-side*roofAngle;canopy.add(slope);
-    const roof=woodMesh(slope,woodBox(roofLength+.10,.09,3.6,'x'),'#765c44');
-    roof.name='log-store-roof';
+    board(slope,'log-store-roof',[roofLength+.10,.09,3.6],[0,0,0],'#765c44',{axis:'x',fitted:true});
     for(let i=0;i<9;i++){
       const color=['#946f50','#896749','#9c7855'][i%3];
-      woodMesh(slope,woodBox(roofLength+.12,.065,.387,'x'),color,0,.062,(i-4)*.4);
+      board(slope,'stock-roof-board',[roofLength+.12,.065,.387],[0,.062,(i-4)*.4],color);
     }
   }
-  woodMesh(canopy,woodBox(.17,.16,3.75),'#a5855b',0,3.23,0).name='log-store-roof-ridge';
-  const logGeo=r.geometry('r5-stock-log',()=>woodCoordinates(new THREE.CylinderGeometry(.31,.33,2.6,9),'raw','y').rotateX(Math.PI/2));
+  board(canopy,'log-store-roof-ridge',[.17,.16,3.75],[0,3.23,0],'#a5855b');
+  const logGeo=r.geometry('r5-stock-log',()=>campRoundTimber(.31,.33,2.6,'stored-log').rotateX(Math.PI/2));
   const capGeo=r.geometry('r5-stock-cap',()=>woodCoordinates(new THREE.CircleGeometry(.274,9),'end','z'));
   const logs=new THREE.InstancedMesh(logGeo,woodMaterial(r,WOOD_TONES.neutral.bark),18),caps=new THREE.InstancedMesh(capGeo,woodMaterial(r,WOOD_TONES.neutral.end),36);
-  logs.name='stored-logs';logs.count=caps.count=0;store.add(logs,caps);
+  logs.name='stored-logs';caps.name='stored-log-cuts';logs.count=caps.count=0;store.add(logs,caps);
+  const bearingProbe=new THREE.Mesh(logGeo,r.own(new THREE.MeshBasicMaterial({side:THREE.DoubleSide})));
+  const bearingRay=new THREE.Raycaster(),bearingOrigin=new THREE.Vector3();
+  const bearingHeights=new Map<number,number>();
+  function bearingHeight(length:number,radius:number){
+    let underside=bearingHeights.get(length);
+    if(underside===undefined){
+      bearingProbe.scale.z=length/2.6;
+      bearingProbe.updateMatrixWorld();
+      underside=Math.min(...sleeperZ.map(z=>{
+        bearingRay.set(bearingOrigin.set(0,-1,z),THREE.Object3D.DEFAULT_UP);
+        return bearingRay.intersectObject(bearingProbe)[0]?.point.y??-.33;
+      }));
+      bearingHeights.set(length,underside);
+    }
+    return sleeperTop-underside*radius/.33;
+  }
   const dummy=new THREE.Object3D();
   const rackLogSlots=new Map<string,THREE.Matrix4>();
   for(let i=0;i<18;i++){
@@ -146,6 +185,7 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
     const masked=maskLog===null?-1:visible.map(log=>log.key).lastIndexOf(maskLog);
     let index=0;
     rackLogSlots.clear();
+    bearingHeights.clear();
     const placed:{x:number;y:number;radius:number}[]=[];
     for(let row=0;row<4&&index<visible.length;row++){
       const items=visible.slice(index,index+6-row), supporting=placed.slice();
@@ -156,7 +196,7 @@ export function createCampProps(r:Resources,dryingVessels?:THREE.Group){
         const y=supporting.reduce((top,log)=>{
           const height2=(log.radius+radius)**2-(log.x-x)**2;
           return height2>0?Math.max(top,log.y+Math.sqrt(height2)):top;
-        },.25+radius);
+        },bearingHeight(length,radius));
         placed.push({x,y,radius});
         rackLogSlots.set(key,new THREE.Matrix4()
           .compose(new THREE.Vector3(x,y,0),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),Math.PI/2),

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {Resources} from './resources.ts';
+import {campBoard,campRoundTimber} from './camp-timber.ts';
+import {woodMaterial} from './wood-grain.ts';
 
 /** Project-authored broom geometry and isolated motion samples, reused by the live adapter. */
 export type BroomStudyInput={
@@ -32,21 +34,21 @@ export function createBroomStudy(r:Resources,sharedMarkMaterial?:THREE.LineBasic
     try{const result=mergeGeometries(normalized,false);if(!result)throw Error('Cannot merge broom study');return result;}
     finally{for(const part of [...originals,...normalized])part.dispose();}
   });
-  const mesh=(geometry:THREE.BufferGeometry,color:string,name:string)=>{
-    const object=new THREE.Mesh(geometry,r.material(color,.86));object.name=name;object.castShadow=object.receiveShadow=true;joint.add(object);return object;
+  const mesh=(geometry:THREE.BufferGeometry,material:THREE.Material,name:string)=>{
+    const object=new THREE.Mesh(geometry,material);object.name=name;object.castShadow=object.receiveShadow=true;joint.add(object);return object;
   };
   mesh(merged('wood',()=>[
-    new THREE.CylinderGeometry(.038,.055,1.38,8).translate(0,.82,0),
-    new THREE.BoxGeometry(.38,.18,.045).translate(0,.72,.065),
-  ]),'#9d7246','broom-handle-and-makers-plate');
+    campRoundTimber(.038,.055,1.38,'broom-handle',{kind:'turned',sides:8}).translate(0,.82,0),
+    campBoard([.38,.18,.045],'broom-plate',{finish:'worked',fitted:true}).translate(0,.72,.065),
+  ]),woodMaterial(r,'#9d7246',.84),'broom-handle-and-makers-plate');
   mesh(merged('bristles',()=>[
     new THREE.CylinderGeometry(.095,.32,.4,9).scale(1.50,1,.53).translate(0,-.14,0),
     ...[-.36,-.18,0,.18,.36].map(x=>new THREE.CylinderGeometry(.021,.032,.32,5).translate(x,-.17,.075)),
-  ]),'#c5ac6f','broom-reed-head');
+  ]),r.material('#c5ac6f',.86),'broom-reed-head');
   mesh(merged('bindings',()=>[
     new THREE.CylinderGeometry(.14,.17,.10,8).scale(1.50,1,.65).translate(0,.085,0),
     new THREE.CylinderGeometry(.058,.058,.15,8).translate(0,.17,0),
-  ]),'#64523b','broom-bound-neck');
+  ]),r.material('#64523b',.86),'broom-bound-neck');
   const markGeometry=r.geometry('broom-study:makers-mark',()=>{
     // A project-authored geometric maker's mark, not text or a downloaded font texture.
     const outline=[[-.13,.72],[-.07,.775],[.045,.775],[.13,.72],[.045,.665],[-.07,.665],[-.13,.72]];

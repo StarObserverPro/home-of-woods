@@ -5,6 +5,7 @@ import { campTreeDimensions } from '../world/tree-dimensions.ts';
 import { V, VegetationBuilder, vegetationNoise } from './expedition-vegetation-geometry.ts';
 import { clayRootedTrunk, clayLowBranch } from './clay-tree-detail.ts';
 import type { ClayRootPath } from './clay-tree-detail.ts';
+import {CampCrownBuilder,campLeafTint} from './camp-crown-volume.ts';
 
 type Segment = { a: number[]; b: number[]; radius: number };
 const TAU = 2 * Math.PI;
@@ -14,17 +15,20 @@ function spray(leaves: VegetationBuilder, from: THREE.Vector3, tip: THREE.Vector
   width: number, thickness: number, colour: THREE.Color, variation: number) {
   const lateral = V(tip.z - from.z, 0, from.x - tip.x).normalize();
   const positions: number[] = [], indices: number[] = [];
-  const sections = [[0, .06], [.28, .72], [.54, 1], [1, .025]];
+  const sections = [[0, .09], [.24, .74], [.58+variation*.08, 1], [1, .035]];
   for (const [t, flare] of sections) {
     const p = from.clone().lerp(tip, t);
-    p.y += Math.sin(t * Math.PI) * thickness * (.26 + variation * .30);
+    const arch=Math.sin(t*Math.PI);
+    p.y += arch * thickness * (.20 + variation * .38);
+    p.addScaledVector(lateral,(variation-.5)*.46*width*arch);
+    const roll=(variation-.5)*thickness*flare*.75;
     positions.push(
-      ...p.clone().addScaledVector(lateral, width * flare * (.85 + variation * .26)).toArray(),
-      ...p.clone().addScaledVector(lateral, width * flare * .41).add(V(0, thickness * flare * .82, 0)).toArray(),
-      ...p.clone().addScaledVector(lateral, -width * flare * .31).add(V(0, thickness * flare * .94, 0)).toArray(),
-      ...p.clone().addScaledVector(lateral, -width * flare).toArray(),
-      ...p.clone().addScaledVector(lateral, -width * flare * .45).add(V(0, -thickness * flare * .36, 0)).toArray(),
-      ...p.clone().addScaledVector(lateral, width * flare * .40).add(V(0, -thickness * flare * .39, 0)).toArray(),
+      ...p.clone().addScaledVector(lateral, width * flare * (.88 + variation * .29)).add(V(0,roll,0)).toArray(),
+      ...p.clone().addScaledVector(lateral, width * flare * .41).add(V(0, thickness * flare * .94+roll*.45, 0)).toArray(),
+      ...p.clone().addScaledVector(lateral, -width * flare * .31).add(V(0, thickness * flare * 1.04-roll*.35, 0)).toArray(),
+      ...p.clone().addScaledVector(lateral, -width * flare).add(V(0,-roll,0)).toArray(),
+      ...p.clone().addScaledVector(lateral, -width * flare * .45).add(V(0, -thickness * flare * .58-roll*.4, 0)).toArray(),
+      ...p.clone().addScaledVector(lateral, width * flare * .40).add(V(0, -thickness * flare * .54+roll*.4, 0)).toArray(),
     );
   }
   for (let ring = 0; ring < sections.length - 1; ring++) {
@@ -51,10 +55,11 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
   const height = dimensions.height * scale, radius = dimensions.radius * scale, crown = dimensions.crown * scale;
   const quality = distant ? 'far' : 'near';
   const trunk = new VegetationBuilder(quality), branches = new VegetationBuilder(quality);
-  const roots = new VegetationBuilder(quality), leaves = new VegetationBuilder(quality);
+  const roots = new VegetationBuilder(quality), leaves = new CampCrownBuilder(quality);
   const root = new THREE.Group(), segments: Segment[] = [];
   const rng = (i: number) => vegetationNoise(seed + i * 103);
-  const tint = (i: number) => new THREE.Color(profile.leaf).offsetHSL((rng(i + 512) - .5) * .027, 0, (rng(i + 718) - .48) * .115);
+  const foliage=campLeafTint(new THREE.Color(profile.leaf),seed,profile.kind==='pine');
+  const tint = (i: number) => foliage.clone().offsetHSL((rng(i + 512) - .5) * .039, 0, (rng(i + 718) - .48) * .085);
   const lean = (rng(9) - .5) * crown * .32;
   const stemAt = (t: number) => V(lean * t * t, t * height, Math.sin(t * Math.PI) * lean * .31);
   const addLimb = (points: THREE.Vector3[], radii: number[]) => {
@@ -103,13 +108,15 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
         const elbow = start.clone().add(point(a + .06, span * .50, dip * .29));
         if (!distant || i % 2 === 0) addLimb([start, elbow, end],
           [radius * (.22 - .135 * t), radius * .075 * (1 - .55 * t), radius * .012]);
-        const thickness = span * (oldFir ? .145 : .16) + height * .008;
-        spray(leaves, start.clone().lerp(elbow, .55), end, span * (cedar ? .39 : .33), thickness, tint(slot), rng(slot + 21));
+        const thickness = span * (oldFir ? .189 : .206) + height * .010;
+        const tip=end.clone();tip.y-=thickness*(.08+.27*rng(slot+156));
+        spray(leaves, start.clone().lerp(elbow, .37), tip, span * (cedar ? .47 : .41), thickness, tint(slot), rng(slot + 21));
         if (!distant && i < levels - 2) {
           for (const side of [-1, 1]) {
             const twig = start.clone().lerp(elbow, .74 + side * .11);
             const tip = twig.clone().add(point(a + side * (.53 + rng(slot + 187 + side) * .24), span * (.45 + .19 * rng(slot + 204 + side)), -dip * .86));
-            spray(leaves, twig, tip, span * .21, thickness * .54, tint(slot + 83 + side * 5), rng(slot + side));
+            tip.y+=side*thickness*.29;
+            spray(leaves, twig, tip, span * .235, thickness * .62, tint(slot + 83 + side * 5), rng(slot + side));
           }
         }
       }
@@ -147,12 +154,13 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
       const tip = point(a + .14, reach, height * (.76 + rng(i + 37) * .13));
       const thick = radius * (maple ? .44 : .33) * (.86 + rng(i) * .29);
       addLimb([start, elbow, tip], [thick, thick * .49, thick * .075]);
-      const leafRadius = crown * (maple ? .33 : .30);
-      leaves.cluster(tip, V(leafRadius, height * (maple ? .104 : .125), leafRadius * .88), tint(i), seed + i * 11, distant ? 0 : 1);
+      const leafRadius = crown * (maple ? .355 : .32)*(.91+.18*rng(i+125));
+      const shoulder=tip.clone().add(point(a+1.1,leafRadius*(rng(i+68)-.5)*.42,height*(rng(i+77)-.5)*.028));
+      leaves.cluster(shoulder, V(leafRadius, height * (maple ? .096 : .114), leafRadius * (.8+.2*rng(i+98))), tint(i), seed + i * 11, distant ? 0 : 1);
       const side = i % 2 ? 1 : -1;
       const split = elbow.clone().lerp(tip, .47).add(point(a + side * 1.15, crown * .34, height * .037));
       addLimb([elbow, split], [thick * .37, thick * .045]);
-      leaves.cluster(split.clone().add(V(0, height * .025, 0)), V(leafRadius * .82, height * .088, leafRadius * .76),
+      leaves.cluster(split.clone().add(V(0, height * .009, 0)), V(leafRadius * .88, height * .079, leafRadius * .77),
         tint(i + 21), seed + i * 15 + 7, distant ? 0 : 1);
       if (!distant) {
         const back = tip.clone().lerp(elbow, .32).add(point(a - side * .97, crown * .20, height * .044));
