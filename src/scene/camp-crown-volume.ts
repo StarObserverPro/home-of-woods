@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {VegetationBuilder,vegetationNoise} from './expedition-vegetation-geometry.ts';
 import {crownPigment,shadeCrown} from './crown-pigment.ts';
+import {needleTuft} from './low-boughs.ts';
 
 // Species colour stays dominant. Both tiers draw the same seeded pair of
 // warmer olive and cooler blue-green pigments as the surrounding stands.
@@ -50,7 +51,7 @@ export class CampCrownBuilder extends VegetationBuilder {
  * cone. Follow that axis and sweep successive rims away from each other.
  * The terminal whorl needs a compact shoulder above the flat cut of the
  * trunk even in the reduced model. Other shoulders are near detail only. */
-function shapeWhorl(g:THREE.BufferGeometry,phase:number,tier:number,near:boolean,fir:boolean){
+function shapeWhorl(g:THREE.BufferGeometry,phase:number,tier:number,near:boolean,fir:boolean,tint:THREE.Color){
   g.computeBoundingBox();
   const bounds=g.boundingBox!,center=bounds.getCenter(new THREE.Vector3()),span=bounds.max.y-bounds.min.y;
   const original=g.getAttribute('position') as THREE.BufferAttribute,base=new THREE.Vector3(),apex=new THREE.Vector3();
@@ -62,6 +63,7 @@ function shapeWhorl(g:THREE.BufferGeometry,phase:number,tier:number,near:boolean
   for(let i=0;i<original.count;i++)if(original.getY(i)===bounds.min.y)
     radius=Math.max(radius,Math.hypot(original.getX(i)-base.x,original.getZ(i)-base.z));
   const leader=tier===1;
+  const fans=near&&tier<=.5 ? new CampCrownBuilder('mid') : undefined;
   const shape=new THREE.ConeGeometry(1,1,leader ? 9 : 12,near||leader ? 2 : 1);
   const p=shape.getAttribute('position'),normal=shape.getAttribute('normal');
   const shift=phase*.16+tier*(fir ? 5.31 : 4.13),dir=new THREE.Vector3();
@@ -92,7 +94,21 @@ function shapeWhorl(g:THREE.BufferGeometry,phase:number,tier:number,near:boolean
       reach*((t>0 ? .72 : .89)-.236*cleft+.127*finger-.094*sweep);
     const x=Math.cos(a),z=Math.sin(a);
     dir.lerpVectors(base,apex,s);
-    p.setXYZ(i,dir.x+radius*flare*x,dir.y,dir.z+radius*flare*z);
+    // Keep the inside of each low tier closed. The old skirt's longest
+    // points now belong to individual sprays branching out of that core.
+    if(fans&&t===0&&cleft<-.98&&normal.getY(i)>0){
+      const tip=dir.clone().add(new THREE.Vector3(x,0,z).multiplyScalar(radius*flare));
+      const fork=base.clone().lerp(tip,.36);fork.y+=span*.22;
+      const across=new THREE.Vector3(z,0,-x);
+      needleTuft(fans,fork,tip,radius*.238,span*.177,tint,.5+.42*finger);
+      for(const side of [-1,1]){
+        const end=fork.clone().lerp(tip,.72+.10*side*finger).addScaledVector(across,radius*.34*side);
+        end.y+=span*(.03*side-.08);
+        needleTuft(fans,fork,end,radius*.166,span*.132,tint.clone().multiplyScalar(1+.095*side),.5+.43*sweep*side);
+      }
+    }
+    const breadth=radius*flare*(fans ? t>0 ? .84 : .66 : 1);
+    p.setXYZ(i,dir.x+breadth*x,dir.y,dir.z+breadth*z);
     // Analytic normals shade both copies of the UV seam identically.
     // Preserve the sharp transition to the underside along the torn rim.
     const underside=normal.getY(i)<0;
@@ -101,6 +117,10 @@ function shapeWhorl(g:THREE.BufferGeometry,phase:number,tier:number,near:boolean
   }
   original.copy(p as THREE.BufferAttribute);g.setIndex(shape.index);g.setAttribute('normal',normal);g.setAttribute('uv',shape.getAttribute('uv'));
   g.clearGroups();g.computeBoundingBox();g.computeBoundingSphere();shape.dispose();
+  if(fans){
+    fans.add(g.clone(),tint);
+    return fans.finish();
+  }
 }
 
 /** Camp-only pass over the older species kit. The independent expedition
@@ -114,7 +134,10 @@ export function dressCampCrowns(root:THREE.Group,species:number,seed:number){
     const base=campLeafTint(mesh.material.color,seed,needle);
     const phase=vegetationNoise(seed+slot*137)*Math.PI*2;
     const tint=base.multiplyScalar(.89+.24*vegetationNoise(seed+slot*97+5));
-    if(whorled)shapeWhorl(g,phase,slot/(crowns.length-1),root.userData.detail>1,species===2);
+    if(whorled){
+      const detailed=shapeWhorl(g,phase,slot/(crowns.length-1),root.userData.detail>1,species===2,tint);
+      if(detailed){mesh.geometry=detailed;g.dispose();continue;}
+    }
     if(species===0){
       // Grow the exposed pads around their existing branch ends. The
       // upper pad keeps the authored height of the interactive pine.

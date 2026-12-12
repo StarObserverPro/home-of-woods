@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {FOREGROUND_BOUGHS} from '../content/foreground-boughs.ts';
 import {WORLD_STREAMING} from '../content/regions.ts';
 import {FOREST_VIEW as V} from '../content/forest-detail.ts';
 import {chunkKey} from '../world/regions.ts';
@@ -102,6 +103,7 @@ export function createForestViewPlanner(batches:readonly ForestBatch[]) {
       const {camera,state,viewport}=input,current=frustum(camera),future=(input.forecastCameras??[]).map(frustum);
       const shadow=input.shadowCamera?frustum(input.shadowCamera):undefined,hasMirror=Number.isFinite(input.mirrorY);
       const currentIDs=new Set<string>(),wantedIDs=new Set<string>(),directIDs=new Set<string>(),shadowIDs=new Set<string>(),reflectionIDs=new Set<string>();
+      const boughIDs=new Set<string>();
       const pixels=new Map<string,number>(),layers=createForestLayers(camera);
       const crownDemand=new Map<THREE.InstancedMesh,{maxProjectedPixels:number;visibleTrees:number}>();
       let worldFixed=true,visited=0,occluded=0;
@@ -140,6 +142,9 @@ export function createForestViewPlanner(batches:readonly ForestBatch[]) {
           const casts=!!shadow&&batch.mesh.castShadow&&shadow.intersectsSphere(sphere);
           if(direct){
             directIDs.add(id);
+            // Reuse the chunk + terrain/frustum decisions. This conservative
+            // bound contains every scaled crown point, even on a long branch.
+            if(eye.distanceToSquared(shape.center)<(shape.radius+FOREGROUND_BOUGHS.limit)**2)boughIDs.add(id);
             const diameter=viewport?projectedTreeDiameter(shape,camera,viewport,point):Infinity;
             // Only the profile test sees this weight. Protected trees and
             // the two near layers retain their unmodified full-size demand.
@@ -165,7 +170,7 @@ export function createForestViewPlanner(batches:readonly ForestBatch[]) {
       }
       const idleCandidates=worldFixed&&state&&currentIDs.size<entries.length
         ? (compact:boolean)=>forestIdleCandidates(camera,state.player,cells,compact):undefined;
-      return {currentIDs,wantedIDs,directIDs,shadowIDs,reflectionIDs,fullIDs,pixels,crownDemand,idleCandidates,
+      return {currentIDs,wantedIDs,directIDs,boughIDs,shadowIDs,reflectionIDs,fullIDs,pixels,crownDemand,idleCandidates,
         stats:{sourceCount:entries.length,current:currentIDs.size,wanted:wantedIDs.size,forecastOnly:wantedIDs.size-currentIDs.size,
           direct:directIDs.size,reflection:reflectionIDs.size,shadow:shadowIDs.size,guard,cells:cells.size,visited,occluded,
           layers:{first:[...first],second:[...second],sectors}}};
