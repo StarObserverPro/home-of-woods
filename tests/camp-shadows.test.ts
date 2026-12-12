@@ -163,9 +163,9 @@ test('felling replaces the standing field with the moving crown only after its w
   assert.equal(f.shadows.stats().sourceCount,0);assert.equal(shade(),false,'no standing shade remains anywhere in the committed texture');
   assert.ok(crownMeshes.every(mesh=>mesh.castShadow),'the actual falling crown now owns its projection');
   const unchanged=JSON.stringify(f.state);update();assert.equal(JSON.stringify(f.state),unchanged,'shadow presentation never settles gameplay');
-  f.state.time=FORESTRY.chopSeconds+FORESTRY.fallSeconds;advanceForestry(f.state,byId);update();
+  f.state.time=FORESTRY.chopSeconds+FORESTRY.impactSeconds;advanceForestry(f.state,byId);update();
   assert.equal(f.state.forestry.slots[hero.id].status,'stump');assert.equal(f.shadows.stats().sourceCount,0);assert.equal(action.upper.visible,true);
-  f.state.time+=1.81;update();assert.equal(action.upper.visible,false);assert.equal(shade(),false);
+  f.state.time+=FORESTRY.sortSeconds+.01;advanceForestry(f.state,byId);update();assert.equal(action.upper.visible,false);assert.equal(shade(),false);
   f.shadows.dispose();assert.equal(terminated,true);presentation.dispose();f.resources.dispose();
 });
 

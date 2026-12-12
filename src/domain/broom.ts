@@ -110,7 +110,7 @@ export function broomSnapshot(host:GameState,blockers:Collider[],instanceId?:str
   const items=(host.inventory.instances??[]).filter(item=>item.definitionId===BROOM.definitionId);
   const selected=items.find(item=>item.instanceId===(instanceId??host.selected))??items.find(item=>item.location.kind==='inventory')??items.at(0)??null;
   const learned=knowsBlueprint(host.inventory,host.workshop.blueprints,BROOM.blueprintId);
-  const reason=busy(host)?'先完成或取消当前动作。':!atBench(host)?'先走近工作台。':!learned?'先学会枝扫帚图纸。':!craftMaterialDebits(host,BROOM.blueprintId)?'需要两份可用枝杈。':'';
+  const reason=busy(host)?'先完成或取消当前动作。':!atBench(host)?'先走近工作台。':!learned?'先学会枝扫帚图纸。':!craftMaterialDebits(host,BROOM.blueprintId)?'需要两份中小料。':'';
   return {blueprint:{id:BROOM.blueprintId,name:BROOM_BLUEPRINTS[0].name,learned,canCraft:!reason,reason,costs:craftMaterialCosts(host,BROOM.blueprintId)},workbenchNear:atBench(host),
     items:structuredClone(items),selectedItemId:selected?.instanceId??null,
     patches:CAMP_LEAF_PATCHES.map(patch=>{

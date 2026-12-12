@@ -91,7 +91,7 @@ try{
   await ready(vite,origin);
   report.phase='browser';
   profile=fs.mkdtempSync(path.join(os.tmpdir(),'how-east-chromium-'));
-  const chrome=start('chromium',chromium.executablePath(),[
+  const chrome=start('chromium',process.env.HOW_BROWSER_EXECUTABLE || chromium.executablePath(),[
     '--headless=new','--no-sandbox','--disable-dev-shm-usage',
     '--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows',
     '--no-first-run','--no-default-browser-check',

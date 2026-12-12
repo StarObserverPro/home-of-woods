@@ -12,7 +12,7 @@
 | --- | --- |
 | 主营地、修桥后可达的东岸，以及雾杉高林、斑荫横岭、白桦溪甸三片可往返林地 | 主游戏「路线」；[地图扩展](docs/WORLD_EXPANSION.md)、[林地与搬运加工](docs/FOREST_EXPEDITIONS.md) |
 | 正式 J01 林工、匹配站走跑动作、衣装与装备；模型和动作随生产构建分发 | [当前人物合同](docs/scopes/online-worker-integration.md#current-player-contract)、[玩家衣柜](docs/PLAYER_WARDROBE.md)、[人物装备](docs/CHARACTER_EQUIPMENT.md) |
-| 采集、有限采伐、库存、木料搬运、营地制作和第一阶段木屋修缮 | 仓库、工作台及场景内操作；[营地交互](docs/CAMP_INTERACTIONS.md)、[物料搬运](docs/CARRYING.md)、[世界存档](docs/WORLD_SAVE.md) |
+| 采集、有限采伐、库存、木料搬运、营地制作和第一阶段木屋修缮 | 仓库、工作台及场景内操作；[营地交互](docs/CAMP_INTERACTIONS.md)、[物料搬运](docs/CARRYING.md)、[配料与开料](docs/WOOD_MILLING.md)、[世界存档](docs/WORLD_SAVE.md) |
 | 烹饪、晾晒和林产加工、用餐与坐读、行商与本地规则驱动的邻居来访 | [营地生活](docs/CAMP_LIFE_INTEGRATION.md)、[林产与餐食](docs/FOREST_PRODUCE_ECONOMY.md)、[行商](docs/MERCHANT.md)、[邻居](docs/NPC_VISITORS.md) |
 | 默认近身平视与主动全景；实际视野预热、树冠分档、共享阴影、近身地表/溪流/散石、动物和可选环境声 | [运行时与渲染](docs/RENDERING.md)、[光照规则](docs/SHADOW_RULES.md)、[野生动物](docs/WILDLIFE_GUIDE.md) |
 

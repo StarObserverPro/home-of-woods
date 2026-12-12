@@ -32,7 +32,7 @@ export const ITEM_TAXONOMY: ItemTaxonomy = {
   ],
   types: [
     { typeId: 'wood.scrap', categoryId: 'wood', name: '碎柴', formId: 'scrap', resourceLine: 'small-wood', useGroupIds: ['fuel'] },
-    { typeId: 'wood.branch', categoryId: 'wood', name: '枝料', formId: 'branch', resourceLine: 'small-wood', useGroupIds: ['light-repair', 'small-woodwork'] },
+    { typeId: 'wood.branch', categoryId: 'wood', name: '中小料', formId: 'branch', resourceLine: 'small-wood', useGroupIds: ['light-repair', 'small-woodwork'] },
     { typeId: 'wood.log', categoryId: 'wood', name: '原木', formId: 'log', resourceLine: 'structure-wood', useGroupIds: ['structure-woodwork'] },
     { typeId: 'wood.small-piece', categoryId: 'wood', name: '小木料', formId: 'small-piece', resourceLine: 'small-wood', useGroupIds: ['light-repair', 'small-woodwork'] },
     { typeId: 'fungus.fresh', categoryId: 'forest-produce', name: '鲜菌类', formId: 'fresh', resourceLine: 'forest-produce', useGroupIds: ['forest-preservation', 'forest-goods'] },

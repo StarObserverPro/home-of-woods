@@ -43,35 +43,64 @@ async function seed(kind='normal',viewport={width:1100,height:780}){
     const raw=await serializeWorldSave(s,createSaveContext(),{sequence:1,savedAt:0});
     const {createBrowserWorldSaveStore}=await import('/src/app/world-save-store.ts');const store=createBrowserWorldSaveStore();await store.compareAndSwap(await store.read(),{primary:raw,backup:raw});
   },kind);
-  await page.goto(origin+'/?inspect=1',{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'回到山谷',exact:true}).click({force:true});
+  await page.goto(origin+'/?inspect=1',{waitUntil:'domcontentloaded'});await resumeSave();
   await wait(()=>{try{return JSON.parse(document.querySelector('#runtime-stats').textContent).current.gameTime>.02}catch{return false}});
 }
 async function shot(name){if(process.env.SKIP_SCREENSHOTS)return;await page.screenshot({path:out+'/'+name+'.png',timeout:15000});report.screens.push(name);}
+const button=(root,name)=>root.getByRole('button',{name,exact:true});
+async function resumeSave(){
+  await page.locator('#game-entry').waitFor({state:'hidden',timeout:120000});
+  await button(page,'回到山谷').click({timeout:120000});
+  await page.locator('.diagnostics').evaluateAll(nodes=>nodes.forEach(node=>node.style.display='none'));
+}
+async function bundleAndStore(viewport){
+  await seed('normal',viewport);
+  await button(page,'打开仓库').click();
+  const panel=page.getByRole('dialog',{name:'物品与仓库'});
+  await panel.getByLabel('随身与搬运').waitFor();
+  assert.equal((await stats()).carrying.bulk,10);
+  await button(panel,'整理打捆').click();
+  await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.method==='bundle');
+  const load=(await stats()).carrying;
+  assert.ok(load.bulk<6);assert.equal(load.weight,12.2);
+  if(viewport){
+    const bounds=await panel.boundingBox();
+    assert.ok(bounds.x>=-1&&bounds.x+bounds.width<=viewport.width+1);
+    assert.ok(bounds.y>=-1&&bounds.y+bounds.height<=viewport.height+1);
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }else await shot('desktop-carry-bundle');
+  await button(panel,'全部存入').click();
+  await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.items.length===0);
+  assert.equal((await stats()).carrying.stock.branch,3,'the rack received the bundled wood');
+  return panel;
+}
 try{
   if(flow==='all'||flow==='desktop'){
-  await seed();await page.getByRole('button',{name:'打开仓库',exact:true}).click({force:true});
-  await page.getByLabel('随身与搬运').waitFor();assert.equal((await stats()).carrying.bulk,10);
-  await page.getByRole('button',{name:'整理打捆',exact:true}).click({force:true});assert.ok((await stats()).carrying.bulk<6);assert.equal((await stats()).carrying.weight,12.2);
-  await shot('desktop-carry-bundle');
-  await page.getByRole('button',{name:'全部存入营地',exact:true}).click({force:true});assert.equal((await stats()).carrying.items.length,0,'camp deposit must work with live colliders');
-  await page.getByText('从营地取出材料',{exact:true}).click({force:true});
-  const logRow=page.locator('.carrying-panel details .carrying-list>div').filter({hasText:'原木'});
-  await logRow.getByRole('button',{name:'取出一份',exact:true}).click({force:true});await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.weight===30);assert.equal((await stats()).carrying.weight,30);
-  const before=JSON.stringify((await world()).inventory);await logRow.getByRole('button',{name:'取出一份',exact:true}).click({force:true});assert.equal(JSON.stringify((await world()).inventory),before);
-  assert.match(await page.locator('.carrying-notice').innerText(),/太重/);
-  await page.getByRole('button',{name:'放下一份',exact:true}).click({force:true});await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.items.length===0);assert.equal((await stats()).carrying.items.length,0);
-  const groundWood=page.locator('.carrying-panel>.carrying-list').last().locator(':scope>div').filter({hasText:'原木'});
-  await groundWood.getByRole('button',{name:'拿起一份',exact:true}).click({force:true});await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.weight===30);assert.equal((await stats()).carrying.weight,30);
-  report.flows.push('bundle/deposit/withdraw/atomic-full/drop/pickup with real UI and colliders');
+    const panel=await bundleAndStore();
+    await button(panel,'营地').click();
+    await button(panel.getByLabel('营地材料图标'),'原木，2份').click();
+    await button(panel,'牵拖一根').click();
+    const dragging=()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.visual==='drag-log';
+    await wait(dragging);
+    const load=(await stats()).carrying;
+    assert.equal(load.weight,30);assert.equal(load.stock.wood,1);
+    const before=(await world()).inventory;
+    await button(panel,'牵拖一根').click();
+    await panel.getByRole('status').filter({hasText:'太重'}).waitFor();
+    assert.deepEqual((await world()).inventory,before,'a second log is refused atomically');
+    await button(panel,'随身').click();
+    await button(panel,'放下').click();
+    await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.items.length===0);
+    await button(panel,'地上材料').click();
+    await button(panel.getByLabel('地上材料图标'),'原木，1份').click();
+    await button(panel,'牵拖一根').click();
+    await wait(dragging);
+    assert.equal((await stats()).carrying.weight,30);
+    report.flows.push('bundle/deposit/withdraw/atomic-full/drop/pickup with real UI and colliders');
   }
   for(const viewport of [{width:390,height:844},{width:844,height:390}]){
     if(flow!=='all'&&flow!=='mobile-'+viewport.width)continue;
-    await seed('normal',viewport);await page.getByRole('button',{name:'打开仓库',exact:true}).click({force:true});
-    console.log('scroll-area',await page.locator('.warehouse-scroll').boundingBox());
-    await page.getByRole('button',{name:'整理打捆',exact:true}).click({force:true});
-    const bounds=await page.locator('.warehouse-dialog').boundingBox();assert.ok(bounds.x>=-1&&bounds.x+bounds.width<=viewport.width+1);assert.ok(bounds.y>=-1&&bounds.y+bounds.height<=viewport.height+1);
-    console.log('bundle-state',(await stats()).carrying.method);
-    await page.getByRole('button',{name:'全部存入营地',exact:true}).click({force:true});await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.items.length===0);assert.equal((await stats()).carrying.items.length,0);
+    await bundleAndStore(viewport);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await shot(`mobile-${viewport.width}`);report.flows.push(`mobile viewport ${viewport.width}x${viewport.height} bundle/deposit/no-overflow`);
   }
@@ -88,8 +117,8 @@ try{
     const distance=Math.hypot(a.player.x-b.player.x,a.player.z-b.player.z),seconds=(b.time-a.time)/a.clock.speed;
     walking.push({kind,distance,seconds,velocity:distance/seconds});
   }
-  report.walking=walking;const [empty,loaded,fast]=walking;assert.ok(empty.velocity>loaded.velocity*2.5);assert.ok(Math.abs(loaded.velocity-fast.velocity)<.5);report.flows.push('runtime loaded speed remains one-third at 1x and 12x');
-  await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'回到山谷',exact:true}).click({force:true});await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.weight===30);report.flows.push('loaded state restores after browser reload');
+  report.walking=walking;const [empty,loaded,fast]=walking;assert.ok(loaded.velocity>0&&loaded.velocity<=empty.velocity*.66);assert.ok(Math.abs(loaded.velocity-fast.velocity)<.5);report.flows.push('skid travel stays slower than an unloaded walk, independent of 1x/12x calendar speed');
+  await page.reload({waitUntil:'domcontentloaded'});await resumeSave();await wait(()=>JSON.parse(document.querySelector('#runtime-stats').textContent).current.carrying.weight===30);report.flows.push('loaded state restores after browser reload');
   }
   assert.equal(report.errors.length,0);report.result='passed';
 }catch(error){report.result='failed';report.failure=String(error);report.stack=error.stack;try{report.lastCarry=(await stats()).carrying;report.lastGather=(await stats()).gathering;report.lastTime=(await stats()).gameTime;report.lastLoop=(await stats()).loop;report.lastMessage=(await stats()).message;report.ui=await page.locator('.carrying-panel').innerText({timeout:1000});}catch{};try{await shot('failure');}catch(e){report.screenshotError=String(e);}process.exitCode=1;}finally{fs.writeFileSync(out+'/report-'+flow+'.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));await Promise.race([browser.close(),new Promise(resolve=>setTimeout(resolve,3000))]);}

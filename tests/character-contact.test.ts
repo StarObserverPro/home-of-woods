@@ -8,11 +8,11 @@ import {createForestryPresentation} from '../src/scene/forestry-presentation.ts'
 import {makeTrees,makeColliders} from '../src/world/layout.ts';
 import {createState} from '../src/domain/state.ts';
 import {canFellTree,cancelChop,chopRange} from '../src/domain/forestry.ts';
-import {fellingStandDistance} from '../src/world/tree-felling-space.ts';
+import {CLOSED_ACCESS} from '../src/world/regions.ts';
+import {fellingOptions,fellingStandDistance} from '../src/world/tree-felling-space.ts';
 import {startPlayerChop} from '../src/app/player-actions.ts';
-import {heightAt} from '../src/world/surface.ts';
 import {canStand} from '../src/domain/navigation.ts';
-import {FORESTRY} from '../src/content/forestry.ts';
+import {FORESTRY_TIMING} from '../src/content/forestry.ts';
 import {CAMP_VISITOR} from '../src/content/characters.ts';
 
 test('actual skinned character stops at real tree solids, keeps two palms on the handle, and cancels without gameplay writes',async t=>{
@@ -24,7 +24,15 @@ test('actual skinned character stops at real tree solids, keeps two palms on the
   const cases=['pine','broadleaf'].flatMap(kind=>trees.filter(t=>canFellTree(t)&&t.kind===kind&&t.regionId!=='east-woodland').filter((_,i)=>i%3===0).slice(0,4));
   assert.equal(new Set(cases.map(t=>t.kind)).size,2,'test both trunk shapes');
   let checked=0,rejected=0,maxGripGap=0;const misses:string[]=[],admittedKinds=new Set<string>();
-  for(const tree of cases)for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5])for(const reach of ['preferred','maximum']){
+  // The approved lane can be oblique. Keep all four cardinal attempts as
+  // well, including blocked lanes and the outer edge of interaction range.
+  const samples=cases.flatMap(tree=>{
+    const direction=fellingOptions(tree,colliders,CLOSED_ACCESS,trees)[0]?.direction;
+    assert.ok(direction,tree.id);
+    const angles=new Set([0,Math.PI/2,Math.PI,Math.PI*1.5,Math.atan2(-direction.x,-direction.z)]);
+    return [...angles].map(angle=>({tree,angle}));
+  });
+  for(const {tree,angle} of samples)for(const reach of ['preferred','maximum']){
     const distance=reach==='maximum'?chopRange(tree)-.03:Math.min(chopRange(tree)-.03,fellingStandDistance(tree));
     const x=tree.x+Math.sin(angle)*distance,z=tree.z+Math.cos(angle)*distance;
     if(!canStand({x,z},colliders))continue;
@@ -34,13 +42,13 @@ test('actual skinned character stops at real tree solids, keeps two palms on the
     // blockers used to force poses on sides where the real game rejects felling.
     const beforeStart=JSON.stringify(state),admission=startPlayerChop(state,tree,colliders);
     if(!admission.ok){
-      assert.match(admission.message,/这个倒向靠近障碍或水岸/);
+      assert.match(admission.message,/这个倒向靠近障碍或水岸|绕树或退开的路被挡住了|这个倒向没有通往料堆的路/);
       assert.equal(JSON.stringify(state),beforeStart,'rejected felling cannot change player or game state');
       rejected++;continue;
     }
     admittedKinds.add(tree.kind);const saved=JSON.stringify(state);
     for(const phase of [0,.17,.4,.58,.64,.72,.9,.999]){
-      state.time=phase*FORESTRY.chopSeconds/FORESTRY.hits;
+      state.time=FORESTRY_TIMING.notch.start+phase*FORESTRY_TIMING.notch.seconds/FORESTRY_TIMING.notch.count;
       const readonly=JSON.stringify(state);presenter.update(state);characters.update(state);characters.present(state.time,false,false);
       const info=characters.stats();if(!info.stopFound)misses.push(tree.id+' angle '+angle+' '+reach);
       assert.ok((info.contactClearance??Infinity)>=-1e-6,'whole sampled blade is outside the limited-bite boundary');

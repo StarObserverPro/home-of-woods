@@ -7,6 +7,14 @@ import type {GameState} from './state.ts';
 import {readWoodCondition,isWeatherWood} from './wood-condition.ts';
 import {WEATHER_RULES} from '../content/weather.ts';
 
+/** Keep straight stock for fitted pieces when a general recipe accepts curved or shorter wood. */
+function preferOrdinaryStock(a:InventoryStack,b:InventoryStack){
+  const sa=a.wood?.spec,sb=b.wood?.spec;
+  return Number(a.qualityId==='fine')-Number(b.qualityId==='fine')||
+    Number(sa?.straightness==='straight')-Number(sb?.straightness==='straight')||
+    (sa?.lengthMm??0)-(sb?.lengthMm??0)||(sa?.thicknessMm??0)-(sb?.thicknessMm??0);
+}
+
 /** Resolve the registered recipe, preserving batch metadata and transport restrictions. */
 export function craftMaterialDebits(host:GameState,blueprintId:string):InventoryDelta[]|null{
   const profile=craftProfile(blueprintId);if(!profile||profile.status!=='active')return null;
@@ -14,8 +22,10 @@ export function craftMaterialDebits(host:GameState,blueprintId:string):Inventory
   for(const input of profile.inputs){
     if(input.handling!=='consume')return null;
     let left=input.quantity;
-    for(const stack of host.inventory.stacks){
-      if(!recognizedStack(stack)||!isAvailableMaterial(stack)||stack.wood?.reserved||!input.typeIds.includes(ITEM_CATALOG.items.get(stack.itemId)?.typeId??''))continue;
+    const candidates=host.inventory.stacks.filter(stack=>recognizedStack(stack)&&isAvailableMaterial(stack)&&
+      !stack.wood?.reserved&&input.typeIds.includes(ITEM_CATALOG.items.get(stack.itemId)?.typeId??''));
+    if(input.typeIds.length===1&&['wood.branch','wood.log'].includes(input.typeIds[0]))candidates.sort(preferOrdinaryStock);
+    for(const stack of candidates){
       const quantity=Math.min(left,stack.quantity-(used.get(stack)??0));
       if(quantity>0){debits.push({...stackIdentity(stack),delta:-quantity});used.set(stack,(used.get(stack)??0)+quantity);left-=quantity;}
       if(!left)break;
@@ -26,7 +36,7 @@ export function craftMaterialDebits(host:GameState,blueprintId:string):Inventory
 }
 export function craftMaterialCosts(host:GameState,blueprintId:string){
   return (craftProfile(blueprintId)?.inputs??[]).map(input=>({
-    name:input.typeIds.includes('wood.branch')?'枝杈':'原木',quantity:input.quantity,
+    name:input.typeIds.includes('wood.branch')?(input.typeIds.includes('wood.log')?'中小料或原木':'中小料'):'原木',quantity:input.quantity,
     available:host.inventory.stacks.filter(stack=>recognizedStack(stack)&&isAvailableMaterial(stack)&&!stack.wood?.reserved&&input.typeIds.includes(ITEM_CATALOG.items.get(stack.itemId)?.typeId??'')).reduce((sum,stack)=>sum+stack.quantity,0),
   }));
 }

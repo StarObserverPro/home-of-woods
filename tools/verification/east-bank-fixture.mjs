@@ -7,13 +7,11 @@ import {ITEM_CATALOG} from '../../src/domain/item-catalog.ts';
 import {beginUpgrade} from '../../src/domain/upgrades.ts';
 import {advanceWorkshop} from '../../src/domain/workshop.ts';
 import {makeTrees, makeColliders} from '../../src/world/layout.ts';
-import {canStand} from '../../src/domain/navigation.ts';
-import {travelAccess} from '../../src/world/regions.ts';
 import {createGatheringRegistry} from '../../src/domain/gathering-registry.ts';
 import {RUNTIME_MODELS} from '../../src/content/assets.ts';
 import {interactionRoute} from '../../src/domain/gathering.ts';
-import {canFellTree, volumePoints, startChop} from '../../src/domain/forestry.ts';
-import {fellingStandCandidates} from '../../src/world/tree-felling-space.ts';
+import {canFellTree, volumePoints} from '../../src/domain/forestry.ts';
+import {availableFalls} from '../../src/domain/felling-plan.ts';
 
 export function createEastBankFixture(kind) {
   if (!['bridge', 'gather', 'felling'].includes(kind)) throw Error('Unknown east-bank fixture: ' + kind);
@@ -45,11 +43,7 @@ export function createEastBankFixture(kind) {
       const tree = trees.find(tree => tree.regionId === 'east-woodland' && canFellTree(tree) && volumePoints(tree) > 1);
       if (!tree) throw Error('No eastern tree supports partial delivery');
       state.selected = tree.id;
-      const stand = fellingStandCandidates(tree, 0).find(point => {
-        if (!canStand(point, colliders, undefined, travelAccess(state))) return false;
-        const trial = structuredClone(state); trial.player = {...point, facing: 0, moving: false};
-        return startChop(trial, tree, colliders).ok;
-      });
+      const stand = availableFalls(state, tree, colliders, trees)[0]?.stand;
       if (!stand) throw Error('No legal eastern felling stand');
       Object.assign(state.player, stand); fixture.treeId = tree.id;
     }

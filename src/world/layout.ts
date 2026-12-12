@@ -11,6 +11,7 @@ import fixedSlots from '../content/fixed-tree-slots.json' with {type:'json'};
 import {TREE_SLOT_CORRECTIONS} from '../content/tree-slot-corrections.ts';
 import type {CampTreeForm} from '../content/camp-woodland.ts';
 import {growCampCanopies,matureCampForm} from './camp-woodland.ts';
+import {FELLING_SITE_ADJUSTMENTS} from '../content/felling-sites.ts';
 import {registerCampRegeneration} from './camp-regeneration.ts';
 import {treeFootRadius} from './tree-dimensions.ts';
 const fixedSlotIds=new Set(fixedSlots);
@@ -129,7 +130,12 @@ export function makeTrees(seed = WORLD_SEED): Tree[] {
     if (form) tree.woodland = form;
   }
   trees.push(...growCampCanopies(trees,makeColliders(trees),random(seed ^ 0x4a7b193d)));
-  return registerCampRegeneration(trees,makeColliders(trees),seed,random);
+  const forest = registerCampRegeneration(trees,makeColliders(trees),seed,random);
+  if (seed === WORLD_SEED) for (const tree of forest) {
+    const point = FELLING_SITE_ADJUSTMENTS[tree.id];
+    if (point) Object.assign(tree, point);
+  }
+  return forest;
 }
 export function makeColliders(trees: Tree[]): Collider[] {
   return [

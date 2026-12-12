@@ -1,4 +1,5 @@
 import {barkUV} from '../bark-surface.ts';
+import {workingSeam,limbSections} from '../forestry-cut.ts';
 import * as T from 'three';
 import {CUT,clamp,fallProgress,ramp} from './motion.js';
 
@@ -67,15 +68,17 @@ export function createTree(source,kind,{staticOnly=false}={}){
   const ring=(h,mul=1)=>clean.map((v,i)=>{const a=Math.atan2(v.z,v.x),r=radius*mul*(1+.065*Math.sin(a*3+.4)+.025*Math.sin(a*7));return new T.Vector3(Math.cos(a)*r,h,Math.sin(a)*r*.94);});
   const cutY=x=>CUT.height-.11*ramp(x/radius,.2,.95);
   const seamLower=ring(CUT.height).map(v=>v.setY(cutY(v.x))),seamUpper=ring(CUT.height).map(v=>v.setY(CUT.height+.11*ramp(v.x/radius,.2,.95)));
-  add(surfaceGeometry([ring(-.12,1.65),ring(.06,1.45),ring(.24,1.12),ring(.5,1.02),seamLower]),bark,stump);
+  const butt=add(surfaceGeometry([ring(-.12,1.65),ring(.06,1.45),ring(.24,1.12),ring(.5,1.02),seamLower]),bark,stump);
+  butt.name='lower-cut-ring';butt.userData.cutRing=true;
   const cap=(seam,parent,flip=false)=>{
     if(staticOnly)return;
     const rings=[.02,.28,.52,.76,.93,1].map(scale=>seam.map(v=>new T.Vector3(v.x*scale,flip?CUT.height+.11*ramp(v.x*scale/radius,.2,.95):cutY(v.x*scale),v.z*scale)));
-    for(let j=0;j<rings.length-1;j++){const mesh=add(surfaceGeometry([rings[j],rings[j+1]]),j===4?bark:j===3?wood:heart,parent);mesh.userData.treeActionInterior=true;}
+    for(let j=0;j<rings.length-1;j++){const mesh=add(surfaceGeometry([rings[j],rings[j+1]]),j===4?bark:j===3?wood:heart,parent);mesh.userData.treeActionInterior=true;mesh.userData.cutRing=true;}
   };
   cap(seamLower,stump);cap(seamUpper,upper,true);
-  add(surfaceGeometry([seamUpper,ring(1.18,.96),clean]),bark,upper);
-  const retained=clipAbove(original,CUT.join);original.dispose();add(retained,trunk.material,upper);
+  const shoulder=add(surfaceGeometry([seamUpper,ring(1.18,.96),clean]),bark,upper);
+  shoulder.name='upper-cut-ring';shoulder.userData.cutRing=true;
+  const retained=clipAbove(original,CUT.join);original.dispose();const bole=add(retained,trunk.material,upper);bole.name='exposed-bole';
   if(growth>1)extendUpper(retained,CUT.join,growth);
   const leafMeshes=[];
   source.traverse(o=>{if(!o.isMesh||o===trunk)return;const c=o.clone();c.geometry=o.geometry;c.material=o.material;c.matrix.copy(o.matrixWorld);c.matrix.decompose(c.position,c.quaternion,c.scale);c.position.x*=radialScale;c.position.z*=radialScale;c.scale.x*=radialScale;c.scale.z*=radialScale;c.castShadow=c.receiveShadow=true;if(/crown|tier/.test(o.name)){c.geometry=o.geometry.clone();owned.add(c.geometry);
@@ -84,7 +87,7 @@ export function createTree(source,kind,{staticOnly=false}={}){
   // Fine eccentric rings follow the cut plane; rough fibres only occupy the hinge band.
   if(!staticOnly)for(const [parent,flip] of [[stump,false],[upper,true]])for(const scale of [.25,.46,.67,.84]){
     const pts=Array.from({length:65},(_,i)=>{const a=i*Math.PI*2/64,r=radius*scale*(1+.035*Math.sin(a*3));const x=Math.cos(a)*r-.012*(1-scale);return new T.Vector3(x,(flip?CUT.height+.11*ramp(x/radius,.2,.95):cutY(x))+(flip?-.003:.003),Math.sin(a)*r*.94);});
-    const g=new T.BufferGeometry().setFromPoints(pts),m=new T.LineBasicMaterial({color:'#ad834f',transparent:true,opacity:.45});owned.add(g);owned.add(m);parent.add(new T.Line(g,m));
+    const g=new T.BufferGeometry().setFromPoints(pts),m=new T.LineBasicMaterial({color:'#ad834f',transparent:true,opacity:.45});owned.add(g);owned.add(m);const line=new T.Line(g,m);line.userData.cutRing=true;parent.add(line);
   }
   if(!staticOnly)for(let i=0;i<13;i++){
     const z=(i-6)*radius*.115,x=radius*(.12+.065*Math.sin(i*2.7)),h=.035+.055*(.5+.5*Math.sin(i*4.1));
@@ -98,7 +101,7 @@ export function createTree(source,kind,{staticOnly=false}={}){
   const marks=new T.Group();root.add(marks);const mark=(pos,color)=>{const o=add(new T.SphereGeometry(.065,10,8),material(color),marks);o.position.copy(pos);return o;};
   let centerMark;
   if(!staticOnly){mark(new T.Vector3(0,0,0),'#398ed3');mark(pivot,'#e76d39');centerMark=mark(new T.Vector3(0,3.4,0),'#f2d044');}
-  const samples=[];upper.updateMatrixWorld(true);if(!staticOnly)upper.traverse(o=>{if(o.isMesh&&o.parent!==crown){const a=o.geometry.attributes.position;for(let i=0;i<a.count;i++)samples.push(new T.Vector3().fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld));}});
+  const samples=[];upper.updateMatrixWorld(true);if(!staticOnly)upper.traverse(o=>{if(o.isMesh&&o.parent!==crown&&o.name!=='wood-branch'){const a=o.geometry.attributes.position;for(let i=0;i<a.count;i++)samples.push(new T.Vector3().fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld));}});
   let slope=0,crossSlope=0,groundAt=null,landing=1.5,landShift=new T.Vector3();
   const ground=(x,z)=>groundAt?groundAt(x,z):slope*x+crossSlope*z;
   function solveLanding(){
@@ -106,47 +109,108 @@ export function createTree(source,kind,{staticOnly=false}={}){
     // while cut caps, hinge fibres, anchors and terrain landing belong to the
     // separately created action tree.
     if(staticOnly)return;
-    // After fibers part, the cut end and woody branches are supports on the same ground plane.
-    // Solve their common contact angle; do not leave the log hinged to the stump forever.
-    const support=(angle,dx=0)=>{const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,-1),angle);let base=Infinity,canopy=Infinity,min=Infinity;for(const v of samples){const w=v.clone().sub(pivot).applyQuaternion(q).add(pivot),d=w.y-ground(w.x+dx,w.z);min=Math.min(min,d);if(v.y<1.25)base=Math.min(base,d);if(v.y>1.25)canopy=Math.min(canopy,d);}return {base,canopy,min};};
-    let lo=.15,hi=1.72;for(let i=0;i<32;i++){const mid=(lo+hi)/2,s=support(mid);if(s.canopy>s.base)lo=mid;else hi=mid;}landing=lo;
-    const dx=radius*2.15+.22;landShift.set(dx,-support(landing,dx).min+.008,0);
+    // Support the rigid stem at its real landing position. Thin boughs
+    // compress against the terrain instead of propping the trunk in midair.
+    for(const leaf of leafMeshes)leaf.lastTransform=null;
+    const dx=radius*2.15+.22;
+    const support=angle=>{
+      let base=Infinity,tip=Infinity;
+      const c=Math.cos(angle),s=Math.sin(angle);
+      for(const v of samples){
+        const x=v.x-pivot.x,y=v.y-pivot.y;
+        const clearance=pivot.y+y*c-x*s-ground(pivot.x+x*c+y*s+dx,v.z);
+        if(v.y<1.25)base=Math.min(base,clearance);else tip=Math.min(tip,clearance);
+      }
+      return {base,tip};
+    };
+    let lo=.15,hi=2.5;
+    for(let i=0;i<20;i++){
+      const mid=(lo+hi)/2,{base,tip}=support(mid);
+      if(tip>base)lo=mid;else hi=mid;
+    }
+    landing=(lo+hi)/2;
+    const {base,tip}=support(landing);
+    landShift.set(dx,.008-Math.min(base,tip),0);
   }
   // Bake local UVs after all source/action transformations, before any animation.
   root.traverse(o=>{if(o.isMesh&&o.material.map){const old=o.geometry;const g=old.index?old.toNonIndexed():old.clone();barkUV(g,true);owned.add(g);o.geometry=g;}});
+  let seam;
+  if(!staticOnly)for(const mesh of upper.children){
+    if(mesh.name!=='wood-branch')continue;
+    // Never deform a cached source, including untextured branch geometry.
+    if(!owned.has(mesh.geometry)){
+      mesh.geometry=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
+      owned.add(mesh.geometry);
+    }
+    leafMeshes.push({mesh,positions:mesh.geometry.attributes.position.array.slice(),normals:mesh.geometry.attributes.normal.array.slice(),deformed:false});
+  }
+  const height=leafMeshes.reduce((max,leaf)=>{
+    leaf.mesh.geometry.computeBoundingBox();
+    return Math.max(max,leaf.mesh.geometry.boundingBox.max.y*leaf.mesh.scale.y);
+  },CUT.join);
   solveLanding();let lastAngle=0;
   const leafPoint=new T.Vector3(),inverseRoot=new T.Matrix4(),leafToGround=new T.Matrix4(),groundToLeaf=new T.Matrix4();
-  function update(t,action,reduced,showAnchors){
+  function update(t,action,reduced,showAnchors,work){
+    if(work){
+      seam??=workingSeam(stump,upper,radius);
+      seam(work.notch,work.saw);
+    }
     const active=!staticOnly&&action==='fell';const progress=active?fallProgress(t):0;
     let angle=landing*progress;
-    if(active&&t<CUT.fallStart&&!reduced){const age=t-(t>=1.49?1.49:.55);if(age>=0)angle+=Math.sin(age*22)*.012*Math.exp(-age*7);}
+    if(active&&t<CUT.fallStart&&!reduced){
+      const age=work?.strikeAge??t-(t>=1.49?1.49:.55);
+      if(age>=0&&age<1.1)angle+=Math.sin(age*22)*.012*Math.exp(-age*7);
+    }
     if(active&&t>=CUT.impact&&!reduced)angle-=Math.sin(Math.min(1,(t-CUT.impact)/.38)*Math.PI)*.006*Math.exp(-(t-CUT.impact)*5);
     const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,-1),angle);upper.quaternion.copy(q);upper.position.copy(pivot).sub(pivot.clone().applyQuaternion(q));
     const free=ramp(progress,.35,1);upper.position.addScaledVector(landShift,free);lastAngle=angle;
-    collar.visible=!active||t<.75;marks.visible=!staticOnly&&showAnchors;if(centerMark)centerMark.position.set(0,3.4,0).applyQuaternion(q).add(upper.position);
-    const shake=action==='climb'&&!reduced?(Math.sin(t*12)*.035+Math.sin(t*19)*.012)*ramp(t,2.7,3.2)*(1-ramp(t,4.7,5.5)):active&&!reduced&&t>CUT.impact?Math.sin((t-CUT.impact)*14)*.05*Math.exp(-(t-CUT.impact)*3):0;
+    collar.visible=!active||(work?work.notch===0:t<.75);marks.visible=!staticOnly&&showAnchors;if(centerMark)centerMark.position.set(0,3.4,0).applyQuaternion(q).add(upper.position);
+    const shake=action==='climb'&&!reduced?(Math.sin(t*12)*.035+Math.sin(t*19)*.012)*ramp(t,2.7,3.2)*(1-ramp(t,4.7,5.5)):active&&!reduced&&t>CUT.impact?Math.sin((t-CUT.impact)*14)*.05*Math.exp(-(t-CUT.impact)*3)*(1-ramp(t,CUT.impact+1.5,CUT.impact+2)):0;
     crown.rotation.z=shake;crown.rotation.x=shake*.4;
     root.updateMatrixWorld(true);
     // Standing and shaking foliage is rigid: retain its authored smooth normals,
     // including when baking a static tree from the same source. Only ground
     // contact deforms vertices; an unchanged pose does not upload attributes.
     const flatten=active&&progress>0;
+    const removed=work?3*work.limbs:0;
     if(flatten)inverseRoot.copy(root.matrixWorld).invert();
     for(const leaf of leafMeshes){
-      if(!flatten&&!leaf.deformed)continue;
+      leaf.mesh.visible=removed<3;
+      if(removed>=3||(!flatten&&!leaf.deformed))continue;
       const {mesh,positions,normals}=leaf,a=mesh.geometry.attributes.position;
       if(!flatten){
+        leaf.lastTransform=null;
         a.array.set(positions);a.needsUpdate=true;
         mesh.geometry.attributes.normal.array.set(normals);mesh.geometry.attributes.normal.needsUpdate=true;
         mesh.geometry.computeBoundingSphere();leaf.deformed=false;continue;
       }
-      leafToGround.multiplyMatrices(inverseRoot,mesh.matrixWorld);groundToLeaf.copy(leafToGround).invert();
+      leafToGround.multiplyMatrices(inverseRoot,mesh.matrixWorld);
+      // A waiting worker or paused frame leaves the entire contact patch fixed.
+      if(leaf.lastRemoval===removed&&leaf.lastTransform?.equals(leafToGround))continue;
+      leaf.lastTransform??=new T.Matrix4();
+      leaf.lastTransform.copy(leafToGround);leaf.lastRemoval=removed;
+      groundToLeaf.copy(leafToGround).invert();
       let changed=false,deformed=false;
+      if(removed>0&&!leaf.patches)leaf.patches=limbSections(positions,mesh.scale.y,height);
       for(let i=0;i<a.count;i++){
-        const offset=i*3;leafPoint.fromArray(positions,offset).applyMatrix4(leafToGround);
+        const offset=i*3;
+        const peel=removed>0?clamp(removed-leaf.patches.stations[i]):0;
+        leafPoint.fromArray(positions,offset);
+        if(peel>0){
+          const c=leaf.patches.centres,shrink=ramp(peel,.4,1);
+          leafPoint.x+=(c[offset]-leafPoint.x)*shrink;
+          leafPoint.y+=(c[offset+1]-leafPoint.y)*shrink;
+          leafPoint.z+=(c[offset+2]-leafPoint.z)*shrink;
+        }
+        leafPoint.applyMatrix4(leafToGround);
+        // Detached pads drop to either side before the ground brush takes
+        // over. Intact tiers keep bending only where they touch the slope.
+        if(peel>0)leafPoint.z+=.34*peel*(leafPoint.z>0?1:-1);
         const floor=ground(leafPoint.x,leafPoint.z)+.025;
-        if(leafPoint.y<floor){leafPoint.y=floor;leafPoint.applyMatrix4(groundToLeaf);}
-        else leafPoint.fromArray(positions,offset);
+        if(leafPoint.y<floor||peel>0){
+          leafPoint.y=floor+Math.max(0,leafPoint.y-floor)*(1-ramp(peel,0,.8));
+          leafPoint.applyMatrix4(groundToLeaf);
+        }else leafPoint.fromArray(positions,offset);
         // Compare the actual stored precision so a held landing pose neither
         // dirties the upload nor re-facets normals through rounding alone.
         const x=Math.fround(leafPoint.x),y=Math.fround(leafPoint.y),z=Math.fround(leafPoint.z);
@@ -163,7 +227,7 @@ export function createTree(source,kind,{staticOnly=false}={}){
       }
       leaf.deformed=deformed;
     }
-    fibers.visible=active&&t>1.65&&progress<.12;
+    fibers.visible=active&&(work?work.saw>.91:t>1.65)&&progress<.12;
     fibers.children.forEach(f=>{const a=new T.Vector3(pivot.x,CUT.height,f.userData.z),b=a.clone().add(new T.Vector3(-.08,.07,0)).sub(pivot).applyQuaternion(q).add(pivot);f.position.copy(a).add(b).multiplyScalar(.5);f.scale.y=Math.max(.03,a.distanceTo(b));f.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.sub(a).normalize());});
   }
   return {root,upper,crown,radius,pivot,update,setGround(fn){groundAt=fn;solveLanding();},setSlope(v,z=0){slope=v;crossSlope=z;solveLanding();},stats:()=>({radius,staticOnly,landingAngle:landing,angle:lastAngle,landingShift:landShift.toArray(),join:CUT.join,cut:CUT.height,retainedVertices:retained.attributes.position.count}),dispose(){root.removeFromParent();owned.forEach(o=>o.dispose());}};

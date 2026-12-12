@@ -21,9 +21,13 @@ export function createCameraHandoff(duration=.65){
       elapsed=first||cut?duration:0;
       return true;
     },
-    apply(camera:THREE.PerspectiveCamera,target:THREE.Vector3,dt:number,orbitSubject=false){
+    apply(camera:THREE.PerspectiveCamera,target:THREE.Vector3,dt:number,orbitSubject=false,shotAge?:number){
       if(elapsed>=duration)return;
-      elapsed=Math.min(duration,elapsed+Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0))*(orbitSubject ? .65 : 1));
+      const pace=orbitSubject?.65:1,step=Math.max(0,Number.isFinite(dt)?dt:0);
+      // A timed shot accepts the full presentation step, even when paused.
+      // Active work additionally catches up to the current beat after a skip.
+      elapsed=shotAge===undefined?elapsed+Math.min(.1,step)*pace:Math.max(elapsed+step*pace,shotAge*pace);
+      elapsed=Math.min(duration,elapsed);
       const t=clamp(elapsed/duration),weight=t*t*(3-2*t);
       if(t===1)return;
       const goalShift=viewShift(camera),distance=camera.position.distanceTo(target);

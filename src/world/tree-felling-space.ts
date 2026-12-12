@@ -1,5 +1,9 @@
 import { FORESTRY } from '../content/forestry.ts';
 import type { Point } from '../content/world.ts';
+import { fellingFootwork, onStem } from './felling-footwork.ts';
+import { fellingReach, forestSweep } from './felling-sweep.ts';
+import { heightAt, pathDistance } from './surface.ts';
+import { onBridge } from './traversal.ts';
 import { canStand } from '../domain/navigation.ts';
 import type { Collider, Tree } from './layout.ts';
 import type { TravelAccess } from './regions.ts';
@@ -35,4 +39,37 @@ export function fellingSpaceIsClear(tree: Tree, stand: Point, blockers: Collider
     }
   }
   return true;
+}
+
+export type FellingOption = {direction:Point; stand:Point; retreat:Point; reach:number};
+const BEARINGS = 64;
+
+/** Recruitment keeps its original 16 bearings and clearance rules. Solve
+ * against the final forest here so changing an animation cannot reassign
+ * permits to different trees in an existing save. */
+export function fellingOptions(tree:Tree, blockers:Collider[], access:TravelAccess, trees:readonly Tree[]):FellingOption[] {
+  if (tree.role!=='managed' || tree.retained) return [];
+  const reach=fellingReach(tree), radius=fellingStandDistance(tree);
+  const local=blockers.filter(c=>Math.abs(c.x-tree.x)<reach+4+('radius' in c ? c.radius : c.halfX)
+    && Math.abs(c.z-tree.z)<reach+4+('radius' in c ? c.radius : c.halfZ));
+  const sweep=forestSweep(tree,trees,local);
+  const options:{option:FellingOption; score:number}[]=[];
+  const base=heightAt(tree.x,tree.z);
+  for (let i=0;i<BEARINGS;i++) {
+    const angle=2*Math.PI*i/BEARINGS, direction={x:Math.cos(angle),z:Math.sin(angle)};
+    const clearance=sweep.clearance(direction);
+    if (!clearance) continue;
+    const {x,z}=onStem(tree,direction,reach);
+    const grade=Math.abs(heightAt(x,z)-base)/reach;
+    if (onBridge(x,z) || grade>.58) continue;
+    const stand=onStem(tree,direction,-radius);
+    if (!canStand(stand,local,undefined,access) || !fellingSpaceIsClear(tree,stand,local,access)) continue;
+    const walk=fellingFootwork(tree,direction,stand,local,access);
+    if (!walk || ![stand,walk.notch,walk.saw,walk.retreat,walk.limb,walk.buck,walk.gather].every(sweep.headroom)) continue;
+    // Favour a large gap and a shallow grade. A clearing along the path
+    // gets up to one extra unit, but never wins over a failed safety check.
+    const road=Math.max(0,1-pathDistance(x,z)/8);
+    options.push({option:{direction,stand,retreat:walk.retreat,reach},score:clearance+road-grade*3});
+  }
+  return options.sort((a,b)=>b.score-a.score).map(p=>p.option);
 }

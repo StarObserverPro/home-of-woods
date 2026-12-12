@@ -13,7 +13,8 @@ import type {MenuItem} from './ItemBrowser.tsx';
 type Route=MenuItem&{category:'camp'|'view';note:string;rest?:TrailRest};
 const routes:Route[]=[
   {id:'tent',name:'帐篷',icon:'tent',category:'camp',note:'掀开门帘，进帐篷歇歇。'},
-  {id:WOODCRAFT.id,name:'木料堆',icon:'log-rack',category:'camp',note:'放下木料，或把木料收回仓库。'},
+  {id:CAMP_PROPS.logs.id,name:'原木架',icon:'log-rack',category:'camp',note:'把原木、中小料和碎柴分开存好。也可以选原木开料。'},
+  {id:WOODCRAFT.id,name:'木料堆',icon:'wood-log',category:'camp',note:'在围框里摆放已入库的木料，也能把它们收回仓库。'},
   {id:WORKBENCH.id,name:'工作台',icon:'workbench',category:'camp',note:'学图纸，做家具和日用品。'},
   {id:CAMP_VISITOR.id,name:'行商',icon:'trade',category:'camp',note:'看看货车上有什么，听听路上的见闻。'},
   {id:CAMP_PROPS.altar.id,name:'祭坛',icon:'altar',category:'camp',note:'可以在这里祈祷，或献上蘑菇。'},
@@ -52,7 +53,9 @@ const guide:Record<'move'|'life',[ArtIconName,string,string][]>={
     ['forest-leaf','互动','点树木或设施，再选动作。按 Esc 或点窗口外收起。'],
   ],
   life:[
-    ['small-pack','收纳','按 B 或点「物品」查看随身材料，到原木架旁存入仓库。'],
+    ['axe','伐木','选中经营树，看箭头定好倒向，再走近砍树。林工会自动去枝、截段，把原木、中小料和碎柴分堆放好。'],
+    ['log-rack','收运','点树桩，选「分趟运回」。也可以自己拖原木、捆小料，送到营地原木架。'],
+    ['small-pack','收纳','按 B 或点「物品」查看随身材料。中途停下后，可以在这里继续收运。'],
     ['workbench','做木作','去工作台学图纸、做家具，缺材料时可以去找行商。'],
     ['campfire','吃饭','在火塘做顿正餐，吃完后，下次日出就有力气干重活了。'],
     ['tent','歇脚','天色晚了，回帐篷就能睡到日出。'],
