@@ -6,6 +6,7 @@ import { V, VegetationBuilder, vegetationNoise } from './expedition-vegetation-g
 import { clayRootedTrunk, clayLowBranch } from './clay-tree-detail.ts';
 import type { ClayRootPath } from './clay-tree-detail.ts';
 import {CampCrownBuilder,campLeafTint} from './camp-crown-volume.ts';
+import {lowNeedleFan} from './low-boughs.ts';
 
 type Segment = { a: number[]; b: number[]; radius: number };
 const TAU = 2 * Math.PI;
@@ -116,6 +117,12 @@ export function makeCampTreeShape(form: CampTreeForm, seed: number, distant: boo
         const tip=start.clone().lerp(end,overhang);
         tip.y-=thickness*(.10+.22*rng(slot+156));
         const width=padSpan*(cedar ? .53 : .56)*(distant ? 1.08 : 1);
+        // Regeneration can remain in the far instance batch at arm’s length.
+        // Keep its lowest silhouette split even on that tier.
+        if((form.layer==='young'||form.layer==='pole'||form.layer==='midstory')&&i<2&&tip.y-thickness*.65<3.4*scale){
+          lowNeedleFan(leaves,branches,start,elbow,tip,width,thickness,profile.bark,tint(slot),rng(slot+21));
+          continue;
+        }
         spray(leaves,start.clone().lerp(elbow,.10),tip,width,thickness,tint(slot),rng(slot+21));
         if (!distant && i < levels - 2) {
           for (const side of [-1, 1]) {

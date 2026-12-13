@@ -22,6 +22,7 @@ import {createCampShadows} from './lighting/camp-shadows.ts';
 import {createCharacterContactShadows} from './lighting/character-contact-shadows.ts';
 import {createStreamedForest} from './streamed-forest.ts';
 import {FOREST_VIEW} from '../content/forest-detail.ts';
+import {createForegroundBoughs} from './foreground-boughs.ts';
 import {createForestPasses} from './forest-passes.ts';
 import {createTerrainFootprint} from './forest-depth-layers.ts';
 import {createForestViewPlanner} from './forest-view-plan.ts';
@@ -350,6 +351,8 @@ async function buildScene(
   const forestPasses=createForestPasses(forest,models,r,frameWork,
     !(import.meta.env.DEV&&auditParams.has('inspect')&&renderParams.get('forestProfiles')==='off'));
   onFailure(forestPasses.dispose);
+  const boughs=createForegroundBoughs();
+  onFailure(boughs.dispose);
   let restoreUnderstory=false;
   river.setReflectionHooks({
     before(){
@@ -736,6 +739,7 @@ async function buildScene(
     try{
       optics.render(scene,camera,{amount:cameraOwner==='navigation'?overlookAmount(pose):0,
         focusDistance:cameraOwner==='navigation'&&navigationFocus?navigationFocus:camera.position.distanceTo(target),compact:host.clientWidth<600||host.clientHeight<500,
+        foreground:cameraOwner==='navigation'&&!lockedCut?boughs.layer():undefined,
         subject:headWorld,actorDistance:useActorLens||wideReview?camera.position.distanceTo(headWorld):undefined,nearFocusDistance:focusDepth,
         tiltSubjectY:cameraOwner==='navigation'||wideReview?headWorld.y:undefined,
         motion:useActorLens&&!reducedMotion,historyKey:cameraOwner},lockedCut?output=>{
@@ -917,7 +921,7 @@ async function buildScene(
     parkValley(){
       litCut='';backdrop.release();
       if(destroyed||inside())return;
-      optics.releaseTargets();river.park();forestPasses.reset();
+      optics.releaseTargets();river.park();forestPasses.reset();boughs.reset();
       sun.shadow.map?.depthTexture?.dispose();
       sun.shadow.map?.dispose();sun.shadow.map=null;
       sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;
@@ -1129,7 +1133,7 @@ async function buildScene(
     presentMeal(kind:MealCommitted['kind'],event?:MealCommitted){broom.cancel();const seat=diningReadingSpot().seat;readingFocus=seat;life.presentMeal(kind,event);mealFraming=true;characters.setReading(true,seat);view.inspectScene('meal');yaw=DINING_SEAT.facing-.55;},
     presentBroom(event:BroomUseEvent){view.cancelMeal();readingMode=false;readingFocus=null;life.setReading(false);characters.setReading(false);view.inspectScene(null);return broom.present(event);},
     isBroomPlaying:()=>broom.isPlaying(),cancelBroom:()=>broom.cancel(),
-    resetPresentationHistory(){trailRest.reset();streaming.reset();forestPasses.reset();view.cancelMeal();life.resetPresentationHistory();broom.resetPresentationHistory();},
+    resetPresentationHistory(){trailRest.reset();streaming.reset();forestPasses.reset();boughs.reset();view.cancelMeal();life.resetPresentationHistory();broom.resetPresentationHistory();},
     isMealPlaying:()=>life.isMealPlaying(),
     cancelMeal(){if(!mealFraming)return;life.cancelMeal();mealFraming=false;if(!readingMode){readingFocus=null;characters.setReading(false);view.inspectScene(null);}},
     ringHousingBell(id:string){housing.ring(id);},
@@ -1160,7 +1164,7 @@ async function buildScene(
       lastState=state;
       const conditions=weatherConditions(state);
       if(tentPlayer&&tentRoom){
-        optics.suspend();
+        optics.suspend();boughs.reset();
         tentTime+=Math.max(0,Math.min(dt,.1));
         if(Math.abs(state.time-lastTentLightAt)>=6){
           const hour=Number.isFinite(auditHour)&&auditHour>=0&&auditHour<=24?auditHour:sceneAppearanceAt(state.time).hour;
@@ -1178,7 +1182,7 @@ async function buildScene(
         schedulePresentation();return;
       }
       if(cabinPlayer&&cabinRoom){
-        optics.suspend();
+        optics.suspend();boughs.reset();
         cabinTime+=Math.max(0,Math.min(dt,.1));
         if(Math.abs(state.time-lastCabinLightAt)>=6){
           const hour=Number.isFinite(auditHour)&&auditHour>=0&&auditHour<=24?auditHour:sceneAppearanceAt(state.time).hour;
@@ -1516,6 +1520,10 @@ async function buildScene(
         const subject=state.selected?(forest.selections.get(state.selected)??props.get(state.selected)):undefined;
         navigationFocus=cameraOwner==='navigation'?footprint.update(camera,target,subject,presentationDt):0;
         const colorIDs=forestPasses.update(forestView,state,presentationDt,mobile);
+        if(cameraOwner==='navigation'&&!lockedCut){
+          boughs.update(forestPasses.boughSources,{camera,subject:headWorld,sun:light.sunDirection,night:sky.night,
+            cloud:weather.profile.cloud,wind:weather.profile.wind,time:ambientTime,dt:presentationDt,compact:mobile,reducedMotion});
+        }else boughs.reset();
         scenery.updateView(camera,host.clientHeight,state.player);
         streaming.submitColor(colorIDs,forestPasses.matrixFor);
         frameViewRepairs=streaming.ensureCurrentView(colorIDs);
@@ -1592,7 +1600,7 @@ async function buildScene(
         streaming:streaming.stats(),
         frameWork:frameWork.stats(),
         forestView:{...forestViewStats,footprint:cameraOwner==='navigation'?footprint.stats():null,
-          passes:forestPasses.stats(),crownLod:forestCrownLod.stats(),ready:forestViewReady,frameRepairs:frameViewRepairs},
+          foregroundBoughs:boughs.stats(),passes:forestPasses.stats(),crownLod:forestCrownLod.stats(),ready:forestViewReady,frameRepairs:frameViewRepairs},
         regeneration:{totalTreeSites:trees.length,small:smallTrees.length,applications:applicationTrees.length,
           standing:applicationTrees.filter(tree=>lastState?.forestry.slots[tree.id]?.status==='standing').length,strips:regenerationStrips},
         gatheringHits: gathering.hits.size,
@@ -1645,7 +1653,7 @@ async function buildScene(
       broom.dispose();
       trailRest.dispose();life.dispose();
       hideFellingCue();backdrop.release();forestry.dispose();
-      river.setReflectionHooks();forestPasses.dispose();forestCrownLod.dispose();streaming.dispose();bridge.dispose();
+      river.setReflectionHooks();boughs.dispose();forestPasses.dispose();forestCrownLod.dispose();streaming.dispose();bridge.dispose();
       characters.dispose();
       neighbour.dispose();
       villagers.dispose();

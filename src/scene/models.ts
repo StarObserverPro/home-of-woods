@@ -18,6 +18,7 @@ import {treeVisual} from '../world/tree-appearance.ts';
 import {usesActionTree} from '../world/tree-dimensions.ts';
 import {makeCampTreeShape} from './camp-tree-shape.ts';
 import {dressCampCrowns} from './camp-crown-volume.ts';
+import {boughClearance,trimRoadsideBoughs} from './roadside-boughs.ts';
 import {raiseRetainedCrown,renderScenicTree, type ScenicCrown} from './scenic-tree-size.ts';
 import {treeCrownBounds} from './lighting/camp-shadows.ts';
 import type { EntryWarmup } from '../app/entry-warmup.ts';
@@ -38,12 +39,23 @@ export function entryCharacterModels(time: number) {
 export class Models {
   barkSurface:ReturnType<typeof createBarkSurface>;
   shapeTemplates=new Map<string,THREE.Group>();
+  private readonly shapes=new WeakMap<Tree,ReturnType<typeof treeVisual>&{clearance:ReturnType<typeof boughClearance>}>();
+  private shapeFor(tree:Tree){
+    let shape=this.shapes.get(tree);
+    if(!shape){
+      const v=treeVisual(tree),clearance=boughClearance(tree,v.species,!!v.tall);
+      shape={...v,clearance,key:clearance ? v.key+'-verge-'+tree.id : v.key};
+      this.shapes.set(tree,shape);
+    }
+    return shape;
+  }
   sourceForTree(tree:Tree,distant=false){
-    const visual=treeVisual(tree),key=`${visual.key}-${distant}`;let source=this.shapeTemplates.get(key);
+    const visual=this.shapeFor(tree),key=`${visual.key}-${distant}`;let source=this.shapeTemplates.get(key);
     if (!source) {
       source = tree.woodland ? makeCampTreeShape(tree.woodland,visual.seed,distant) :
         dressCampCrowns(makeTree(visual.species,visual.seed,distant?1:2),visual.species,visual.seed);
       if(visual.tall)raiseRetainedCrown(source,visual.species,visual.variant);
+      if(visual.clearance)trimRoadsideBoughs(source,visual.clearance);
       source.traverse(o => {
         if (!(o instanceof THREE.Mesh)) return;
         this.r.own(o.geometry);
@@ -235,7 +247,7 @@ export class Models {
     return root;
   }
   treeGeometry(kind: "pine" | "broadleaf", medium=true, tree?:Tree,distant=false) {
-    return this.r.geometry(`merged-${kind}-${medium}-${tree?treeVisual(tree).key:"legacy"}-${distant}`, () =>
+    return this.r.geometry(`merged-${kind}-${medium}-${tree?this.shapeFor(tree).key:"legacy"}-${distant}`, () =>
       this.packTreeGeometry(kind,medium,tree,distant,tree?this.sourceForTree(tree,distant):this.templates.get(kind)!));
   }
   private packTreeGeometry(kind:"pine"|"broadleaf",medium:boolean,tree:Tree|undefined,distant:boolean,source:THREE.Group){
@@ -275,10 +287,11 @@ export class Models {
    * to copy its crown into the actual drawable geometry. Existing shared
    * templates, if any, are borrowed rather than released. */
   private sceneryCoarseCrown(near:THREE.BufferGeometry,tree:Tree){
-    const visual=treeVisual(tree);
+    const visual=this.shapeFor(tree);
     const borrowed=this.shapeTemplates.get(`${visual.key}-true`);
     if(!tree.woodland)throw new Error('Local scenic crown requires a camp tree form');
     const source=borrowed??makeCampTreeShape(tree.woodland,visual.seed,true);
+    if(!borrowed&&visual.clearance)trimRoadsideBoughs(source,visual.clearance);
     const owned=new Set<THREE.BufferGeometry|THREE.Material>();
     if(!borrowed)source.traverse(o=>{
       if(!(o instanceof THREE.Mesh))return;
@@ -331,8 +344,14 @@ export class Models {
     const sceneryBatches:{mesh:THREE.InstancedMesh;members:Tree[];crownLod?:ForestCrownLodTemplates}[]=[];
     for (const kind of ["pine", "broadleaf"] as const) {
       const far = canopyTrees.filter(t=>t.kind===kind&&(t.role==='scenery'||streaming&&t.role==='managed'));
-      const keys=[...new Set(far.map(t=>treeVisual(t).key))];
-      for(const key of keys){const members=far.filter(t=>treeVisual(t).key===key);
+      const byShape=new Map<string,Tree[]>();
+      for(const tree of far){
+        const key=this.shapeFor(tree).key;
+        let members=byShape.get(key);
+        if(!members)byShape.set(key,members=[]);
+        members.push(tree);
+      }
+      for(const [key,members] of byShape){
         const localScenery=members[0].role==='scenery'&&!!members[0].woodland&&!members[0].regeneration;
         const geometry=this.treeGeometry(kind,true,members[0],!localScenery);
         let crownLod:ForestCrownLodTemplates|undefined;

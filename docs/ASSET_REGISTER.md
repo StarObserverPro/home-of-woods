@@ -1,5 +1,11 @@
 # 资产登记与批准记录
 
+## 低枝近镜前景（2026-12-12）
+
+[枝叶图集](../src/scene/assets/bough-atlas.png) 由[项目脚本](../tools/impostors/bake-bough-atlas.mjs)用固定种子生成枝条和叶片，离线烘焙顺光、侧光、逆光与三档散焦。无外部模型、照片或贴图。仅用于镜头前景，不参与碰撞、交互或资源判定。运行 `node tools/impostors/bake-bough-atlas.mjs` 重建，追加 `--check` 逐像素校验。
+
+PNG 为 1536 × 1152，每格 128 × 128，sRGB 颜色与非预乘 alpha。此版文件大小 1,350,525 字节，SHA-256 为 `f1109dd243166e3a75cad921b72c32619b7dc22fa02e6acd72d57c58a857da2b`。重烘时 PNG 压缩结果可能不同，校验以解码后的 RGBA 像素为准。
+
 ## 林下菌簇与果枝
 
 `forage-mushrooms.ts`、`forage-fruit.ts`、`forage-litter.ts` 及 `expedition-goods-shapes.ts` 在场景建立时按项目参数生成菌柄、菌盖、木生菌、果串和叶片。菌圈在营地由 `camp-mushrooms.ts` 合批，三片林地通过分支挂点和采集物模板挂接。几何与材质由各场景的 Resources 回收。旧 Kenney 菌簇 GLB 保留作登记和后备资源。以下历史批次的资产来源、许可和哈希不变。这批程序几何没有引入新外部模型或贴图。

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {boughAnchors,type BoughSource} from './bough-projection.ts';
 import {FOREST_VIEW as V} from '../content/forest-detail.ts';
 import type {GameState} from '../domain/state.ts';
 import type {Tree} from '../world/layout.ts';
@@ -57,6 +58,9 @@ export function createForestPasses(forest:Forest,models:Models,r:Resources,queue
     const profile=r.geometry('camp-tree-profile-'+index,()=>createTreeProfile(g,tree));
     for(const a of Object.values(profile.attributes))profileBytes+=a.array.byteLength;
     const exact=source.crownLod?.near??source.mesh.geometry;
+    // Warm unique templates once. Approaching a new tree at walking speed
+    // must not trigger a scan of its triangles.
+    boughAnchors(fullGeometry);boughAnchors(exact);boughAnchors(g);
     return {...source,fullGeometry,
       near:fullGeometry===exact?null:lane(main,fullGeometry,forest.material,size,'near-'+source.mesh.name),
       distant:lane(main,profile,material,size,'profile-'+source.mesh.name),
@@ -67,6 +71,7 @@ export function createForestPasses(forest:Forest,models:Models,r:Resources,queue
         ?lane(wood,fullGeometry,material,size,'resident-wood-'+source.mesh.name):null,
       caster:lane(wood,exact,material,size,'wood-'+source.mesh.name)};
   });
+  const boughSources:BoughSource[]=[];
   const reduced=new Set<string>(),hidden:THREE.Object3D[]=[],saved:THREE.Object3D[]=[],reflectionSaved:THREE.Object3D[]=[];
   const direct=new Set<string>(),delegated:THREE.InstancedMesh[]=[];
   let counts={near:0,profile:0,full:0,shadow:0,mirror:0};
@@ -106,10 +111,10 @@ export function createForestPasses(forest:Forest,models:Models,r:Resources,queue
     return use;
   }
   return {
-    batches,beginDraw,endDraw,reflectionHooks,afterFrame:matrices.afterFrame,matrixFor:matrices.get,
+    batches,boughSources,beginDraw,endDraw,reflectionHooks,afterFrame:matrices.afterFrame,matrixFor:matrices.get,
     update(plan:ForestViewPlan,state:GameState,dt:number,compact:boolean){
       matrices.update(plan,state,dt,compact);
-      writes=0;hidden.length=0;direct.clear();
+      writes=0;hidden.length=0;direct.clear();boughSources.length=0;
       counts={near:0,profile:0,full:0,shadow:0,mirror:0};
       for(const l of lanes)l.next=0;
       for(const b of batches)for(const tree of b.members){
@@ -122,6 +127,10 @@ export function createForestPasses(forest:Forest,models:Models,r:Resources,queue
         if(!plan.currentIDs.has(id))continue;
         const matrix=matrices.get(id)!;
         if(visible){
+          if(!profile&&plan.boughIDs?.has(id)){
+            const geometry=object||plan.fullIDs.has(id)&&b.near?b.fullGeometry:b.mesh.geometry;
+            boughSources.push({tree,matrix,geometry});
+          }
           if(profile){append(b.distant,matrix);counts.profile++;}
           else if(object){counts.near++;}
           else if(plan.fullIDs.has(id)&&b.near){append(b.near,matrix);counts.full++;}
@@ -139,7 +148,7 @@ export function createForestPasses(forest:Forest,models:Models,r:Resources,queue
     },
     stats:()=>({...counts,directInstances:direct.size,profileChanges:changes,profileBytes,matrixBytes,
       matrixWrites:writes,totalMatrixWrites:totalWrites,requestedUploadBytes:writes*64,residency:matrices.stats()}),
-    reset(){matrices.reset();reduced.clear();},
+    reset(){matrices.reset();reduced.clear();boughSources.length=0;},
     dispose(){
       if(disposed)return;disposed=true;endDraw();matrices.dispose();reduced.clear();
       for(const l of lanes){l.rows.length=0;l.mesh.removeFromParent();r.releaseOwned(l.mesh);}

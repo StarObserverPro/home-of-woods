@@ -231,7 +231,7 @@ void main(){
 `;
 
 export type OverlookFrame={amount:number;focusDistance:number;compact?:boolean;tiltSubjectY?:number;
-  subject?:{x:number;z:number};actorDistance?:number;nearFocusDistance?:number;motion?:boolean;historyKey?:string};
+  foreground?:THREE.Scene;subject?:{x:number;z:number};actorDistance?:number;nearFocusDistance?:number;motion?:boolean;historyKey?:string};
 
 /**
  * One full-resolution HDR scene/depth capture, one half-resolution bilateral
@@ -366,6 +366,9 @@ export function createOverlookOptics(renderer:THREE.WebGLRenderer,mode:OverlookO
         renderer.setRenderTarget(capture);
         if(drawCapture&&capture)drawCapture(capture);else renderer.render(scene,camera);
         if(debugMode==='final'){
+          if(frame.foreground){
+            renderer.autoClear=false;renderer.render(frame.foreground,camera);renderer.autoClear=true;
+          }
           triangle.material=gatherMaterial;renderer.setRenderTarget(blur);renderer.render(passScene,passCamera);
         }
         triangle.material=compositeMaterial;renderer.setRenderTarget(previousTarget);
