@@ -2,7 +2,7 @@
 @layer how-timber {
   .game-shell[data-how-ui] {
     --menu-ink:var(--how-ink);--menu-muted:var(--how-muted);--hud-shadow:0 2px 5px #122015b0;
-    --how-toolbar-height:64px;--how-controls-reserve:72px;--how-hud-top-height:48px;
+    --how-toolbar-height:64px;--how-controls-reserve:72px;--how-hud-cell:56px;
     display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
     padding:var(--how-safe-top) var(--how-safe-right) var(--how-safe-bottom) var(--how-safe-left);
   }
@@ -87,18 +87,25 @@
   .game-shell[data-how-ui] .forest-reader-paper {padding:var(--how-space-4);text-shadow:none;}
   .game-shell[data-how-ui] .topbar {top:var(--how-safe-top);left:var(--how-safe-left);right:var(--how-safe-right);gap:var(--how-gap);align-items:center;}
   .game-shell[data-how-ui] .topbar .clock-controls {margin-left:auto;}
-  .game-shell[data-how-ui] .topbar :is(.round-button,.clock-menu>summary,.weather-menu>summary,.clock-resume,.evening-sleep) {min-height:48px;height:48px;margin:0;}
-  .game-shell[data-how-ui] .topbar .round-button {width:48px;}
+  .game-shell[data-how-ui] .topbar :is(.round-button,.clock-menu>summary,.weather-menu>summary,.clock-resume) {
+    width:var(--how-hud-cell);min-width:var(--how-hud-cell);height:var(--how-hud-cell);min-height:var(--how-hud-cell);
+    padding:var(--how-space-1);margin:0;justify-content:center;
+  }
+  .game-shell[data-how-ui] .topbar .evening-clock {display:block;}
   .game-shell[data-how-ui] .topbar :is(.clock-controls,.clock-menu,.weather-controls,.evening-clock) {position:static;gap:var(--how-gap);}
-  .game-shell[data-how-ui] .minimap-card {right:var(--how-safe-right);top:calc(var(--how-safe-top) + var(--how-hud-top-height) + var(--how-gap));}
+  .game-shell[data-how-ui] .minimap-card {
+    right:var(--how-safe-right);top:calc(var(--how-safe-top) + var(--how-hud-cell) + var(--how-gap));
+    width:calc(3 * var(--how-hud-cell) + 2 * var(--how-gap));
+    height:calc(2 * var(--how-hud-cell) + var(--how-gap));
+  }
   .game-shell[data-how-ui] .hud-dock {right:var(--how-safe-right);bottom:var(--how-safe-bottom);width:auto;max-width:none;}
-  .game-shell[data-how-ui] .bottom-toolbar {gap:8px;}
+  .game-shell[data-how-ui] .bottom-toolbar {gap:var(--how-gap);}
   .game-shell[data-how-ui] .bottom-toolbar button {width:64px;height:var(--how-toolbar-height);min-height:var(--how-toolbar-height);gap:0;padding:8px;font-size:12px;}
   .game-shell[data-how-ui] .bottom-toolbar button span {font-size:12px;line-height:20px;}
   .game-shell[data-how-ui] .bottom-toolbar button .game-icon {width:28px;height:28px;}
   .game-shell[data-how-ui] .camera-tools {width:auto;gap:var(--how-gap);padding:var(--how-space-1);right:0;bottom:calc(var(--how-toolbar-height) + var(--how-gap));}
   .game-shell[data-how-ui] .camera-tools button {width:44px;height:44px;padding:4px;}
-  .game-shell[data-how-ui] :is(.clock-menu .hourglass,.weather-panel,.evening-arrival) {top:calc(100% + var(--how-gap));right:0;left:auto;margin:0;max-width:100%;max-height:calc(100dvh - var(--how-safe-top) - var(--how-safe-bottom) - var(--how-hud-top-height) - var(--how-gap));overflow:auto;}
+  .game-shell[data-how-ui] :is(.clock-menu .hourglass,.weather-panel,.evening-arrival) {top:calc(100% + var(--how-gap));right:0;left:auto;margin:0;max-width:100%;max-height:calc(100dvh - var(--how-safe-top) - var(--how-safe-bottom) - var(--how-hud-cell) - var(--how-gap));overflow:auto;}
   .game-shell[data-how-ui] .clock-menu .hourglass {
     display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(288px,100%);
     min-width:0;gap:var(--how-gap);padding:var(--how-panel-padding);
@@ -129,7 +136,7 @@
   .game-shell[data-how-ui] .joystick {left:var(--how-safe-left);bottom:var(--how-safe-bottom);width:96px;height:96px;}
   .game-shell[data-how-ui] .joystick .stick {left:24px;top:24px;width:48px;height:48px;}
   .game-shell[data-how-ui] .wood-stock-item {padding:8px;}
-  .game-shell[data-how-ui] :is(.placement-panel,.wood-drop-panel) {left:auto;right:var(--how-safe-right);top:calc(var(--how-safe-top) + var(--how-hud-top-height) + var(--how-gap));bottom:auto;transform:none;margin:0;width:min(368px,calc(100vw - var(--how-safe-left) - var(--how-safe-right)));padding:var(--how-panel-padding);max-height:calc(100dvh - var(--how-safe-top) - var(--how-safe-bottom) - var(--how-hud-top-height) - var(--how-gap));overflow:auto;}
+  .game-shell[data-how-ui] :is(.placement-panel,.wood-drop-panel) {left:auto;right:var(--how-safe-right);top:calc(var(--how-safe-top) + var(--how-hud-cell) + var(--how-gap));bottom:auto;transform:none;margin:0;width:min(368px,calc(100vw - var(--how-safe-left) - var(--how-safe-right)));padding:var(--how-panel-padding);max-height:calc(100dvh - var(--how-safe-top) - var(--how-safe-bottom) - var(--how-hud-cell) - var(--how-gap));overflow:auto;}
   .game-shell[data-how-ui] :is(.placement-panel,.wood-drop-panel) {display:grid;gap:var(--how-gap);}
   .game-shell[data-how-ui] :is(.placement-panel,.wood-drop-panel) > :is(h2,p) {margin:0;}
   .game-shell[data-how-ui] .placement-panel > div {display:flex;flex-wrap:wrap;gap:var(--how-gap);}
@@ -137,7 +144,7 @@
   .game-shell[data-how-ui].menu-is-open > :is(.topbar,.joystick,.minimap-card,.hud-dock,.run-toggle) {display:none;}
 
   @media(max-width:700px) {
-    .game-shell[data-how-ui] {--how-toolbar-height:56px;--how-controls-reserve:160px;}
+    .game-shell[data-how-ui] {--how-hud-cell:48px;--how-toolbar-height:56px;--how-controls-reserve:160px;}
     .game-shell[data-how-ui] .topbar {display:flex;justify-content:end;gap:var(--how-gap);align-items:center;}
     .game-shell[data-how-ui] .warehouse-dock > .wood-tabs {grid-template-columns:repeat(3,minmax(0,1fr));}
     .game-shell[data-how-ui] .bottom-toolbar button {width:52px;padding:4px;}
@@ -175,7 +182,7 @@
     }
   }
   @media(max-height:520px) and (min-width:541px) {
-    .game-shell[data-how-ui] {--how-toolbar-height:56px;--how-controls-reserve:104px;}
+    .game-shell[data-how-ui] {--how-hud-cell:48px;--how-toolbar-height:56px;--how-controls-reserve:104px;}
     .game-shell[data-how-ui] :is(.target-card,.warehouse-dock,.route-sheet,.help-sheet) {
       width:min(780px,100%);
     }
@@ -190,6 +197,7 @@
     .game-shell[data-how-ui] .run-toggle {left:calc(var(--how-safe-left) + 96px + var(--how-gap));bottom:var(--how-safe-bottom);}
   }
   @media(max-width:359px) {
+    .game-shell[data-how-ui] {--how-hud-cell:var(--how-target);}
     .game-shell[data-how-ui] .bottom-toolbar button {width:44px;padding:4px;}
     .game-shell[data-how-ui] .camera-tools {
       display:grid;grid-template-columns:repeat(4,var(--how-target));
@@ -236,8 +244,8 @@
   .game-shell[data-how-ui] .minimap-card .map-expand:hover {background-color:var(--how-recess);}
   .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] button>span {display:none;}
   .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] .game-icon {width:32px;height:32px;}
-  .game-shell[data-how-ui] .topbar :is(.clock-menu,.weather-menu)>summary {width:48px;min-width:48px;padding:4px;justify-content:center;}
-  .game-shell[data-how-ui] .topbar .clock-resume {width:48px;padding:4px;}
+  .game-shell[data-how-ui]:has(.trail-tools) {--how-toolbar-height:var(--how-hud-cell);}
+  .game-shell[data-how-ui] .bottom-toolbar.trail-tools button {width:var(--how-hud-cell);padding:var(--how-space-1);}
   .game-shell[data-how-ui] .bottom-toolbar.trail-tools .game-icon {width:32px;height:32px;}
   .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] button {
     padding:4px;min-width:44px;display:flex;align-items:center;justify-content:center;
@@ -247,8 +255,6 @@
     .game-shell[data-how-ui] .wood-tabs[data-icon-tabs] button:not([aria-pressed="true"])>span {display:none;}
     .game-shell[data-how-ui] .wood-tabs[data-icon-tabs] button {flex:1 1 0;justify-content:center;}
     .game-shell[data-how-ui] .wood-tabs[data-icon-tabs] button[aria-pressed="true"] {min-width:max-content;}
-    .game-shell[data-how-ui] .bottom-toolbar.trail-tools button {width:56px;height:56px;min-height:56px;}
-    .game-shell[data-how-ui]:has(.trail-tools) {--how-toolbar-height:56px;}
   }
   @media (max-width:700px) {
     .game-shell[data-how-ui] .bottom-toolbar.trail-tools .game-icon {width:28px;height:28px;}

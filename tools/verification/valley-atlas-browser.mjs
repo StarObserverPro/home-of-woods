@@ -78,6 +78,14 @@ async function inspect(stage){
     return {small,outside:outside.length,overflow:Math.max(el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth),
       body:rect('.browser-pair'),chart:rect('.valley-map'),tools:rect('.valley-tools'),tabs:rect('.wood-tabs'),slots:rect('.browser-slots')};
   });
+  const gridPair=async(name,read,layout)=>{
+    await shot(name);
+    await page.locator('main.game-shell').evaluate(el=>el.dataset.uiGridDebug='true');
+    await page.locator('[data-ui-grid-overlay]').first().waitFor({state:'attached'});
+    await shot(name+'-grid');assert.deepEqual(await read(),layout);
+    await page.locator('main.game-shell').evaluate(el=>el.dataset.uiGridDebug='false');
+    await frames();
+  };
   const pair=async name=>{
     const layout=await readLayout(),{chart,tools,tabs,slots}=layout;
     report.checks.push({name,layout});
@@ -85,12 +93,36 @@ async function inspect(stage){
     for(const [a,b] of [[chart,tools],[tabs,slots]]){
       assert.ok(Math.abs(a[0]-b[0])<=1&&Math.abs(a[0]+a[2]-b[0]-b[2])<=1);
     }
-    await shot(name);
-    await page.locator('main.game-shell').evaluate(el=>el.dataset.uiGridDebug='true');
-    await page.locator('[data-ui-grid-overlay]').first().waitFor({state:'attached'});
-    await shot(name+'-grid');assert.deepEqual(await readLayout(),layout);
-    await page.locator('main.game-shell').evaluate(el=>el.dataset.uiGridDebug='false');
-    await frames();
+    await gridPair(name,readLayout,layout);
+  };
+  const readHud=()=>page.evaluate(()=>{
+    const boxes=selector=>[...document.querySelectorAll(selector)].map(node=>{
+      const {x,y,width,height}=node.getBoundingClientRect();
+      return {x,y,width,height};
+    });
+    return {top:boxes('.topbar summary,.topbar .clock-resume,.topbar .pause'),bottom:boxes('.trail-tools button'),
+      map:boxes('.map-expand')[0],gap:parseFloat(getComputedStyle(document.querySelector('.topbar')).columnGap)};
+  });
+  const checkHud=async name=>{
+    const layout=await readHud(),{top,bottom,map,gap}=layout;
+    report.checks.push({name,layout});
+    const near=(a,b)=>assert.ok(Math.abs(a-b)<=1,JSON.stringify(layout));
+    const size=top[0].width;
+    assert.ok(size>=44);
+    for(const row of [top,bottom]){
+      for(const [i,cell] of row.entries()){
+        near(cell.width,size);near(cell.height,size);near(cell.y,row[0].y);
+        if(i)near(cell.x,row[i-1].x+size+gap);
+      }
+      near(row.at(-1).x,top.at(-1).x);
+    }
+    if(page.viewportSize().height<=500)assert.equal(map.width,0);
+    else{
+      near(map.x,top.at(-3).x);near(map.x,bottom.at(-3).x);
+      near(map.x+map.width,top.at(-1).x+size);
+      near(map.y,top[0].y+size+gap);near(map.height,2*size+gap);
+    }
+    await gridPair(name,readHud,layout);
   };
   try{
     await page.goto(server.resolvedUrls.local[0].slice(0,-1)+entry+'?inspect=1&stage='+stage);
@@ -105,7 +137,12 @@ async function inspect(stage){
       for(const name of ['.minimap-card','.topbar','.bottom-toolbar','.hud-notices']){
         assert.doesNotMatch(await page.locator(name).innerText(),/[\p{L}\p{N}]/u);
       }
-      await shot('atlas-hud');
+      await checkHud('atlas-hud');
+      for(const [width,height] of [[390,844],[844,390],[320,720]]){
+        await page.setViewportSize({width,height});await frames();
+        await checkHud('atlas-hud-'+width);
+      }
+      await page.setViewportSize({width:1280,height:800});await frames();
       await page.locator('.clock-controls summary').click();
       await page.locator('.journey-summary').waitFor({timeout:5000});
       await page.keyboard.press('Escape');
