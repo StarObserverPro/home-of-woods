@@ -16,7 +16,7 @@ await fs.mkdir(out, { recursive: true });
 const entry = await fs.readFile(path.join(cwd, 'dist/index.html'));
 const report = {
   startedAt: new Date().toISOString(), sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-  builtEntrySha256: createHash('sha256').update(entry).digest('hex'), status: 'running', suite, origin, node: process.version,
+  serverMode: 'vite-development', playerEntrySha256: createHash('sha256').update(entry).digest('hex'), status: 'running', suite, origin, node: process.version,
   captureInputs: { seed: 104729, dpr: 1, hours: [14, 1], bookmarks: ['tentNear', 'tentSide', 'tentFar'],
     diagnosticWindTimes: [0, 2.5], materialModes: ['final', 'clay', 'normals', 'wireframe'] },
   frames: [], flows: [], errors: [], consoleWarnings: [], networkFailures: [],
@@ -28,18 +28,18 @@ const report = {
     'Reported CPU frame timings are not GPU timings.',
   ],
 };
-let previewLog = '', browser, phase = 'start preview';
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', port, '--strictPort'],
+let previewLog = '', browser, phase = 'start inspection server';
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', port, '--strictPort'],
   { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
 for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { previewLog = (previewLog + chunk).slice(-80000); });
 async function ready() {
   const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
-    if (server.exitCode !== null) throw Error(`Preview exited (${server.exitCode}): ${previewLog}`);
+    if (server.exitCode !== null) throw Error(`Inspection server exited (${server.exitCode}): ${previewLog}`);
     try { if ((await fetch(origin, { signal: AbortSignal.timeout(1500) })).ok) return; } catch { /* startup retry */ }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
-  throw Error(`Preview did not become ready: ${previewLog}`);
+  throw Error(`Inspection server did not become ready: ${previewLog}`);
 }
 
 async function inspect(page, preset) {

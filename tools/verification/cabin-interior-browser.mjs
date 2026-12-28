@@ -1,4 +1,4 @@
-/** Built cabin audit and DEV portal verification in one real Chromium session. */
+/** Development cabin exhibit and main-game portal verification in one real Chromium session. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -24,17 +24,18 @@ const entry = suite === 'audit' ? '/sandbox/cabin-interior/' : '/';
 const target = origin + entry;
 const storageKey = 'home-of-woods:cabin-audit:v1';
 await fs.mkdir(out, { recursive: true });
-const built = await fs.readFile(path.join(cwd, 'dist', entry, 'index.html'));
+const built = await fs.readFile(path.join(cwd, 'dist/index.html'));
+await assert.rejects(fs.access(path.join(cwd, 'dist/sandbox/cabin-interior/index.html')), { code: 'ENOENT' });
 const report = {
   startedAt: new Date().toISOString(),
   sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim(),
-  builtEntrySha256: createHash('sha256').update(built).digest('hex'),
+  playerEntrySha256: createHash('sha256').update(built).digest('hex'),
   target, suite, auditFlows: suite === 'audit' ? auditFlows : null,
   node: process.version, browser: null, status: 'running',
-  serverMode: suite === 'portal' ? 'vite-development' : 'production-preview',
+  serverMode: 'vite-development',
   harness: suite === 'portal'
     ? 'Real portal UI and runtime; the existing DEV inspector advances route travel in bounded one-second steps. This is functional verification, not production frame-rate evidence.'
-    : 'Production build with real cabin UI input and RAF animation.',
+    : 'Development-only exhibit with real cabin UI input and RAF animation.',
   captureInputs: suite === 'audit'
     ? { layout: 'authored-cabin-v1; no random placement', camera: 'fixed inspection bookmarks', animationTiming: 'Paused at capture; idle/walk phase depends on elapsed runtime and is not deterministic.', dpr: 1 }
     : { seed: 104729, camera: 'normal game controls', hours: [14, 1], dpr: 1 },
@@ -46,7 +47,7 @@ const report = {
   ],
 };
 let phase = 'start server', previewLog = '', browser, activePage;
-const server = spawn(process.execPath, [path.join(cwd, 'node_modules/vite/bin/vite.js'), ...(suite === 'portal' ? [] : ['preview']), '--host', '127.0.0.1', '--port', '4180', '--strictPort'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, [path.join(cwd, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', '4180', '--strictPort'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
 for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { previewLog = (previewLog + chunk).slice(-80000); });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function waitForPreview() {

@@ -1,4 +1,4 @@
-/** Fixed-camera A/B, instance lifecycles and real camera-triggered canopy fade on the built game. */
+/** Fixed-camera A/B, instance lifecycles and real camera-triggered canopy fade on the development inspection entry. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,10 +10,10 @@ const origin='http://127.0.0.1:4181';
 await fs.mkdir(out,{recursive:true});
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),status:'running',frames:[],pairs:[],mainCheckpoints:[],flows:[],errors:[],warnings:[],limits:['Software Chromium WebGL is not physical mobile GPU performance.','This is authored ambient attenuation, not ray-traced AO or GI.','Forest detailed near-field occlusion remains deferred.']};
 let serverLog='',phase='startup',browser,page;
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4181','--strictPort'],{cwd,stdio:['ignore','pipe','pipe']});
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4181','--strictPort'],{cwd,stdio:['ignore','pipe','pipe']});
 for(const s of [server.stdout,server.stderr])s.on('data',b=>serverLog=(serverLog+b).slice(-80000));
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
-async function ready(){for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)return;}catch{}if(server.exitCode!==null)throw Error(serverLog);await delay(300);}throw Error('Preview unavailable');}
+async function ready(){for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)return;}catch{}if(server.exitCode!==null)throw Error(serverLog);await delay(300);}throw Error('Inspection server unavailable');}
 async function newPage(viewport,mobile=false){
  const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile});
  page=await context.newPage();page.setDefaultTimeout(45000);page.setDefaultNavigationTimeout(120000);
@@ -174,7 +174,7 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await context.close();
  phase='main load';context=await mainPage({width:960,height:640});
  for(const [name,view,time] of [['home-exterior','homeLighting','白昼'],['tent','tentLighting','白昼'],['camp','camp','白昼'],['work-area','woodcraft','白昼'],['branches-bark','branches','白昼'],['forest','understory','白昼'],['distant','overview','白昼'],['camp-night','camp','夜晚']])await mainPair(name,view,time);
- report.flows.push({name:'main production scene, canopy textures and fixed-view AO toggle',passed:true});await context.close();
+ report.flows.push({name:'main development scene, canopy textures and fixed-view AO toggle',passed:true});await context.close();
  // The mobile follow camera intersects the elder crown at the two-turn yaw.
  for(const [name,viewport,mobile,rotations] of [['desktop-crown-fade',{width:1440,height:960},false,10],['mobile-crown-fade',{width:390,height:844},true,2]]){
    phase=`${name} load`;context=await mainPage(viewport,mobile);

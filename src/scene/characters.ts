@@ -307,7 +307,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     if(inspection==='wardrobe'||inspection==='fitting'){
       cutKey='';stop=null;grip=null;lastContact=Infinity;tool.visible=false;
       setMode('idle');actions.idle.time=0;mixer.update(0);
-    }else if(import.meta.env?.DEV&&inspection){
+    }else if(!import.meta.env?.PROD&&inspection){
+      // The contact tests also call this inspector directly under Node, outside Vite.
       const {group,trunk,stump,block}=solids??=inspectionSolids();
       group.visible=true;
       trunk.visible=inspection==='horizontal';stump.visible=block.visible=inspection==='vertical';player.updateMatrixWorld(true);

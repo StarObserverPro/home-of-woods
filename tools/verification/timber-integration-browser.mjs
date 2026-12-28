@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { preview } from 'vite';
+import { createServer, preview } from 'vite';
 import { WORLD_SAVE_DATABASE } from '../../src/app/world-save-store.ts';
 import { expeditionSupplyWorkStand } from '../../src/content/expedition-work.ts';
 import { FOOD_GRILLED_MUSHROOMS_ITEM_ID, GRILLED_MUSHROOMS_NAME } from '../../src/content/food.ts';
@@ -26,7 +26,7 @@ const report = {
 await mkdir(out, { recursive: true });
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
-let browser;
+let browser, exhibits;
 
 const button = (root, name) => root.getByRole('button', { name, exact: true });
 const mushroom = { itemId: 'mushroom', qualityId: 'ordinary' };
@@ -68,7 +68,7 @@ async function screenshot(page, name) {
   }
 }
 
-async function run(name, viewport, touch, operation) {
+async function run(name, viewport, touch, operation, source = origin) {
   console.log(`RUN ${name}`);
   const context = await browser.newContext({ viewport, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1, locale: 'zh-CN' });
   const page = await context.newPage();
@@ -82,16 +82,16 @@ async function run(name, viewport, touch, operation) {
     }
   });
   page.on('response', response => {
-    if (response.url().startsWith(origin) && response.status() >= 400) record(`${response.status()} ${response.url()}`);
+    if (response.url().startsWith(source) && response.status() >= 400) record(`${response.status()} ${response.url()}`);
   });
   page.on('requestfailed', request => {
-    if (request.url().startsWith(origin) && !request.failure()?.errorText.includes('ERR_ABORTED')) {
+    if (request.url().startsWith(source) && !request.failure()?.errorText.includes('ERR_ABORTED')) {
       record(`${request.failure()?.errorText} ${request.url()}`);
     }
   });
   const errorCount = report.errors.length;
   try {
-    await operation(page);
+    await operation(page, source);
     assert.equal(report.errors.length, errorCount, JSON.stringify(report.errors.slice(errorCount)));
     report.flows.push(name);
     console.log(`PASS ${name}`);
@@ -200,9 +200,13 @@ async function recipeGeometry(panel) {
       const label = recipe.querySelector('strong').textContent;
       const ingredients = recipe.querySelector('[aria-label="原料"]');
       const yieldList = recipe.querySelector('[aria-label="产物"]');
-      const start = recipe.querySelector('button');
+      const help = recipe.querySelector('.expedition-recipe-heading [data-help]');
+      const start = recipe.querySelector('.expedition-recipe-bottom button');
+      const helpRect = rect(help);
+      minTarget = Math.min(minTarget, helpRect.width, helpRect.height);
+      if (!help.dataset.hint) throw new Error('Missing preparation help: ' + label);
       const startRect = rect(start);
-      for (const row of [recipe, recipe.querySelector('.expedition-recipe-heading'), recipe.querySelector('p'), ingredients, yieldList]) {
+      for (const row of [recipe, recipe.querySelector('.expedition-recipe-heading'), ingredients, yieldList]) {
         drift.push(rect(row).left - bodyRect.left);
       }
       drift.push(rect(recipe).right - startRect.right, rect(yieldList).top - startRect.top);
@@ -226,7 +230,7 @@ async function recipeGeometry(panel) {
   return bounds;
 }
 
-async function recipesAndCarry(page) {
+async function recipesAndCarry(page, exhibitOrigin) {
   const maps = Object.fromEntries(['upper', 'mixed', 'lower'].map(id => [id, cachedExpeditionLayout(id)]));
   const context = {
     maps, canStand: (id, point) => expeditionCanStand(maps[id], point.x, point.z),
@@ -239,7 +243,7 @@ async function recipesAndCarry(page) {
   await page.context().addInitScript(({ key, value }) => localStorage.setItem(key, value), {
     key: forestSaveKey, value: serializeForestExpedition(moved.state),
   });
-  await page.goto(`${origin}/sandbox/forest-expedition/`);
+  await page.goto(`${exhibitOrigin}/sandbox/forest-expedition/`);
   await button(page, '补给').tap({ timeout: 90000 });
   const panel = page.getByRole('dialog', { name: '补给与加工' });
   const fungi = panel.locator('.expedition-recipe').filter({ hasText: '晾制菌干' });
@@ -294,10 +298,18 @@ try {
   report.browser = browser.version();
   await run('camp-meal-desktop', desktop, false, campMeal);
   await run('opening-and-main-forest-mobile', mobile, true, campForest);
-  await run('forest-recipes-and-storage', small, true, recipesAndCarry);
+  // Only the isolated recipe fixture and its grid guides need the dev server.
+  // The meal and camp-to-forest flows above always exercise the actual player build.
+  const exhibitPath = '/sandbox/forest-expedition/';
+  assert.equal((await fetch(origin + exhibitPath)).status, 404);
+  exhibits = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
+  await exhibits.listen();
+  const exhibitOrigin = 'http://127.0.0.1:' + exhibits.httpServer.address().port;
+  await run('forest-recipes-and-storage', small, true, recipesAndCarry, exhibitOrigin);
 } finally {
   await browser?.close();
-  await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+  await exhibits?.close();
+  await server.close();
   await writeFile(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
 }
 if (report.failures.length) process.exitCode = 1;
