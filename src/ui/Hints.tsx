@@ -72,7 +72,7 @@ export function mountHints(root:HTMLElement){
   };
   root.addEventListener('pointerover',e=>{
     const node=find(e.target);
-    if(e.pointerType==='touch'||e.buttons||pinned||!node||find(e.relatedTarget)===node)return;
+    if(e.pointerType==='touch'||e.buttons||pinned||!node||node.closest('[data-hint-trigger="click"]')||find(e.relatedTarget)===node)return;
     win.clearTimeout(timer);
     timer=win.setTimeout(()=>show(node,false),300);
   },capture);
@@ -83,7 +83,7 @@ export function mountHints(root:HTMLElement){
     const node=find(e.target);
     if(node===current&&pinned)return;
     hide();
-    if(tabbing&&node?.matches(':focus-visible'))show(node,false);
+    if(tabbing&&node?.matches(':focus-visible')&&!node.closest('[data-hint-trigger="click"]'))show(node,false);
   },capture);
   root.addEventListener('focusout',e=>{if(find(e.target)===current)hide();},capture);
   win.addEventListener('keydown',e=>{

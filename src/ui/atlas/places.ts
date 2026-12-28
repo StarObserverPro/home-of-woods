@@ -13,6 +13,9 @@ export type Place = {
   mark:Point; goal?:Point; rest?:TrailRest; caption?:string; legend?:string;
 };
 
+const scenicIcons:Record<string,ArtIconName>={
+  home:'tent',lookout:'camera',giant:'forest-leaf',creek:'weather-rain',bridge:'repair','east-bank':'forest-seed',
+};
 export const places:Place[]=[
   {id:'tent',mark:TENT,name:'帐篷',icon:'tent',category:'camp',note:'掀开门帘，进帐篷歇歇。'},
   {id:CAMP_PROPS.logs.id,mark:CAMP_PROPS.logs,name:'原木架',icon:'log-rack',category:'camp',note:'把原木、中小料和碎柴分开存好。也可以选原木开料。'},
@@ -23,11 +26,11 @@ export const places:Place[]=[
   {id:'cabin',mark:CABIN,name:'旧木屋',icon:'cabin',category:'camp',note:'进屋看看，或按图纸修缮木屋。'},
   {id:CAMP_PROPS.fire.id,mark:CAMP_PROPS.fire,name:'火塘',icon:'campfire',category:'camp',note:'做顿饭，或坐下读个故事。'},
   {...CAMP_FOREST_TRAIL,mark:CAMP_FOREST_TRAIL.point,goal:CAMP_FOREST_TRAIL.point,
-    icon:'forest-leaf',category:'view',note:'从小径走进山里的三片林地。'},
+    icon:'route',category:'view',note:'从小径走进山里的三片林地。'},
   ...TRAIL_RESTS.map(rest=>({id:'trail-rest.'+rest.id,name:rest.name,mark:rest.seat,goal:rest.stand,
-    icon:'guest-bench' as const,category:'view' as const,rest,
+    icon:rest.id==='pass'?'guest-bench' as const:'stump-seat' as const,category:'view' as const,rest,
     note:'坐下歇一会儿，再决定回营地还是去'+EXPEDITION_BY_ID[rest.mapId].name+'。'})),
-  ...WAYPOINTS.map(w=>({...w,mark:w.id==='giant'?GIANT:w,goal:w,icon:'route' as const,category:'view' as const,
+  ...WAYPOINTS.map(w=>({...w,mark:w.id==='giant'?GIANT:w,goal:w,icon:scenicIcons[w.id]??'route',category:'view' as const,
     caption:w.id==='home'?'山麓营地':w.name,
     legend:w.id==='home'?'山麓营地':w.id==='east-bank'?'东岸林':w.name})),
 ];

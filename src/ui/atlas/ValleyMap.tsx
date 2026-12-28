@@ -3,21 +3,23 @@ import type {Runtime} from '../../app/runtime.ts';
 import type {Point} from '../../content/world.ts';
 import {CAMP_FOREST_TRAIL} from '../../content/forest-expedition.ts';
 import {nearCampForestTrail} from '../../domain/camp-expedition.ts';
+import {GameIcon} from '../GameIcon.tsx';
+import {Help} from '../Hints.tsx';
 import {TimberButton} from '../timber/components.tsx';
 import {drawChart,type Position} from './draw.ts';
-import {pickLabel,type Label} from './labels.ts';
+import {pickMark,type MapMark} from './labels.ts';
 import {cachedPrint,requestPrint,type Survey} from './paper.ts';
 import {limitZoom,overview,project,zoomAt,type Pixel,type View} from './projection.ts';
 import type {Place} from './places.ts';
 import './atlas.css';
 
 export type MapProps={survey:Survey;player:Position;built:boolean;parked:boolean};
-type Controls={selected:Place;select:(item:Place)=>void;previewRoute:Runtime['previewRoute']};
+type Controls={selected?:Place;select:(item?:Place)=>void;onClose:()=>void;previewRoute:Runtime['previewRoute']};
 const distance=(a:Pixel,b:Pixel)=>Math.hypot(a.x-b.x,a.y-b.y);
 
 export function ValleyMap({survey,player,built,parked,controls}:MapProps&{controls?:Controls}){
   const ref=useRef<HTMLCanvasElement>(null);
-  const labels=useRef<Label[]>([]);
+  const marks=useRef<MapMark[]>([]);
   const [print,setPrint]=useState(()=>cachedPrint(survey));
   const [view,setView]=useState<View>(()=>overview());
   const [size,setSize]=useState({width:0,height:0});
@@ -64,9 +66,9 @@ export function ValleyMap({survey,player,built,parked,controls}:MapProps&{contro
   const pathKey=player.route.map(p=>p.x+','+p.z).join('|'),visitedKey=player.visited.join('|');
   useLayoutEffect(()=>{
     if(print&&size.width&&size.height){
-      labels.current=drawChart(ref.current!,chart,print,player,built,parked,selected,planned?.path);
+      marks.current=drawChart(ref.current!,chart,print,player,built,parked,!controls,selected,planned?.path);
     }
-  },[print,size,view,player.x,player.z,player.facing,pathKey,visitedKey,built,parked,selected,planned]);
+  },[print,size,view,!!controls,player.x,player.z,player.facing,pathKey,visitedKey,built,parked,selected,planned]);
 
   const touch=useRef(new Map<number,Pixel>()),start=useRef<Pixel|null>(null);
   const local=(e:PointerEvent<HTMLCanvasElement>)=>{
@@ -82,29 +84,35 @@ export function ValleyMap({survey,player,built,parked,controls}:MapProps&{contro
   function move(e:PointerEvent<HTMLCanvasElement>){
     const p=local(e),old=touch.current.get(e.pointerId);
     if(!old){
-      if(controls)e.currentTarget.style.cursor=pickLabel(labels.current,p)?'pointer':view.zoom>1?'grab':'default';
+      if(controls)e.currentTarget.style.cursor=pickMark(marks.current,p)?'pointer':view.zoom>1?'grab':'default';
       return;
     }
     if(start.current&&distance(start.current,p)<6)return;
     start.current=null;touch.current.set(e.pointerId,p);
     const other=[...touch.current].find(([id])=>id!==e.pointerId)?.[1];
     if(other){
-      setView(zoomAt(chart,other,chart.zoom*distance(other,p)/Math.max(1,distance(other,old))));
+      // Both fingers can move in one frame. Compose both deltas before painting.
+      const ratio=distance(other,p)/Math.max(1,distance(other,old));
+      setView(prev=>zoomAt(project(size,prev),other,prev.zoom*ratio));
     }else if(chart.zoom>1){
-      setView({zoom:chart.zoom,center:{x:chart.center.x+(old.x-p.x)/chart.scale,z:chart.center.z+(old.y-p.y)/chart.scale}});
+      setView(prev=>{
+        const {zoom,center,scale}=project(size,prev);
+        return {zoom,center:{x:center.x+(old.x-p.x)/scale,z:center.z+(old.y-p.y)/scale}};
+      });
     }
   }
   function end(e:PointerEvent<HTMLCanvasElement>){
     if(!touch.current.delete(e.pointerId))return;
     const p=local(e);
     if(e.type==='pointerup'&&start.current&&distance(start.current,p)<6){
-      const place=pickLabel(labels.current,p);
-      if(place)controls?.select(place);
+      const place=pickMark(marks.current,p);
+      controls?.select(place===selected?undefined:place);
     }
     start.current=null;
   }
   const enlarge=(ratio:number)=>setView({zoom:limitZoom(chart.zoom*ratio),
     center:chart.zoom===1&&selected?selected.mark:chart.center});
+  const showOverview=()=>setView(prev=>prev.zoom===1?prev:overview());
   useEffect(()=>{
     const node=ref.current!;
     if(!controls)return;
@@ -126,11 +134,16 @@ export function ValleyMap({survey,player,built,parked,controls}:MapProps&{contro
   return <div className="valley-chart" data-ui-grid="content">
     <div className="valley-page">{canvas}</div>
     <div className="valley-tools" data-ui-grid="row">
-      <TimberButton emphasis="quiet" onClick={()=>setView(overview())}>全图</TimberButton>
-      <TimberButton emphasis="quiet" aria-label="我的位置" onClick={()=>setView({zoom:Math.max(3.5,view.zoom),center:{x:player.x,z:player.z}})}>{size.width<360?'定位':'我的位置'}</TimberButton>
-      <span aria-live="polite">{planned?(size.width>360?'预计步行 ':'预览 ')+Math.ceil(planned.meters)+' 米':player.route.length?'行走中':size.width>430?'点选地名 · 放大后可拖动':Math.round(view.zoom*100)+'%'}</span>
+      <TimberButton emphasis="quiet" aria-label="全图" onClick={showOverview} onPointerUp={e=>{
+        // Chromium can omit click on the first tap after a fast pinch.
+        if(e.pointerType==='touch'&&e.isPrimary&&e.currentTarget.contains(document.elementFromPoint(e.clientX,e.clientY)))showOverview();
+      }}><GameIcon name="route" size={28}/></TimberButton>
+      <TimberButton emphasis="quiet" aria-label="我的位置" onClick={()=>setView({zoom:Math.max(3.5,view.zoom),center:{x:player.x,z:player.z}})}><GameIcon name="approach" size={28}/></TimberButton>
+      <span className="valley-distance" aria-live="polite">{planned&&'预计步行 '+Math.ceil(planned.meters)+' 米'}</span>
       <TimberButton emphasis="quiet" aria-label="缩小地图" disabled={view.zoom<=1} onClick={()=>enlarge(1/1.75)}>−</TimberButton>
       <TimberButton emphasis="quiet" aria-label="放大地图" disabled={view.zoom>=8} onClick={()=>enlarge(1.75)}>＋</TimberButton>
+      <Help label="路线帮助" text="点图标或地标选地点，点空白收起。红箭头是你，红虚线是预览，金虚线是剩余路线。"/>
+      <TimberButton emphasis="quiet" aria-label="收起路线" onClick={controls.onClose}>×</TimberButton>
     </div>
   </div>;
 }

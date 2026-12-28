@@ -6,8 +6,8 @@ import {TRAIL_RESTS} from '../src/content/trail-rest.ts';
 import {CABIN,GIANT,PATH,START,TENT,WAYPOINTS,type Point} from '../src/content/world.ts';
 import {CREEK_BRIDGE,REGIONS,REGION_LINKS} from '../src/content/regions.ts';
 import {regionAt} from '../src/world/regions.ts';
-import {chartLabels,pickLabel,scaleBar} from '../src/ui/atlas/labels.ts';
-import {places} from '../src/ui/atlas/places.ts';
+import {chartMarks,pickMark} from '../src/ui/atlas/labels.ts';
+import {places,placeNote} from '../src/ui/atlas/places.ts';
 import {heading,overview,project,surveyBounds,valleyBounds,zoomAt} from '../src/ui/atlas/projection.ts';
 
 const place=(id:string)=>places.find(p=>p.id===id)!;
@@ -57,31 +57,35 @@ test('all viewport sizes use a single north-up scale and reversible CSS coordina
   assert.ok(heading(0).y>0&&heading(Math.PI/2).x>0&&heading(Math.PI).y<0&&heading(-Math.PI/2).x<0);
 });
 
-test('selection survives crowding, pan and resize with distinct 44 px label targets',()=>{
+test('atlas pins have separate 44px targets and selection keeps its real position',()=>{
   for(const size of sizes)for(const selected of places)for(const zoom of [1,3.5,8]){
     const chart=project(size,{zoom,center:selected.mark});
-    const {labels}=chartLabels(chart,chart.pixel(START),selected,false,true);
-    assert.equal(labels.find(label=>label.selected)?.place,selected,selected.id+' at '+zoom);
-    for(const label of labels){
-      assert.ok(label.width>=44&&label.height>=44);
-      assert.equal(pickLabel(labels,label),label.place);
-      same(chart.world(label.point),label.place.mark);
-      for(const other of [...labels,scaleBar(chart).bounds])if(other!==label){
-        assert.ok(Math.abs(label.x-other.x)*2>=label.width+other.width||Math.abs(label.y-other.y)*2>=label.height+other.height);
+    const marks=chartMarks(chart,selected,true);
+    assert.equal(marks[0]?.place,selected,selected.id+' at '+zoom);
+    for(const mark of marks){
+      assert.ok(mark.x>=22&&mark.x<=size.width-22&&mark.y>=22&&mark.y<=size.height-22);
+      assert.equal(pickMark(marks,mark),mark.place);
+      same(chart.world(mark.point),mark.place.mark);
+      for(const other of marks)if(other!==mark){
+        assert.ok(Math.abs(mark.x-other.x)>=44||Math.abs(mark.y-other.y)>=44);
       }
     }
   }
 });
 
-test('bridge completion relabels the same point and the small map uses human-readable bank names',()=>{
-  const chart=project(sizes[0],overview());
-  for(const built of [false,true]){
-    const {labels}=chartLabels(chart,chart.pixel(START),place('bridge'),built,false);
-    const bridge=labels.find(label=>label.selected)!;
-    same(chart.world(bridge.point),CREEK_BRIDGE.stand);
-    assert.equal(bridge.text,built?CREEK_BRIDGE.name:'待修木桥');
+test('the overview has no text labels or default selection, and bridge and forest are separate stops',()=>{
+  for(const size of sizes){
+    const chart=project(size,overview());
+    const marks=chartMarks(chart,undefined,true);
+    assert.equal(pickMark(marks,{x:1,y:1}),undefined);
+    for(const id of ['east-bank','giant','lookout','cabin']){
+      const p=place(id);
+      assert.equal(pickMark(marks,chart.pixel(p.mark)),p,id+' at '+size.width);
+    }
+    for(const mark of marks)assert.ok(!('text' in mark));
   }
-  const mini=project({width:116,height:86},overview());
-  const labels=chartLabels(mini,mini.pixel(START),undefined,false,false).labels;
-  assert.equal(labels.find(l=>l.place.id==='east-bank')?.text,'东岸');
+  const chart=project(sizes[0],overview());
+  const mid={x:(CREEK_BRIDGE.west.x+CREEK_BRIDGE.east.x)/2,z:CREEK_BRIDGE.west.z};
+  assert.equal(pickMark(chartMarks(chart,undefined,false),chart.pixel(mid)),place('bridge'));
+  assert.notEqual(placeNote(place('east-bank'),true),placeNote(place('east-bank'),false));
 });

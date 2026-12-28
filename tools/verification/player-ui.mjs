@@ -91,7 +91,7 @@ try{
       await check('.topbar');
       if(!touch){
         await btn('打开仓库').hover();
-        await tip.waitFor();assert.match(await tip.innerText(),/物品/);
+        await page.waitForTimeout(380);assert.equal(await tip.count(),0);
         await shot('hover');
       }
       await click('打开仓库');
@@ -125,6 +125,8 @@ try{
       await click('关闭仓库');
       await click('路线');
       await check('.route-sheet');
+      assert.doesNotMatch(await page.locator('.route-sheet').innerText(),/[\p{L}\p{N}]/u);
+      await click('帐篷');
       await click('地点说明');
       await shot('route');
       await click('地点说明');

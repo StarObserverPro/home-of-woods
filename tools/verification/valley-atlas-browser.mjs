@@ -8,7 +8,7 @@ import {createServer} from 'vite';
 import {chromium} from 'playwright';
 import {WAYPOINTS,WORLD_SEED} from '../../src/content/world.ts';
 import {CREEK_BRIDGE} from '../../src/content/regions.ts';
-import {chartLabels} from '../../src/ui/atlas/labels.ts';
+import {chartMarks} from '../../src/ui/atlas/labels.ts';
 import {overview,project} from '../../src/ui/atlas/projection.ts';
 import {places} from '../../src/ui/atlas/places.ts';
 
@@ -30,13 +30,17 @@ let browser;
 async function inspect(stage){
   const built=stage==='built';
   const page=await browser.newPage({viewport:{width:260,height:195},hasTouch:true,reducedMotion:'reduce'});
-  page.setDefaultTimeout(120000);
+  page.setDefaultTimeout(30000);
   page.on('pageerror',e=>report.errors.push(e.message));
   page.on('response',r=>{if(r.status()>=400)report.errors.push([r.status(),r.url()]);});
   const button=name=>page.getByRole('button',{name,exact:true});
   const map=page.locator('.valley-map'),panel=page.locator('.valley-sheet');
   const world=()=>page.evaluate(()=>JSON.parse(document.getElementById('runtime-stats').textContent).current.worldState);
   const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  const fullMap=async()=>{
+    await button('全图').tap();
+    await panel.locator('.valley-map[data-zoom="1"]').waitFor({timeout:5000});
+  };
   const gestures=async box=>{
     const x=box.x+box.width/2,y=box.y+box.height/2;
     const zoom=async()=>Number(await map.getAttribute('data-zoom'));
@@ -47,31 +51,38 @@ async function inspect(stage){
     await map.evaluate(node=>node.beforeDrag=node.toDataURL());
     await page.mouse.down();await page.mouse.move(x+80,y-45,{steps:6});await page.mouse.up();await frames();
     assert.ok(await map.evaluate(node=>{const changed=node.beforeDrag!==node.toDataURL();delete node.beforeDrag;return changed;}));
-    await button('缩小地图').tap();await button('全图').tap();assert.equal(await zoom(),1);
+    await button('缩小地图').tap();await fullMap();
     const cdp=await page.context().newCDPSession(page);
     const touch=(type,dx)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:dx?[{x:x-dx,y,id:1},{x:x+dx,y,id:2}]:[]});
     await touch('touchStart',35);await touch('touchMove',70);await touch('touchMove',92);await touch('touchEnd',0);
-    await cdp.detach();await frames();assert.ok((await zoom())>1.3);
-    await button('全图').tap();assert.equal(await zoom(),1);
-    assert.equal(await button('帐篷').getAttribute('aria-pressed'),'true');
+    await cdp.detach();await frames();
+    assert.ok(Math.abs(await zoom()-92/35)<.05,'Both fingers contribute to the zoom');
+    await fullMap();
+    await quiet();
   };
   const shot=async name=>{
     await frames();
     await page.screenshot({path:join(out,name+'.png'),timeout:90000});
     console.log(name);report.frames.push(name);
   };
+  const quiet=async()=>{
+    await frames();
+    assert.doesNotMatch(await panel.innerText(),/[\p{L}\p{N}]/u);
+    assert.equal(await panel.locator('.wood-detail').count(),0);
+    assert.equal(await page.locator('.how-hint:popover-open').count(),0);
+  };
   const readLayout=()=>panel.evaluate(el=>{
     const rect=selector=>{const {x,y,width,height}=el.querySelector(selector).getBoundingClientRect();return [x,y,width,height];};
     const small=[...el.querySelectorAll('button')].filter(b=>b.offsetWidth<44||b.offsetHeight<44).map(b=>b.ariaLabel);
     const outside=[...el.querySelectorAll('button')].filter(b=>{const r=b.getBoundingClientRect();return r.top<0||r.left<0||r.right>innerWidth+1||r.bottom>innerHeight+1;});
     return {small,outside:outside.length,overflow:Math.max(el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth),
-      head:rect('.panel-heading'),body:rect('.browser-pair'),chart:rect('.valley-map'),tools:rect('.valley-tools'),tabs:rect('.wood-tabs'),slots:rect('.browser-slots')};
+      body:rect('.browser-pair'),chart:rect('.valley-map'),tools:rect('.valley-tools'),tabs:rect('.wood-tabs'),slots:rect('.browser-slots')};
   });
   const pair=async name=>{
-    const layout=await readLayout(),{head,body,chart,tools,tabs,slots}=layout;
+    const layout=await readLayout(),{chart,tools,tabs,slots}=layout;
     report.checks.push({name,layout});
     assert.deepEqual(layout.small,[]);assert.equal(layout.outside,0);assert.ok(layout.overflow<=1,JSON.stringify(layout));
-    for(const [a,b] of [[head,body],[chart,tools],[tabs,slots]]){
+    for(const [a,b] of [[chart,tools],[tabs,slots]]){
       assert.ok(Math.abs(a[0]-b[0])<=1&&Math.abs(a[0]+a[2]-b[0]-b[2])<=1);
     }
     await shot(name);
@@ -83,18 +94,32 @@ async function inspect(stage){
   };
   try{
     await page.goto(server.resolvedUrls.local[0].slice(0,-1)+entry+'?inspect=1&stage='+stage);
-    await page.waitForFunction(()=>window.__HOW_CAPTURE_HOLD__&&JSON.parse(document.querySelector('#runtime-stats')?.textContent??'{}').current?.drawCalls>0);
+    await page.waitForFunction(()=>window.__HOW_CAPTURE_HOLD__&&JSON.parse(document.querySelector('#runtime-stats')?.textContent??'{}').current?.drawCalls>0,undefined,{timeout:210000});
     await page.setViewportSize({width:1280,height:800});
-    await page.waitForFunction(()=>document.querySelector('.scene-host canvas')?.width===1280&&document.querySelector('.minimap')?.width>200);
+    await page.waitForFunction(()=>document.querySelector('.scene-host canvas')?.width===1280&&document.querySelector('.minimap')?.width>200,undefined,{timeout:150000});
     const token=await page.evaluate(()=>window.__HOW_CAPTURE_HOLD__.begin().token);
     const initial=await world();
-    if(!built)await shot('atlas-hud');
+    if(!built){
+      await button('展开路线').hover();await page.waitForTimeout(375);
+      assert.equal(await page.locator('.how-hint:popover-open').count(),0);
+      for(const name of ['.minimap-card','.topbar','.bottom-toolbar','.hud-notices']){
+        assert.doesNotMatch(await page.locator(name).innerText(),/[\p{L}\p{N}]/u);
+      }
+      await shot('atlas-hud');
+      await page.locator('.clock-controls summary').click();
+      await page.locator('.journey-summary').waitFor({timeout:5000});
+      await page.keyboard.press('Escape');
+      await page.locator('.journey-summary').waitFor({state:'hidden',timeout:5000});
+    }
     await button('展开路线').click();await map.waitFor();await frames();
     const box=await map.boundingBox(),chart=project(box,overview());
-    const labels=chartLabels(chart,chart.pixel(initial.player),places[0],built,true).labels;
+    const labels=chartMarks(chart,undefined,true);
     const east=labels.find(label=>label.place.id==='east-bank');assert.ok(east);
     if(!built){
+      await button('帐篷').hover();await page.waitForTimeout(380);await quiet();
+      await button('路线帮助').focus();await page.keyboard.press('Tab');await quiet();
       await pair('atlas-desktop');
+      await button('帐篷').click();
       for(const help of ['路线帮助','地点说明']){
         await button(help).tap();
         await page.locator('.how-hint[data-pinned]').waitFor({timeout:8000});
@@ -102,6 +127,7 @@ async function inspect(stage){
         assert.ok(await map.isVisible());
         assert.equal(await button('帐篷').getAttribute('aria-pressed'),'true');
       }
+      await page.touchscreen.tap(box.x+40,box.y+40);await quiet();
       await gestures(box);
       await button('工作台').click();await button('查看').click();
       await page.locator('.target-card').waitFor();assert.equal((await world()).selected,places.find(p=>p.name==='工作台').id);
@@ -118,7 +144,7 @@ async function inspect(stage){
       assert.ok(trip.route.some(p=>p.x===CREEK_BRIDGE.east.x&&p.z===CREEK_BRIDGE.east.z));
       await button('路线').click();await map.waitFor();
       assert.deepEqual((await world()).route,trip.route);
-      assert.equal(await button('溪流东岸林').getAttribute('aria-pressed'),'true');
+      await quiet();
       await shot('atlas-walking');await page.keyboard.press('Escape');
       assert.deepEqual((await world()).route,trip.route);
       await page.setViewportSize({width:320,height:240});
@@ -138,16 +164,20 @@ async function inspect(stage){
       await page.locator('.target-card').waitFor();
       const locked=await world();assert.equal(locked.selected,CREEK_BRIDGE.id);assert.equal(locked.route.length,0);
       await page.keyboard.press('Escape');await button('路线').click();
-      await button('风景').tap();await button('守林巨木').tap();
+      await button('风景').tap();await quiet();await button('守林巨木').tap();
       await page.locator('.valley-tools span').filter({hasText:'预计步行'}).waitFor();
       await shot('atlas-giant');
       for(const [width,height] of [[390,844],[844,390],[320,720]]){
         await page.setViewportSize({width,height});await frames();
         await page.getByRole('button',{name:'守林巨木',pressed:true}).waitFor();
+        await shot('atlas-detail-'+width);
+        const chartBox=await map.boundingBox();
+        await page.touchscreen.tap(chartBox.x+30,chartBox.y+30);await quiet();
         await pair('atlas-'+width);
+        await button('守林巨木').tap();
         await button('我的位置').tap();assert.ok(Number(await map.getAttribute('data-zoom'))>1);
         if(width===390)await shot('atlas-camp');
-        await button('全图').tap();assert.equal(Number(await map.getAttribute('data-zoom')),1);
+        await fullMap();
       }
       await page.keyboard.press('Tab');assert.ok(await panel.evaluate(el=>el.contains(document.activeElement)));
       await page.keyboard.press('Escape');await frames();assert.ok(await button('路线').evaluate(el=>el===document.activeElement));

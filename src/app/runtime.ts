@@ -192,7 +192,7 @@ export async function createRuntime(
   // chooses an action instead of synchronously auditing every source on startup.
   synchronizeGatheringHosts(state, registry);
   validateWildlifeRegistry(RUNTIME_MODELS.map(a => a.assetId));
-  let message = "沿着小路，认识你的新家。",
+  let message = "",
     manualPause = !state.expedition?.active && (!initialState && savedState !== null || !persistence.status().canSave),
     forestTransition = false,
     interfaceOpen = false,
@@ -662,9 +662,8 @@ export async function createRuntime(
       if(interfaceOpen){if(!indoors())woodcraft.step(MOVEMENT.fixedStep);accumulator-=MOVEMENT.fixedStep;continue;}
       if(crossing){accumulator-=MOVEMENT.fixedStep;continue;}
       neighbour.guardClock();
-      const stoppedAtDinner=advanceToEveningStop(state,MOVEMENT.fixedStep);
+      advanceToEveningStop(state,MOVEMENT.fixedStep);
       advanceWeather(state);
-      if(stoppedAtDinner)message='18:00，傍晚到了。沙漏已停下：可以回营地做饭、看故事，或继续夜间探索。';
       let sx =
           stick.x +
           (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
@@ -785,7 +784,6 @@ export async function createRuntime(
         for (const wp of WAYPOINTS)
           if (Math.hypot(state.player.x - wp.x, state.player.z - wp.z) < 5 && !state.visited.includes(wp.id)) {
             state.visited.push(wp.id);
-            message = `发现了${wp.name}。`;
           }
         synchronizeWildlife();
         woodcraft.step(MOVEMENT.fixedStep);

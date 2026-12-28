@@ -1,9 +1,9 @@
 import {CREEK_BRIDGE,EAST_BANK} from '../../content/regions.ts';
 import {CABIN,GIANT,type Point} from '../../content/world.ts';
 import type {Snapshot} from '../../app/runtime.ts';
-import {chartLabels,scaleBar,type Label} from './labels.ts';
+import {chartMarks} from './labels.ts';
 import {clamp,heading,type Chart,type Pixel} from './projection.ts';
-import {maxPixels,paperColor,stamp,trace,type Print} from './paper.ts';
+import {maxPixels,paperColor,stamp,type Print} from './paper.ts';
 import type {Place} from './places.ts';
 
 export type Position=Pick<Snapshot,'x'|'z'|'facing'|'route'|'visited'|'moving'>;
@@ -59,23 +59,6 @@ function pointer(ctx:Pen,p:Pixel,facing:number,small:boolean){
   ctx.fillStyle='#e04024';ctx.fill();ctx.restore();
 }
 
-function annotation(ctx:Pen,label:Label,font:number,small:boolean,visited:boolean){
-  const {point:p,x,y,text,selected}=label;
-  const w=font*text.length/2+(selected?7:2),h=font*.8;
-  ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(clamp(p.x,x-w,x+w),clamp(p.y,y-h,y+h));
-  ctx.strokeStyle=cream;ctx.lineWidth=4;ctx.stroke();
-  ctx.strokeStyle=selected?red:dark;ctx.lineWidth=2;ctx.stroke();
-  dot(ctx,p,small?2.7:selected?6:4,selected?red:visited?dark:cream,selected||visited?cream:dark);
-  ctx.font='bold '+font+'px "Noto Serif SC","Songti SC","SimSun",serif';
-  ctx.textAlign='center';ctx.textBaseline='middle';
-  if(selected){
-    ctx.fillStyle=red;ctx.beginPath();ctx.roundRect(x-w,y-h,w*2,h*2,5);ctx.fill();
-  }else{
-    ctx.strokeStyle=cream;ctx.lineWidth=small?3.5:5;ctx.strokeText(text,x,y+1);
-  }
-  ctx.fillStyle=selected?cream:dark;ctx.fillText(text,x,y+1);
-}
-
 function margins(ctx:Pen,chart:Chart,print:Print,small:boolean){
   const {width:w,height:h}=chart;
   const gap=small?6:clamp(w*.08,20,48);
@@ -90,35 +73,23 @@ function margins(ctx:Pen,chart:Chart,print:Print,small:boolean){
     const free=w-chart.pixel({x:EAST_BANK.maxX,z:0}).x;
     const width=Math.min(136,free*.8,h*.32);
     if(width<68)return;
-    const x=w-free/2,y=h-width*.43-32;
+    const x=w-free/2,y=h-width*.43-17;
     const wash=ctx.createRadialGradient(x,y,0,x,y,width*.85);
     wash.addColorStop(0,paperColor);wash.addColorStop(.6,'#f7e7bde6');wash.addColorStop(1,'#f7e7bd00');
     ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);
     stamp(ctx,print.art,'mountain',x,y,width,.5);
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=dark;ctx.strokeStyle=cream;ctx.lineWidth=4;
-    ctx.font='bold '+clamp(width*.14,12,17)+'px "Songti SC","SimSun",serif';
-    ctx.strokeText('雷尼尔山麓',x,h-20);ctx.fillText('雷尼尔山麓',x,h-20);
   }
 }
 
 function surround(ctx:Pen,chart:Chart,print:Print,small:boolean){
-  const {width:w,height:h}=chart;
+  const {width:w}=chart;
   const size=small?22:clamp(w*.086,32,58);
   const x=w-(small?5:12)-size/2;
-  stamp(ctx,print.art,'north',x,small?16:25,size,0);
-  ctx.fillStyle=dark;ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font='bold '+(small?11:15)+'px Georgia, serif';
-  ctx.lineWidth=3;ctx.strokeStyle=cream;ctx.strokeText('N',x,small?10:16);ctx.fillText('N',x,small?10:16);
-  if(small)return;
-  // Scale bar in world units, just as the distance in the catalog.
-  const {meters:step,length}=scaleBar(chart);
-  ctx.fillStyle=dark;ctx.font='bold 13px sans-serif';ctx.textAlign='left';
-  ctx.strokeText(step+' 米',16,h-27);ctx.fillText(step+' 米',16,h-27);
-  ctx.fillRect(16,h-17,length,4);ctx.fillRect(16,h-20,3,7);ctx.fillRect(13+length,h-20,3,7);
+  stamp(ctx,print.art,'north',x,small?5:12,size,0);
 }
 
-export function drawChart(canvas:HTMLCanvasElement,chart:Chart,print:Print,player:Position,built:boolean,parked:boolean,selected?:Place,preview?:Point[]){
-  const {width,height,pixel,scale}=chart,small=!selected;
+export function drawChart(canvas:HTMLCanvasElement,chart:Chart,print:Print,player:Position,built:boolean,parked:boolean,small:boolean,selected?:Place,preview?:Point[]){
+  const {width,height,pixel,scale}=chart;
   const ratio=Math.min(Math.max(1.5,window.devicePixelRatio),maxPixels/Math.max(width,height));
   const w=Math.round(width*ratio),h=Math.round(height*ratio);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -136,17 +107,26 @@ export function drawChart(canvas:HTMLCanvasElement,chart:Chart,print:Print,playe
   at(GIANT,'cedar',size*1.04);
   bridge(ctx,chart,built,small);
   const pos=pixel(player);
-  const {labels,font}=chartLabels(chart,pos,selected,built,parked);
-  for(const label of labels){
-    if(label.place.id==='lookout'&&!small)at(label.place.mark,'sign',size*.67);
-    if(label.place.id==='creek'&&!small)at(label.place.mark,'rocks',size*.53);
-    if(label.place.id==='east-bank')at(label.place.mark,'firs',size*.82);
+  const marks=small?[]:chartMarks(chart,selected,parked);
+  for(const {place} of marks){
+    if(place.id==='lookout')at(place.mark,'sign',size*.67);
+    if(place.id==='creek')at(place.mark,'rocks',size*.53);
+    if(place.id==='east-bank')at(place.mark,'firs',size*.82);
   }
   if(selected?.goal&&Math.hypot(selected.mark.x-selected.goal.x,selected.mark.z-selected.goal.z)*scale>10)
     dot(ctx,pixel(selected.goal),5,cream,red,3);
   route(ctx,chart,player,small,preview);
-  for(const label of labels)annotation(ctx,label,font,small,player.visited.includes(label.place.id));
+  for(const {point,place} of marks){
+    if(place===selected||place.id==='bridge')continue;
+    const seen=player.visited.includes(place.id);
+    dot(ctx,point,4.5,seen?dark:cream,seen?cream:dark);
+  }
+  if(selected){
+    const p=pixel(selected.mark);
+    dot(ctx,p,9,cream,red,3);
+    dot(ctx,p,4,red,cream);
+  }
   surround(ctx,chart,print,small);
   pointer(ctx,pos,player.facing,small);
-  return labels;
+  return marks;
 }
