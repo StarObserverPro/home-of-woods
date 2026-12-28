@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {Models} from '../src/scene/models.ts';
 import {Resources} from '../src/scene/resources.ts';
 import {createUnderstory} from '../src/scene/understory.js';
+import {woodFinishNames} from '../src/scene/wood-grain.ts';
 import {createStreamedForest} from '../src/scene/streamed-forest.ts';
 import {makeTrees} from '../src/world/layout.ts';
 import {chunkKey} from '../src/world/regions.ts';
@@ -60,6 +61,25 @@ test('camp clearings keep rooted grass when their chunk has no managed tree, inc
   state.player.x+=125;assert.equal(visible(),0);assert.ok(!stream.activeChunks.has(key));
   Object.assign(state.player,start);assert.equal(visible(),original);
   const version=grass.instanceMatrix.version;assert.equal(visible(),original);assert.equal(grass.instanceMatrix.version,version);
+});
+
+test('fallen logs and snags keep bark sides and split ends in the live understory batches',t=>{
+  const {resources,batches}=fixture();t.after(()=>resources.dispose());
+  for(const name of ['understory-log','understory-snag']){
+    const batch=batches.find(({mesh})=>mesh.name===name);
+    assert.ok(batch&&batch.count>0,name);
+    const {geometry,material}=batch.mesh;
+    assert.ok(!Array.isArray(material)&&material.userData.proceduralWood);
+    const finish=geometry.getAttribute('woodFinish'),coords=geometry.getAttribute('woodCoord');
+    const kinds=new Set<string>();
+    assert.equal(finish.count,geometry.getAttribute('position').count);
+    for(let i=0;i<finish.count;i++){
+      const kind=woodFinishNames[finish.getX(i)];
+      assert.equal(kind,coords.getZ(i)===2?'split':'bark');
+      kinds.add(kind);
+    }
+    assert.deepEqual(kinds,new Set(['split','bark']));
+  }
 });
 
 test('understory preserves matrix, color, posture and stone contact identity through compaction and restoration',t=>{
