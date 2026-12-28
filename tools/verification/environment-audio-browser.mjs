@@ -4,6 +4,36 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 
+export async function checkAudioControls(page) {
+  const {grid, title, help, targets} = await page.locator('.environment-audio-controls').evaluate(section => {
+    const box = element => {
+      const {left, right, top, bottom, width, height} = element.getBoundingClientRect();
+      return {left, right, top, bottom, width, height};
+    };
+    const toggle = section.querySelector('#environment-audio-toggle');
+    const range = section.querySelector('#environment-audio-volume');
+    const help = section.querySelector('.audio-heading [data-help]');
+    return {
+      grid:{content:box(section), heading:box(section.querySelector('.audio-heading')),
+        toggle:box(toggle), label:box(range.closest('label')), range:box(range)},
+      title:box(section.querySelector('#environment-audio-heading')), help:box(help),
+      targets:[toggle, range, help].map(element => {
+        const {x, y, width, height} = element.getBoundingClientRect();
+        return {id:element.id || element.getAttribute('aria-label'), x, y, width, height};
+      }),
+    };
+  });
+  for (const target of targets) assert.ok(target.width >= 44 && target.height >= 44, target.id + ': usable control target');
+  for (const [key, value] of Object.entries(grid)) {
+    assert.ok(Math.abs(value.left-grid.content.left) <= 1, key + ': shared content left edge');
+    assert.ok(Math.abs(value.right-grid.content.right) <= 1, key + ': shared content right edge');
+  }
+  assert.ok(Math.abs(title.left-grid.heading.left) <= 1 && Math.abs(help.right-grid.heading.right) <= 1,
+    'Title and help anchor the left and right ends of the heading row');
+  assert.ok(title.right <= help.left, 'The title must not overlap help');
+  return {controls:targets, grid};
+}
+
 export async function reviewEnvironmentAudio({page, context, out, name, viewport}) {
   const report = {status:'running', name, checks:[], samples:[], limits:[
     'The menu clicks unlock the real browser AudioContext. Offline WAVs use the same synthesis graph and world queries; they do not record a physical output device.',
@@ -94,22 +124,7 @@ export async function reviewEnvironmentAudio({page, context, out, name, viewport
     await volume.focus(); await page.keyboard.press('Home');
     for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
     await wait(() => Math.abs(window.__HOW_AUDIO_REVIEW__.read().volume - .3) < 1e-8);
-    const targets = await page.locator('#environment-audio-toggle, #environment-audio-volume').evaluateAll(elements => elements.map(element => {
-      const r = element.getBoundingClientRect(); return {id:element.id, x:r.x, y:r.y, width:r.width, height:r.height};
-    }));
-    for (const target of targets) assert.ok(target.width >= 44 && target.height >= 44, target.id + ': usable control target');
-    report.controls = targets;
-    const grid = await page.locator('.environment-audio-controls').evaluate(section => {
-      const box = element => {const r = element.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};};
-      return {content:box(section), heading:box(section.querySelector('h2')),
-        toggle:box(section.querySelector('button')), label:box(section.querySelector('label')),
-        range:box(section.querySelector('input'))};
-    });
-    report.grid = grid;
-    for (const [key, value] of Object.entries(grid)) {
-      assert.ok(Math.abs(value.left-grid.content.left) <= 1, key + ': shared content left edge');
-      assert.ok(Math.abs(value.right-grid.content.right) <= 1, key + ': shared content right edge');
-    }
+    Object.assign(report, await checkAudioControls(page));
     await screenshot('menu');
     await page.locator('main[data-how-ui="timber"]').evaluate(element => {element.dataset.uiGridDebug = 'true';});
     await wait(() => !!document.querySelector('[data-ui-grid-overlay] svg'));

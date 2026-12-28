@@ -243,7 +243,7 @@ async function recipesAndCarry(page, exhibitOrigin) {
   await page.context().addInitScript(({ key, value }) => localStorage.setItem(key, value), {
     key: forestSaveKey, value: serializeForestExpedition(moved.state),
   });
-  await page.goto(`${exhibitOrigin}/sandbox/forest-expedition/`);
+  await page.goto(`${exhibitOrigin}/sandbox/forest-expedition/`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await button(page, '补给').tap({ timeout: 90000 });
   const panel = page.getByRole('dialog', { name: '补给与加工' });
   const fungi = panel.locator('.expedition-recipe').filter({ hasText: '晾制菌干' });
@@ -302,10 +302,23 @@ try {
   // The meal and camp-to-forest flows above always exercise the actual player build.
   const exhibitPath = '/sandbox/forest-expedition/';
   assert.equal((await fetch(origin + exhibitPath)).status, 404);
-  exhibits = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
-  await exhibits.listen();
-  const exhibitOrigin = 'http://127.0.0.1:' + exhibits.httpServer.address().port;
-  await run('forest-recipes-and-storage', small, true, recipesAndCarry, exhibitOrigin);
+  // preview() leaves NODE_ENV set to production, even for a subsequent dev server.
+  const previousEnv = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'development';
+    exhibits = await createServer({
+      server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
+      cacheDir: '.cache/vite-forest-recipes',
+      optimizeDeps: { entries: ['sandbox/forest-expedition/index.html'] },
+    });
+    assert.equal(exhibits.config.env.DEV, true);
+    await exhibits.listen();
+    const exhibitOrigin = 'http://127.0.0.1:' + exhibits.httpServer.address().port;
+    await run('forest-recipes-and-storage', small, true, recipesAndCarry, exhibitOrigin);
+  } finally {
+    if (previousEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnv;
+  }
 } finally {
   await browser?.close();
   await exhibits?.close();

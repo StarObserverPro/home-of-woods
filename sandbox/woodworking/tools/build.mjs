@@ -33,10 +33,17 @@ const shared = {
   banner: { js: '/*!\n' + notices.replace(/\*\//g, '* /') + '\n*/' },
   target: 'es2022',
   charset: 'utf8',
+  // The two standalone review pages support grid guides. The shipped module does not.
+  define: { 'import.meta.env.PROD': 'false' },
   plugins: [inlineCss],
   loader: { '.glb': 'binary', '.jpg': 'dataurl' },
 }
-await build({ ...shared, entryPoints: ['src/index.ts'], format: 'esm', outfile: 'dist/woodworking.js' })
+await build({
+  ...shared,
+  define: { 'import.meta.env.PROD': 'true' },
+  minifySyntax: true,
+  entryPoints: ['src/index.ts'], format: 'esm', outfile: 'dist/woodworking.js',
+})
 const demo = await build({
   ...shared,
   entryPoints: ['demo/main.ts'],

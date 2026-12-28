@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from 'playwright';
 import {createServer,preview} from 'vite';
+import {checkAudioControls} from './environment-audio-browser.mjs';
 
 const dev=process.argv.includes('--dev');
 const output=process.env.HOW_UI_OUTPUT??await mkdtemp(join(tmpdir(),'woods-player-ui-'));
@@ -142,6 +143,7 @@ try{
       await click('关闭操作说明');
       await click('暂停');
       await click('声音');
+      await checkAudioControls(page);
       await click('环境声说明');await tip.waitFor();
       await page.keyboard.press('Escape');
       assert.ok(await page.locator('.pause-dialog[open]').isVisible());

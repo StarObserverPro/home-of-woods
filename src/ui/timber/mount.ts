@@ -88,18 +88,11 @@ export function mountTimberTheme(root: HTMLElement | ShadowRoot, options: Timber
     if (node instanceof HTMLElement && node.matches(SELECTOR)) add(node);
     node.querySelectorAll<HTMLElement>(SELECTOR).forEach(add);
   }
-  const diagnostic = (node:Node) => {
-    if(!guides)return false;
-    const element=node instanceof Element?node:node.parentElement;
-    return !!element?.closest('[data-ui-grid-overlay],[data-ui-grid-probe]');
-  };
   const mutations = new MutationObserver(records => {
     let changed=false;
     for (const record of records) {
-      // A whole-document host also contains the guide overlay. Its SVG/probe must
-      // not feed its own mutations back into an inspection-only repaint loop.
-      if (diagnostic(record.target)) continue;
-      if (record.type==='childList' && [...record.addedNodes,...record.removedNodes].every(diagnostic)) continue;
+      if (guides?.contains(record.target)) continue;
+      if (guides && record.type==='childList' && [...record.addedNodes,...record.removedNodes].every(guides.contains)) continue;
       changed=true;
       if (record.type === 'attributes' && record.target instanceof HTMLElement) {
         const node = record.target;
@@ -118,7 +111,7 @@ export function mountTimberTheme(root: HTMLElement | ShadowRoot, options: Timber
   scan(root);
   mutations.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:[
     'data-timber-surface','data-timber-material','data-timber-tone','data-timber-seed',
-    ...(guides?['data-ui-grid-debug','data-ui-grid']:[]),'open','hidden','class',
+    ...(guides?.attributes??[]),'open','hidden','class',
   ]});
   return () => {
     if (disposed) return;
