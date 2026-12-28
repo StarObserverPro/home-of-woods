@@ -4,7 +4,7 @@ import {FIT_BLANKS,FIT_SAW,LOG_MILLING} from '../src/content/wood-milling.ts';
 import {CAMP_PROPS} from '../src/content/scene-props.ts';
 import {createInventory,inventoryCount,inventoryTransaction,stackKey,validateInventory,woodBatch} from '../src/domain/inventory.ts';
 import {changeCarrying} from '../src/domain/carrying.ts';
-import {craftMaterialDebits,craftWoodMoisture} from '../src/domain/craft-inputs.ts';
+import {craftMaterialCosts,craftMaterialDebits,craftWoodMoisture} from '../src/domain/craft-inputs.ts';
 import {woodCandidates} from '../src/domain/wood-selection.ts';
 import {createState} from '../src/domain/state.ts';
 import {millStoredLog,woodMillingSnapshot} from '../src/domain/wood-milling.ts';
@@ -129,6 +129,42 @@ test('general-purpose branch recipes leave straight fitting stock intact when cu
   assert.equal(debits[0].wood?.spec?.straightness,'curved');
   assert.equal(craftWoodMoisture(s,'blueprint.pinecone-doorbell'),.2);
   assert.deepEqual(s.inventory,before);
+});
+
+test('flexible stool recipes keep structural logs when delivered branches are available',()=>{
+  const s=atRack();
+  s.inventory=inventoryTransaction(s.inventory,[
+    {...log(),expeditionOrigin:{mapId:'upper',role:'long-timber',sourceId:'plot'},woodCondition:{moisture:.84,snow:0}},
+    {...stick(600),qualityId:'fine'},
+    {...stick(500),transport:{kind:'ground',x:-24,z:-2}},
+    {...stick(400),wood:{...stick(400).wood,reserved:true}},
+    {...stick(300),cutBatch:'pending',transport:{kind:'carried'}},
+    {...stick(),transport:{kind:'carried'},woodCondition:{moisture:.18,snow:0}},
+  ]);
+  for(const id of ['blueprint.stump-cozy','blueprint.stump-sturdy']){
+    assert.equal(craftMaterialCosts(s,id)[0].available,3);
+    assert.equal(craftWoodMoisture(s,id),.18);
+    const after=inventoryTransaction(s.inventory,craftMaterialDebits(s,id)!);
+    assert.equal(inventoryCount(after,'wood'),1);
+    assert.equal(inventoryCount(after,'branch','fine'),1);
+    assert.ok(!after.stacks.some(stack=>stack.wood?.spec?.lengthMm===1200));
+  }
+  assert.equal(craftMaterialDebits(s,'blueprint.guest-bench'),null);
+});
+
+test('guided assembly weighs only selected logs and branches by the quantity actually consumed',()=>{
+  const s=atRack();
+  s.inventory=inventoryTransaction(s.inventory,[
+    {...log(),delta:3,woodCondition:{moisture:.75,snow:0}},
+    {...log(2600),qualityId:'fine',woodCondition:{moisture:1,snow:0}},
+    {...stick(),delta:3,woodCondition:{moisture:0,snow:0}},
+  ]);
+  const id='blueprint.bench-guided';
+  assert.equal(craftWoodMoisture(s,id),.5);
+  const after=inventoryTransaction(s.inventory,craftMaterialDebits(s,id)!);
+  assert.equal(inventoryCount(after,'wood','ordinary'),1);
+  assert.equal(inventoryCount(after,'wood','fine'),1);
+  assert.equal(inventoryCount(after,'branch'),2);
 });
 
 test('the preview accounts for both gained stick stock and the loss of potential boards, even for the last log',()=>{

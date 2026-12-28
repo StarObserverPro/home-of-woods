@@ -13,7 +13,7 @@ import {changeCarrying} from '../src/domain/carrying.ts';
 import {blueprintCopies,createBlueprintSheet,consumeBlueprintUse,knowsBlueprint} from '../src/domain/blueprint-copies.ts';
 import {inventoryTransaction,inventoryCount,isRecord,stackKey} from '../src/domain/inventory.ts';
 import {ITEM_CATALOG,isStableId} from '../src/domain/item-catalog.ts';
-import {beginWorkshop,advanceWorkshop,cancelWorkshop,workshopTarget,validateWorkshop} from '../src/domain/workshop.ts';
+import {beginWorkshop,advanceWorkshop,cancelWorkshop,workshopSnapshot,workshopTarget,validateWorkshop} from '../src/domain/workshop.ts';
 import {serializeWorldSave,prepareWorldSave} from '../src/domain/world-save.ts';
 import {createSaveContext} from '../src/domain/save-context.ts';
 import {saveDigest} from '../src/domain/save-digest.ts';
@@ -59,6 +59,24 @@ test('walk up, claim welcome rations exactly once; no duplicate rewards or unint
   const after=structuredClone(host);
   assert.equal(exchangeMerchant(host,{...order(),welcome:true}).ok,false);
   assert.deepEqual(host,after);
+});
+test('welcome plans cannot be bought in the same checkout, but paid rations stack with the gift',()=>{
+  const host=stock();
+  host.merchant.coins=300;
+  addSeats(host,['seat-to-sell']);
+  const before=structuredClone(host);
+  const conflict=exchangeMerchant(host,{...order([{id:'plan.blueprint.stump-cozy',quantity:1}],['seat-to-sell']),welcome:true});
+  assert.equal(conflict.ok,false);
+  assert.match(conflict.message,/见面礼/);
+  assert.deepEqual(host,before);
+
+  const rations=merchantSnapshot(host).listings.find(line=>line.id==='supply.food')!;
+  const accepted=exchangeMerchant(host,{...order([{id:rations.id,quantity:1}]),welcome:true});
+  assert.ok(accepted.ok,accepted.message);
+  assert.equal(host.merchant.coins,before.merchant.coins-rations.price);
+  assert.equal(inventoryCount(host.inventory,'trail-rations'),2);
+  assert.equal(host.merchant.welcomeClaimed,true);
+  assert.equal(host.workshop.blueprints.filter(id=>id==='blueprint.stump-cozy').length,1);
 });
 test('net checkout applies copper coins, real purchased goods and repeat-visit stock limits exactly once',()=>{
   const host=stock();
@@ -338,6 +356,24 @@ test('physical plans are unique inventory instances, consumed on completed craft
   assert.equal(host.inventory.instances?.filter(i=>i.definitionId==='furniture.stump-seat').length,2);
   assert.match(beginWorkshop(host,'craft',[],'blueprint.stump-sturdy'),/先获得/);
   assert.equal(inventoryCount(host.inventory,'wood'),1);
+});
+test('workshop shows only spendable copies and groups unfamiliar blueprint names safely',()=>{
+  const host=createState(),id='blueprint.stump-sturdy';
+  const sheet=(serial:number)=>createBlueprintSheet(host.seed,serial,id,1,0);
+  host.inventory.instances=[
+    {...sheet(1),usesRemaining:2},{...sheet(2),usesRemaining:.5},
+    {...sheet(3),usesTotal:null},createBlueprintSheet(host.seed,4,'constructor',2,0),
+  ];
+  const original=structuredClone(host.inventory);
+  const snapshot=workshopSnapshot(host);
+  assert.deepEqual(snapshot.copyUses,{constructor:[2]});
+  assert.equal(snapshot.availableBlueprints.includes(id),false);
+  assert.equal(knowsBlueprint(host.inventory,host.workshop.blueprints,id),false);
+  assert.throws(()=>consumeBlueprintUse(host.inventory,host.workshop.blueprints,id),/unavailable/);
+  assert.deepEqual(host.inventory,original);
+  host.inventory.instances.push(sheet(5));
+  assert.deepEqual(workshopSnapshot(host).copyUses[id],[1]);
+  assert.deepEqual(consumeBlueprintUse(host.inventory,host.workshop.blueprints,id).instances,original.instances);
 });
 test('permanent learned plan does not consume a physical sheet',()=>{
   const host=createState();host.workshop.blueprints.push('blueprint.stump-sturdy');

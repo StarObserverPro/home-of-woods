@@ -2,7 +2,7 @@ import {carryMethod} from './transport-location.ts';
 import { canonicalInstances } from './owned-items.ts';
 import { validateAttachedItems } from './item-attachment-contract.ts';
 import { canonicalJson } from './save-digest.ts';
-import { canonicalStacks, createInventory, isRecord, validateInventory, INVENTORY_SCHEMA_VERSION } from './inventory.ts';
+import { canonicalStacks, canonicalInventory, createInventory, isRecord, INVENTORY_SCHEMA_VERSION } from './inventory.ts';
 import type { InventoryState } from './inventory.ts';
 import { assertItemJson, withoutFields } from './item-data.ts';
 import { itemPropertyDiagnostics } from './item-properties.ts';
@@ -42,8 +42,6 @@ export function prepareInventoryPersistence(raw: string | null): InventoryLoadRe
 }
 /** Shared by standalone tests and the single whole-world writer. No shadow save format. */
 export function inventoryPersistenceData(state: InventoryState) {
-  const stacks = validateInventory(state);
-  return { ...withoutFields(structuredClone(state), ['revision']), schemaVersion: INVENTORY_SCHEMA_VERSION, stacks,
-    ...(state.instances ? { instances: canonicalInstances(state.instances) } : {}) };
+  return withoutFields(canonicalInventory(state), ['revision']);
 }
 export const serializeInventory = (state: InventoryState) => canonicalJson(inventoryPersistenceData(state));

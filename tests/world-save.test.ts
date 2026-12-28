@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createState } from '../src/domain/state.ts';
+import { createStarterState, createState } from '../src/domain/state.ts';
+import { campWithExpedition, openCampExpedition } from '../src/domain/camp-expedition.ts';
 import type { GameState } from '../src/domain/state.ts';
 import { createSaveContext } from '../src/domain/save-context.ts';
 import { prepareWorldSave, serializeWorldSave } from '../src/domain/world-save.ts';
@@ -152,19 +153,67 @@ test('committed and uncommitted action markers cannot be interchanged to replay 
   ]) assert.equal((await prepareWorldSave(await changed(falling, change), context)).decision, 'protected');
 });
 
-test('automatic and manual saving preserve corrupt primary or backup until explicit valid-copy recovery', async () => {
-  const raw = await serializeWorldSave(createState(), context, meta);
-  for (const records of [{ primary: '{damaged', backup: raw }, { primary: raw, backup: '{damaged-backup' }]) {
+test('unusable records allow a writable new world and are never rotated into its backup', async () => {
+  const old = '{"schemaVersion":0,"items":[]}';
+  for (const records of [{ primary: old, backup: null }, { primary: '{damaged', backup: old }]) {
+    const store = new MemorySaveStore(); store.records = { ...records };
+    const controller = createSaveController(store, context);
+    assert.equal(await controller.load(), null); assert.equal(controller.status().canSave, true);
+    assert.equal(controller.status().canRestore, false); assert.equal(store.writes, 0);
+    assert.equal(await controller.exportRaw('backup'), records.backup);
+    const state = createStarterState(); state.inventory = inventoryCandidate(state.inventory, 'branch', 3, 'ordinary');
+    store.failWrite = true; assert.equal(await controller.saveNow(state), false);
+    assert.deepEqual(store.records, records); assert.equal(await controller.exportRaw('primary'), records.primary);
+    store.failWrite = false; assert.equal(await controller.saveNow(state), true);
+    const first = store.records.primary; assert.ok(first); assert.equal(store.records.backup, null);
+    const next = createSaveController(store, context), loaded = await next.load(); assert.ok(loaded);
+    assert.equal(inventoryCount(loaded.inventory, 'branch'), 3);
+    assert.equal(await next.saveNow(loaded), true); assert.equal(store.records.backup, first);
+  }
+});
+
+test('a stale tab cannot replace even unreadable records if another writer changed either slot', async () => {
+  for (const slot of ['primary', 'backup'] as const) {
+    const store = new MemorySaveStore(); store.records = { primary: 'old', backup: 'older' };
+    const controller = createSaveController(store, context); await controller.load();
+    store.records[slot] = await serializeWorldSave(createState(), context, meta);
+    const before = { ...store.records };
+    assert.equal(await controller.saveNow(createState()), false); assert.equal(controller.status().state, 'conflict');
+    assert.deepEqual(store.records, before); assert.equal(store.writes, 0);
+    assert.ok(await controller.reload()); assert.equal(controller.status().canSave, true);
+  }
+});
+
+test('the latest valid checkpoint remains writable in the forest and becomes the first backup', async () => {
+  const camp = createState(), forest = campWithExpedition(camp, openCampExpedition(camp), true);
+  const earlier = await serializeWorldSave(camp, context, meta);
+  const latest = await serializeWorldSave(forest, context, { ...meta, sequence: 3 });
+  for (const records of [{ primary: latest, backup: '{bad' }, { primary: 'old', backup: latest }, { primary: earlier, backup: latest }]) {
     const store = new MemorySaveStore(); store.records = { ...records };
     const controller = createSaveController(store, context), loaded = await controller.load();
-    assert.equal(controller.status().state, 'protected'); assert.equal(controller.status().canSave, false);
-    const state = loaded ?? createState(); state.inventory = inventoryCandidate(state.inventory, 'branch', 99, 'ordinary');
-    controller.observe(state); assert.equal(await controller.saveNow(state), false);
-    assert.deepEqual(store.records, records); assert.equal(await controller.exportRaw('primary'), records.primary);
-    const recovered = await controller.restoreValidCopy(); assert.ok(recovered); assert.equal(inventoryCount(recovered.inventory, 'branch'), 0);
-    assert.equal(controller.status().state, 'saved');
-    assert.equal((await prepareWorldSave(store.records.primary, context)).decision, 'restored');
+    assert.ok(loaded?.expedition?.active); assert.equal(controller.status().canSave, true);
+    assert.equal(store.writes, 0); assert.equal(await controller.exportRaw('primary'), records.primary);
+    assert.equal((await controller.load())?.expedition?.active, true);
+    const returned = campWithExpedition(loaded, openCampExpedition(loaded), false);
+    assert.equal(await controller.saveNow(returned), true);
+    assert.equal(store.records.backup, latest); assert.equal(JSON.parse(store.records.primary!).sequence, 4);
+    assert.equal((await controller.reload())?.expedition?.active, false);
+    assert.equal((await controller.restoreValidCopy())?.expedition?.active, true);
   }
+});
+
+test('overlapping manual saves each persist the inventory captured at the time of the request', async () => {
+  const store = new MemorySaveStore(), controller = createSaveController(store, context);
+  await controller.load();
+  const state = createState(), requests = [1, 2, 3].map(() => {
+    state.inventory = inventoryCandidate(state.inventory, 'branch', 1, 'ordinary');
+    return controller.saveNow(state);
+  });
+  state.inventory = inventoryCandidate(state.inventory, 'branch', 1, 'ordinary');
+  assert.equal(await controller.flush(), true); assert.equal(store.writes, 3);
+  assert.deepEqual(await Promise.all(requests), [true, true, true]);
+  assert.equal(inventoryCount((await controller.reload())!.inventory, 'branch'), 3);
+  assert.equal(inventoryCount((await controller.restoreValidCopy())!.inventory, 'branch'), 2);
 });
 
 test('two writers compare both records atomically; the loser cannot overwrite the winner or its backup', async () => {
