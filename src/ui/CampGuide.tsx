@@ -1,3 +1,6 @@
+import {useState} from 'react';
+import {Help} from './Hints.tsx';
+import {TimberButton} from './timber/components.tsx';
 import {WAYPOINTS} from '../content/world.ts';
 import {TRAIL_RESTS,type TrailRest} from '../content/trail-rest.ts';
 import {CAMP_FOREST_TRAIL,EXPEDITION_BY_ID} from '../content/forest-expedition.ts';
@@ -36,8 +39,9 @@ export function Routes({nearTrail,bridgeBuilt,onChoose}:{
     const note=item.id==='east-bank'&&!bridgeBuilt?'先修桥，再去东岸林地。':
       item.id==='bridge'&&bridgeBuilt?'过桥就到溪流东岸。':item.note;
     return <>
-      <ItemHeading name={item.name} icon={item.icon} subtitle={item.rest?'林间歇脚':camp?'营地设施':trail?'林地入口':'沿路前往'}/>
-      <p className="route-note">{note}</p>
+      <ItemHeading name={item.name} icon={item.icon}/>
+      {item.id==='east-bank'&&!bridgeBuilt?<p className="wood-reason">{note}</p>:
+        <Help className="wood-info" label="地点说明" text={note}/>}
       <div className="wood-actions"><MenuAction icon={camp?'read':'approach'} onClick={()=>onChoose(item)}>
         {item.rest?'去歇脚':trail?(nearTrail?'进入林地':'走到小径'):camp?'查看':'前往'}
       </MenuAction></div>
@@ -62,7 +66,17 @@ const guide:Record<'move'|'life',[ArtIconName,string,string][]>={
   ],
 };
 export function CampGuide({page}:{page:'move'|'life'}){
-  return <dl className="camp-guide" data-ui-grid="content">
-    {guide[page].map(([icon,name,copy])=><div key={name}><dt><GameIcon name={icon} size={32}/>{name}</dt><dd>{copy}</dd></div>)}
-  </dl>;
+  const [selected,select]=useState(0);
+  const topics=guide[page], [icon,name,copy]=topics[selected];
+  return <section className="field-guide" data-ui-grid="content">
+    <div className="guide-topics" role="group" aria-label="操作主题" data-ui-grid="row">
+      {topics.map(([symbol,title,hint],index)=><TimberButton key={title} emphasis="quiet" data-timber-selection="leaf"
+        aria-pressed={selected===index} aria-description={hint} onClick={()=>select(index)}>
+        <GameIcon name={symbol} size={36}/>{title}
+      </TimberButton>)}
+    </div>
+    <div className="guide-page" aria-live="polite">
+      <GameIcon name={icon} size={44}/><p><strong>{name}</strong>{copy}</p>
+    </div>
+  </section>;
 }

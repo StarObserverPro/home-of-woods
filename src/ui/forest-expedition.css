@@ -191,3 +191,13 @@
 @layer how-layout {
   .expedition-bottom.expedition-bottom-camp {grid-template-columns:repeat(5,minmax(44px,1fr));}
 }
+
+@layer how-timber {
+  .expedition-ui .expedition-window-heading,
+  .expedition-ui .expedition-target-heading:has(.how-help),
+  .expedition-ui .expedition-recipe-heading {display:grid;grid-template-columns:minmax(0,1fr) auto 44px;align-items:center;gap:8px;}
+  .expedition-ui .expedition-bottom button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:4px;font-size:13px;}
+  .expedition-ui .expedition-bottom .game-icon {width:28px;height:28px;}
+  .expedition-ui .expedition-camera button {padding:4px;}
+  .expedition-ui .expedition-notices:empty {display:none;}
+}

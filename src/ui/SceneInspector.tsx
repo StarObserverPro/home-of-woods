@@ -4,7 +4,7 @@ import {INSPECTABLE_VIEWS,ALTAR_STATES} from '../content/scene-props.ts';
 import type {SceneViewPreset,SceneAppearance} from '../content/scene-props.ts';
 import {OFFERING_MODES,OFFERING_NAMES} from '../content/altar.ts';
 const altarNames={dormant:'沉寂',ready:'待供奉',answering:'回应',resting:'休眠'};
-type Props={runtime:()=>Runtime|null;active:boolean;audits:Record<string,unknown>[]};
+type Props={runtime:()=>Runtime['inspection'];active:boolean;audits:Record<string,unknown>[]};
 export function SceneInspector({runtime,active,audits}:Props){
   const [view,setView]=useState<SceneViewPreset>('overview'),[preview,setPreview]=useState<Partial<SceneAppearance>>({hour:14}),[notice,setNotice]=useState('');
   const captureCount=useRef(0);

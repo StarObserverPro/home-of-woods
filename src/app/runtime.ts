@@ -152,6 +152,8 @@ export type Snapshot = {
   message: string;
   navigationHint?: string;
   stats: Record<string, unknown>;
+  cameraOwner?:string;
+  environmentAudio?:{enabled:boolean;lastError:string|null};
   forestry:ForestrySnapshot;
   gathering: GatheringSnapshot;
   warehouse: WarehouseView;
@@ -176,11 +178,11 @@ export async function createRuntime(
   const persistence = saveOwner ?? createSaveController(createBrowserWorldSaveStore(), saveContext);
   const savedState = await persistence.load();
   entry?.signal.throwIfAborted();
-  const weatherDebug = import.meta.env.DEV && new URLSearchParams(window.location.search).get('inspect') === '1';
+  const inspecting = import.meta.env.DEV && new URLSearchParams(window.location.search).get('inspect') === '1';
   const state = initialState ?? savedState ?? createStarterState(trees, crypto.getRandomValues(new Uint32Array(1))[0]);
   validateWorldSession(state, saveContext);
   function resumeWeather() {
-    if (!weatherDebug && state.weather?.auto === false) changeWeatherAutomatic(state, true);
+    if (!inspecting && state.weather?.auto === false) changeWeatherAutomatic(state, true);
     advanceWeather(state);
   }
   resumeWeather();
@@ -316,7 +318,7 @@ export async function createRuntime(
       state.gatherPatch=event.patch===undefined?undefined:{sourceId:event.id,index:event.patch};
       if(event.id===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===event.id))woodcraft.activate();
       state.route = [];
-      message = isAltar(event.id)?'':"已选中目标，可以查看详情。";
+      message = isAltar(event.id)?'':'';
     } else {
       neighbour.closeConversation();
       state.selected = null;
@@ -788,7 +790,7 @@ export async function createRuntime(
       }
       accumulator -= MOVEMENT.fixedStep;
       if(forestryPrompt(state)){accumulator=0;reportTime=.16;break;}
-      if(captureAt!==null){
+      if(import.meta.env.DEV&&captureAt!==null){
         const started=state.gathering.action?.phase==='performing'?state.gathering.action.startedAt:state.forestry.active?.startedAt??(state.ritual?.phase==='performing'?state.ritual.startedAt:null);
         if(started!==null && started!==undefined && state.time-started>=captureAt){captureAt=null;inspectionOpen=true;view.setEnvironmentAudioBlocked(true);loop.setPaused(true);accumulator=0;message='动作已停帧；结束动作检视后继续。';publishSnapshot();break;}
       }
@@ -801,7 +803,7 @@ export async function createRuntime(
     view.setNavigationFeedback(navigationPreview,navigationNotice);
     view.render(state, dt, dt, grantPreparation&&!trail.locked());
     advanceTrailRest(dt);
-    if (lastSampleAt!==null && dt > 0) {
+    if (inspecting && lastSampleAt!==null && dt > 0) {
       frameTimes.push(now-lastSampleAt);
       if (frameTimes.length > 360) frameTimes.shift();
     }
@@ -827,7 +829,8 @@ export async function createRuntime(
     const snapshot=dayCycleSnapshot(state),reason=neighbour.sleepReason();
     return snapshot.canSleep&&reason?{...snapshot,canSleep:false,sleepReason:reason}:snapshot;
   };
-  const stats = () => {
+  const stats = ():Record<string,unknown> => {
+    if(!inspecting)return {};
     const sorted = [...frameTimes].sort((a, b) => a - b);
     const sceneStats=view.stats();
     return {
@@ -875,7 +878,7 @@ export async function createRuntime(
       placement:placement?structuredClone(placement):null,
       save: persistence.status(),
       appearance:view.getAppearance(),
-      worldState: new URLSearchParams(window.location.search).has('inspect') ? structuredClone(state) : undefined,
+      worldState: inspecting ? structuredClone(state) : undefined,
     };
   };
   function publishSnapshot() {
@@ -902,8 +905,10 @@ export async function createRuntime(
       visited: [...state.visited],
       paused: manualPause,
       message,
-      navigationHint:navigationPreview?(navigationPreview.status==='reachable'?'可以到达 · 点击沿箭头行走':navigationPreview.reason):undefined,
-      stats: stats(),
+      navigationHint:navigationPreview?.status==='reachable'?undefined:navigationPreview?.reason,
+      stats: inspecting ? stats() : {},
+      cameraOwner:view.cameraOwner(),
+      environmentAudio:view.environmentAudioStats(),
       forestry:forestrySnapshot(state,treeById,registry.catalog,fall),
       gathering: gatheringSnapshot(state,registry,activeColliders()),
       warehouse: warehouseSnapshot(state, registry),
@@ -1021,7 +1026,7 @@ export async function createRuntime(
     e.preventDefault();
     contextLost = true;
     view.releaseFellingView();
-    message = "图形上下文暂时中断，恢复后继续。";
+    message = "画面暂时中断，恢复后继续。";
     syncPause();
   };
   const restored = () => {
@@ -1121,7 +1126,7 @@ export async function createRuntime(
   let characterInspection:InspectionWindow['__HOW_CHARACTER_REVIEW__'];
   let waterInspection:InspectionWindow['__HOW_WATER_REVIEW__'];
   let audioInspection:InspectionWindow['__HOW_AUDIO_REVIEW__'];
-  if(import.meta.env.DEV&&new URLSearchParams(window.location.search).has('inspect')){
+  if(inspecting){
     audioInspection={read:view.environmentAudioStats,async render(options){
       const {wav,...sample}=await view.renderEnvironmentAudioReview(options),bytes=new Uint8Array(wav);
       let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
@@ -1185,7 +1190,65 @@ export async function createRuntime(
     }};
     inspectionWindow.__HOW_RENDER_REVIEW__=renderInspection;
   }
+  const inspection=inspecting?{
+    setWeather(kind:Parameters<typeof chooseWeather>[1]){
+      if(destroyed||contextLost||document.hidden)return;
+      chooseWeather(state,kind);
+      view.render(state,0);publishSnapshot();
+      void persistence.saveNow(state);
+    },
+    setWeatherIntensity(value:number){
+      if(destroyed||contextLost||document.hidden)return;
+      changeWeatherIntensity(state,value);
+      view.render(state,0);publishSnapshot();
+    },
+    setWeatherAutomatic(value:boolean){
+      if(destroyed||contextLost||document.hidden)return;
+      changeWeatherAutomatic(state,value);
+      view.render(state,0);publishSnapshot();
+      void persistence.saveNow(state);
+    },
+    captureActionAt(age:number){
+      if(!Number.isFinite(age)||age<0)return;
+      captureAt=age;message=`下一动作在 ${age} 秒停帧；结束动作检视后继续。`;publishSnapshot();
+    },
+    selectGathering(kind: 'branch' | 'mushroom' | 'scrap') {
+      if(indoors()||crossing)return;
+      const source=[...registry.sources.values()].find(s=>registry.items.get(registry.definitions.get(s.definitionId)!.itemId)?.typeId===({branch:'wood.branch',mushroom:'fungus.fresh',scrap:'wood.scrap'} as const)[kind] && state.gathering.sources[s.sourceId].remaining>0);
+      if(source){cancelPlayerAction(state);state.selected=source.sourceId;state.gatherPatch=undefined;state.route=[];publishSnapshot();}
+    },
+    stepReviewSimulation(seconds:number){
+      if(captureHoldToken!==null||inputBlocked()||placement||!Number.isFinite(seconds)||seconds<=0||seconds>20)return;
+      // Reuse the sole fixed-step simulation, including walking, calendar stops
+      // and ordinary transactions; no direct position or material assignments.
+      tick(seconds,performance.now());publishSnapshot();
+    },
+    inspectCharacter(kind:'horizontal'|'vertical'|'wardrobe'|null){
+      if(destroyed||contextLost||interfaceOpen||indoors()||crossing)return;
+      if(kind&&(state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state))){message='先完成或取消当前动作，再检视角色。';publishSnapshot();return;}
+      view.inspectScene(null);inspectionOpen=kind!==null;view.inspectCharacter(kind);syncPause();view.render(state,0);publishSnapshot();
+    },
+    inspectScene(preset:SceneViewPreset|null,overrides:Partial<SceneAppearance>={}){
+      if(destroyed||contextLost||interfaceOpen||indoors()||crossing)return;
+      if(preset&&(state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state))){message='先完成或取消当前动作，再检视场景。';publishSnapshot();return;}
+      view.inspectCharacter(null);inspectionOpen=preset!==null;view.inspectScene(preset,overrides);syncPause();view.render(state,0);publishSnapshot();
+    },
+    previewWardrobe(patch:Partial<WardrobeLook>){
+      if(destroyed||contextLost)return;
+      view.setWardrobe(patch);
+      view.render(state,0);publishSnapshot();
+    },
+    setAmbientOcclusion(enabled:boolean){
+      if(destroyed||contextLost)return;
+      view.setAmbientOcclusion(enabled);view.render(state,0);publishSnapshot();
+    },
+    captureScene(){
+      const image=view.capture(state),{worldState,...sceneStats}=stats();
+      return {image,stats:sceneStats};
+    },
+  }:null;
   return {
+    inspection,
     enter() {
       if (!entryLocked || destroyed) return;
       entryLocked = false;
@@ -1283,24 +1346,6 @@ export async function createRuntime(
       stopWaitingForCooking(state);
       state.clock={speed};
       publishSnapshot();
-    },
-    weatherDebug,
-    setWeather(kind:Parameters<typeof chooseWeather>[1]){
-      if(!weatherDebug||destroyed||contextLost||document.hidden)return;
-      chooseWeather(state,kind);
-      view.render(state,0);publishSnapshot();
-      void persistence.saveNow(state);
-    },
-    setWeatherIntensity(value:number){
-      if(!weatherDebug||destroyed||contextLost||document.hidden)return;
-      changeWeatherIntensity(state,value);
-      view.render(state,0);publishSnapshot();
-    },
-    setWeatherAutomatic(value:boolean){
-      if(!weatherDebug||destroyed||contextLost||document.hidden)return;
-      changeWeatherAutomatic(state,value);
-      view.render(state,0);publishSnapshot();
-      void persistence.saveNow(state);
     },
     returnToTent(){
       if(blocked()||placement)return;
@@ -1479,10 +1524,6 @@ export async function createRuntime(
     cancelChop(){
       if(destroyed)return;const result=cancelChop(state);if(result.message)message=result.message;publishSnapshot();
     },
-    captureActionAt(age:number){
-      if(!new URLSearchParams(window.location.search).has('inspect')||!Number.isFinite(age)||age<0)return;
-      captureAt=age;message=`下一动作在 ${age} 秒停帧；结束动作检视后继续。`;publishSnapshot();
-    },
     ritual(kind:'prayer'|'offering'){
       if(blocked())return;
       if(placement)return;
@@ -1502,11 +1543,6 @@ export async function createRuntime(
       if(blocked())return;
       if(state.selected) { const result=startPlayerGather(state,state.selected,registry,activeColliders()).message;message=result; }
       publishSnapshot();
-    },
-    selectGathering(kind: 'branch' | 'mushroom' | 'scrap') {
-      if(indoors()||crossing)return;
-      const source=[...registry.sources.values()].find(s=>registry.items.get(registry.definitions.get(s.definitionId)!.itemId)?.typeId===({branch:'wood.branch',mushroom:'fungus.fresh',scrap:'wood.scrap'} as const)[kind] && state.gathering.sources[s.sourceId].remaining>0);
-      if(source){cancelPlayerAction(state);state.selected=source.sourceId;state.gatherPatch=undefined;state.route=[];publishSnapshot();}
     },
     getState:()=>state,
     requestTrailRest,chooseTrailRoute,takeForestTerrain,
@@ -1546,12 +1582,6 @@ export async function createRuntime(
         return true;
       } finally {forestTransition=false;syncPause();}
     },
-    stepReviewSimulation(seconds:number){
-      if(!import.meta.env.DEV||!new URLSearchParams(window.location.search).has('inspect')||captureHoldToken!==null||inputBlocked()||placement||!Number.isFinite(seconds)||seconds<=0||seconds>20)return;
-      // Reuse the sole fixed-step simulation, including walking, calendar stops
-      // and ordinary transactions; no direct position or material assignments.
-      tick(seconds,performance.now());publishSnapshot();
-    },
     saveWorld: () => persistence.saveNow(state),
     exportWorldRecord: (which: 'primary' | 'backup') => persistence.exportRaw(which),
     async reloadWorld() {
@@ -1570,22 +1600,6 @@ export async function createRuntime(
       woodcraft.reset();view.setWoodcraftDrop(false);clearPlacement();delete state.wildlife;delete state.expedition;delete state.gatherPatch;Object.assign(state, loaded);neighbour.reset();resumeWeather();synchronizeWildlife(); accumulator = 0; lastSampleAt = null;
       manualPause = !loaded.expedition?.active; keys.clear(); stick.x = stick.z = 0; syncPause(); view.render(state,0); return true;
     },
-    inspectCharacter(kind:'horizontal'|'vertical'|'wardrobe'|null){
-      if(destroyed||contextLost||interfaceOpen||indoors()||crossing)return;
-      if(kind&&(state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state))){message='先完成或取消当前动作，再检视角色。';publishSnapshot();return;}
-      view.inspectScene(null);inspectionOpen=kind!==null;view.inspectCharacter(kind);syncPause();view.render(state,0);publishSnapshot();
-    },
-    inspectScene(preset:SceneViewPreset|null,overrides:Partial<SceneAppearance>={}){
-      if(destroyed||contextLost||interfaceOpen||indoors()||crossing)return;
-      if(preset&&(state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state))){message='先完成或取消当前动作，再检视场景。';publishSnapshot();return;}
-      view.inspectCharacter(null);inspectionOpen=preset!==null;view.inspectScene(preset,overrides);syncPause();view.render(state,0);publishSnapshot();
-    },
-    previewWardrobe(patch:Partial<WardrobeLook>){
-      if(destroyed||contextLost)return;
-      view.setWardrobe(patch);
-      view.render(state,0);publishSnapshot();
-    },
-    setAmbientOcclusion(enabled:boolean){if(destroyed||contextLost)return;view.setAmbientOcclusion(enabled);view.render(state,0);publishSnapshot();},
     async setEnvironmentAudioEnabled(enabled:boolean){
       if(destroyed)return false;
       const accepted=await view.setEnvironmentAudioEnabled(enabled);
@@ -1593,7 +1607,6 @@ export async function createRuntime(
       return accepted;
     },
     setEnvironmentAudioVolume(volume:number){if(destroyed)return;view.setEnvironmentAudioVolume(volume);publishSnapshot();},
-    captureScene(){const image=view.capture(state),data=stats();const {worldState,...sceneStats}=data;void worldState;return {image,stats:sceneStats};},
     setMenuOpen(value:boolean) {
       menuOpen=value;
       if(value){navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);resetMovementInput();view.clearCameraInput();publishSnapshot();}

@@ -2,12 +2,13 @@ import { CAMP_FOREST_TRAIL, EXPEDITION_BY_ID } from '../content/forest-expeditio
 import { nearCampForestTrail } from '../domain/camp-expedition.ts';
 import CampForestTrip from './CampForestTrip.tsx';
 import type { CampExpeditionSession } from '../app/forest-expedition-runtime.ts';
+import {mountHints,Help} from './Hints.tsx';
 import {mountGameTimber} from './timber/game-adapter.ts';
 import {useWindowFocus} from './timber/use-window-focus.ts';
 import {TimberButton,TimberPanel} from './timber/components.tsx';
 import './timber/theme.css';
 import './timber/game-layout.css';
-import {ItemBrowser,ItemHeading,MenuAction,IconTabs,TextPages} from './ItemBrowser.tsx';
+import {ItemBrowser,ItemHeading,MenuAction,IconTabs} from './ItemBrowser.tsx';
 import {ownedIcon} from './art-icons.ts';
 import {CraftingMenu} from './CraftingMenu.tsx';
 import {BridgeControls} from './Bridge.tsx';
@@ -39,8 +40,7 @@ import {RIDGE_NEIGHBOUR} from '../content/npcs/ridge-neighbour/profile.ts';
 import {WORKBENCH,findBlueprint} from '../content/workshop.ts';
 import {CAMP_VISITOR} from '../content/characters.ts';
 import {treeVisual} from '../world/tree-appearance.ts';
-import {canFellTree} from '../domain/forestry.ts';
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { createRuntime } from "../app/runtime.ts";
 import type { Runtime, Snapshot } from "../app/runtime.ts";
@@ -48,7 +48,6 @@ import type { GameState } from "../domain/state.ts";
 import { PATH, RIVER_KNOTS, GIANT, HOME, START, WORLD_SEED } from "../content/world.ts";
 import { CAMP_LOW_BRANCH_STANDS } from '../content/tree-resources.ts';
 import { makeTrees } from "../world/layout.ts";
-import { recordCanvas } from "../app/recorder.ts";
 import { Warehouse } from './Warehouse.tsx';
 import {FoodControls} from './FoodControls.tsx';
 import {FOOD_GRILLED_MUSHROOMS_ITEM_ID,GRILLED_MUSHROOMS_NAME,OAT_FLATBREAD_NAME} from '../content/food.ts';
@@ -62,8 +61,6 @@ import { createBrowserWorldSaveStore } from '../app/world-save-store.ts';
 import type {WorldSaveStore} from '../app/world-save-store.ts';
 import { createSaveContext } from '../domain/save-context.ts';
 import {sceneAppearanceAt,scenePropDetails} from '../domain/scene-props.ts';
-import {WardrobeLab} from './WardrobeLab.tsx';
-import {SceneInspector} from './SceneInspector.tsx';
 import {BlueprintLibrary,UpgradeControls} from './Blueprints.tsx';
 import {useItemDrag} from './useItemDrag.ts';
 import {furnitureGeometry} from '../domain/furniture-placement.ts';
@@ -78,6 +75,9 @@ import {ALTAR_STAND,isAltar,LETTERS} from '../content/altar.ts';
 import {AltarControls} from './Altar.tsx';
 import {BroomControls,broomDetails} from './Household.tsx';
 import type { EntryAttempt, GameEntry } from './entry-screen.ts';
+
+const DevelopmentPanel=import.meta.env.DEV?lazy(()=>import('./DevelopmentPanel.tsx')):null;
+const diagnostic=import.meta.env.DEV && new URLSearchParams(window.location.search).get('inspect')==='1';
 
 const HUD_ART={pause:'pause',home:'cabin',map:'route',warehouse:'inventory',axe:'axe',help:'settings',camera:'camera',walk:'approach',reset:'camera-reset'} as const satisfies Record<string,ArtIconName>;
 function Icon({name}:{name:keyof typeof HUD_ART}) {
@@ -140,7 +140,7 @@ const empty: Snapshot = {
 export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;store:WorldSaveStore}}={}) {
   const host = useRef<HTMLDivElement>(null),
     runtime = useRef<Runtime | null>(null),
-    sessionState = useRef<GameState | null>(review?.state??null),
+    sessionState = useRef<GameState | null>(import.meta.env.DEV?review?.state??null:null),
     saveOwner = useRef<SaveController | null>(null),
     pauseDialog = useRef<HTMLDialogElement>(null),
     cameraToggle = useRef<HTMLButtonElement>(null);
@@ -163,8 +163,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     [readerOpen,setReaderOpen]=useState(false),
     [dawnFlash,setDawnFlash]=useState(0),
     [reduced, setReduced] = useState(false),
-    [mountVersion, setMountVersion] = useState(0),
-    [audit, setAudit] = useState<Record<string, unknown>[]>([]);
+    [mountVersion, setMountVersion] = useState(0);
   const [rarityVfxMode,setRarityVfxMode]=useState(readRarityVfxPreference);
   const rarityModeRef=useRef(rarityVfxMode);
   const [whimsyMode,setWhimsyMode]=useState(readWhimsyPreference);
@@ -206,50 +205,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     environmentVolumeRef.current=value;setEnvironmentAudioVolume(value);runtime.current?.setEnvironmentAudioVolume(value);
     setEnvironmentAudioNotice(writeEnvironmentAudioVolume(value)?'':'音量已生效；当前浏览器未能记住这项选择。');
   }
-  const diagnostic = new URLSearchParams(window.location.search).has("inspect");
   const [snapshotVersion, setSnapshotVersion] = useState(-1);
-  const recording = useRef<(() => void) | null>(null),
-    recordUrlRef = useRef("");
-  const recordBlob=useRef<Blob|null>(null);
-  const recordMode=useRef<'walkthrough'|'forestry'|'gathering'>('walkthrough');
-  const [recordSaved,setRecordSaved]=useState('');
-  const [recordUrl, setRecordUrl] = useState(""),
-    [capturing, setCapturing] = useState(false);
-  useEffect(
-    () => () => {
-      recording.current?.();
-      if (recordUrlRef.current) URL.revokeObjectURL(recordUrlRef.current);
-    },
-    [],
-  );
-  const startRecording = (mode:'walkthrough'|'forestry'|'gathering'='walkthrough') => {
-    const canvas = host.current?.querySelector("canvas");
-    if (!canvas || capturing) return;
-    recordMode.current=mode;
-    recordBlob.current=null;
-    if(recordUrlRef.current)URL.revokeObjectURL(recordUrlRef.current);
-    recordUrlRef.current='';
-    setRecordUrl('');
-    setCapturing(true);
-    setRecordSaved('');
-    if(mode==='walkthrough')runtime.current?.navigate("creek");
-    recording.current = recordCanvas(canvas, (blob) => {
-      if (recordUrlRef.current) URL.revokeObjectURL(recordUrlRef.current);
-      recordUrlRef.current = URL.createObjectURL(blob);
-      recordBlob.current=blob;
-      setRecordUrl(recordUrlRef.current);
-      setCapturing(false);
-      recording.current = null;
-    });
-  };
-  const saveRecording=async()=>{
-    if(!recordBlob.current||capturing)return;
-    try{
-      const response=await fetch(`/__evidence/${recordMode.current}`,{method:'POST',headers:{'Content-Type':'video/webm'},body:recordBlob.current});
-      if(!response.ok)throw new Error(await response.text());
-      const result=await response.json();setRecordSaved(`已保存：${result.saved}（${result.bytes} 字节）`);
-    }catch(e){setRecordSaved(`保存失败：${e instanceof Error?e.message:String(e)}`);}
-  };
   useEffect(() => {
     let cancelled = false;
     let owner: Runtime | null = null;
@@ -265,14 +221,14 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           await attempt.artwork;
           await attempt.stage('world');
         }
-        saveOwner.current ??= createSaveController(review?.store ?? createBrowserWorldSaveStore(), createSaveContext());
+        saveOwner.current ??= createSaveController((import.meta.env.DEV && review?.store) || createBrowserWorldSaveStore(), createSaveContext());
         owner = await createRuntime(host.current!, value => {
           if (cancelled) return;
           setSnapshot(value);
-          const audioState=value.stats.environmentAudio as {enabled:boolean;lastError:string|null}|undefined;
+          const audioState=value.environmentAudio;
           if(audioState&&!audioState.enabled)setEnvironmentAudioEnabled(false);
           if(audioState?.lastError)setEnvironmentAudioNotice('暂时未能开启环境声，可以再点一次。');
-          setSnapshotVersion(mountVersion);
+          if(diagnostic)setSnapshotVersion(mountVersion);
           if (value.selected) {
             setMapOpen(false);
             setHelp(false);
@@ -291,7 +247,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
       } catch (error) {
         if (cancelled) return;
         owner?.destroy();
-        const message = error instanceof Error ? error.message : String(error);
+        const message = import.meta.env.DEV ? String(error) : '请稍后再试。';
         if (attempt) attempt.fail(message, () => setMountVersion(value => value + 1));
         else setError(message);
       }
@@ -374,6 +330,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     return()=>document.removeEventListener('keydown',close,true);
   },[mapOpen,help,cameraOpen,warehouseOpen,readerOpen,snapshot.paused,targetMenuOpen,snapshot.placement,snapshot.woodcraft.dropping]);
   useEffect(()=>mountGameTimber(host.current!.parentElement!),[]);
+  useEffect(()=>mountHints(host.current!.parentElement!),[]);
   useWindowFocus(snapshot.paused||readerOpen?null:trailDialog?'.trail-rest-choice':warehouseOpen?'.warehouse-dock':mapOpen?'.route-sheet':help?'.help-sheet':targetMenuOpen?'.target-card':null,trailDialog?trail.id:warehouseOpen?'warehouse':mapOpen?'route':help?'help':snapshot.selected,!ready||snapshot.paused||readerOpen);
   const [targetPage,setTargetPage]=useState('use'),[helpPage,setHelpPage]=useState('move'),[pausePage,setPausePage]=useState('main');
   useEffect(()=>setTargetPage('use'),[snapshot.selected]);
@@ -381,7 +338,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   useEffect(()=>{runtime.current?.setMenuOpen(warehouseOpen||readerOpen||mapOpen||help||targetMenuOpen);},[warehouseOpen,readerOpen,mapOpen,help,targetMenuOpen,ready]);
   useEffect(()=>{runtime.current?.setNpcHostFocused(snapshot.selected===WORKBENCH.id);},[snapshot.selected,ready]);
   const selectedTree = snapshot.selected ? treeById.get(snapshot.selected) : undefined;
-  const cameraOwner=(snapshot.stats.sceneSpace as {outdoorCamera?:{owner?:string}}|undefined)?.outdoorCamera?.owner;
+  const cameraOwner=snapshot.cameraOwner;
   const cameraExpansionBlocked=cameraOwner==='action'||cameraOwner==='placement';
   const forest = snapshot.forestry;
   const treeAction = forest.selectedTree;
@@ -396,16 +353,16 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     snapshot.selected === "cabin"
       ? {
           title: "旧木屋",
-          tag: (snapshot.workshop.upgrades.cabin?.level??0)>0?'已完成第一阶段修缮':'你的家园',
+          tag: (snapshot.workshop.upgrades.cabin?.level??0)>0?'屋顶和入口已加固':'你的家园',
           detail:
-            (snapshot.workshop.upgrades.cabin?.level??0)>0?'屋顶补上了两块木板，门边也多了支撑。剩下的缺口和墙面，留待后续修缮。':'屋顶缺了几块木板，门窗也需要照料。仓库里留着一张修缮图纸，可以先修好屋顶缺口与入口支撑。',
+            (snapshot.workshop.upgrades.cabin?.level??0)>0?'屋顶补上了两块木板，门边也多了支撑。':'屋顶缺了几块木板，门窗也需要照料。仓库里留着一张修缮图纸，可以先修好屋顶缺口与入口支撑。',
         }
       : snapshot.selected === "tent"
         ? {
             title: "山间帐篷",
             tag: "暂时的家",
             detail:
-              "可更换布面、加固撑杆、拉紧绷绳，也能挂上风铃；这些都是同一顶帐篷的外部改造。掀开门帘，可以走进帐篷看看睡袋、小鼓和颂钵。",
+              "靠近帐门就能进帐篷。改造时可以换布面、加固撑杆、拉紧绷绳，还能挂上风铃。",
           }
         : selectedTree
           ? {
@@ -425,7 +382,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
                     : treeAction?.status === "sapling"
                       ? "新树正在这片林地里生长，先让它慢慢长大。"
                       : treeAction?.plan
-                        ? "选好倒向，走近后点「砍树」。林工看过树冠，树干上会出现亮点。点一次落斧，等他绕到背面再点一次下锯。他会退开，等树倒稳再去枝、截段、分堆。"
+                        ? "虚线箭头指向落点，脚印是退路。选好倒向，走近砍树。先点亮点落斧，绕到背面后再点一次下锯。"
                         : selectedTree.kind === "pine"
                           ? "针叶枝冠随树形舒展，在山坡上为新家挡风。"
                           : "枝叶在春光里铺展开。沿小路走近，看看它粗壮的树干。",
@@ -545,87 +502,80 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           speedReasons={{4:snapshot.neighbour.clockReason,12:snapshot.neighbour.clockReason}}
           disabledReason={!ready?'山谷准备中':readerOpen?'读书时暂停，合上书后恢复':warehouseOpen?'整理物品时暂停，关闭后恢复':snapshot.paused?'游戏已暂停，回到山谷后恢复':undefined}
           onSpeed={s=>runtime.current?.setClockSpeed(s)}/>
-        {!indoors&&<WeatherControls view={snapshot.weather} debug={runtime.current?.weatherDebug===true} disabled={!ready||roomCrossing}
-          onWeather={kind=>runtime.current?.setWeather(kind)}
-          onIntensity={value=>runtime.current?.setWeatherIntensity(value)}
-          onAutomatic={value=>runtime.current?.setWeatherAutomatic(value)}/>}
+        {!indoors&&<WeatherControls view={snapshot.weather} disabled={!ready||roomCrossing} inspection={runtime.current?.inspection}/>}
         {!inCabin&&<EveningControls view={snapshot.dayCycle} disabled={!ready||snapshot.paused||readerOpen||warehouseOpen||snapshot.life.mealPlaying} working={readerOpen||warehouseOpen||!!snapshot.workshop.job||snapshot.food.waitingForCooking||snapshot.life.mealPlaying}
           onContinue={()=>runtime.current?.setClockSpeed(1)} onSleep={()=>runtime.current?.sleepToDawn()} onReturnToCamp={()=>runtime.current?.returnToTent()}/>}
         <button
           className="round-button pause"
-          aria-label="暂停"
+          aria-label="暂停" data-hint="暂停 · Esc"
           onClick={() => runtime.current?.pause(true)}
         >
           <Icon name="pause" />
         </button>
       </header>
       <aside className="minimap-card" aria-label="山谷地图" hidden={indoors || mapOpen || help || warehouseOpen || readerOpen || !!selected}>
-        <div className="map-heading">
-          <span>山谷手记</span>
-          <span className="north">N ↑</span>
-        </div>
-        <svg
-          className="minimap"
-          viewBox="0 0 180 150"
-          role="img"
-          aria-label="营地、巨木、木桥、两岸林地与当前位置"
-        >
-          <polyline
-            points={mapLine(RIVER_KNOTS)}
-            fill="none"
-            stroke="#a9edee"
-            strokeWidth="5"
-          />
-          <polyline
-            points={mapLine(PATH)}
-            fill="none"
-            stroke="#fff1c9"
-            strokeWidth="2.3"
-            strokeDasharray="3 3"
-          />
-          <path
-            d="m24 50 15-27 16 27m-39 4 13-23 13 23M151 57l11-21 12 21"
-            fill="#f4f8ed26"
-            stroke="#f4f8edb3"
-            strokeWidth="1.2"
-          />
-          <polyline points={mapLine([CREEK_BRIDGE.west,CREEK_BRIDGE.east])} fill="none" stroke="#fff1c9" strokeWidth="2.5" strokeDasharray={bridgeBuilt?undefined:'2 3'}/>
-          <circle cx={mapX(49)} cy={mapZ(38)} r="3" fill={snapshot.visited.includes('east-bank')?'#d4efbd':'#ffffff40'}/>
-          <circle cx={mapX(HOME.x)} cy={mapZ(HOME.z)} r="4" fill="#ffe3b0" />
-          <circle cx={mapX(GIANT.x)} cy={mapZ(GIANT.z)} r="5" fill="#d4efbd" />
-          <circle cx={mapX(3)} cy={mapZ(48)} r="3.3" fill="#a9edee" />
-          <circle
-            cx={mapX(snapshot.x)}
-            cy={mapZ(snapshot.z)}
-            r="4.7"
-            fill="#fffdf0"
-            stroke="#314f40"
-            strokeWidth="2"
-          />
-          <text x="60" y="75">
-            营地
-          </text>
-          <text x="94" y="114">
-            巨木
-          </text>
-          <text x="95" y="134">
-            溪谷
-          </text>
-        </svg>
-        <button className="map-expand" onClick={() => setMapOpen((v) => !v)}>
-          展开路线 <span>↗</span>
+        <button className="map-expand" data-timber-surface="slot" aria-label="展开路线" data-hint="展开路线" onClick={()=>setMapOpen(true)}>
+          <span className="map-heading"><span className="north">N ↑</span><span aria-hidden="true">↗</span></span>
+          <svg
+            className="minimap"
+            viewBox="0 0 180 150"
+            role="img"
+            aria-label="营地、巨木、木桥、两岸林地与当前位置"
+          >
+            <polyline
+              points={mapLine(RIVER_KNOTS)}
+              fill="none"
+              stroke="#a9edee"
+              strokeWidth="5"
+            />
+            <polyline
+              points={mapLine(PATH)}
+              fill="none"
+              stroke="#fff1c9"
+              strokeWidth="2.3"
+              strokeDasharray="3 3"
+            />
+            <path
+              d="m24 50 15-27 16 27m-39 4 13-23 13 23M151 57l11-21 12 21"
+              fill="#f4f8ed26"
+              stroke="#f4f8edb3"
+              strokeWidth="1.2"
+            />
+            <polyline points={mapLine([CREEK_BRIDGE.west,CREEK_BRIDGE.east])} fill="none" stroke="#fff1c9" strokeWidth="2.5" strokeDasharray={bridgeBuilt?undefined:'2 3'}/>
+            <circle cx={mapX(49)} cy={mapZ(38)} r="3" fill={snapshot.visited.includes('east-bank')?'#d4efbd':'#ffffff40'}/>
+            <circle cx={mapX(HOME.x)} cy={mapZ(HOME.z)} r="4" fill="#ffe3b0" />
+            <circle cx={mapX(GIANT.x)} cy={mapZ(GIANT.z)} r="5" fill="#d4efbd" />
+            <circle cx={mapX(3)} cy={mapZ(48)} r="3.3" fill="#a9edee" />
+            <circle
+              cx={mapX(snapshot.x)}
+              cy={mapZ(snapshot.z)}
+              r="4.7"
+              fill="#fffdf0"
+              stroke="#314f40"
+              strokeWidth="2"
+            />
+            <text x="60" y="75">
+              营地
+            </text>
+            <text x="94" y="114">
+              巨木
+            </text>
+            <text x="95" y="134">
+              溪谷
+            </text>
+          </svg>
         </button>
       </aside>
       <div className="hud-dock">
       {cameraOpen&&<div className={`camera-tools${indoors?'':' camera-tools--overlook'}`} aria-label="镜头控制" data-ui-grid="hud">
         <button
-          aria-label="镜头左转"
+          aria-label="镜头左转" data-hint="向左转"
           onClick={() => runtime.current?.camera("left")}
         >
           <GameIcon name="camera-left" size={26}/>
         </button>
         <button
-          aria-label="镜头右转"
+          aria-label="镜头右转" data-hint="向右转"
           onClick={() => runtime.current?.camera("right")}
         >
           <GameIcon name="camera-right" size={26}/>
@@ -634,27 +584,27 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         <button
           aria-label="缩小"
           disabled={cameraExpansionBlocked}
-          title={cameraExpansionBlocked?'近景操作结束后可缩远':'缩小'}
+          data-hint={cameraExpansionBlocked?'近景操作结束后可缩远':'缩小'}
           onClick={() => runtime.current?.camera("out")}
         >
           <GameIcon name="camera-zoom-out" size={26}/>
         </button>
-        <button aria-label="放大" onClick={() => runtime.current?.camera("in")}>
+        <button aria-label="放大" data-hint="放大" onClick={() => runtime.current?.camera("in")}>
           <GameIcon name="camera-zoom-in" size={26}/>
         </button>
         {!indoors&&<>
-          <button aria-label="抬高镜头" disabled={cameraExpansionBlocked} title={cameraExpansionBlocked?'近景操作结束后可升降':'低头观察，最多35°'} onClick={()=>runtime.current?.camera('raise')}><GameIcon name="camera-raise" size={26}/></button>
-          <button aria-label="降低镜头" disabled={cameraExpansionBlocked} title={cameraExpansionBlocked?'近景操作结束后可升降':'抬头观察，最多10°'} onClick={()=>runtime.current?.camera('lower')}><GameIcon name="camera-lower" size={26}/></button>
+          <button aria-label="抬高镜头" disabled={cameraExpansionBlocked} data-hint={cameraExpansionBlocked?'近景操作结束后可升降':'低头观察，最多35°'} onClick={()=>runtime.current?.camera('raise')}><GameIcon name="camera-raise" size={26}/></button>
+          <button aria-label="降低镜头" disabled={cameraExpansionBlocked} data-hint={cameraExpansionBlocked?'近景操作结束后可升降':'抬头观察，最多10°'} onClick={()=>runtime.current?.camera('lower')}><GameIcon name="camera-lower" size={26}/></button>
         </>}
         <span />
         <button
-          aria-label="复位镜头"
+          aria-label="复位镜头" data-hint="复位镜头 · R"
           onClick={() => runtime.current?.camera("reset")}
         >
           <Icon name="reset" />
         </button>
       </div>}
-      <nav className="bottom-toolbar" aria-label={indoors?'屋内操作':'探索工具'} data-ui-grid="hud">
+      <nav className={indoors?"bottom-toolbar":"bottom-toolbar trail-tools"} aria-label={indoors?'屋内操作':'探索工具'} data-ui-grid="hud">
         {inCabin?<><TimberButton aria-label="出门" disabled={roomCrossing} onClick={()=>runtime.current?.requestCabinExit()}>
           <Icon name="home"/><span>出门</span>
         </TimberButton><TimberButton aria-label={lampOn?'熄灭壁灯':'点亮壁灯'} aria-pressed={lampOn} disabled={roomCrossing} onClick={()=>runtime.current?.toggleCabinLamp()}>
@@ -666,7 +616,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         </TimberButton></>:<><button
           disabled={roomCrossing}
           className={mapOpen ? "active" : ""}
-          aria-pressed={mapOpen}
+          aria-pressed={mapOpen} aria-label="路线" data-hint="路线 · 查看营地和林间小径"
           onClick={() => {
             closeWarehouse();setCameraOpen(false);
             runtime.current?.select(null);
@@ -674,15 +624,14 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
             setHelp(false);
           }}
         >
-          <Icon name="map" />
-          <span>路线</span>
+          <Icon name="map" /><span className="touch-name">路线</span>
         </button>
-        <button disabled={roomCrossing} aria-label={warehouseOpen?'收起物品面板':'打开仓库'} aria-pressed={warehouseOpen} onClick={()=>warehouseOpen?closeWarehouse():setWarehouseOpen(true)}><Icon name="warehouse"/><span>物品</span></button></>}
-        <button ref={cameraToggle} disabled={roomCrossing} aria-label="镜头" aria-expanded={cameraOpen} className={cameraOpen?'camera-toggle active':'camera-toggle'} onClick={()=>{closeWarehouse();setMapOpen(false);setHelp(false);setCameraOpen(v=>!v);}}><Icon name="camera"/><span>镜头</span></button>
+        <button disabled={roomCrossing} aria-label={warehouseOpen?'收起物品面板':'打开仓库'} data-hint="物品与仓库 · B" aria-pressed={warehouseOpen} onClick={()=>warehouseOpen?closeWarehouse():setWarehouseOpen(true)}><Icon name="warehouse"/><span className="touch-name">物品</span></button></>}
+        <button ref={cameraToggle} disabled={roomCrossing} aria-label="镜头" data-hint="镜头 · 方向与远近" aria-expanded={cameraOpen} className={cameraOpen?'camera-toggle active':'camera-toggle'} onClick={()=>{closeWarehouse();setMapOpen(false);setHelp(false);setCameraOpen(v=>!v);}}><Icon name="camera"/><span className="touch-name">镜头</span></button>
         {!indoors&&<button
           disabled={roomCrossing}
           className={help ? "active" : ""}
-          aria-pressed={help}
+          aria-pressed={help} aria-label="操作" data-hint="操作指南与显示设置"
           onClick={() => {
             closeWarehouse();setCameraOpen(false);
             runtime.current?.select(null);
@@ -690,8 +639,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
             setMapOpen(false);
           }}
         >
-          <Icon name="help" />
-          <span>操作</span>
+          <Icon name="help" /><span className="touch-name">操作</span>
         </button>}
       </nav>
       </div>
@@ -700,8 +648,8 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         onApproach={()=>leaveWarehouse(()=>runtime.current?.openWoodcraft())} onFocus={()=>runtime.current?.focusWoodcraft()}
         onThrow={key=>leaveWarehouse(()=>runtime.current?.beginWoodDrop(key))}
         onCollect={id=>runtime.current?.transferItem({kind:'loose-wood',id,name:'木料'},0,0,true)}
-        onDragStart={itemDrag.start} dragging={!!itemDrag.drag} notice={itemDrag.notice|| (snapshot.woodcraft.loading?'正在准备木料堆…':recentMessage&&!guestMessage?snapshot.message:'')}
-        furniture={<ItemBrowser label="营地物件" items={snapshot.workshop.items.filter(item=>/^(furniture|accessory|tool|vessel)\./.test(item.definitionId)).map(item=>({id:item.instanceId,name:findBlueprint(item.blueprintId)?.name??item.definitionId,icon:ownedIcon(item.definitionId,itemRarity(item).id),item}))} canDragItem={row=>row.item.location.kind!=='mounted'&&!!furnitureGeometry(row.item)} onItemPointerDown={(event,row)=>itemDrag.start(event,{kind:'furniture',id:row.item.instanceId,name:row.name})} renderDetail={({item,icon})=><><ItemHeading name={snapshot.housing.items.some(i=>i.instanceId===item.instanceId)?housingDetails(item.instanceId,snapshot.housing)?.title??'家具':snapshot.mealVessels.bowls.find(i=>i.instanceId===item.instanceId)?.name??(item.definitionId==='tool.branch-broom'?'枝扫帚':findBlueprint(item.blueprintId)?.name??'木作家具')} icon={icon} subtitle={`${itemRarity(item).name} · ${item.location.kind==='inventory'?'在库':item.location.kind==='world'?'已摆放':'已安装'}`}/>{snapshot.mealVessels.bowls.some(i=>i.instanceId===item.instanceId)?<p className="wood-note">火塘用餐时选择此碗</p>:<MenuAction onClick={()=>leaveWarehouse(()=>runtime.current?.select(item.instanceId))}>查看用法</MenuAction>}</>}/>}
+        onDragStart={itemDrag.start} dragging={!!itemDrag.drag} notice={itemDrag.notice||(recentMessage&&!guestMessage?snapshot.message:'')}
+        furniture={<ItemBrowser label="营地物件" items={snapshot.workshop.items.filter(item=>/^(furniture|accessory|tool|vessel)\./.test(item.definitionId)).map(item=>({id:item.instanceId,name:findBlueprint(item.blueprintId)?.name??'营地物件',icon:ownedIcon(item.definitionId,itemRarity(item).id),item}))} canDragItem={row=>row.item.location.kind!=='mounted'&&!!furnitureGeometry(row.item)} onItemPointerDown={(event,row)=>itemDrag.start(event,{kind:'furniture',id:row.item.instanceId,name:row.name})} renderDetail={({item,icon})=><><ItemHeading name={snapshot.housing.items.some(i=>i.instanceId===item.instanceId)?housingDetails(item.instanceId,snapshot.housing)?.title??'家具':snapshot.mealVessels.bowls.find(i=>i.instanceId===item.instanceId)?.name??(item.definitionId==='tool.branch-broom'?'枝扫帚':findBlueprint(item.blueprintId)?.name??'木作家具')} icon={icon} subtitle={`${itemRarity(item).name} · ${item.location.kind==='inventory'?'在库':item.location.kind==='world'?'已摆放':'已安装'}`}/>{snapshot.mealVessels.bowls.some(i=>i.instanceId===item.instanceId)?<p className="wood-note">火塘用餐时选择此碗</p>:<MenuAction onClick={()=>leaveWarehouse(()=>runtime.current?.select(item.instanceId))}>查看用法</MenuAction>}</>}/>}
 
         blueprints={<BlueprintLibrary view={snapshot.workshop} onSelect={id=>leaveWarehouse(()=>runtime.current?.select(id))}/>}
         wardrobe={back=><Wardrobe onBack={back} onClose={closeWarehouse} onView={(side,x,y)=>runtime.current?.fitWardrobe(side,x,y)} view={snapshot.wardrobe} onChange={intent=>runtime.current?.changeWear(intent)}/>}/>
@@ -727,7 +675,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         {neighbourNotice&&<NeighbourNotice view={snapshot.neighbour} disabled={!ready||snapshot.paused}
           onOpen={()=>runtime.current?.select(RIDGE_NEIGHBOUR.id)}/>}
       {['protected','conflict','failed'].includes(snapshot.save.state) && <aside className="save-warning" role="alert">{snapshot.save.message}</aside>}
-      {(!selected||fireMenuHiddenForMeal) && !mapOpen && !help && !activeAction && !snapshot.carrying.haul && !warehouseOpen && !readerOpen && ((messageVisible&&!(neighbourNotice&&repeatedLine))||snapshot.navigationHint) && <div className={snapshot.navigationHint?'message navigation-hint':'message'} role="status" aria-live="polite">
+      {(!selected||fireMenuHiddenForMeal) && !mapOpen && !help && !activeAction && !snapshot.carrying.haul && !warehouseOpen && !readerOpen && ((messageVisible&&snapshot.message&&!(neighbourNotice&&repeatedLine))||snapshot.navigationHint) && <div className={snapshot.navigationHint?'message navigation-hint':'message'} role="status" aria-live="polite">
         {snapshot.navigationHint??snapshot.message}
       </div>}
       {showRackShortcut&&<SceneAction icon="log-rack" className="haul-home" onClick={()=>runtime.current?.approachTarget(CAMP_PROPS.logs.id)}>
@@ -740,9 +688,8 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
       </div>
       {selected && !fellingSelected && !snapshot.placement && !readerOpen && !snapshot.woodcraft.dropping && !warehouseOpen && (
         <aside onKeyDown={onChoiceKey} key={snapshot.selected} tabIndex={-1} role="dialog" aria-label="当前目标" hidden={fireMenuHiddenForMeal} className={`target-card${snapshot.selected===CAMP_VISITOR.id?' is-merchant':''}${gatherAction?.sourceId === gatherTarget?.id && gatherAction?.motionTag === 'gather.pickup' && ['approaching','performing'].includes(gatherAction.phase) ? ' target-card--pickup-active' : ''}`}>
-          <TargetHeading snapshot={snapshot} name={selected.title} tag={selected.tag} owned={selectedOwnedItem}
+          <TargetHeading detail={selectedTree||gatherTarget?`${selected.tag}。${selected.detail}`:selected.detail||selected.tag} snapshot={snapshot} name={selected.title} tag={selected.tag} owned={selectedOwnedItem}
             tree={!!selectedTree} page={targetPage} onPage={setTargetPage} onClose={()=>runtime.current?.select(null)}/>
-          {targetPage==='info'&&<TextPages text={selectedTree||gatherTarget?`${selected.tag}。${selected.detail}`:selected.detail||selected.tag} size={85}/>}
           {targetPage==='use'&&<>
           {snapshot.selected==='cabin'&&<div className="facility-approach" data-ui-grid="row">
             <SceneAction icon={atDoor?'cabin':'approach'} disabled={!ready||snapshot.paused||roomCrossing} onClick={()=>runtime.current?.requestCabinEntry()}>
@@ -798,7 +745,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
             onGrillMushrooms={()=>runtime.current?.grillMushrooms()} onEatGrilledMushrooms={()=>runtime.current?.eatGrilledMushrooms()}
             onEat={id=>runtime.current?.eatSoup(id)} onEatPorridge={id=>runtime.current?.eatPorridge(id)} onBread={()=>runtime.current?.eatBread()} onUnpack={()=>runtime.current?.unpackFoodSack()} onRead={()=>openReader()}/>
           {snapshot.selected==='tent'&&<div className="facility-approach">
-            <p>{atTentDoor?'帐篷旁边就是工作台。':'走到门前就能掀开门帘。'}</p>
+            {!atTentDoor&&<p>走近后可掀门帘</p>}
             <SceneAction emphasis="quiet" icon="workbench" onClick={()=>runtime.current?.select(WORKBENCH.id)}>查看工作台</SceneAction>
           </div>}
 
@@ -830,6 +777,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
             <div>
               <h2>路线</h2>
             </div>
+            <Help label="路线帮助" text="选营地设施可查看能做什么。选风景，再点前往就会沿路走过去。自己走动会取消寻路。"/>
             <button aria-label="收起路线" onClick={() => setMapOpen(false)}>
               ×
             </button>
@@ -847,13 +795,13 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
       {help && (
         <aside className="help-sheet panel" tabIndex={-1} role="dialog" aria-label="操作说明">
           <div className="panel-heading">
-            <h2>操作</h2>
+            <h2>操作指南</h2>
             <button aria-label="关闭操作说明" onClick={() => setHelp(false)}>
               ×
             </button>
           </div>
           <IconTabs label="操作分类" value={helpPage} onChange={setHelpPage} tabs={[{id:'move',name:'探索',icon:'route'},{id:'life',name:'营地',icon:'workbench'},{id:'display',name:'显示',icon:'camera'}]}/>
-          {(helpPage==='move'||helpPage==='life')&&<CampGuide page={helpPage}/>}
+          {(helpPage==='move'||helpPage==='life')&&<CampGuide key={helpPage} page={helpPage}/>}
           {helpPage==='display'&&<><label className="reduced"><input type="checkbox" checked={reduced} onChange={e=>setReduced(e.target.checked)}/>减少动态效果</label><RarityVfxControls mode={rarityVfxMode} onChange={changeRarityVfxMode} disabled={!ready} notice={displayNotice}/><WhimsyControls mode={whimsyMode} onChange={changeWhimsyMode} disabled={!ready} notice={whimsyNotice}/></>}
 
         </aside>
@@ -942,81 +890,8 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           </button>
         </div>
       )}
-      {diagnostic && (
-        <details className="diagnostics" hidden={mapOpen}>
-          <summary>运行检查</summary>
-          <button id="toggle-ambient-occlusion" aria-pressed={(snapshot.stats.occlusion as {enabled?:boolean}|undefined)?.enabled??true} onClick={()=>runtime.current?.setAmbientOcclusion(!((snapshot.stats.occlusion as {enabled?:boolean}|undefined)?.enabled??true))}>局部遮蔽 / 林间衰减：{(snapshot.stats.occlusion as {enabled?:boolean}|undefined)?.enabled===false?'关':'开'}</button>
-          <SceneInspector key={mountVersion} runtime={()=>runtime.current} active={typeof snapshot.stats.scenePreset==='string'} audits={audit}/>
-          <WardrobeLab key={'wardrobe-'+mountVersion} runtime={()=>runtime.current}
-            localPlayer={(snapshot.stats.characters as {model?:string}|undefined)?.model==='J01 林工'}/>
-          <button
-            disabled={capturing}
-            onClick={() => {
-              const previous=runtime.current;
-              previous?.destroy();
-              if(previous)setAudit(a=>[...a,previous.stats()]);
-              setMountVersion((v) => v + 1);
-            }}
-          >
-            卸载并重入
-          </button>
-          <button
-            title="选择离当前位置最近的成熟经营树"
-            onClick={() => {
-              const current=runtime.current;
-              if(!current)return;
-              const slots=current.getState().forestry.slots;
-              const nearest=trees
-                .filter(t=>canFellTree(t)&&slots[t.id]?.status==='standing')
-                .sort((a,b)=>Math.hypot(a.x-snapshot.x,a.z-snapshot.z)-Math.hypot(b.x-snapshot.x,b.z-snapshot.z))[0];
-              current.select(nearest?.id??null);
-            }}
-          >
-            选择经营树
-          </button>
-          <button onClick={() => runtime.current?.select("landmark-elder")}>
-            选择巨木
-          </button>
-          <button onClick={() => runtime.current?.select("cabin")}>
-            选择木屋
-          </button>
-          <button onClick={() => runtime.current?.select(WORKBENCH.id)}>选择工作台</button><button onClick={() => runtime.current?.select(CAMP_VISITOR.id)}>选择行商</button>
-          <button onClick={() => runtime.current?.select('grove-altar')}>选择祭坛</button>
-          {import.meta.env.DEV&&<button onClick={()=>runtime.current?.stepReviewSimulation(10)} disabled={!ready||snapshot.paused||warehouseOpen||readerOpen}>推进 10 秒正常模拟</button>}
-          <button onClick={() => runtime.current?.selectGathering('branch')}>选择树上枝杈</button><button onClick={()=>runtime.current?.selectGathering('scrap')}>选择地面碎柴</button>
-          <button onClick={() => runtime.current?.selectGathering('mushroom')}>选择蘑菇簇</button>
-          <label>动作停帧秒数 <input aria-label="动作停帧秒数" type="number" min="0" step="0.05" defaultValue="1.15" onChange={e=>runtime.current?.captureActionAt(Number(e.target.value))}/></label>
-          <button onClick={()=>runtime.current?.captureActionAt(1.15)}>下一动作接触停帧</button>
-          <button onClick={()=>runtime.current?.inspectCharacter('horizontal')}>检视横砍止点</button>
-          <button onClick={()=>runtime.current?.inspectCharacter('vertical')}>检视竖劈止点</button>
-          <button onClick={()=>runtime.current?.inspectCharacter(null)}>结束动作检视</button>
-          <button onClick={()=>startRecording('walkthrough')} disabled={capturing}>
-            {capturing && recordMode.current==='walkthrough' ? "录制漫步中…" : "录制20秒漫步"}
-          </button>
-          <button onClick={()=>startRecording('forestry')} disabled={capturing}>
-            {capturing && recordMode.current==='forestry' ? "录制采伐中…" : "录制20秒采伐"}
-          </button>
-          <button onClick={()=>startRecording('gathering')} disabled={capturing}>{capturing && recordMode.current==='gathering' ? '录制采集中…' : '录制20秒采集'}</button>
-          {recordUrl && (
-            <>
-            <video
-              src={recordUrl}
-              controls
-              width="300"
-              aria-label={recordMode.current==='forestry' ? '山谷采伐录像' : '山谷漫步录像'}
-            />
-            {import.meta.env.DEV && <button onClick={saveRecording} disabled={capturing}>保存录像到沙盒</button>}
-            {recordSaved && <p role="status">{recordSaved}</p>}
-            </>
-          )}
-          <pre
-            id="runtime-stats"
-            data-audit-ready={Number(snapshot.stats.samples) > 90}
-            data-runtime-version={snapshotVersion}
-          >
-            {JSON.stringify({ current: snapshot.stats, audit }, null, 2)}
-          </pre>
-        </details>
+      {diagnostic && DevelopmentPanel && (
+        <Suspense fallback={null}><DevelopmentPanel {...{runtime,host,snapshot,mountVersion,snapshotVersion,setMountVersion,mapOpen,ready,warehouseOpen,readerOpen,trees}}/></Suspense>
       )}
       {readerOpen && <ForestReader day={snapshot.dayCycle.day} seed={WORLD_SEED} onClose={()=>setReaderOpen(false)}/>}
       {dawnFlash>0 && <div className="sunrise-transition" key={dawnFlash} aria-live="polite"><span>晨光照进森林，新的一天开始了</span></div>}

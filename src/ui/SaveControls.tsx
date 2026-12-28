@@ -11,7 +11,7 @@ export function SaveControls({ status, onSave, onReload, onRestore, onExport }: 
   const waiting = busy || status.state === 'loading' || status.state === 'saving';
   const run = async (operation: () => Promise<unknown>) => {
     setBusy(true); setNotice('');
-    try { await operation(); } catch (error) { setNotice(`操作未完成：${error instanceof Error ? error.message : String(error)}`); }
+    try { await operation(); } catch { setNotice('操作未完成，请稍后再试。'); }
     finally { setBusy(false); }
   };
   const download = async (which: 'primary' | 'backup') => {
@@ -46,6 +46,6 @@ export function SaveControls({ status, onSave, onReload, onRestore, onExport }: 
           onClick={()=>{setPending(null);void run(restore?onRestore:onReload);}}>{restore?'确认恢复':'确认读取'}</SceneAction>
       </div>
     </div>}
-    {status.diagnostics.length>0&&<TextPages text={status.diagnostics.join('；')} size={60}/>}
+    {import.meta.env.DEV&&status.diagnostics.length>0&&<TextPages text={status.diagnostics.join('；')} size={60}/>}
   </section>;
 }

@@ -13,7 +13,7 @@ export function Hourglass({view,onSpeed,disabled,disabledReason,speedReasons,wai
     cookingSeries===FOOD_FLATBREAD_ITEM_ID?['烤饼中','烤饼做好后，沙漏会停下。']:['煮饭中','这一锅煮好后，沙漏会停下。'];
   const speedLabel=waitingForCooking?waitingLabel:view.speed===0?'已停':`${view.speed}×`;
   const clockHint=waitingForCooking?waitingHint:
-    view.speed===0?'沙漏已停，选择倍速继续。':'时间速度不改变人物的行走速度。';
+    view.speed===0?'沙漏已停，选择倍速继续。':'只加快时间，步速照常。';
   return <div className="clock-controls" role="group" aria-label="时间控制">
     <details className="clock-menu" onKeyDown={event=>{
       if(event.key==='Escape'){
@@ -21,12 +21,12 @@ export function Hourglass({view,onSpeed,disabled,disabledReason,speedReasons,wai
         event.currentTarget.querySelector('summary')?.focus();
       }
     }}>
-      <summary aria-label="沙漏速度" title={disabledReason??'切换时间速度：停止、1倍、4倍、12倍'}>
-        <GameIcon name="hourglass" size={26}/><span className="clock-caption"><span>时间 <strong>{speedLabel}</strong></span>
+      <summary aria-label="沙漏速度" data-hint={disabledReason??'沙漏 · 调整时间速度'}>
+        <GameIcon name="hourglass" size={26}/><span className="clock-caption"><span><strong>{speedLabel}</strong></span>
           {disabledReason&&<small role="status">{disabledReason.split('，')[0]}</small>}</span><span aria-hidden="true">▾</span>
       </summary>
       <div className="hourglass" role="group" aria-label="沙漏速度选项">
-        {CLOCK_SPEEDS.map(speed=><button key={speed} disabled={disabled||!!speedReasons?.[speed]} title={speedReasons?.[speed]} aria-pressed={!waitingForCooking&&view.speed===speed}
+        {CLOCK_SPEEDS.map(speed=><button key={speed} disabled={disabled||!!speedReasons?.[speed]} data-hint={speedReasons?.[speed]} aria-pressed={!waitingForCooking&&view.speed===speed}
           aria-label={speed===0?'停住沙漏':`沙漏 ${speed} 倍速`} onClick={event=>{
             onSpeed(speed);
             const menu=event.currentTarget.closest('details');
@@ -35,7 +35,7 @@ export function Hourglass({view,onSpeed,disabled,disabledReason,speedReasons,wai
         <p>{disabledReason??(speedReasons?.[4]||clockHint)}</p>
       </div>
     </details>
-    {view.speed===0&&<button className="clock-resume" disabled={disabled} title={disabledReason??'以1倍速度继续时间'}
-      onClick={()=>onSpeed(1)}><GameIcon name="play" size={22}/>继续时间</button>}
+    {view.speed===0&&<button className="clock-resume" disabled={disabled} aria-label="继续时间" data-hint={disabledReason??'以 1 倍速度继续时间'}
+      onClick={()=>onSpeed(1)}><GameIcon name="play" size={26}/></button>}
   </div>;
 }

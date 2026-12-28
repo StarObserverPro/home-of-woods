@@ -32,7 +32,6 @@ export function WoodMilling({view,onMill}:Props){
         </div>
         <SceneAction emphasis="quiet" onClick={()=>setProject((project+1)%estimates.length)}>换样式</SceneAction>
       </div>
-      <p>按架上的原木估算面板，直料留给脚和横档。试算不扣料。</p>
       {choice?<div className="scene-stack">
         <div className="scene-summary" data-ui-grid="row">
           <div><strong>开 1 根原木</strong>

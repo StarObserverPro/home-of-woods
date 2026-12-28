@@ -9,6 +9,7 @@ import {woodcraftItem} from '../domain/woodcraft.ts';
 import {WOODCRAFT} from '../content/woodcraft.ts';
 import type {CarryingSnapshot,CarryIntent} from '../domain/carrying.ts';
 import './carrying.css';
+import {GameIcon} from './GameIcon.tsx';
 import {itemIcon} from './art-icons.ts';
 import {SceneAction} from './SceneActions.tsx';
 import {CollectLot,PendingLoads} from './WoodHaul.tsx';
@@ -28,8 +29,13 @@ type PanelProps=Actions&{
 };
 
 export function CarryingSummary({view}:{view:CarryingSnapshot}){
-  const mode=view.visual==='drag-log'?'牵拖原木':view.method==='bundle'?'打捆':'随身';
-  return <span>{mode} · 负重 {view.weight.toFixed(1)}/{view.weightLimit} · 空间 {view.bulk.toFixed(1)}/{view.bulkLimit} · 步速 {Math.round(view.speed*100)}%</span>;
+  const mode=view.visual==='drag-log'?'牵拖原木':view.method==='bundle'?'打捆':'';
+  return <div className="load-meter" data-ui-grid="row">
+    <span><GameIcon size={24} name={view.visual==='drag-log'?'wood-log':'small-pack'}/>{mode}</span>
+    <span>负重 {Number(view.weight.toFixed(1))}/{view.weightLimit}</span>
+    <span>空间 {Number(view.bulk.toFixed(1))}/{view.bulkLimit}</span>
+    {view.speed!==1&&<span><GameIcon name="trail-boots" size={24}/>步速 {Math.round(view.speed*100)}%</span>}
+  </div>;
 }
 
 const canPlace=(item:CarryingSnapshot['items'][number])=>woodcraftItem(item.itemId)&&!item.batchId&&item.movableWood;
@@ -47,11 +53,11 @@ export function CarryingControls({view,woodcraft,onChange,onHome,onApproach,onSt
       <MenuAction icon="log-rack" disabled={view.storageNear&&!view.items.length} onClick={()=>view.storageNear?onChange({kind:'store'}):onHome()}>
         {view.storageNear?'全部存入':'走近仓库'}
       </MenuAction>
-      <MenuAction secondary onClick={()=>setPlace(place==='pack'?'ground':'pack')}>{place==='pack'?'地上材料':'随身材料'}</MenuAction>
+      <MenuAction icon={place==='pack'?'gather':'small-pack'} secondary onClick={()=>setPlace(place==='pack'?'ground':'pack')}>{place==='pack'?'地上材料':'随身材料'}</MenuAction>
     </div>
     {place==='pack'&&<PendingLoads view={view} onStart={onStart}/>}
-    <TransferQuantity value={amount} onChange={setAmount}/>
-    {place==='pack'?<ItemBrowser items={view.items.map(item=>({...item,id:item.key,icon:itemIcon(item.itemId)}))} label="随身材料"
+    {(place==='pack'?view.items:view.ground).length>0&&<TransferQuantity value={amount} onChange={setAmount}/>}
+    {place==='pack'?<ItemBrowser empty="随身没有材料" items={view.items.map(item=>({...item,id:item.key,icon:itemIcon(item.itemId)}))} label="随身材料"
       canDragItem={canPlace} onItemPointerDown={onDragStart?(event,item)=>onDragStart(event,{kind:'material',key:item.key,name:item.name}):undefined}
       renderDetail={item=><>
         <ItemHeading name={item.name} icon={item.icon} subtitle={`${item.batchId?'待入库 · ':''}×${item.quantity}`}/>

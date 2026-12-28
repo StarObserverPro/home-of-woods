@@ -27,7 +27,7 @@ export function CollectLot({lot,view,onStart}:{lot:Lot;view:CarryingSnapshot;onS
   if(view.haul)return null;
   const loaded=view.items.some(item=>item.batchId!==lot.batchId);
   return <div className="scene-summary haul-collect" data-ui-grid="row">
-    <p>{loaded?'先把随身材料全部送回原木架，再运这一批。':'自动收运整批。原木逐根拖，中小料和碎柴打捆。'}</p>
+    <p>{loaded?'先送回随身材料，再运这批。':'整批送回原木架'}</p>
     <SceneAction icon="log-rack" onClick={()=>onStart(lot.batchId)}>分趟运回</SceneAction>
   </div>;
 }
@@ -139,7 +139,7 @@ export function TreeWork({snapshot,runtime}:{snapshot:Snapshot;runtime:Runtime|n
       </div>
       <WoodCounts label="预计出料" counts={{wood:tree.yield,branch:tree.branches,scrap:tree.scraps}}/>
       {plan&&<div className="scene-summary felling-legend" data-ui-grid="row">
-        <p>虚线箭头标出预计落点，人退到脚印处。</p>
+        <p>箭头指向落点</p>
         <span aria-live="polite">{plan.count===1?'仅此倒向':`倒向 ${plan.index+1} / ${plan.count}`}</span>
       </div>}
     </>}
@@ -155,7 +155,7 @@ export function TreeWork({snapshot,runtime}:{snapshot:Snapshot;runtime:Runtime|n
       </div>}
     </section>:<>
       {!tree.canChop&&(!plan||atStand||!tree.canApproach)&&tree.reason&&<p className="action-reason">{tree.reason}</p>}
-      {mayFell&&!food.heavyWork&&!atStand&&tree.canApproach&&<p className="action-reason">今天先采菌拾枝。吃顿正餐，明早就能干重活了。</p>}
+      {mayFell&&!food.heavyWork&&!atStand&&tree.canApproach&&<p className="action-reason">吃顿正餐，明早可伐木。</p>}
       {mayFell&&plan&&<div className={plan.count>1?'scene-pair':'scene-stack'} data-ui-grid="row">
         {plan.count>1&&<SceneAction emphasis="quiet" onClick={()=>runtime?.cycleFallDirection()}>换个倒向</SceneAction>}
         {!atStand&&tree.canApproach?

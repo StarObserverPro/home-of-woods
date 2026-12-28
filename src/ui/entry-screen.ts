@@ -8,20 +8,20 @@ const SLIDE_DURATION_MS = 5600;
 const PORTRAIT = '(max-width: 700px) and (orientation: portrait)';
 
 const STAGES = {
-  artwork: [0, 6, '正在打开开场画'],
-  module: [6, 20, '正在加载游戏'],
-  world: [20, 27, '正在读取存档与地图'],
-  campModels: [27, 47, '正在加载营地与人物模型'],
-  wildlifeModels: [47, 54, '正在准备动物与当前人物'],
-  terrain: [54, 62, '正在准备地形与天空'],
-  valley: [62, 69, '正在准备远山与溪谷'],
-  forest: [69, 76, '正在准备林地'],
+  artwork: [0, 6, '正在进入山谷'],
+  module: [6, 20, '正在进入山谷'],
+  world: [20, 27, '正在读取进度'],
+  campModels: [27, 47, '正在布置营地'],
+  wildlifeModels: [47, 54, '正在布置营地'],
+  terrain: [54, 62, '正在铺开山谷'],
+  valley: [62, 69, '正在铺开山谷'],
+  forest: [69, 76, '正在铺开山谷'],
   camp: [76, 83, '正在布置营地'],
-  lighting: [83, 89, '正在准备光照与阴影'],
-  spawn: [89, 92, '正在准备身边的树林'],
-  reflectionShaders: [92, 95, '正在预热溪水倒影'],
-  sceneShaders: [95, 98, '正在预热山谷材质'],
-  frame: [98, 100, '正在绘制山谷的第一帧'],
+  lighting: [83, 89, '山谷正在醒来'],
+  spawn: [89, 92, '山谷正在醒来'],
+  reflectionShaders: [92, 95, '山谷正在醒来'],
+  sceneShaders: [95, 98, '山谷正在醒来'],
+  frame: [98, 100, '正在绘制山谷'],
 } as const;
 type Stage = WarmupPhase | 'artwork' | 'module';
 
@@ -182,7 +182,7 @@ export function createEntryScreen(screen: HTMLElement) {
           screen.dataset.entryPhase = 'error';
           label.textContent = '山谷暂时没能打开';
           bar.hidden = value.hidden = true;
-          error.textContent = message;
+          error.textContent = stage==='frame'&&!import.meta.env.DEV ? '画面没能准备好，请重新进入。' : message;
           error.hidden = retryButton.hidden = false;
           retryButton.onclick = retry;
           retryButton.focus();

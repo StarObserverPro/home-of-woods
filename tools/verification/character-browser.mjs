@@ -704,20 +704,28 @@ async function productionControl(locator) {
 
 async function productionEntry(viewport, forest = false) {
   const device = viewport.width < 600 ? 'mobile' : 'desktop';
-  const selector = forest ? '#forest-canvas' : canvasSelector;
+  const selector = forest ? '.camp-forest-trip canvas' : canvasSelector;
   flow = { name: device + (forest ? '-forest' : ''), mobile: viewport.width < 600, viewport, checks: [], production: true,
-    entry: forest ? '/sandbox/forest-expedition/' : '/' };
+    entry: '/', via: forest ? '路线 → 风景 → 林地小径' : '营地' };
   report.flows.push(flow); await enterPhase(flow.name + ': production new game');
   context = await bounded('create production context', () => browser.newContext({ viewport: report.captureInputs.naturalViewport, deviceScaleFactor: 1,
     hasTouch: flow.mobile, isMobile: flow.mobile, reducedMotion: 'no-preference' }));
   page = await bounded('create production page', () => context.newPage()); observePage();
-  await page.goto(origin + flow.entry + (forest ? '' : '?hour=14'), { waitUntil: 'domcontentloaded' });
-  await page.locator(forest ? '#forest-loading' : '#game-entry').waitFor({ state: 'hidden', timeout: 120000 });
-  await page.locator(forest ? '.expedition-status' : 'main.game-shell:not([inert])').waitFor({ timeout: 120000 });
+  await page.goto(origin + flow.entry, { waitUntil: 'domcontentloaded' });
+  await page.locator('#game-entry').waitFor({ state: 'hidden', timeout: 120000 });
+  await page.locator('main.game-shell:not([inert])').waitFor({timeout:120000});
+  if(forest){
+    // A new game starts beside the trail. Production has only one public entry.
+    await productionControl(button('路线'));
+    await productionControl(button('风景'));
+    await productionControl(button('林地小径'));
+    await productionControl(button('进入林地'));
+    await page.locator('.camp-forest-trip .expedition-status').waitFor({timeout:120000});
+  }
   await page.locator(selector).waitFor();
   await checkRequiredAssets();
   const boundary = await evaluate('check production diagnostic boundary', () => ({ diagnostics: !!document.querySelector('#runtime-stats'),
-    hooks: ['__HOW_CAPTURE_HOLD__', '__HOW_CHARACTER_REVIEW__', '__HOW_RENDER_REVIEW__', '__HOW_ADVANCE_SIMULATION__', '__forestExpedition']
+    hooks: ['__HOW_AUDIO_REVIEW__', '__HOW_CAPTURE_HOLD__', '__HOW_CHARACTER_REVIEW__', '__HOW_RENDER_REVIEW__', '__HOW_ADVANCE_SIMULATION__', '__forestExpedition']
       .filter(name => name in window) }));
   assert.deepEqual(boundary, { diagnostics: false, hooks: [] }, 'Production acceptance must not enable the development inspection API');
   flow.checks.push({ name: 'production-entry', expectedModel, identityEvidence: 'Public model and motion response SHA-256 plus actual frame; no scene introspection', boundary });

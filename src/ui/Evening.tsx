@@ -13,7 +13,7 @@ export function EveningControls({view,disabled,working=false,onContinue,onSleep,
   if(!night&&!view.eveningStopped)return null;
   return <div className="evening-clock" aria-label="晚间与休息">
     {view.eveningStopped&&!working&&<div className="evening-arrival" role="status">
-      <strong>18:00 · 天色晚了</strong><span>沙漏停了。做顿饭，读会儿书，或是睡到明早。</span>
+      <strong>18:00 · 天色晚了</strong><span>沙漏已停</span>
       <button disabled={disabled} onClick={onContinue}><GameIcon name="hourglass" size={22}/> 继续计时</button>
     </div>}
     <button className="evening-sleep" disabled={disabled||!night||(view.nearCamp&&!view.canSleep)} title={view.nearCamp?(view.sleepReason||'睡到下一次日出'):'沿现有小路返回帐篷'} onClick={view.nearCamp?onSleep:onReturnToCamp}>
@@ -59,7 +59,7 @@ export function ForestReader({day,seed,onClose}:{day:number;seed:number;onClose:
         <button disabled={page===0} onClick={()=>setPage(v=>Math.max(0,v-1))}>上一页</button>
         <button onClick={advance}>{page+1===pages.length?'换一个故事':'下一页'}</button>
       </nav>
-      <p className="forest-reader-hint">读书时沙漏停着。随时合上书，继续夜游或回帐篷休息。</p>
+      <p className="forest-reader-hint">读书时沙漏暂停</p>
       <button className="forest-reader-close" onClick={onClose}>合上书</button>
     </section>
   </div>;

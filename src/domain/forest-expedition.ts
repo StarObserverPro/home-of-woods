@@ -169,11 +169,11 @@ function gatherLoadReason(state: ForestExpeditionState, sourceId: string, contex
   const { reason } = carryingLoad(candidate, CARRY_PROFILES[method], 1, carryRegistry);
   if (reason !== CARRY_BULK_LIMIT_REASON) return reason;
   if (method === 'hands' && !carryingLoad(candidate, CARRY_PROFILES.bundle, 1, carryRegistry).reason) return reason;
-  return '手里放不下了，先到样区补给架存放一些。';
+  return '手里放不下了，先到补给架存放一些。';
 }
 function gatherReason(state: ForestExpeditionState, sourceId: string, context: ExpeditionContext, ignoreBusy = false): string {
   const source = findSource(context, sourceId), life = state.sources[sourceId];
-  if (!source || !life) return '这处物产已经不在当前样区。';
+  if (!source || !life) return '这处物产已经不在当前林地。';
   if (source.mapId !== state.activeMapId) return '先前往这处物产所在的林地。';
   if (!ignoreBusy && state.action) return busyReason(state);
   if (life.remaining <= 0) return source.definition.recoverSeconds === null ? '这处定额长材已经收取。' : '这里暂时采空了，等成熟后再来。';
@@ -256,12 +256,12 @@ function recipePlan(state: ForestExpeditionState, recipe: ExpeditionRecipe) {
   return { deltas, missing };
 }
 export function beginExpeditionProcess(state: ForestExpeditionState, recipeId: string, context: ExpeditionContext): ExpeditionResult {
-  if (!supplyNear(state, context)) return result(state, '先走近样区补给架，把原料入库后加工。', false, context.maps[state.activeMapId].supply);
+  if (!supplyNear(state, context)) return result(state, '先走近补给架，把原料入库后加工。', false, context.maps[state.activeMapId].supply);
   if (state.action) return result(state, busyReason(state), false);
   const recipe = EXPEDITION_RECIPES.find(value => value.id === recipeId);
   if (!recipe) return result(state, '这项加工尚未开放。', false);
   const plan = recipePlan(state, recipe);
-  if (plan.missing.length) return result(state, `先把所需原料存入样区补给架：${plan.missing.join('，')}。`, false);
+  if (plan.missing.length) return result(state, `先把所需原料存入补给架：${plan.missing.join('，')}。`, false);
   // Validate the entire transaction now, but debit only after the timed operation completes.
   try { inventoryTransaction(state.inventory, plan.deltas, EXPEDITION_ITEM_CATALOG); }
   catch { return result(state, '原料已经变化，请重新选择加工。', false); }
@@ -308,11 +308,11 @@ export function advanceExpedition(state: ForestExpeditionState, now: number, con
             timber: { ...next.timber, used: next.timber.used + definition.timberCost },
           };
           const label = EXPEDITION_ITEM_CATALOG.items.get(expeditionResourceItem(source!.site.role, source!.mapId))!.name;
-          message = definition.destination === 'ground' ? '长材已放在身旁，拿起后交到样区补给架。' : `收到了 1 份${label}。`;
+          message = definition.destination === 'ground' ? '长材已放在身旁，拿起后交到补给架。' : `收到了 1 份${label}。`;
         } else {
           const recipe = EXPEDITION_RECIPES.find(value => value.id === action.recipeId)!;
           next = { ...next, inventory: inventoryTransaction(next.inventory, action.deltas, EXPEDITION_ITEM_CATALOG, action.inventoryRevision), action: null, lastSettledAction: action.sequence };
-          message = `${recipe.name}完成，成品已放进样区补给架。`;
+          message = `${recipe.name}完成，成品已放进补给架。`;
         }
         didChange = true;
       } catch (error) {
@@ -343,11 +343,11 @@ export function changeExpeditionCarrying(state: ForestExpeditionState, intent: C
     return result(changed(state, { inventory }), method === 'bundle' ? '已整理打捆，重量保持不变。' : '已改为双手散拿。');
   }
   if (intent.kind === 'store') {
-    if (!supplyNear(state, context)) return result(state, '先走近样区补给架，再把材料入库。', false, context.maps[state.activeMapId].supply);
+    if (!supplyNear(state, context)) return result(state, '先走近补给架，再把材料入库。', false, context.maps[state.activeMapId].supply);
     const stacks = carriedStacks(state.inventory).filter(stack => intent.key === undefined || stackKey(stack) === intent.key);
     if (!stacks.length) return result(state, '手里没有需要存放的材料。', false);
     const inventory = inventoryTransaction(state.inventory, stacks.flatMap(stack => [{ ...stack, delta: -stack.quantity }, { ...located(stack), delta: stack.quantity }]), EXPEDITION_ITEM_CATALOG);
-    return result(changed(state, { inventory }), '材料已存进三个样区共用的补给架。');
+    return result(changed(state, { inventory }), '材料已存进共用补给架。');
   }
   const stack = state.inventory.stacks.find(value => stackKey(value) === intent.key);
   if (!stack || !recognizedStack(stack, EXPEDITION_ITEM_CATALOG) || stack.wood?.reserved) return result(state, '这份材料已经变化或暂不能搬动。', false);
@@ -360,8 +360,8 @@ export function changeExpeditionCarrying(state: ForestExpeditionState, intent: C
       return result(state, '先走到空地再放下材料。', false);
     destination = { kind: 'ground', ...floor };
   } else if (intent.kind === 'withdraw') {
-    if (!isStored(stack)) return result(state, '这份材料不在样区补给架。', false);
-    if (!supplyNear(state, context)) return result(state, '先走近样区补给架，再取材料。', false, context.maps[state.activeMapId].supply);
+    if (!isStored(stack)) return result(state, '这份材料不在补给架。', false);
+    if (!supplyNear(state, context)) return result(state, '先走近补给架，再取材料。', false, context.maps[state.activeMapId].supply);
     destination = { kind: 'carried' };
   } else {
     const location = transportLocation(stack);
@@ -387,7 +387,7 @@ export function changeExpeditionCarrying(state: ForestExpeditionState, intent: C
 
 /** One explicit sample-kit issue. Reload/map switching cannot issue another empty can. */
 export function claimExpeditionContainer(state: ForestExpeditionState, context: ExpeditionContext): ExpeditionResult {
-  if (!supplyNear(state, context)) return result(state, '先走近样区补给架领取工具。', false, context.maps[state.activeMapId].supply);
+  if (!supplyNear(state, context)) return result(state, '先走近补给架领取工具。', false, context.maps[state.activeMapId].supply);
   if (state.action) return result(state, busyReason(state), false);
   if (state.sapCanIssued) return result(state, '收液罐已经领过；可在行囊、地面或补给架找回。', false);
   const inventory = inventoryTransaction(state.inventory, [{ itemId: 'sap-can', qualityId: 'ordinary', expeditionEquipment: 'sap-can', transport: { kind: 'carried' }, delta: 1 }], EXPEDITION_ITEM_CATALOG);
@@ -430,7 +430,7 @@ export function expeditionSnapshot(state: ForestExpeditionState, context: Expedi
     carried: carriedStacks(state.inventory).map(describe), stored: state.inventory.stacks.filter(isStored).map(describe), ground,
     sources: context.maps[state.activeMapId].resourceSites.map(site => expeditionSourceView(state, site.id, context)!),
     action, recipes, timber, quota: timber,
-    storage: { near, point: point(context.maps[state.activeMapId].supply), label: '样区共用补给架', canClaimContainer: near && !busy && !state.sapCanIssued, containerIssued: state.sapCanIssued },
+    storage: { near, point: point(context.maps[state.activeMapId].supply), label: '林地共用补给架', canClaimContainer: near && !busy && !state.sapCanIssued, containerIssued: state.sapCanIssued },
   };
 }
 export type ForestExpeditionSnapshot = ReturnType<typeof expeditionSnapshot>;

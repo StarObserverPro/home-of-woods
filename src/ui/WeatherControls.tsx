@@ -1,3 +1,4 @@
+import type {Runtime} from '../app/runtime.ts';
 import type {weatherSnapshot} from '../domain/weather.ts';
 import {moistureName,fineWorkMultiplier} from '../domain/weather.ts';
 import {GameIcon} from './GameIcon.tsx';
@@ -28,13 +29,12 @@ function WoodMoisture({exposure,woods}:{exposure:'open'|'sheltered';woods:Weathe
 export function WeatherWorkNotice({view,moisture}:{view:WeatherView|null;moisture?:number}){
   if(!view||moisture===undefined&&!view.woods.some(wood=>wood.available&&wood.quantity>0))return null;
   return <p className="weather-work-notice" aria-label="木料湿度与精工用时">{moisture===undefined
-    ?`可用木料精工预估 ×${view.fineWorkMultiplier.toFixed(2)}，开工时按投入木料结算。`
-    :`本次木料${moistureName(moisture)}，精工用时 ×${fineWorkMultiplier(moisture).toFixed(2)}。`}</p>;
+    ?`精工预计 ×${view.fineWorkMultiplier.toFixed(2)}`
+    :`${moistureName(moisture)} · 精工 ×${fineWorkMultiplier(moisture).toFixed(2)}`}</p>;
 }
 
-export function WeatherControls({view,debug,disabled,onWeather,onIntensity,onAutomatic}:{
-  view:WeatherView|null;debug:boolean;disabled:boolean;
-  onWeather:(kind:WeatherKind)=>void;onIntensity:(value:number)=>void;onAutomatic:(value:boolean)=>void;
+export function WeatherControls({view,inspection,disabled}:{
+  view:WeatherView|null;inspection?:Runtime['inspection'];disabled:boolean;
 }){
   if(!view)return null;
   const selected=WEATHER_OPTIONS.find(option=>option.id===view.weather)!;
@@ -51,23 +51,23 @@ export function WeatherControls({view,debug,disabled,onWeather,onIntensity,onAut
         event.currentTarget.querySelector('summary')?.focus();
       }
     }}>
-      <summary aria-label="天气与木料湿度" title={`${sky} · ${view.feel} · ${wind}，查看木料湿度`}>
-        <GameIcon name={selected.icon} size={25}/><span>{view.windy&&!precipitating?view.name+'有风':sky}</span><span aria-hidden="true">▾</span>
+      <summary aria-label="天气与木料湿度" data-hint={`${sky} · ${view.feel} · ${wind}，查看木料湿度`}>
+        <GameIcon name={selected.icon} size={25}/><span className="touch-name">{sky}</span><span aria-hidden="true">▾</span>
       </summary>
       <section className="weather-panel" aria-label="营地天气">
         <div className="weather-now" data-ui-grid="row">
           <strong>{sky}</strong><span>{view.feel} · {wind}</span>
         </div>
-        {debug&&<>
-          <div className="weather-options" role="group" aria-label="切换天气">
-            {WEATHER_OPTIONS.map(option=><button type="button" key={option.id} disabled={disabled}
+        {import.meta.env.DEV&&inspection&&<>
+          <div className="weather-options" data-ui-grid="row" role="group" aria-label="切换天气">
+            {WEATHER_OPTIONS.map(option=><button type="button" key={option.id} data-timber-surface="button" data-timber-tone="moss" data-timber-selection="leaf" disabled={disabled}
               aria-label={`切换到${option.name}`} aria-pressed={option.id===view.weather}
-              onClick={()=>onWeather(option.id)}><GameIcon name={option.icon} size={24}/>{option.name}</button>)}
+              onClick={()=>inspection.setWeather(option.id)}><GameIcon name={option.icon} size={24}/>{option.name}</button>)}
           </div>
           <label className="weather-intensity"><span>雨雪强度 <output>{Math.round(view.intensity*100)}%</output></span>
-            <input aria-label="雨雪强度" type="range" min={0} max={100} step={1} value={Math.round(view.intensity*100)} disabled={disabled||!precipitating} onChange={event=>onIntensity(Number(event.target.value)/100)}/>
+            <input aria-label="雨雪强度" type="range" min={0} max={100} step={1} value={Math.round(view.intensity*100)} disabled={disabled||!precipitating} onChange={event=>inspection.setWeatherIntensity(Number(event.target.value)/100)}/>
           </label>
-          <label className="weather-automatic"><input type="checkbox" checked={view.auto} disabled={disabled} onChange={event=>onAutomatic(event.target.checked)}/>自然天气</label>
+          <label className="weather-automatic"><input type="checkbox" checked={view.auto} disabled={disabled} onChange={event=>inspection.setWeatherAutomatic(event.target.checked)}/>自然天气</label>
         </>}
         <div className="weather-wood" role="group" aria-label="木料湿度">
           <WoodMoisture exposure="open" woods={view.woods}/>

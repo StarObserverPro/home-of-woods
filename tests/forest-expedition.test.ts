@@ -84,7 +84,7 @@ test('full hands reject collection atomically, including the new catalogue mater
   state = nearSource(state, 'mixed', 'soil-fungus');
   const fungus = source('mixed', 'soil-fungus');
   const full = expeditionSourceView(state, fungus.id, context)!;
-  assert.match(full.disabledReason, /样区补给架存放/);
+  assert.match(full.disabledReason, /放不下.*补给架存放/);
   assert.doesNotMatch(full.disabledReason, /打捆/);
   assert.equal(beginExpeditionGather(state, fungus.id, context).message, full.disabledReason);
   state = accept(changeExpeditionCarrying(state, { kind: 'method', method: 'bundle' }, context));
@@ -177,7 +177,7 @@ test('movement, map changes and stale inventory revisions cancel uncommitted wor
 test('processing consumes only deposited ingredients at completion, and gives lighter products that can be withdrawn', () => {
   let state = atSupply(collect(createForestExpedition(context), 'upper', 'soil-fungus', 3));
   const carriedOnly = beginExpeditionProcess(state, 'dry-mushrooms', context);
-  assert.equal(carriedOnly.ok, false); assert.match(carriedOnly.message, /入样区补给架/);
+  assert.equal(carriedOnly.ok, false); assert.match(carriedOnly.message, /存入补给架.*鲜菌还差 3 份/);
   state = deposit(state); state = accept(beginExpeditionProcess(state, 'dry-mushrooms', context));
   const finish = state.action!.finishAt;
   assert.equal(inventoryCount(state.inventory, 'conifer-mushroom'), 3);

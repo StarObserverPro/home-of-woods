@@ -395,7 +395,7 @@ export async function createForestExpeditionScene(canvas:HTMLCanvasElement,appea
     dropRoot = new THREE.Group(); mapRoot.add(dropRoot);
     lighting=createForestExpeditionLighting(mapOwner,{renderer,sun,scene,layout:current,
       canopies:treeChunks.flatMap(chunk=>chunk.volumes),sunDirection,
-      ambientEnabled:new URLSearchParams(window.location.search).get('ao')!=='off'});
+      ambientEnabled:!import.meta.env?.DEV||new URLSearchParams(window.location.search).get('ao')!=='off'});
     stats.mapBuilds++; stats.vegetation = vegetation.stats(); stats.visibleTrees = current.trees.length;
     snapCamera = true;
   }

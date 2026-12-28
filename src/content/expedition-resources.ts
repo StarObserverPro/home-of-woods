@@ -7,12 +7,12 @@ import type { ExpeditionMapId, ExpeditionResourceRole } from './forest-expeditio
 /** Sample-woodland content. Items use the ordinary inventory, never a second balance. */
 const produce = (itemId: string, name: string, typeId: string, materialId: string, formId: string, description: string, symbol: ItemDefinition['symbol'] = 'bundle'): ItemDefinition => ({
   itemId, name, typeId, category: 'forest-produce', materialId, formId, description,
-  icon: name.slice(0, 1), tags: ['林地产物'], source: '林地样区', resourceLine: 'forest-produce',
+  icon: name.slice(0, 1), tags: ['林地产物'], source: '林地', resourceLine: 'forest-produce',
   status: 'active', defaultQualityId: 'ordinary', symbol,
 });
 
 export const EXPEDITION_ITEMS: readonly ItemDefinition[] = [
-  produce('conifer-mushroom', '针林鲜菌', 'fungus.fresh', 'fungus.unspecified', 'fresh', '针叶活树林地上的菌类；可在样区补给架晾干。', 'mushroom'),
+  produce('conifer-mushroom', '针林鲜菌', 'fungus.fresh', 'fungus.unspecified', 'fresh', '针叶活树林地上的菌类；可在林地补给架晾干。', 'mushroom'),
   produce('hardwood-mushroom', '阔林鲜菌', 'fungus.fresh', 'fungus.unspecified', 'fresh', '阔叶林地上的菌类；与朽木上的菌簇分开辨认。', 'mushroom'),
   produce('wood-mushroom', '平菇', 'fungus.fresh', 'fungus.unspecified', 'fresh', '长在朽木上的扇形鲜菌，可在补给架晾干。', 'mushroom'),
   produce('shelf-mushroom', '硫磺菌', 'fungus.fresh', 'fungus.unspecified', 'fresh', '层层叠起的鲜菌，可在补给架晾干。', 'mushroom'),
@@ -29,8 +29,8 @@ export const EXPEDITION_ITEMS: readonly ItemDefinition[] = [
   produce('sap-filled-can', '装满树液的收液罐', 'forest.sap', 'forest.sap', 'filled-can', '树液与收液罐作为一个实物搬运，熬制后返还空罐。'),
   produce('forest-syrup', '树液糖浆', 'forest.syrup', 'forest.sap', 'syrup', '在补给架使用柴火浓缩的树液，体积比原液小。'),
   { itemId: 'sap-can', name: '空收液罐', typeId: 'supply.sap-can', category: 'camp-supplies', materialId: 'supplier.metal', formId: 'can',
-    description: '样区补给架可领取一次的工具。采液会装满，熬制会返还空罐。', icon: '罐', tags: ['容器', '样区工具'],
-    source: '林地样区补给架', resourceLine: 'trade-good', status: 'active', defaultQualityId: 'ordinary', symbol: 'bundle' },
+    description: '林地补给架可领取一次的工具。采液会装满，熬制会返还空罐。', icon: '罐', tags: ['容器', '林地工具'],
+    source: '林地补给架', resourceLine: 'trade-good', status: 'active', defaultQualityId: 'ordinary', symbol: 'bundle' },
 ];
 
 export const EXPEDITION_TAXONOMY: ItemTaxonomy = {

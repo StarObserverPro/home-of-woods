@@ -63,14 +63,13 @@ export function AltarControls({snapshot,runtime,disabled}:{
       </>}
     </>:selected===ALTAR_LAYOUT.oracle.id?<>
       <p className="altar-letter">{letter?message:'卷轴上还没有回信。合掌祈祷，或往盘里放一份鲜菌试试。'}</p>
-      <p className="wood-note">把木碗或枝扫帚收回仓库，就能在供盘前为它祈愿。</p>
     </>:<>
       <p className="altar-letter" role="status">{message}</p>
       <div className="scene-pair" data-ui-grid="row">
         <SceneAction disabled={disabled} icon="forest-leaf" onClick={()=>runtime?.ritual('prayer')}>合掌祈祷</SceneAction>
         <SceneAction disabled={disabled} icon="mushroom" emphasis="quiet" onClick={()=>runtime?.select(ALTAR_LAYOUT.basinId)}>选供品</SceneAction>
       </div>
-      <p className="wood-note">祈祷不用供品。{choices.length?'供奉一次用一份鲜菌。':'还没带鲜菌。'}</p>
+      <p className="wood-note">{choices.length?'供奉 · 鲜菌 × 1':'还缺一份鲜菌，可空手祈祷。'}</p>
     </>}
   </section>;
 }

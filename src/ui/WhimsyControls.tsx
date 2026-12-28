@@ -1,3 +1,4 @@
+import {Help} from './Hints.tsx';
 import {useId} from 'react';
 import type {WhimsyMode} from '../content/whimsy-display.ts';
 import './rarity-vfx-controls.css';
@@ -9,12 +10,11 @@ const choices:readonly {id:WhimsyMode;label:string;detail:string}[]=[
 ];
 export function WhimsyControls({mode,onChange,disabled=false,notice=''}:{mode:WhimsyMode;onChange:(mode:WhimsyMode)=>void;disabled?:boolean;notice?:string}){
   const id=useId();
-  return <fieldset className="rarity-vfx-controls" disabled={disabled} aria-describedby={`${id}-detail`}>
-    <legend>奇趣动作</legend>
-    <div className="rarity-vfx-options">{choices.map(choice=><label key={choice.id} className={mode===choice.id?'is-selected':undefined}>
-      <input type="radio" name={id} value={choice.id} checked={mode===choice.id} onChange={()=>onChange(choice.id)}/><span>{choice.label}</span>
+  return <fieldset className="rarity-vfx-controls" disabled={disabled}>
+    <legend>奇趣动作<Help label="奇趣动作说明" text="完整模式会展示衣物特效和器具的小表演。轻量模式只保留小动作，关闭后仍可正常使用器具。"/></legend>
+    <div className="rarity-vfx-options">{choices.map(choice=><label key={choice.id} data-hint={choice.detail} className={mode===choice.id?'is-selected':undefined}>
+      <input type="radio" aria-description={choice.detail} name={id} value={choice.id} checked={mode===choice.id} onChange={()=>onChange(choice.id)}/><span>{choice.label}</span>
     </label>)}</div>
-    <p id={`${id}-detail`}>{choices.find(choice=>choice.id===mode)!.detail}。</p>
     {notice&&<small role="status">{notice}</small>}
   </fieldset>;
 }

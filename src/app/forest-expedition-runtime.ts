@@ -47,9 +47,9 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   const layouts=lazyExpeditionLayouts();
   const context=camp?.context??campExpeditionContext(createInventory());
   let state = camp?.initial ?? createForestExpedition(context), saveAvailable = true, saveStatus: ExpeditionAppView['saveStatus'] = 'saved';
-  let message = '点地面走动。点选果串或菌簇，再按采集按钮，人物就会走过去。', error: string | null = null;
+  let message = '', error: string | null = null;
   try {if (!camp) {const saved = localStorage.getItem(storageKey); if (saved) state = restoreForestExpedition(saved, context);}}
-  catch {saveAvailable = false; saveStatus = 'unavailable'; message = '已有样区记录暂时无法读取，先保留原记录；本次可临时游玩。';}
+  catch {saveAvailable = false; saveStatus = 'unavailable'; message = '林地存档暂时无法读取，原进度已保留。';}
   const scene=await (options.createScene??createForestExpeditionScene)(canvas,camp?.appearance);
   try {
     options.signal?.throwIfAborted();
@@ -247,7 +247,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
       const next = route[0]; dx = next.x - state.player.x; dz = next.z - state.player.z; available = Math.hypot(dx, dz);
       if (available < .006) {
         route.shift(); speed=0;
-        if(!route.length){const arriving=atDestination;stopRoute();message='到了。可以查看或收取身边的物产。';arriving?.();}
+        if(!route.length){const arriving=atDestination;stopRoute();message='已到达';arriving?.();}
         return;
       }
       dx /= available; dz /= available;
@@ -392,10 +392,10 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     setMoveVector(x: number, y: number) {vector = {x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y))};},
     setRunning(value: boolean) {running = value; publish();},
     orbit: scene.orbit, zoom: scene.zoom, resetCamera: scene.resetCamera,
-    dispose() {if (destroyed) return; save(); destroyed = true; clearPointers(); loop.destroy(); removers.forEach(remove => remove()); resizeObserver.disconnect(); listeners.clear(); scene.dispose(); if (inspectionInstalled) delete (window as unknown as Record<string, unknown>).__forestExpedition;},
+    dispose() {if (destroyed) return; save(); destroyed = true; clearPointers(); loop.destroy(); removers.forEach(remove => remove()); resizeObserver.disconnect(); listeners.clear(); scene.dispose(); if (import.meta.env.DEV && inspectionInstalled) delete (window as unknown as Record<string, unknown>).__forestExpedition;},
   };
   let inspectionInstalled = false;
-  if (import.meta.env.DEV && new URLSearchParams(location.search).has('inspect')) {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).get('inspect')==='1') {
     inspectionInstalled = true;
     (window as unknown as Record<string, unknown>).__forestExpedition = {
       snapshot: () => ({...structuredClone(published.domain), selected, message, paused, panelOpen, route: structuredClone(route), scene: scene.stats(), loop: loop.stats(), saveStatus}),

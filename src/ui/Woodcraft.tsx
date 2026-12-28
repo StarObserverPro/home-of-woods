@@ -10,7 +10,7 @@ export function woodcraftDetails(selected:string|null,view:WoodcraftSnapshot) {
 export function WoodcraftControls({selected,view,message,disabled,onOpen,onWarehouse,onPrepare,onCollectAll,onThrow,onCollect,onClose}:{selected:string|null;view:WoodcraftSnapshot;message:string;disabled:boolean;onOpen:()=>void;onWarehouse:()=>void;onPrepare:()=>void;onCollectAll:()=>void;onThrow:()=>void;onCollect:(id:string)=>void;onClose:()=>void}) {
   if(selected!==WOODCRAFT.id&&!view.items.some(p=>p.id===selected))return null;
   return <section className="woodcraft-controls" aria-label="营地木料堆操作">
-    <p>随身与营地可投放 {view.available} 份 · 木料区 {view.count}/{WOODCRAFT.maxPieces}{view.queued?` · 还有 ${view.queued} 份待放下`:''}</p>
+    <p>可投放 {view.available} · 木料堆 {view.count}/{WOODCRAFT.maxPieces}{view.queued?` · 还有 ${view.queued} 份待放下`:''}</p>
     <WoodStock view={view}/>
     {!view.near&&<button className="context-button" disabled={disabled} onClick={onOpen}>走近木料堆</button>}
     {view.loading&&<p role="status">正在准备木料堆…</p>}
@@ -27,5 +27,5 @@ export function WoodcraftControls({selected,view,message,disabled,onOpen,onWareh
   </section>;
 }
 export function WoodDropControls({active,onCancel}:{active:boolean;onCancel:()=>void}) {
-  return active?<aside className="wood-drop-panel" aria-label="投放木料"><strong>点围框里面，松开这根木头</strong><p>点木堆或空地都可以；拖动仍可转镜头。取消不会扣材料。</p><button className="context-button" onClick={onCancel}>取消投放</button></aside>:null;
+  return active?<aside className="wood-drop-panel" aria-label="投放木料"><strong>点围框内的落点</strong><button className="context-button" onClick={onCancel}>取消投放</button></aside>:null;
 }

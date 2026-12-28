@@ -34,8 +34,8 @@ export function createHorizon(r:Resources,ground:THREE.BufferGeometry,trees:Tree
   material.customProgramCacheKey=()=> `${groundKey}:continuous-horizon-ground-r3`;
   paintSceneryTrails(material);
   const apron=new THREE.Mesh(geometry,material);apron.name='continuous-exterior-apron';apron.receiveShadow=true;
-  const sample=createTerrainSampler([ground,geometry]),params=new URLSearchParams(globalThis.location?.search);
-  const forest=createOuterForest(r,sample,trees,{mode:visual,atlas,baked,coverageDebug:params.has('inspect')&&params.get('standDebug')==='coverage'});
+  const sample=createTerrainSampler([ground,geometry]),params=import.meta.env?.DEV?new URLSearchParams(globalThis.location?.search):null;
+  const forest=createOuterForest(r,sample,trees,{mode:visual,atlas,baked,coverageDebug:!!params?.has('inspect')&&params.get('standDebug')==='coverage'});
   const rocks=createRocks(r,sample),portals=portalProps(r,sample);
   group.add(apron,forest,rocks,portals);
   // Creek owns presentation of every segment and shares its reflection/lighting uniforms.
