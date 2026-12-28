@@ -25,7 +25,10 @@ import type {RarityVfxMode} from '../content/item-vfx.ts';
 import {SceneAction,onChoiceKey} from './SceneActions.tsx';
 import {TargetHeading,LogRack} from './CampTarget.tsx';
 import {FellingCue,ForestryProgress,HaulProgress,TreeWork} from './WoodHaul.tsx';
-import {CampGuide,Routes} from './CampGuide.tsx';
+import {CampGuide} from './CampGuide.tsx';
+import {Routes} from './atlas/Routes.tsx';
+import {ValleyMap} from './atlas/ValleyMap.tsx';
+import {requestPrint} from './atlas/paper.ts';
 import {itemRarity} from '../domain/item-properties.ts';
 import {woodcraftDetails,WoodcraftControls,WoodDropControls} from './Woodcraft.tsx';
 import {emptyWoodcraftSnapshot} from '../app/woodcraft-session.ts';
@@ -45,7 +48,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { createRuntime } from "../app/runtime.ts";
 import type { Runtime, Snapshot } from "../app/runtime.ts";
 import type { GameState } from "../domain/state.ts";
-import { PATH, RIVER_KNOTS, GIANT, HOME, START, WORLD_SEED } from "../content/world.ts";
+import { START, WORLD_SEED } from "../content/world.ts";
 import { CAMP_LOW_BRANCH_STANDS } from '../content/tree-resources.ts';
 import { makeTrees } from "../world/layout.ts";
 import { Warehouse } from './Warehouse.tsx';
@@ -87,9 +90,6 @@ function Icon({name}:{name:keyof typeof HUD_ART}) {
 const trees = makeTrees();
 const treeById = new Map(trees.map(tree=>[tree.id,tree]));
 const branchHosts=new Set(gatheringHostTrees(trees).map(tree=>tree.id));
-const mapX=(x:number)=>(x+90)*.9;
-const mapZ=(z:number)=>(z+85)*.9;
-const mapLine=(p:{x:number;z:number}[])=>p.map(v=>`${mapX(v.x)},${mapZ(v.z)}`).join(' ');
 const empty: Snapshot = {
   cabin:{inside:false,atDoor:false,crossing:false,lampOn:false},
   tent:{inside:false,atDoor:false,crossing:false,doorOpen:true},
@@ -117,6 +117,8 @@ const empty: Snapshot = {
   zone: "山间营地",
   x: START.x,
   z: START.z,
+  facing: 0,
+  route: [],
   height: 21.5,
   selected: null,
   moving: false,
@@ -238,6 +240,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           owner.destroy();
           return;
         }
+        void requestPrint(owner.valleySurvey);
         await attempt?.countdown();
         if (cancelled) return;
         runtime.current = owner;
@@ -348,6 +351,12 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   const gatherAction = snapshot.gathering.action;
   const selectedOwnedItem=snapshot.workshop.items.find(item=>item.instanceId===snapshot.selected);
   const bridgeBuilt=(snapshot.workshop.upgrades[CREEK_BRIDGE.id]?.level??0)>0;
+  const mapProps=ready&&runtime.current?{survey:runtime.current.valleySurvey,player:snapshot,built:bridgeBuilt,parked:snapshot.merchant.parked}:null;
+  const openRoutes=()=>{
+    closeWarehouse();setCameraOpen(false);setHelp(false);
+    if(targetMenuOpen)runtime.current?.select(null);
+    setMapOpen(true);
+  };
   const bridgeDetails=snapshot.selected===CREEK_BRIDGE.id?{title:CREEK_BRIDGE.name,tag:bridgeBuilt?'两岸已接通':'待修建',detail:bridgeBuilt?'沿木桥可到东岸采集和伐木，原木仍需搬回营地入库。':'图纸已经收在仓库里。备好原木和中小料，到桥头开工。'}:null;
   const selected = neighbourDetails(snapshot.selected,snapshot.neighbour) ?? bridgeDetails ?? broomDetails(snapshot.selected,snapshot.broom) ?? housingDetails(snapshot.selected,snapshot.housing) ?? carryingDetails(snapshot.selected,snapshot.carrying) ?? woodcraftDetails(snapshot.selected,snapshot.woodcraft) ?? workshopDetails(snapshot.selected,snapshot.workshop) ?? gatherTarget ?? scenePropDetails(snapshot.selected,snapshot.appearance,snapshot.carrying.stock.wood) ?? (
     snapshot.selected === "cabin"
@@ -462,6 +471,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
       if(resting&&!snapshot.paused)return;
       const target=event.target;
       if(!(target instanceof Element)||snapshot.placement||snapshot.woodcraft.dropping||itemDrag.drag)return;
+      if(target instanceof HTMLCanvasElement&&!host.current?.contains(target))return;
       if(target instanceof HTMLCanvasElement&&altarInput&&runtime.current?.altarHitAt(event.clientX,event.clientY))return;
       if(target instanceof HTMLCanvasElement&&!readerOpen&&!snapshot.paused&&!indoors&&!roomCrossing){
         const item=runtime.current?.worldTransferItem(event.clientX,event.clientY);
@@ -514,56 +524,9 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         </button>
       </header>
       <aside className="minimap-card" aria-label="山谷地图" hidden={indoors || mapOpen || help || warehouseOpen || readerOpen || !!selected}>
-        <button className="map-expand" data-timber-surface="slot" aria-label="展开路线" data-hint="展开路线" onClick={()=>setMapOpen(true)}>
-          <span className="map-heading"><span className="north">N ↑</span><span aria-hidden="true">↗</span></span>
-          <svg
-            className="minimap"
-            viewBox="0 0 180 150"
-            role="img"
-            aria-label="营地、巨木、木桥、两岸林地与当前位置"
-          >
-            <polyline
-              points={mapLine(RIVER_KNOTS)}
-              fill="none"
-              stroke="#a9edee"
-              strokeWidth="5"
-            />
-            <polyline
-              points={mapLine(PATH)}
-              fill="none"
-              stroke="#fff1c9"
-              strokeWidth="2.3"
-              strokeDasharray="3 3"
-            />
-            <path
-              d="m24 50 15-27 16 27m-39 4 13-23 13 23M151 57l11-21 12 21"
-              fill="#f4f8ed26"
-              stroke="#f4f8edb3"
-              strokeWidth="1.2"
-            />
-            <polyline points={mapLine([CREEK_BRIDGE.west,CREEK_BRIDGE.east])} fill="none" stroke="#fff1c9" strokeWidth="2.5" strokeDasharray={bridgeBuilt?undefined:'2 3'}/>
-            <circle cx={mapX(49)} cy={mapZ(38)} r="3" fill={snapshot.visited.includes('east-bank')?'#d4efbd':'#ffffff40'}/>
-            <circle cx={mapX(HOME.x)} cy={mapZ(HOME.z)} r="4" fill="#ffe3b0" />
-            <circle cx={mapX(GIANT.x)} cy={mapZ(GIANT.z)} r="5" fill="#d4efbd" />
-            <circle cx={mapX(3)} cy={mapZ(48)} r="3.3" fill="#a9edee" />
-            <circle
-              cx={mapX(snapshot.x)}
-              cy={mapZ(snapshot.z)}
-              r="4.7"
-              fill="#fffdf0"
-              stroke="#314f40"
-              strokeWidth="2"
-            />
-            <text x="60" y="75">
-              营地
-            </text>
-            <text x="94" y="114">
-              巨木
-            </text>
-            <text x="95" y="134">
-              溪谷
-            </text>
-          </svg>
+        <button className="map-expand" data-timber-surface="slot" aria-label="展开路线" data-hint="山谷手记 · 展开路线" onClick={openRoutes}>
+          {mapProps&&<ValleyMap {...mapProps}/>}
+          <span>山谷手记 <span aria-hidden="true">↗</span></span>
         </button>
       </aside>
       <div className="hud-dock">
@@ -617,12 +580,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           disabled={roomCrossing}
           className={mapOpen ? "active" : ""}
           aria-pressed={mapOpen} aria-label="路线" data-hint="路线 · 查看营地和林间小径"
-          onClick={() => {
-            closeWarehouse();setCameraOpen(false);
-            runtime.current?.select(null);
-            setMapOpen((v) => !v);
-            setHelp(false);
-          }}
+          onClick={openRoutes}
         >
           <Icon name="map" /><span className="touch-name">路线</span>
         </button>
@@ -771,18 +729,17 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           )}
         </aside>
       )}
-      {mapOpen && (
-        <aside className="route-sheet panel" tabIndex={-1} role="dialog" aria-label="路线">
+      {mapOpen && mapProps && (
+        <aside className="route-sheet panel valley-sheet" data-ui-grid="window" tabIndex={-1} role="dialog" aria-label="路线">
           <div className="panel-heading">
-            <div>
-              <h2>路线</h2>
-            </div>
-            <Help label="路线帮助" text="选营地设施可查看能做什么。选风景，再点前往就会沿路走过去。自己走动会取消寻路。"/>
+            <h2>山谷手记</h2>
+            <span className="valley-location"><span>{snapshot.zone} · </span>{bridgeBuilt?'两岸已通':'木桥待修'}</span>
+            <Help label="路线帮助" text="点地图上的地名或目录里的地点。放大后可拖动。红箭头指向你面朝的方向，红虚线预览步行路线，金虚线是还要走的路。自己走动会取消寻路。"/>
             <button aria-label="收起路线" onClick={() => setMapOpen(false)}>
               ×
             </button>
           </div>
-          <Routes nearTrail={nearCampForestTrail(snapshot)} bridgeBuilt={bridgeBuilt} onChoose={async item=>{
+          <Routes {...mapProps} previewRoute={runtime.current!.previewRoute} nearTrail={nearCampForestTrail(snapshot)} onChoose={async item=>{
               const owner=runtime.current;
               setMapOpen(false);
               if(!owner)return;

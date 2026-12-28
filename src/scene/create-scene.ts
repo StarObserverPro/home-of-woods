@@ -786,6 +786,7 @@ async function buildScene(
     }
   }
   const view = {
+    valleySurvey:{water:river.waterFootprint,trees,surfaceAt:horizon.surfaceAt},
     ...(import.meta.env.DEV?{auditCampWood:()=>auditCampWood([
       scene,...(cabinRoom?[cabinRoom.scene]:[]),...(tentRoom?[tentRoom.scene]:[]),
     ])}:{}),

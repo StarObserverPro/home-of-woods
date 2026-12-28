@@ -36,39 +36,55 @@ export function Pager({page,pages,onChange,label='物品分页'}:{page:number;pa
   return <nav className="wood-pager" aria-label={label}><button type="button" aria-label="上一页" disabled={page===0} onClick={()=>onChange(page-1)}>‹</button><span>{page+1}/{pages}</span><button type="button" aria-label="下一页" disabled={page+1>=pages} onClick={()=>onChange(page+1)}>›</button></nav>;
 }
 /** Local selection only. Quantities, eligibility and commits belong to the runtime snapshot. */
-export function ItemBrowser<T extends MenuItem>({items,categories,renderDetail,label,empty='这里暂时没有物品',pageSize=8,tools,showNames=false,onItemPointerDown,canDragItem}:{
+export function ItemBrowser<T extends MenuItem>({items,categories,renderDetail,label,empty='这里暂时没有物品',pageSize=8,tools,showNames=false,onItemPointerDown,canDragItem,companion,initialId}:{
   items:readonly T[];categories?:readonly MenuTab[];renderDetail:(item:T)=>ReactNode;label:string;empty?:string;pageSize?:number;tools?:ReactNode;showNames?:boolean;
+  initialId?:string;
+  companion?:(selected:T,select:(item:T)=>void)=>ReactNode;
   onItemPointerDown?:(event:PointerEvent<HTMLElement>,item:T)=>void;canDragItem?:(item:T)=>boolean;
 }){
   const [category,setCategory]=useState('all');
-  const [selection,setSelection]=useState(()=>({id:items[0]?.id??'',index:0}));
+  const [selection,setSelection]=useState(()=>({id:initialId??items[0]?.id??'',index:0}));
   pageSize=usePageCapacity(pageSize);
   const filtered=items.filter(item=>category==='all'||item.category===category);
   const retained=filtered.findIndex(item=>item.id===selection.id);
   const index=retained>=0?retained:Math.min(selection.index,Math.max(0,filtered.length-1));
   const selected=filtered[index],selectedId=selected?.id??'';
-  const pages=Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.floor(index/pageSize);
-  const shown=filtered.slice(current*pageSize,(current+1)*pageSize);
+  const pages=Math.max(1,Math.ceil(filtered.length/pageSize));
+  // Keep nearby places together if the final page would have only one entry.
+  const orphan=companion&&pages>1&&filtered.length%pageSize===1;
+  const pageStart=(page:number)=>page*pageSize-(orphan&&page===pages-1?Math.floor(pageSize/4):0);
+  const current=index>=pageStart(pages-1)?pages-1:Math.floor(index/pageSize);
+  const shown=filtered.slice(pageStart(current),pageStart(current+1));
   // Keep the item as the page anchor. If it is removed, retain its nearest remaining position.
   useEffect(()=>{setSelection(previous=>previous.id===selectedId&&previous.index===index?previous:{id:selectedId,index});},[selectedId,index,selection.id,selection.index]);
-  return <section className="item-browser" aria-label={label}>
+  const browser=<section className="item-browser" aria-label={label}>
     {(categories||tools)&&<div className="browser-toolbar">{categories&&<IconTabs tabs={categories} value={category} label={`${label}分类`} onChange={id=>{setCategory(id);setSelection({id:'',index:0});}}/>}{tools}</div>}
     <div className="browser-body">
       <div className="browser-catalog"><div className="browser-slots" role="group" aria-label={`${label}图标`}>
         {shown.map((item,offset)=>{
           const draggable=!!onItemPointerDown&&(!canDragItem||canDragItem(item));
-          return <button type="button" className={'wood-slot'+(item.muted?' is-muted':'')+(draggable?' is-draggable':'')} key={item.id} data-timber-surface="slot" data-timber-seed={item.id} data-timber-selection="leaf" aria-pressed={selected?.id===item.id} aria-label={item.name+(item.quantity!==undefined?`，${item.quantity}份`:'')+(item.badge?`，${item.badge}`:'')} data-hint={item.name+(item.quantity!==undefined?' × '+item.quantity:'')+(item.badge?' · '+item.badge:'')+(draggable?' · 按住拖到场景':'')} onPointerDown={event=>{if(draggable)onItemPointerDown?.(event,item);}} onClick={()=>setSelection({id:item.id,index:current*pageSize+offset})}>
+          return <button type="button" className={'wood-slot'+(item.muted?' is-muted':'')+(draggable?' is-draggable':'')} key={item.id} data-timber-surface="slot" data-timber-seed={item.id} data-timber-selection="leaf" aria-pressed={selected?.id===item.id} aria-label={item.name+(item.quantity!==undefined?`，${item.quantity}份`:'')+(item.badge?`，${item.badge}`:'')} data-hint={item.name+(item.quantity!==undefined?' × '+item.quantity:'')+(item.badge?' · '+item.badge:'')+(draggable?' · 按住拖到场景':'')} onPointerDown={event=>{if(draggable)onItemPointerDown?.(event,item);}} onClick={()=>setSelection({id:item.id,index:pageStart(current)+offset})}>
           <GameIcon name={item.icon} size={showNames?36:60}/>{showNames&&<span className="slot-name">{item.caption??item.name}</span>}{item.quantity!==undefined&&<strong className="slot-quantity">{item.quantity}</strong>}{item.badge&&<span className="slot-badge">{item.badge}</span>}
         </button>;
         })}
         {shown.length>0&&Array.from({length:pageSize-shown.length},(_,i)=><div className="wood-slot empty-slot" key={`empty-${i}`} aria-hidden="true"/>)}
         {!shown.length&&<p className="wood-empty">{empty}</p>}
       </div>
-      <Pager page={current} pages={pages} onChange={next=>{const index=next*pageSize;setSelection({id:filtered[index]?.id??'',index});}}/>
+      <Pager page={current} pages={pages} onChange={next=>{const index=pageStart(next);setSelection({id:filtered[index]?.id??'',index});}}/>
       </div>
       {selected&&<section key={selected.id} className="wood-detail" aria-label="选中详情">{renderDetail(selected)}</section>}
     </div>
   </section>;
+  if(!companion||!selected)return browser;
+  return <div className="browser-pair" data-ui-grid="content">
+    {companion(selected,item=>{
+      // Selecting a landmark off the current page reveals its catalog entry, too.
+      const inFilter=filtered.findIndex(value=>value.id===item.id);
+      if(inFilter<0)setCategory(item.category??'all');
+      setSelection({id:item.id,index:Math.max(0,inFilter)});
+    })}
+    {browser}
+  </div>;
 }
 export function ItemHeading({name,icon,subtitle}:{name:string;icon:ArtIconName|null;subtitle?:ReactNode}){
   return <div className="wood-item-heading"><GameIcon name={icon} size={46}/><div><h3>{name}</h3>{subtitle&&<small>{subtitle}</small>}</div></div>;

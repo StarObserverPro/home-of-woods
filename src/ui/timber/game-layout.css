@@ -237,9 +237,8 @@
   .game-shell[data-how-ui] .guide-page {display:flex;gap:12px;align-items:start;padding-block:8px;min-height:108px;}
   .game-shell[data-how-ui] .guide-page p {font-size:14px;line-height:1.65;user-select:text;margin:0;}
   .game-shell[data-how-ui] .guide-page strong {display:block;font-size:16px;margin-bottom:4px;color:var(--how-focus);}
-  .game-shell[data-how-ui] .map-heading {display:flex;justify-content:space-between;align-items:center;padding-inline:8px;font-size:18px;line-height:20px;}
   .game-shell[data-how-ui] .minimap-card .map-expand {
-    display:block;padding:8px 4px;background-color:#152e269c;box-shadow:var(--how-shadow);
+    background-color:#152e269c;box-shadow:var(--how-shadow);
   }
   .game-shell[data-how-ui] .minimap-card .map-expand:hover {background-color:var(--how-recess);}
   .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] button>span {display:none;}

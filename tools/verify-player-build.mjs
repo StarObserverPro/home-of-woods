@@ -21,7 +21,7 @@ for(const entry of await readdir(dist,{recursive:true,withFileTypes:true})){
   files.add(name);
 }
 const models=[...RUNTIME_MODELS.map(model=>model.url),LOCAL_PLAYER.url,LOCAL_PLAYER.locomotionUrl];
-for(const name of ['index.html','third-party-notices.txt',...models.map(url=>url.slice(1))]){
+for(const name of ['index.html','third-party-notices.txt','assets/valley-atlas.webp',...models.map(url=>url.slice(1))]){
   assert.ok(files.has(name),'Missing player asset: '+name);
 }
 assert.deepEqual([...files].filter(path=>path.endsWith('.glb')).sort(),[...new Set(models.map(url=>url.slice(1)))].sort());

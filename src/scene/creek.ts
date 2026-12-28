@@ -124,6 +124,8 @@ export function createCreek(r: Resources, surface: THREE.Mesh, extensions: THREE
   for (const mesh of extensionMeshes) mesh.onBeforeRender = beforeWater;
   return {
     group, reflectionTarget,
+    // Share the clipped footprint, before tessellation and camera culling.
+    waterFootprint:waterDomain?.domain.triangles??[],
     terrainOccluded:(eye:THREE.Vector3,box:THREE.Box3,nearDistance:number)=>plan?.terrainOccluded(eye,box,nearDistance)??false,
     reflectionVisibleFrom,
     reflectionBounds:()=>plan?.mirror(),
