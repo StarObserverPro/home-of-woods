@@ -158,7 +158,13 @@ export function exchangeMerchant(host:GameState,order:MerchantOrder):MerchantTra
   let coinsSpent=0,rationCost=0,nextSheet=ledger.nextSheet;
   const addedSheets:OwnedItem[]=[];
   const deltas:InventoryDelta[]=[];
-  let addedPermanent:string[]=[];
+  const permanent=new Set(host.workshop.blueprints);
+  const claim=order.welcome===true;
+  if(claim){
+    if(ledger.welcomeClaimed)return failed('见面礼已经领取过了。');
+    deltas.push({itemId:'trail-rations',qualityId:'ordinary',delta:1});
+    permanent.add('blueprint.stump-cozy');
+  }
   for(const id of order.sellIds){
     const item=host.inventory.instances?.find(i=>i.instanceId===id);
     const sale=item&&ownedSale(item,ledger);
@@ -184,7 +190,9 @@ export function exchangeMerchant(host:GameState,order:MerchantOrder):MerchantTra
     if(!listing)return failed('这件货物不在本次货单中。');
     if((purchased[line.id]??0)+line.quantity>listing.stock)return failed('这件货物没有那么多库存。');
     if(listing.kind==='blueprint'&&line.quantity!==1)return failed('图纸每次只能购买一张。');
-    if(listing.kind==='blueprint'&&host.workshop.blueprints.includes(listing.blueprintId??''))return failed('已经掌握这张图纸。');
+    if(listing.kind==='blueprint'&&listing.blueprintId&&permanent.has(listing.blueprintId)){
+      return failed(host.workshop.blueprints.includes(listing.blueprintId)?'已经掌握这张图纸。':'见面礼已包含这张图纸，请从货单中移除。');
+    }
     const cost=listing.price*line.quantity;
     coinsSpent+=cost;
     if(!safeInt(coinsSpent))return failed('交易数额过大。');
@@ -194,17 +202,12 @@ export function exchangeMerchant(host:GameState,order:MerchantOrder):MerchantTra
       if(!listing.itemId||ITEM_CATALOG.items.get(listing.itemId)?.status!=='active')return failed('商品尚未开放。');
       deltas.push({itemId:listing.itemId,qualityId:'ordinary',delta:line.quantity});
     }else if(listing.blueprintId){
-      if(listing.uses===null){addedPermanent.push(listing.blueprintId);}
+      if(listing.uses===null){permanent.add(listing.blueprintId);}
       else {
         if(!safeInt(nextSheet+1)||!safeInt(listing.uses,1,100))return failed('图纸编号或使用次数无效。');
         addedSheets.push(createBlueprintSheet(host.seed,nextSheet++,listing.blueprintId,listing.uses!,host.time));
       }
     }
-  }
-  const claim=order.welcome===true;
-  if(claim&&ledger.welcomeClaimed)return failed('见面礼已经领取过了。');
-  if(claim){deltas.push({itemId:'trail-rations',qualityId:'ordinary',delta:1});
-    if(!host.workshop.blueprints.includes('blueprint.stump-cozy'))addedPermanent.push('blueprint.stump-cozy');
   }
   if(!claim&&!order.buy.length&&!saleLines.length)return failed('先选几件货物。');
   const payment=quoteMerchantPayment(ledger,coinsEarned,coinsSpent,rationCost);
@@ -224,7 +227,7 @@ export function exchangeMerchant(host:GameState,order:MerchantOrder):MerchantTra
   };
   if(!safeInt(newLedger.coins))return failed('交易余额无效。');
   host.inventory=inventory;host.merchant=newLedger;
-  host.workshop={...host.workshop,blueprints:[...new Set([...host.workshop.blueprints,...addedPermanent])]};
+  host.workshop={...host.workshop,blueprints:[...permanent]};
   const repayment=payment.repayment?` · 已还旧账 ${payment.repayment}`:'';
   const debt=newLedger.debt?` · 当前欠款 ${newLedger.debt}`:'';
   return {ok:true,message:`${claim?'收下见面礼 · ':''}交易完成，余额 ${newLedger.coins} 铜币${repayment}${debt}`};

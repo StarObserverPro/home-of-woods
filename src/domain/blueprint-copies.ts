@@ -6,12 +6,16 @@ import type {OwnedItem} from './owned-items.ts';
 export const BLUEPRINT_SHEET = 'blueprint.sheet';
 export type BlueprintSheet = OwnedItem & { definitionId:typeof BLUEPRINT_SHEET; usesRemaining:number; usesTotal:number };
 
+function usableSheet(item:OwnedItem):item is BlueprintSheet {
+  return item.definitionId===BLUEPRINT_SHEET && item.location.kind==='inventory' &&
+    typeof item.usesRemaining==='number' && Number.isSafeInteger(item.usesRemaining) && item.usesRemaining>0 &&
+    typeof item.usesTotal==='number' && Number.isSafeInteger(item.usesTotal) && item.usesTotal>=item.usesRemaining;
+}
+
 /** Permanent learned methods and physical editions share access but never ownership. */
 export function blueprintCopies(inventory:InventoryState,blueprintId:string):BlueprintSheet[] {
   return (inventory.instances??[]).filter((item):item is BlueprintSheet=>
-    item.definitionId===BLUEPRINT_SHEET && item.blueprintId===blueprintId &&
-    item.location.kind==='inventory' && typeof item.usesRemaining==='number' && Number.isSafeInteger(item.usesRemaining) &&
-    item.usesRemaining>0 && typeof item.usesTotal==='number' && Number.isSafeInteger(item.usesTotal) && item.usesTotal>=item.usesRemaining);
+    item.blueprintId===blueprintId && usableSheet(item));
 }
 export function knowsBlueprint(inventory:InventoryState,known:readonly string[],id:string):boolean {
   return known.includes(id) || blueprintCopies(inventory,id).length>0;
@@ -19,8 +23,9 @@ export function knowsBlueprint(inventory:InventoryState,known:readonly string[],
 export function blueprintCopyUses(inventory:InventoryState):Record<string,number[]> {
   const result:Record<string,number[]>={};
   for(const item of inventory.instances??[]){
-    if(item.definitionId!==BLUEPRINT_SHEET||item.location.kind!=='inventory'||typeof item.usesRemaining!=='number'||item.usesRemaining<=0)continue;
-    (result[item.blueprintId]??=[]).push(item.usesRemaining);
+    if(!usableSheet(item))continue;
+    if(!Object.hasOwn(result,item.blueprintId))result[item.blueprintId]=[];
+    result[item.blueprintId].push(item.usesRemaining);
   }
   return result;
 }

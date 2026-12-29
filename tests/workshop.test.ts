@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createState} from '../src/domain/state.ts';
 import {inventoryTransaction,inventoryCount} from '../src/domain/inventory.ts';
-import {beginWorkshop,advanceWorkshop,cancelWorkshop,workshopTarget,merchantStock,tradeBlueprint,workshopInput} from '../src/domain/workshop.ts';
+import {beginWorkshop,advanceWorkshop,cancelWorkshop,workshopTarget,merchantStock,tradeBlueprint,workshopInput,tradeSupply,workshopSnapshot} from '../src/domain/workshop.ts';
 import {BLUEPRINTS,CRAFT_BLUEPRINTS,STARTER_BLUEPRINTS,WORKBENCH,SEAT_DEFINITION} from '../src/content/workshop.ts';
 import {CAMP_VISITOR} from '../src/content/characters.ts';
 import {canonicalInstances} from '../src/domain/owned-items.ts';
@@ -16,6 +16,22 @@ import {makeTrees,makeColliders} from '../src/world/layout.ts';
 import {beginRitual} from '../src/domain/ritual.ts';
 
 const context=createSaveContext();
+test('supply preview and payment agree on available batches, including carried and ground mushrooms',()=>{
+  const state=createState();
+  state.selected=CAMP_VISITOR.id;
+  Object.assign(state.player,{x:CAMP_VISITOR.x,z:CAMP_VISITOR.z});
+  const unit={itemId:'mushroom',qualityId:'ordinary',delta:1};
+  state.inventory=inventoryTransaction(state.inventory,[unit,{...unit,transport:{kind:'ground',x:0,z:0}}]);
+  assert.equal(workshopSnapshot(state).inputs.canvas,false);
+  const before=structuredClone(state.inventory);
+  assert.match(tradeSupply(state,'canvas-roll'),/需要/);
+  assert.deepEqual(state.inventory,before);
+  state.inventory=inventoryTransaction(state.inventory,[{...unit,transport:{kind:'carried'}}]);
+  assert.equal(workshopSnapshot(state).inputs.canvas,true);
+  assert.match(tradeSupply(state,'canvas-roll'),/换得/);
+  assert.equal(inventoryCount(state.inventory,'canvas-roll'),1);
+  assert.deepEqual(state.inventory.stacks.filter(s=>s.itemId==='mushroom'),before.stacks.filter(s=>s.transport));
+});
 function stocked(){const s=createState();s.inventory=inventoryTransaction(s.inventory,[{itemId:'wood',qualityId:'ordinary',delta:50},{itemId:'mushroom',qualityId:'ordinary',delta:50}]);return s;}
 function craft(s:ReturnType<typeof createState>,id=BLUEPRINTS[0].id){if(!s.workshop.blueprints.includes(id))s.workshop.blueprints.push(id);Object.assign(s.player,workshopTarget('craft'));beginWorkshop(s,'craft',[],id);advanceWorkshop(s);s.time+=3.01;assert.match(advanceWorkshop(s)??'',/做好/);}
 async function change(raw:string,f:(o:any)=>void){const o=JSON.parse(raw);f(o);const {checksum,...core}=o;return JSON.stringify({...core,checksum:await saveDigest(core)});}

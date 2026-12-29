@@ -183,12 +183,68 @@ test('processing consumes only deposited ingredients at completion, and gives li
   assert.equal(inventoryCount(state.inventory, 'conifer-mushroom'), 3);
   state = accept(advanceExpedition(state, finish - 1, context));
   assert.equal(inventoryCount(state.inventory, 'conifer-mushroom'), 3); assert.equal(inventoryCount(state.inventory, 'dried-mushroom'), 0);
+  state = restoreForestExpedition(serializeForestExpedition(state), context);
+  assert.equal(state.action?.kind, 'process');
   state = accept(advanceExpedition(state, finish, context));
   assert.equal(inventoryCount(state.inventory, 'conifer-mushroom'), 0); assert.equal(inventoryCount(state.inventory, 'dried-mushroom'), 2);
   const after = structuredClone(state.inventory); state = accept(advanceExpedition(state, finish, context)); assert.deepEqual(state.inventory, after);
   const dry = state.inventory.stacks.find(stack => stack.itemId === 'dried-mushroom')!;
   state = accept(changeExpeditionCarrying(state, { kind: 'withdraw', key: stackKey(dry), quantity: 'max' }, context));
   assert.equal(expeditionLoad(state).bulk, 1); assert.equal(expeditionLoad(state).weight, .2);
+});
+
+test('processing preview and start exclude unrecognized and undelivered batches, even on the rack', () => {
+  const state = atSupply(createForestExpedition(context));
+  state.inventory.stacks = [
+    { itemId: 'branch', qualityId: 'unknown-grade', quantity: 1 },
+    { itemId: 'branch', qualityId: 'ordinary', quantity: 1, cutBatch: 'chop-1' },
+  ];
+  const view = () => expeditionSnapshot(state, context).recipes.find(recipe => recipe.id === 'split-kindling')!;
+  assert.equal(view().ready, false);
+  assert.equal(beginExpeditionProcess(state, 'split-kindling', context).ok, false);
+  state.inventory.stacks.push({ itemId: 'branch', qualityId: 'ordinary', quantity: 1 });
+  assert.equal(view().ready, true);
+  const done = process(state, 'split-kindling');
+  assert.equal(inventoryCount(done.inventory, 'scrap-fuel'), 3);
+  assert.equal(inventoryCount(done.inventory, 'branch', 'unknown-grade'), 1);
+  assert.equal(done.inventory.stacks.find(stack => stack.cutBatch === 'chop-1')?.quantity, 1);
+});
+
+test('edited process lines cannot mint products, overwrite outputs or debit a substitute batch', () => {
+  const started = accept(beginExpeditionProcess(deposit(collect(createForestExpedition(context), 'upper', 'branch')), 'split-kindling', context));
+  const original = structuredClone(started.inventory);
+  for (const change of ['free', 'extra', 'other', 'batch', 'missing', 'malformed']) {
+    const state = exportForestExpedition(started);
+    assert.ok(state.action?.kind === 'process');
+    const { deltas, finishAt } = state.action;
+    if (change === 'free') deltas.shift();
+    if (change === 'extra') deltas[1].delta++;
+    if (change === 'other') deltas[1].itemId = 'wood';
+    if (change === 'batch') state.inventory.stacks[0].expeditionOrigin = { sourceId: 'other-tree' };
+    if (change === 'missing') state.inventory.stacks = [];
+    if (change === 'malformed') deltas[0].transport = { kind: 'old-location' };
+    const before = structuredClone(state.inventory);
+    const resumed = restoreForestExpedition(serializeForestExpedition(state), context);
+    assert.equal(resumed.action, null, change);
+    assert.deepEqual(resumed.inventory, before, change);
+    const done = accept(advanceExpedition(state, finishAt, context));
+    assert.equal(done.action, null, change);
+    assert.equal(done.lastSettledAction, started.lastSettledAction, change);
+    assert.deepEqual(done.inventory, before, change);
+  }
+  assert.deepEqual(started.inventory, original);
+});
+
+test('wood humidity can drift during processing, while outputs always come from the recipe', () => {
+  const state = accept(beginExpeditionProcess(deposit(collect(createForestExpedition(context), 'upper', 'branch')), 'split-kindling', context));
+  assert.ok(state.action?.kind === 'process');
+  state.inventory.stacks[0].woodCondition = { moisture: .7, snow: 0 };
+  state.action.deltas[1].woodCondition = { moisture: .9, snow: 1 };
+  const resumed = restoreForestExpedition(serializeForestExpedition(state), context);
+  const done = accept(advanceExpedition(resumed, state.action.finishAt, context));
+  assert.equal(inventoryCount(done.inventory, 'branch'), 0);
+  assert.equal(inventoryCount(done.inventory, 'scrap-fuel'), 3);
+  assert.notDeepEqual(done.inventory.stacks[0].woodCondition, state.action.deltas[1].woodCondition);
 });
 
 test('fruit and nuts close the collect/store/process loop; undeclared recipes cannot consume timber', () => {

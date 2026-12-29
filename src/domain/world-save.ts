@@ -9,7 +9,6 @@ import {validateMerchant,createMerchant} from './merchant.ts';
 import {CLOCK_SPEEDS} from './local-clock.ts';
 import {createDayCycle,validateDayCycle} from './day-cycle.ts';
 import {createFoodState,validateFoodState} from './food.ts';
-import {canonicalInstances} from './owned-items.ts';
 import {HOUSING,isHousingItem} from '../content/housing.ts';
 import {ITEM_CATALOG} from './item-catalog.ts';
 import {isOracleHouseholdItem} from '../content/household-affixes.ts';
@@ -17,7 +16,7 @@ import { WAYPOINTS, WORLD_LAYOUT_VERSION, WORLD_RULESET_VERSION, WORLD_SEED } fr
 import type { GameState } from './state.ts';
 import type { SaveContext } from './save-context.ts';
 import { prepareInventoryData, inventoryPersistenceData } from './inventory-persistence.ts';
-import { validateInventory } from './inventory.ts';
+import { canonicalInventory } from './inventory.ts';
 import type { InventoryState } from './inventory.ts';
 import { validateSavedForestry } from './save-forestry.ts';
 import { validateSavedGathering } from './save-gathering.ts';
@@ -47,8 +46,7 @@ export function validateWorldState(raw: unknown, context: SaveContext, mode: 'ru
   requireValue(visited.includes('home') && visited.every(id => WAYPOINTS.some(waypoint => waypoint.id === id)), 'world.visited', '未知探索地点');
   let inventory: InventoryState, diagnostics: string[] = [];
   if (mode === 'runtime') {
-    const original = world.inventory as InventoryState;
-    inventory = { ...structuredClone(original), stacks: validateInventory(original), ...(original?.instances?{instances:canonicalInstances(original.instances)}:{}) };
+    inventory = canonicalInventory(world.inventory as InventoryState);
   } else {
     const loaded = prepareInventoryData(world.inventory);
     requireValue(loaded.decision !== 'protected', 'world.inventory', loaded.diagnostics.join('；'));
@@ -109,6 +107,8 @@ export async function serializeWorldSave(state: GameState, context: SaveContext,
 
 export async function prepareWorldSave(raw: string | null, context: SaveContext): Promise<WorldLoadResult> {
   if (raw === null) return { decision: 'no-save', diagnostics: [] };
+  // A browser without a working digest cannot decide whether an existing world is readable.
+  if (!globalThis.crypto?.subtle) throw new Error('当前环境无法校验存档，请使用安全连接。');
   try {
     requireValue(typeof raw === 'string', 'save', '存储记录不是文本');
     const saved = object(JSON.parse(raw), 'save');

@@ -11,11 +11,11 @@ import { atLocation, carriedStacks, carryingLoad, CARRY_BULK_LIMIT_REASON } from
 import type { CarryIntent } from './carrying.ts';
 import { ITEM_CATALOG, isStableId } from './item-catalog.ts';
 import {
-  createInventory, inventoryTransaction, isRecord, recognizedStack, stackIdentity, stackKey, validateInventory, woodBatch,
+  createInventory, inventoryTransaction, isRecord, recognizedStack, stackKey, validateInventory, woodBatch,
 } from './inventory.ts';
 import type { InventoryDelta, InventoryStack, InventoryState, StackIdentity } from './inventory.ts';
 import { assertItemJson } from './item-data.ts';
-import { carryMethod, isCarried, isStored, transportLocation } from './transport-location.ts';
+import { carryMethod, isAvailableMaterial, isCarried, isStored, transportLocation } from './transport-location.ts';
 import type { TransportLocation } from './transport-location.ts';
 
 export const EXPEDITION_ITEM_CATALOG = ITEM_CATALOG;
@@ -238,36 +238,54 @@ export function switchExpeditionMap(state: ForestExpeditionState, mapId: Expedit
   }), state.action ? '已取消手头操作，回到所选林地的上次停留处。' : '回到所选林地的上次停留处。');
 }
 
-function recipePlan(state: ForestExpeditionState, recipe: ExpeditionRecipe) {
-  const stored = state.inventory.stacks.filter(stack => isStored(stack) && !stack.expeditionHarvest && !stack.harvest && !stack.wood?.reserved);
+function processingStock(inventory: InventoryState) {
+  return inventory.stacks.filter(stack => isStored(stack) && isAvailableMaterial(stack) &&
+    !stack.wood?.reserved && recognizedStack(stack, EXPEDITION_ITEM_CATALOG));
+}
+function recipePlan(stored: readonly InventoryStack[], recipe: ExpeditionRecipe) {
   const deltas: InventoryDelta[] = [], missing: string[] = [];
-  const available = new Map(stored.map(stack => [stackKey(stack), stack.quantity]));
+  const available = new Map<InventoryStack, number>();
   for (const input of recipe.inputs) {
     let needed = input.quantity;
     for (const stack of stored) {
-      if (!input.itemIds.includes(stack.itemId) || needed === 0) continue;
-      const key = stackKey(stack), quantity = Math.min(needed, available.get(key) ?? 0);
+      if (!needed) break;
+      if (!input.itemIds.includes(stack.itemId)) continue;
+      const left = available.get(stack) ?? stack.quantity, quantity = Math.min(needed, left);
       if (!quantity) continue;
-      deltas.push({ ...stack, delta: -quantity }); available.set(key, available.get(key)! - quantity); needed -= quantity;
+      deltas.push({ ...stack, delta: -quantity }); available.set(stack, left - quantity); needed -= quantity;
     }
     if (needed) missing.push(`${input.label}还差 ${needed} 份`);
   }
   for (const output of recipe.outputs) deltas.push({ itemId: output.itemId, qualityId: 'ordinary', expeditionPrepared: recipe.id, delta: output.quantity });
   return { deltas, missing };
 }
+/** Stored lines describe the batches shown during work. Only the live recipe can authorize a debit or award. */
+function checkedProcess(inventory: InventoryState, recipeId: unknown, expected: unknown) {
+  const recipe = EXPEDITION_RECIPES.find(value => value.id === recipeId);
+  if (!recipe || !Array.isArray(expected)) return null;
+  const { deltas, missing } = recipePlan(processingStock(inventory), recipe);
+  if (missing.length || expected.length !== deltas.length) return null;
+  try {
+    const matches = deltas.every((line, i) => expected[i]?.delta === line.delta && stackKey(expected[i]) === stackKey(line));
+    return matches ? { recipe, deltas } : null;
+  } catch {
+    // Obsolete or malformed batch metadata should cancel only the pending operation.
+    return null;
+  }
+}
 export function beginExpeditionProcess(state: ForestExpeditionState, recipeId: string, context: ExpeditionContext): ExpeditionResult {
   if (!supplyNear(state, context)) return result(state, '先走近补给架，把原料入库后加工。', false, context.maps[state.activeMapId].supply);
   if (state.action) return result(state, busyReason(state), false);
   const recipe = EXPEDITION_RECIPES.find(value => value.id === recipeId);
   if (!recipe) return result(state, '这项加工尚未开放。', false);
-  const plan = recipePlan(state, recipe);
+  const plan = recipePlan(processingStock(state.inventory), recipe);
   if (plan.missing.length) return result(state, `先把所需原料存入补给架：${plan.missing.join('，')}。`, false);
   // Validate the entire transaction now, but debit only after the timed operation completes.
   try { inventoryTransaction(state.inventory, plan.deltas, EXPEDITION_ITEM_CATALOG); }
   catch { return result(state, '原料已经变化，请重新选择加工。', false); }
   const sequence = state.nextAction;
   const action: ExpeditionAction = {
-    id: `expedition-${sequence}`, sequence, kind: 'process', recipeId, deltas: plan.deltas,
+    id: `expedition-${sequence}`, sequence, kind: 'process', recipeId, deltas: structuredClone(plan.deltas),
     mapId: state.activeMapId, startedAt: state.time, finishAt: state.time + recipe.durationSeconds,
     startPosition: point(state.player), inventoryRevision: state.inventory.revision,
   };
@@ -310,9 +328,10 @@ export function advanceExpedition(state: ForestExpeditionState, now: number, con
           const label = EXPEDITION_ITEM_CATALOG.items.get(expeditionResourceItem(source!.site.role, source!.mapId))!.name;
           message = definition.destination === 'ground' ? '长材已放在身旁，拿起后交到补给架。' : `收到了 1 份${label}。`;
         } else {
-          const recipe = EXPEDITION_RECIPES.find(value => value.id === action.recipeId)!;
-          next = { ...next, inventory: inventoryTransaction(next.inventory, action.deltas, EXPEDITION_ITEM_CATALOG, action.inventoryRevision), action: null, lastSettledAction: action.sequence };
-          message = `${recipe.name}完成，成品已放进补给架。`;
+          const plan = checkedProcess(next.inventory, action.recipeId, action.deltas);
+          if (!plan) throw new Error('配方或原料批次已变化，加工已取消，原料没有消耗。');
+          next = { ...next, inventory: inventoryTransaction(next.inventory, plan.deltas, EXPEDITION_ITEM_CATALOG, action.inventoryRevision), action: null, lastSettledAction: action.sequence };
+          message = `${plan.recipe.name}完成，成品已放进补给架。`;
         }
         didChange = true;
       } catch (error) {
@@ -419,8 +438,9 @@ export function expeditionSnapshot(state: ForestExpeditionState, context: Expedi
     progress: Math.max(0, Math.min(1, (state.time - active.startedAt) / (active.finishAt - active.startedAt))),
     remainingSeconds: Math.max(0, active.finishAt - state.time),
   } : null;
+  const materials = processingStock(state.inventory);
   const recipes = EXPEDITION_RECIPES.map(recipe => {
-    const plan = recipePlan(state, recipe), reason = !near ? '先走近补给架' : busy ? busyReason(state) : plan.missing.join('，');
+    const plan = recipePlan(materials, recipe), reason = !near ? '先走近补给架' : busy ? busyReason(state) : plan.missing.join('，');
     const outputs=recipe.outputs.map(output=>({...output,name:EXPEDITION_ITEM_CATALOG.items.get(output.itemId)?.name??output.itemId}));
     return { ...recipe,outputs, ready: !reason, enabled: !reason, reason, missing: plan.missing };
   });
@@ -474,7 +494,7 @@ export function restoreForestExpedition(raw: string | unknown, context: Expediti
       action.id !== `expedition-${action.sequence}` || action.mapId !== value.activeMapId || !validTime(action.startedAt) || !validTime(action.finishAt) || action.finishAt <= action.startedAt ||
       !validPoint(action.startPosition) || !validInteger(action.inventoryRevision)) throw new Error('Invalid expedition action');
     if (action.kind === 'gather' && (typeof action.sourceId !== 'string' || !findSource(context, action.sourceId) || !validInteger(action.sourceVersion))) throw new Error('Invalid expedition gather action');
-    if (action.kind === 'process' && (!EXPEDITION_RECIPES.some(recipe => recipe.id === action.recipeId) || !Array.isArray(action.deltas))) throw new Error('Invalid expedition process action');
+    if (action.kind === 'process' && !checkedProcess(inventory, action.recipeId, action.deltas)) value.action = null;
   }
   if (legacySources) {
     for (const mapId of EXPEDITION_RULES.mapIds) {
