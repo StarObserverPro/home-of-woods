@@ -1,7 +1,9 @@
 import type { AttachmentSlotDefinition } from '../content/item-attachment-slots.ts';
 import type { InventoryState } from './inventory.ts';
-import { inventoryTransaction } from './inventory.ts';
+import { canonicalInventory } from './inventory.ts';
 import { canonicalInstances, withItemLocation } from './owned-items.ts';
+import type { ItemLocation, OwnedItem } from './owned-items.ts';
+import { assertItemJson } from './item-data.ts';
 import { itemProperties } from './item-properties.ts';
 import { ITEM_ATTACHMENT_REGISTRY, resolveSlot, validateAttachedItems } from './item-attachment-contract.ts';
 import type { AttachmentRegistry, MountEnvironment } from './item-attachment-contract.ts';
@@ -14,13 +16,22 @@ function prerequisitesSatisfied(slot: AttachmentSlotDefinition, environment?: Mo
   return !slot.requires.activeLegacySlot ||
     environment.legacyMounted[slot.requires.activeLegacySlot] === slot.requires.activeLegacyPart;
 }
+/** Only mutate the detached candidate and check the new ownership graph before returning it. */
+function moveItem(next: InventoryState, item: OwnedItem, location: ItemLocation, registry: AttachmentRegistry) {
+  if (!Number.isSafeInteger(next.revision + 1)) throw new Error('Exhausted inventory revision');
+  item.location = withItemLocation(item, location).location;
+  validateAttachedItems(next.instances!, registry);
+  next.revision++;
+  assertItemJson(next);
+  return next;
+}
+
 /** The caller still owns walking/reachability, presentation and craft unlock checks. */
 export function mountIndependentItem(
   inventory: InventoryState, instanceId: string, hostId: string, slotId: string,
   registry: AttachmentRegistry = ITEM_ATTACHMENT_REGISTRY, environment?: MountEnvironment,
 ): InventoryState {
-  const instances = canonicalInstances(inventory.instances ?? []);
-  validateAttachedItems(instances, registry);
+  const next = canonicalInventory(inventory, registry), instances = next.instances ?? [];
   const item = instances.find(v => v.instanceId === instanceId);
   if (!item || item.location.kind !== 'inventory') throw new Error('Item must be available in inventory');
   const definition = registry.definitions.get(item.definitionId);
@@ -28,26 +39,17 @@ export function mountIndependentItem(
   if (!definition || definition.status !== 'active' || slot.status !== 'active' ||
       !definition.mountKinds.includes(slot.kind)) throw new Error('Item or slot is not available for mounting');
   if (!prerequisitesSatisfied(slot, environment)) throw new Error('Mount prerequisite is not active');
-  const next = inventoryTransaction(inventory, []);
-  next.instances = canonicalInstances(instances.map(v => v.instanceId === instanceId
-    ? withItemLocation(v, {kind: 'mounted', hostId, slotId}) : v));
-  validateAttachedItems(next.instances, registry);
-  return next;
+  return moveItem(next, item, {kind: 'mounted', hostId, slotId}, registry);
 }
 export function unmountIndependentItem(
   inventory: InventoryState, instanceId: string,
   registry: AttachmentRegistry = ITEM_ATTACHMENT_REGISTRY,
 ): InventoryState {
-  const instances = canonicalInstances(inventory.instances ?? []);
-  validateAttachedItems(instances, registry);
+  const next = canonicalInventory(inventory, registry), instances = next.instances ?? [];
   const item = instances.find(v => v.instanceId === instanceId);
   if (!item || item.location.kind !== 'mounted') throw new Error('Item is not mounted');
   if (!registry.definitions.has(item.definitionId)) throw new Error('Unknown mounted item is read-only');
-  const next = inventoryTransaction(inventory, []);
-  next.instances = canonicalInstances(instances.map(v => v.instanceId === instanceId
-    ? withItemLocation(v, {kind: 'inventory'}) : v));
-  validateAttachedItems(next.instances, registry);
-  return next;
+  return moveItem(next, item, {kind: 'inventory'}, registry);
 }
 /** Effects belong to source item instances. The host provides only context, never duplicated traits. */
 export function mountedItemSources(inventory: InventoryState, hostId: string,

@@ -69,6 +69,37 @@ test('stack identity covers unknown attributes and ignores object key order, qua
   assert.ok(s.stacks.every(i=>!Object.hasOwn(i,'delta')));assert.deepEqual(load(serializeInventory(s)).stacks,s.stacks);
 });
 
+test('moving a batch isolates nested data on both sides and preserves canonical ordering', () => {
+  const common = {itemId:'branch',qualityId:'ordinary',delta:2};
+  const inventory = inventoryTransaction(createInventory(), [
+    {...common, origin:{plot:'west',tree:4}}, {...common, origin:{plot:'east',tree:4}},
+  ]);
+  inventory.instances = [instance()];
+  const debit = {...common, origin:{tree:4,plot:'west'},delta:-1};
+  const credit = {...debit, transport:{kind:'carried'},delta:1};
+  const moved = inventoryTransaction(inventory, [credit,debit]);
+  const keys = moved.stacks.map(stackKey);
+  assert.deepEqual(keys, [...keys].sort());
+  assert.equal(moved.stacks.find(s => s.transport)?.quantity, 1);
+  assert.equal(moved.stacks.find(s => (s.origin as any).plot==='east')?.quantity, 2);
+  assert.deepEqual(load(serializeInventory(moved)).stacks, moved.stacks);
+  credit.origin.tree = 8;
+  (inventory.stacks[0].origin as any).tree = 9;
+  inventory.instances[0].location.note = 'new';
+  assert.ok(moved.stacks.every(s => (s.origin as any).tree===4));
+  assert.equal(moved.instances![0].location.note, undefined);
+});
+
+test('valid individual lines cannot commit a total or nested result that cannot be saved', () => {
+  const inventory = createInventory(), line = {itemId:'branch',qualityId:'ordinary',delta:1};
+  const deep = Array.from({length:30}).reduce<Record<string,unknown>>(value=>({next:value}),{});
+  const nested = {...line, deep};
+  assert.doesNotThrow(()=>assertItemJson(nested));
+  assert.throws(()=>inventoryTransaction(inventory,[nested]), /budget/);
+  assert.throws(()=>inventoryTransaction(inventory,[line,{...line,lot:2,delta:Number.MAX_SAFE_INTEGER}]), /total overflow/);
+  assert.deepEqual(inventory,createInventory());
+});
+
 test('future material attributes survive physical-island transfer, save, reload and return', async () => {
   const s=createState();const extra={rarityId:'legendary',future:{dye:'red',marks:[1,2]}};
   s.inventory=inventoryTransaction(s.inventory,[{itemId:'wood',qualityId:'ordinary',delta:4,...extra}]);const before=structuredClone(s.inventory.stacks);

@@ -3,6 +3,7 @@ import {offeringStack,validateShrineNote} from './altar.ts';
 import {travelAccess} from '../world/regions.ts';
 import {isAvailableMaterial} from './transport-location.ts';
 import {tradeFoodSack} from './food.ts';
+import {FOOD_RULES} from '../content/food.ts';
 import {craftProfile} from '../content/parametric-crafting.ts';
 import {HOUSING} from '../content/housing.ts';
 import {resolveCraftOutcome} from './crafting-result.ts';
@@ -18,7 +19,7 @@ import {advanceUpgrade,upgradeSnapshot,upgradeOptions,validateUpgrades,validateM
 import type {UpgradeLedger} from './upgrades.ts';
 import {calendarAt} from './local-clock.ts';
 import {ITEM_CATALOG,isStableId} from './item-catalog.ts';
-import {inventoryTransaction,inventoryTypeCount,recognizedStack,isRecord,exactKeys,stackIdentity,stackKey} from './inventory.ts';
+import {inventoryTransaction,recognizedStack,isRecord,exactKeys,stackIdentity,stackKey} from './inventory.ts';
 import type {InventoryStack,InventoryDelta} from './inventory.ts';
 import {canonicalInstances} from './owned-items.ts';
 import {knowsBlueprint,consumeBlueprintUse,blueprintCopyUses} from './blueprint-copies.ts';
@@ -143,21 +144,23 @@ export function tradeBlueprint(host:GameState,blueprintId:string){
   const workshop={...host.workshop,blueprints:[...host.workshop.blueprints,plan.id],lastResponse:`已换得「${plan.name}」图纸。`};
   Object.assign(host,{inventory,workshop});return workshop.lastResponse;
 }
+const supplies={
+  'canvas-roll':{inputType:'fungus.fresh',quantity:2,name:'耐雨帆布卷'},
+  'hardware-kit':{inputType:'wood.log',quantity:1,name:'火塘五金包'},
+} as const;
+const supplyStock=(s:InventoryStack)=>isAvailableMaterial(s)&&recognizedStack(s)&&!s.wood?.reserved;
+
 /** The merchant transfers a real fabric/hardware stack; learning a plan does not mint materials. */
 export function tradeSupply(host:GameState,itemId:string){
   if(itemId==='food-sack')return tradeFoodSack(host);
-  const supplies={
-    'canvas-roll':{inputType:'fungus.fresh',quantity:2,name:'耐雨帆布卷'},
-    'hardware-kit':{inputType:'wood.log',quantity:1,name:'火塘五金包'},
-  } as const;
+  if(!Object.hasOwn(supplies,itemId))return '行商没有这件材料。';
   const spec=supplies[itemId as keyof typeof supplies];
-  if(!spec)return '行商没有这件材料。';
   if(busy(host))return '先完成或取消当前动作。';
   if(host.selected!==CAMP_VISITOR.id||Math.hypot(host.player.x-CAMP_VISITOR.x,host.player.z-CAMP_VISITOR.z)>3)return '先走到行商身边。';
   let needed:number=spec.quantity;
   const deltas:InventoryDelta[]=[];
   for(const stack of host.inventory.stacks){
-    if(!isAvailableMaterial(stack)||!recognizedStack(stack)||stack.wood?.reserved||ITEM_CATALOG.items.get(stack.itemId)?.typeId!==spec.inputType)continue;
+    if(!supplyStock(stack)||ITEM_CATALOG.items.get(stack.itemId)?.typeId!==spec.inputType)continue;
     const used=Math.min(stack.quantity,needed);
     if(used){deltas.push({...stackIdentity(stack),delta:-used});needed-=used;}
     if(!needed)break;
@@ -215,10 +218,13 @@ export function validateWorkshop(raw:unknown,time:number,inventory?:InventorySta
 export function workshopSnapshot(host:GameState){
   const job=host.workshop.job;
   const copies=blueprintCopyUses(host.inventory);
+  const stock=host.inventory.stacks.filter(supplyStock);
+  const enough=(spec:typeof supplies[keyof typeof supplies])=>stock.reduce((sum,s)=>
+    sum+(ITEM_CATALOG.items.get(s.itemId)?.typeId===spec.inputType?s.quantity:0),0)>=spec.quantity;
   return {blueprints:[...host.workshop.blueprints],availableBlueprints:[...new Set([...host.workshop.blueprints,...Object.keys(copies)])],copyUses:copies,offers:merchantStock(host),items:structuredClone(host.inventory.instances??[]),upgrades:structuredClone(host.workshop.upgrades),mounted:structuredClone(host.workshop.mounted),upgrade:upgradeSnapshot(host,host.selected),upgradeOptions:upgradeOptions(host,host.selected),
     inputs:{craft:!!workshopInput(host,'craft'),offering:!!workshopInput(host,'offering'),trade:!!workshopInput(host,'trade'),
-      foodSack:host.inventory.stacks.filter(s=>s.itemId==='mushroom'&&recognizedStack(s)&&isAvailableMaterial(s)).reduce((n,s)=>n+s.quantity,0)>=2,
-      canvas:inventoryTypeCount(host.inventory,'fungus.fresh')>=2,hardware:host.inventory.stacks.some(s=>isAvailableMaterial(s)&&recognizedStack(s)&&!s.wood?.reserved&&ITEM_CATALOG.items.get(s.itemId)?.typeId==='wood.log')},
+      foodSack:stock.reduce((sum,s)=>sum+(s.itemId==='mushroom'?s.quantity:0),0)>=FOOD_RULES.foodSackCostMushrooms,
+      canvas:enough(supplies['canvas-roll']),hardware:enough(supplies['hardware-kit'])},
     job:job?{...job,progress:job.phase==='working'?Math.min(1,(host.time-job.startedAt!)/job.durationSeconds):0}:null,
     lastResponse:host.workshop.lastResponse,calendar:calendarAt(host.time),speed:host.clock.speed};
 }

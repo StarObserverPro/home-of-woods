@@ -68,6 +68,18 @@ test('mount and unmount move one instance without changing its identity, rarity,
   assert.deepEqual(loaded.value.inventory.instances,mounted.instances);
 });
 
+test('a module-specific attachment slot uses the same registry for mounting and removal', () => {
+  const slot = HOST_ATTACHMENT_SLOTS.find(s => s.slotId === 'cabin:entry-hanging')!;
+  const registry = createAttachmentRegistry([{ ...slot, slotId: 'cabin:second-hook', status: 'active' }]);
+  const { inventory } = savedState();
+  const mounted = mountIndependentItem(inventory, 'bell-one', 'cabin', 'cabin:second-hook', registry);
+  assert.throws(() => unmountIndependentItem(mounted, 'bell-one'), /Unrecognized attachment slot/);
+  const restored = unmountIndependentItem(mounted, 'bell-one', registry);
+  assert.deepEqual(restored.instances, inventory.instances);
+  assert.equal(mounted.instances![0].location.kind, 'mounted');
+  assert.equal(restored.revision, inventory.revision + 2);
+});
+
 test('default planned slots cannot be used to mint a playable accessory', () => {
   const s=createState();
   s.inventory.instances=[{...createBell('note-one'),definitionId:'accessory.note-box',blueprintId:'blueprint.test-note-box'}];

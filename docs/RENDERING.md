@@ -139,7 +139,7 @@ Service 为纯本地规则模块，不设首版在线经济、账号或微服务
 
 TreeSlot 与 TreeIndividual 分开；实体 ID 不取自实例绘制索引。可用 worldSeed + slotId + generation 派生个体 seed，并保存身份/结果及布局版本，版本迁移不能静默重抽已存在个体。
 
-存档统一包含 schemaVersion、布局版本和所有玩法切片，当前数据库为 `home-of-woods-save-v3`，版本与备份合同见 [WORLD_SAVE](WORLD_SAVE.md)。写入前做全状态校验；失败保留上一份有效数据，损坏/未知版本先保留原字节再报告，不擅自覆盖新档。库存与额度不得分别恢复。
+存档统一包含 schemaVersion、布局版本和所有玩法切片，当前数据库为 `home-of-woods-save-v3`，版本与备份合同见 [WORLD_SAVE](WORLD_SAVE.md)。读取成功后选最新有效世界，没有有效记录时允许新开局。保存前校验全状态，并在写入时核对两份原记录，失败不覆盖。库存与额度不得分别恢复。
 
 物产细分、品质、目录未知项与加工结果字段见 [物品扩展契约](ITEM_DATA_EVOLUTION.md)。库存 schemaVersion 与运行时 revision 分开，原木归统一库存。`domain/inventory-persistence` 由 `domain/world-save` 调用，保留有效未知附加属性，并按明确白名单处理核心格式；旧 `app/inventory-session` 适配器已移除。完整世界由 `app/save-controller` 协调，经 `app/world-save-store` 的单笔 IndexedDB 事务写入主档和备份，包含版本和 SHA-256 摘要。实际晾晒和烹饪由 `domain/food` 结算，不由库存查询服务执行；当前格式与接受范围见 [世界存档](WORLD_SAVE.md)。
 

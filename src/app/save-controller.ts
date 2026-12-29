@@ -25,6 +25,7 @@ function checkpointToken(state: GameState) {
 export function createSaveController(store: WorldSaveStore, context: SaveContext) {
   let status = INITIAL_SAVE_STATUS, expected: SaveRecords = { primary: null, backup: null };
   let primary: ValidSave | null = null, backup: ValidSave | null = null;
+  const latest = () => backup && (!primary || backup.meta.sequence > primary.meta.sequence) ? backup : primary;
   let sequence = 0, writable = false, lastTime = -Infinity, lastToken = '', retryAfter = 0;
   let loadPromise: Promise<GameState | null> | null = null, inFlight: Promise<boolean> | null = null;
   let restoring = false;
@@ -41,18 +42,12 @@ export function createSaveController(store: WorldSaveStore, context: SaveContext
       const [p, b] = await Promise.all([prepareWorldSave(expected.primary, context), prepareWorldSave(expected.backup, context)]);
       if (p.decision === 'restored' || p.decision === 'migrated') primary = p;
       if (b.decision === 'restored' || b.decision === 'migrated') backup = b;
-      sequence = Math.max(primary?.meta.sequence ?? 0, backup?.meta.sequence ?? 0);
-      update({ hasPrimary: expected.primary !== null, hasBackup: expected.backup !== null });
-      if (p.decision === 'protected' || b.decision === 'protected') {
-        blocked('protected', '存档校验未通过，原始数据已保留。可导出或使用有效副本恢复。', [...p.diagnostics, ...b.diagnostics]);
-        return primary ? structuredClone(primary.value) : null;
-      }
-      if (primary && backup && backup.meta.sequence > primary.meta.sequence) {
-        blocked('protected', '主档与备份的顺序不一致，已保留原始数据。'); return structuredClone(primary.value);
-      }
+      const chosen = latest();
+      sequence = chosen?.meta.sequence ?? 0;
+      const message = chosen ? chosen === primary ? '已恢复世界存档' : '已从有效备份读取世界'
+        : p.decision === 'protected' || b.decision === 'protected' ? '旧存档无法使用，已开始新世界' : '新世界，等待首次保存';
       writable = true;
-      const chosen = primary ?? backup;
-      update({ state: chosen ? 'saved' : 'ready', message: chosen ? primary ? '已恢复世界存档' : '已从有效备份读取世界' : '新世界，等待首次保存',
+      update({ state: chosen ? 'saved' : 'ready', message, hasPrimary: expected.primary !== null, hasBackup: expected.backup !== null,
         savedAt: chosen?.meta.savedAt ?? null, canSave: true, canRestore: !!backup, diagnostics: [...p.diagnostics, ...b.diagnostics] });
       lastToken = ''; lastTime = -Infinity;
       return chosen ? structuredClone(chosen.value) : null;
@@ -62,20 +57,25 @@ export function createSaveController(store: WorldSaveStore, context: SaveContext
   };
 
   const write = (state: GameState): Promise<boolean> => {
-    if (!writable || restoring || inFlight) return inFlight ?? Promise.resolve(false);
-    let snapshot: GameState, token: string;
-    try { snapshot = structuredClone(state); token = checkpointToken(snapshot); }
-    catch (error) { blocked('protected', '当前世界无法生成完整快照，旧档已保留。', [String(error)]); return Promise.resolve(false); }
-    inFlight = Promise.resolve().then(async () => {
+    if (!writable || restoring) return Promise.resolve(false);
+    // Freeze each explicit request now. A previous write's success cannot acknowledge this one.
+    let snapshot: GameState | undefined, captureError: unknown;
+    try { snapshot = structuredClone(state); }
+    catch (error) { captureError = error; }
+    const pending = (inFlight ?? Promise.resolve()).then(async () => {
+      if (!writable || restoring) return false;
+      if (!snapshot) { blocked('protected', '当前世界无法生成完整快照，旧档已保留。', [String(captureError)]); return false; }
       update({ state: 'saving', message: '正在保存世界', diagnostics: [] });
       const meta: WorldSaveMeta = { sequence: sequence + 1, savedAt: Date.now() };
-      let raw: string;
-      try { raw = await serializeWorldSave(snapshot, context, meta); }
+      let token: string, raw: string;
+      try { token = checkpointToken(snapshot); raw = await serializeWorldSave(snapshot, context, meta); }
       catch (error) { blocked('protected', '当前世界未通过校验，上一份有效存档已保留。', [String(error)]); return false; }
-      const next: SaveRecords = { primary: raw, backup: expected.primary ?? expected.backup };
+      // CAS compares both original records, but only a verified checkpoint may become the backup.
+      const previous = latest();
+      const next: SaveRecords = { primary: raw, backup: !previous ? null : previous === primary ? expected.primary : expected.backup };
       try {
         if (!await store.compareAndSwap(expected, next)) { blocked('conflict', '存档已被另一页面更新，请重新读取后继续。'); return false; }
-        backup = primary ?? backup;
+        backup = previous;
         primary = { decision: 'restored', value: snapshot, meta, diagnostics: [] };
         expected = next; sequence = meta.sequence; lastTime = snapshot.time; lastToken = token;
         update({ state: 'saved', message: '世界已保存', savedAt: meta.savedAt, canSave: true, canRestore: !!backup, hasPrimary: true, hasBackup: next.backup !== null });
@@ -84,15 +84,16 @@ export function createSaveController(store: WorldSaveStore, context: SaveContext
         retryAfter = Date.now() + 5000;
         update({ state: 'failed', message: '保存失败，上一份有效存档仍保留。可重试或导出。', canSave: true, diagnostics: [String(error)] }); return false;
       }
-    }).finally(() => { inFlight = null; });
-    return inFlight;
+    }).finally(() => { if (inFlight === pending) inFlight = null; });
+    inFlight = pending;
+    return pending;
   };
 
   return {
     async load() {
       await (loadPromise ??= read());
       // The cached read promise must never become a second mutable world owner.
-      const chosen = primary ?? (writable ? backup : null);
+      const chosen = latest();
       return chosen ? structuredClone(chosen.value) : null;
     },
     status: () => status,
@@ -104,18 +105,18 @@ export function createSaveController(store: WorldSaveStore, context: SaveContext
         if (state.time - lastTime >= interval || checkpointToken(state) !== lastToken) void write(state);
       } catch (error) { blocked('protected', '当前世界无法生成完整快照，旧档已保留。', [String(error)]); }
     },
-    async saveNow(state: GameState) { if (inFlight) await inFlight; return write(state); },
+    saveNow: write,
     async reload() {
-      if (inFlight) await inFlight;
+      while (inFlight) await inFlight;
       if (restoring) return null;
       if (status.state !== 'loading' || !loadPromise) loadPromise = read();
       const loaded = await loadPromise;
       return loaded ? structuredClone(loaded) : null;
     },
     async restoreValidCopy(): Promise<GameState | null> {
-      if (inFlight) await inFlight;
-      if (restoring) return null;
-      const chosen = status.state === 'protected' ? primary ?? backup : backup;
+      while (inFlight) await inFlight;
+      if (restoring || !status.canRestore) return null;
+      const chosen = status.state === 'protected' ? latest() : backup;
       if (!chosen) return null;
       const meta = { sequence: sequence + 1, savedAt: Date.now() };
       const wasWritable = writable; restoring = true; writable = false;
