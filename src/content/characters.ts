@@ -10,6 +10,13 @@ export const CHARACTER = {
   releasePhase: .69,
 } as const;
 export const CAMP_VISITOR = { id: 'camp-visitor', x: -40, z: -1, radius: .56, waveRange: 12, waveInterval: 9 } as const;
+/** +Z runs from the wagon axle towards the animal. The pin and socket
+ * dimensions are shared with the offline wagon and harness builders. */
+export const MERCHANT_TEAM = {
+  hitch:1.82, pinHeight:.43, reach:1.73, steerLimit:.92,
+  size:.6, stride:1.48, ringX:.706, girthZ:.16, ringHeight:2.035,
+  shaftHeight:1.209, shaftStation:1.805, shaftRise:.15,
+} as const;
 
 /** The admitted online player; the model key stays stable for existing motion/equipment owners. */
 export const LOCAL_PLAYER = {

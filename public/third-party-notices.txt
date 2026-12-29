@@ -124,3 +124,7 @@ Camp props — CC0 1.0 Universal
 Covered Wagon v1, Potion Bottle v1 and Teapot v1 by Codels.
 Pickup Jar by Quaternius, via Poly Pizza. Models adapted for Home of Woods.
 Sources, adaptations and license paths: /assets/manifest.json
+
+Merchant donkey — Quaternius, Ultimate Animated Animal Pack (July 2021).
+Adapted from the CC0 1.0 rigged model and clips, via Screenrove.
+Source and changes in /assets/licenses/Quaternius-Animals-CC0-1.0.txt

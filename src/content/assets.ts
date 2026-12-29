@@ -15,6 +15,7 @@ export const RUNTIME_MODELS = [
   { name: 'branches', assetId: 'how-gathering-branches', url: '/assets/gathering/branches.glb' },
   { name: 'mushrooms', assetId: 'how-gathering-mushrooms', url: '/assets/gathering/mushrooms.glb' },
   { name: 'merchant-wagon', assetId: 'how-merchant-wagon', url: '/assets/merchant/wagon.glb' },
+  { name: 'merchant-donkey', assetId: 'how-merchant-donkey', url: '/assets/merchant/donkey.glb' },
   { name: 'drying-vessels', assetId: 'how-camp-drying-vessels', url: '/assets/camp/drying-vessels.glb' },
   { name: 'squirrel', assetId: 'how-wildlife-squirrel', url: '/assets/wildlife/squirrel.glb', optional: true },
   { name: 'fox', assetId: 'how-wildlife-fox', url: '/assets/wildlife/fox.glb', optional: true },

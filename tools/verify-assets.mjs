@@ -124,9 +124,22 @@ for (const asset of manifest.assets) {
     assert.ok(triangles <= 650);
   }
   if(asset.assetId==='how-merchant-wagon'){
-    for(const name of ['wheelFL','wheelFR','wheelRL','wheelRR'])
+    for(const name of ['wheelFL','wheelFR','wheelRL','wheelRR','draught'])
       assert.equal(gltf.nodes.filter(node=>node.name===name&&node.children?.length).length,1);
     assert.ok(gltf.meshes.length<=22);
+  }
+  if(asset.assetId==='how-merchant-donkey'){
+    assert.deepEqual(gltf.animations.map(a=>a.name).sort(),['idle','walk']);
+    assert.equal(gltf.skins.length,1);
+    assert.equal(gltf.meshes.length,1);
+    assert.equal(gltf.meshes[0].primitives.length,1);
+    const primitive=gltf.meshes[0].primitives[0];
+    for(const attribute of ['COLOR_0','JOINTS_0','WEIGHTS_0','NORMAL'])
+      assert.ok(primitive.attributes[attribute]!==undefined,attribute);
+    const joints=new Set(gltf.skins[0].joints.map(i=>gltf.nodes[i].name));
+    for(const end of ['Front','Back'])for(const side of ['L','R']){
+      assert.ok(joints.has('IK'+end+'Leg'+side)&&joints.has(end+'LowerLeg'+side));
+    }
   }
   if(asset.assetId==='how-camp-drying-vessels'){
     for(const name of ['amber-bottle','terracotta-jar','sage-teapot'])

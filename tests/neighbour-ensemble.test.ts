@@ -13,7 +13,8 @@ import {createMerchantWagon} from '../src/scene/merchant-wagon.ts';
 import {createVillagers} from '../src/scene/villagers.ts';
 import {makeColliders,makeTrees} from '../src/world/layout.ts';
 import {heightAt} from '../src/world/surface.ts';
-import {parseGeometryFile} from './glb-fixtures.ts';
+import {characterModels,parseGeometryFile} from './glb-fixtures.ts';
+import {InteractionRegistry} from '../src/scene/interaction-registry.ts';
 import {localCharacterModels} from './local-character-fixture.ts';
 
 // Use the visible, skinned vertices. Imported bounds include hidden outfits and bind poses.
@@ -129,43 +130,109 @@ test('each local passer-by walks to a distinct reachable stop, looks at the camp
   }finally{view.dispose();resources.dispose();}
 });
 
-test('all four donkey legs link a fixed socket to a hoof on the path, including through the turn',async()=>{
-  const {resources,models}=await localCharacterModels(),wagon=createMerchantWagon(resources,models.clone('merchant-wagon'));
+test('harnessed donkey plants two real hooves through the turn and rests on four at the stop',async()=>{
+  const {resources,models}=await characterModels(),wagon=createMerchantWagon(models);
+  const mesh=wagon.group.getObjectByName('merchant-donkey') as THREE.SkinnedMesh;
+  const fork=wagon.group.getObjectByName('draught-pivot')!;
+  const source=models.templates.get('merchant-donkey')!.getObjectByName(mesh.name) as THREE.SkinnedMesh;
+  assert.notEqual(mesh.skeleton,source.skeleton);
+  assert.equal(mesh.geometry,source.geometry);
+  let freed=0;
+  mesh.skeleton.computeBoneTexture();
+  mesh.skeleton.boneTexture!.addEventListener('dispose',()=>freed++);
+  const pos=mesh.geometry.attributes.position,point=new THREE.Vector3();
+  const hooves=Array.from({length:4},()=>[] as number[]);
+  // Select the actual hoof wall and sole by rest position, then evaluate
+  // the skinned vertices. A bone or a bounding box could hide a floating shoe.
+  for(let i=0;i<pos.count;i++)if(pos.getY(i)<.18){
+    hooves[(pos.getX(i)>0?0:1)+(pos.getZ(i)>0?0:2)].push(i);
+  }
+  function sample(time:number,reduced=false){
+    wagon.update(time,reduced);wagon.group.updateMatrixWorld(true);
+    return hooves.map((indices,foot)=>{
+      let lift=Infinity;
+      const bounds=new THREE.Box3();
+      for(const i of indices){
+        mesh.getVertexPosition(i,point);bounds.expandByPoint(point);
+        point.applyMatrix4(mesh.matrixWorld);
+        lift=Math.min(lift,point.y-heightAt(point.x,point.z));
+      }
+      assert.ok(bounds.getCenter(point).x*(foot%2?-1:1)>0,'legs stay on their own side during the turn');
+      return lift;
+    });
+  }
+  const end=(MERCHANT_VISIT.stayDays-14/24)*VISUAL_DAY_SECONDS;
   try{
-    const belly=wagon.group.getObjectByName('donkey-body') as THREE.Mesh;
-    const legs=belly.parent!.children.filter(o=>o.name==='donkey-leg') as THREE.Mesh[];
-    const hooves=belly.parent!.children.filter(o=>o.name==='donkey-hoof') as THREE.Mesh[];
-    assert.equal(legs.length,4);assert.equal(hooves.length,4);
-    for(const mesh of [...legs,...hooves])mesh.geometry.computeBoundingBox();
-    const sockets:THREE.Vector3[]=[];
-    const end=(MERCHANT_VISIT.stayDays-14/24)*VISUAL_DAY_SECONDS;
-    for(const start of [0,end-MERCHANT_VISIT.departureSeconds]){
-      const duration=start===0?MERCHANT_VISIT.arrivalSeconds:MERCHANT_VISIT.departureSeconds;
-      for(let step=0;step<duration*10;step++){
-        wagon.update(start+step/10);wagon.group.updateMatrixWorld(true);
-        let grounded=0;
-        for(const [i,leg] of legs.entries()){
-          const bounds=leg.geometry.boundingBox!;
-          const top=leg.localToWorld(new THREE.Vector3(0,bounds.max.y,0));
-          if(!sockets[i]){
-            // The actual belly must wrap the socket both above and below.
-            for(const dy of [-1,1]){
-              const axis=new THREE.Vector3(0,dy,0);
-              const probe=new THREE.Raycaster(top.clone().addScaledVector(axis,-2),axis,0,2);
-              assert.ok(probe.intersectObject(belly,false).length>0);
-            }
-            sockets[i]=belly.worldToLocal(top.clone());
-          }
-          assert.ok(belly.worldToLocal(top).distanceTo(sockets[i])<1e-5);
-          const hoof=hooves[i],bottom=leg.localToWorld(new THREE.Vector3(0,bounds.min.y,0));
-          assert.ok(hoof.geometry.boundingBox!.containsPoint(hoof.worldToLocal(bottom)));
-          const sole=hoof.localToWorld(new THREE.Vector3(0,hoof.geometry.boundingBox!.min.y,0));
-          const lift=sole.y-heightAt(sole.x,sole.z);
-          assert.ok(lift>-.001&&lift<.13);
-          if(lift<.001)grounded++;
+    const lifts=hooves.map(()=>0);
+    let steered=false;
+    for(const [start,finish] of [[0,MERCHANT_VISIT.arrivalSeconds],[end-MERCHANT_VISIT.departureSeconds,end]]){
+      for(let step=0;step<(finish-start)*10;step++){
+        const heights=sample(start+step/10);
+        assert.ok(heights.filter(h=>Math.abs(h)<.002).length>=2);
+        heights.forEach((h,i)=>{assert.ok(h>-.002&&h<.2);lifts[i]=Math.max(lifts[i],h);});
+        steered||=Math.abs(fork.rotation.y)>.1;
+        for(const side of ['L','R'])for(const end of ['Front','Back']){
+          const leg=mesh.skeleton.getBoneByName(end+'LowerLeg'+side)!;
+          const ankle=mesh.skeleton.getBoneByName('IK'+end+'Leg'+side)!;
+          const tip=leg.children[0].getWorldPosition(point);
+          assert.ok(tip.distanceTo(ankle.getWorldPosition(new THREE.Vector3()))<.002);
         }
-        assert.ok(grounded>=2);
       }
     }
+    assert.ok(steered&&lifts.every(h=>h>.05));
+    assert.ok(sample(MERCHANT_VISIT.arrivalSeconds).every(h=>Math.abs(h)<.002));
+    assert.equal(fork.rotation.y,0);
+    const head=mesh.skeleton.getBoneByName('Head')!,where=()=>head.getWorldPosition(new THREE.Vector3());
+    const stopped=where();
+    sample(MERCHANT_VISIT.arrivalSeconds+1);
+    assert.ok(stopped.distanceTo(where())>.001);
+    sample(3);
+    const walked=where();
+    sample(end-19);sample(3);
+    assert.ok(walked.distanceTo(where())<1e-6);
+    assert.ok(sample(3,true).every(h=>Math.abs(h)<.002));
+    sample(20,true);const reduced=where();sample(21,true);
+    assert.ok(reduced.distanceTo(where())<1e-6);
+    wagon.update(end);assert.equal(wagon.group.visible,false);
+  }finally{wagon.dispose();resources.dispose();}
+  assert.equal(freed,1);
+});
+
+test('the draw shafts pass through the moving harness loops and the donkey picks the visitor',async()=>{
+  const {resources,models}=await characterModels(),wagon=createMerchantWagon(models);
+  const mesh=wagon.group.getObjectByName('merchant-donkey') as THREE.SkinnedMesh;
+  const shafts=wagon.group.getObjectByName('draught-wood')!;
+  const rims=mesh.userData.shaftRims as number[][];
+  const ray=new THREE.Raycaster(),across=new THREE.Vector3(),centre=new THREE.Vector3();
+  const blockers=makeColliders(makeTrees()).filter(c=>c.id!==CAMP_VISITOR.id);
+  const end=(MERCHANT_VISIT.stayDays-14/24)*VISUAL_DAY_SECONDS;
+  try{
+    assert.equal(rims.length,2);
+    for(const start of [0,end-MERCHANT_VISIT.departureSeconds]){
+      const duration=start===0?MERCHANT_VISIT.arrivalSeconds:MERCHANT_VISIT.departureSeconds;
+      for(let i=0;i<duration*10;i++){
+        wagon.update(start+i/10);wagon.group.updateMatrixWorld(true);
+        assert.ok(canStand(mesh.getWorldPosition(centre),blockers));
+        for(const [a,b] of rims){
+          mesh.getVertexPosition(a,centre).lerp(mesh.getVertexPosition(b,across),.5).applyMatrix4(mesh.matrixWorld);
+          // Probe both sides of the real, exported wood at the loop centre.
+          // This also catches a shaft baked in the wrong parent's coordinates.
+          for(const sign of [-1,1]){
+            across.set(sign,0,0).transformDirection(shafts.matrixWorld);
+            ray.set(centre.clone().addScaledVector(across,.1),across.negate());
+            const hit=ray.intersectObject(shafts,false)[0];
+            assert.ok(hit&&hit.distance<.1);
+          }
+        }
+      }
+    }
+    wagon.update(MERCHANT_VISIT.arrivalSeconds);wagon.group.updateMatrixWorld(true);
+    const registry=new InteractionRegistry();
+    registry.register(wagon.group,CAMP_VISITOR.id);
+    const head=mesh.skeleton.getBoneByName('Head')!.getWorldPosition(centre);
+    ray.set(head.clone().add(new THREE.Vector3(-2,0,0)),new THREE.Vector3(1,0,0));
+    const hit=ray.intersectObjects(registry.objects(),true)[0];
+    assert.equal(hit.object,mesh);
+    assert.equal(registry.resolve(hit.object),CAMP_VISITOR.id);
   }finally{wagon.dispose();resources.dispose();}
 });

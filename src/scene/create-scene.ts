@@ -425,7 +425,7 @@ async function buildScene(
   let lastState:GameState|null=null;
   scene.add(player,characters.visitor);
   if(characters.apparel)scene.add(characters.apparel.root);
-  const merchantWagon=createMerchantWagon(r,models.clone('merchant-wagon'));scene.add(merchantWagon.group);
+  const merchantWagon=createMerchantWagon(models);scene.add(merchantWagon.group);
   const wildlife=createWildlifePresentation(r,models);scene.add(wildlife.group);
   const workshop=createWorkshopPresentation(r,models);scene.add(workshop.group);workshop.hits.register(characters.visitor,CAMP_VISITOR.id);workshop.hits.register(merchantWagon.group,CAMP_VISITOR.id);
   workshop.hits.register(neighbour.group,RIDGE_NEIGHBOUR.id);
