@@ -2,7 +2,7 @@
 @layer how-timber {
   .game-shell[data-how-ui] {
     --menu-ink:var(--how-ink);--menu-muted:var(--how-muted);--hud-shadow:0 2px 5px #122015b0;
-    --how-toolbar-height:64px;--how-controls-reserve:72px;--how-hud-top-height:48px;
+    --how-toolbar-height:64px;--how-controls-reserve:72px;--how-hud-cell:56px;
     display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
     padding:var(--how-safe-top) var(--how-safe-right) var(--how-safe-bottom) var(--how-safe-left);
   }
@@ -86,36 +86,38 @@
   .game-shell[data-how-ui] .forest-reader-heading {margin:0;}
   .game-shell[data-how-ui] .forest-reader-paper {padding:var(--how-space-4);text-shadow:none;}
   .game-shell[data-how-ui] .topbar {top:var(--how-safe-top);left:var(--how-safe-left);right:var(--how-safe-right);gap:var(--how-gap);align-items:center;}
-  .game-shell[data-how-ui] .journey-summary {text-shadow:var(--hud-shadow);}
-  .game-shell[data-how-ui] .topbar :is(.round-button,.clock-menu>summary,.weather-menu>summary,.clock-resume,.evening-sleep) {min-height:48px;height:48px;margin:0;}
-  .game-shell[data-how-ui] .topbar .round-button {width:48px;}
+  .game-shell[data-how-ui] .topbar .clock-controls {margin-left:auto;}
+  .game-shell[data-how-ui] .topbar :is(.round-button,.clock-menu>summary,.weather-menu>summary,.clock-resume) {
+    width:var(--how-hud-cell);min-width:var(--how-hud-cell);height:var(--how-hud-cell);min-height:var(--how-hud-cell);
+    padding:var(--how-space-1);margin:0;justify-content:center;
+  }
+  .game-shell[data-how-ui] .topbar .evening-clock {display:block;}
   .game-shell[data-how-ui] .topbar :is(.clock-controls,.clock-menu,.weather-controls,.evening-clock) {position:static;gap:var(--how-gap);}
-  .game-shell[data-how-ui] .minimap-card {right:var(--how-safe-right);top:calc(var(--how-safe-top) + var(--how-hud-top-height) + var(--how-gap));}
+  .game-shell[data-how-ui] .minimap-card {
+    right:var(--how-safe-right);top:calc(var(--how-safe-top) + var(--how-hud-cell) + var(--how-gap));
+    width:calc(3 * var(--how-hud-cell) + 2 * var(--how-gap));
+    height:calc(2 * var(--how-hud-cell) + var(--how-gap));
+  }
   .game-shell[data-how-ui] .hud-dock {right:var(--how-safe-right);bottom:var(--how-safe-bottom);width:auto;max-width:none;}
-  .game-shell[data-how-ui] .bottom-toolbar {gap:8px;}
+  .game-shell[data-how-ui] .bottom-toolbar {gap:var(--how-gap);}
   .game-shell[data-how-ui] .bottom-toolbar button {width:64px;height:var(--how-toolbar-height);min-height:var(--how-toolbar-height);gap:0;padding:8px;font-size:12px;}
   .game-shell[data-how-ui] .bottom-toolbar button span {font-size:12px;line-height:20px;}
   .game-shell[data-how-ui] .bottom-toolbar button .game-icon {width:28px;height:28px;}
   .game-shell[data-how-ui] .camera-tools {width:auto;gap:var(--how-gap);padding:var(--how-space-1);right:0;bottom:calc(var(--how-toolbar-height) + var(--how-gap));}
   .game-shell[data-how-ui] .camera-tools button {width:44px;height:44px;padding:4px;}
-  .game-shell[data-how-ui] :is(.clock-menu .hourglass,.weather-panel,.evening-arrival) {top:calc(100% + var(--how-gap));right:0;left:auto;margin:0;max-width:100%;max-height:calc(100dvh - var(--how-safe-top) - var(--how-safe-bottom) - var(--how-hud-top-height) - var(--how-gap));overflow:auto;}
+  .game-shell[data-how-ui] :is(.clock-menu .hourglass,.weather-panel,.evening-arrival) {top:calc(100% + var(--how-gap));right:0;left:auto;margin:0;max-width:100%;max-height:calc(100dvh - var(--how-safe-top) - var(--how-safe-bottom) - var(--how-hud-cell) - var(--how-gap));overflow:auto;}
   .game-shell[data-how-ui] .clock-menu .hourglass {
     display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(288px,100%);
     min-width:0;gap:var(--how-gap);padding:var(--how-panel-padding);
   }
   .game-shell[data-how-ui] .clock-menu .hourglass p {grid-column:1/-1;margin:0;}
-  .game-shell[data-how-ui] .clock-caption small {font-size:11px;color:var(--how-muted);}
   .game-shell[data-how-ui] .weather-panel {display:grid;gap:var(--how-gap);padding:var(--how-panel-padding);width:min(360px,100%);}
-  .game-shell[data-how-ui] .weather-options {gap:var(--how-gap);}
-  .game-shell[data-how-ui] .weather-options button {padding:var(--how-space-1) var(--how-gap);}
-  .game-shell[data-how-ui] :is(.weather-intensity,.weather-automatic input,.weather-work-time) {margin:0;}
-  .game-shell[data-how-ui] .weather-intensity {gap:0;}
+  .game-shell[data-how-ui] .weather-work-time {margin:0;}
   .game-shell[data-how-ui] .weather-wood {padding:0;gap:var(--how-section-gap);}
   .game-shell[data-how-ui] .hud-notices {grid-column:1;grid-row:2;position:relative;justify-self:start;align-self:end;width:min(420px,100%);min-width:0;display:grid;gap:var(--how-gap);margin-bottom:var(--how-controls-reserve);z-index:18;pointer-events:none;}
   .game-shell[data-how-ui] .hud-notices:empty {display:none;}
   .game-shell[data-how-ui].menu-is-open .hud-notices {margin-bottom:0;}
   .game-shell[data-how-ui] .hud-notices>:is(.message,.save-warning,.active-work) {position:static;inset:auto;transform:none;margin:0;width:100%;max-width:100%;padding:12px 20px;min-height:44px;font-size:12px;line-height:20px;text-align:left;color:var(--how-ink);overflow-wrap:anywhere;}
-  .game-shell[data-how-ui] .hud-notices>.navigation-hint {width:fit-content;justify-self:start;}
   .game-shell[data-how-ui] .hud-notices .active-work {display:flex;flex-wrap:wrap;gap:var(--how-gap);align-items:center;}
   .game-shell[data-how-ui] .hud-notices button {pointer-events:auto;}
   .game-shell[data-how-ui] .trail-rest-nearby {justify-self:start;}
@@ -134,7 +136,7 @@
   .game-shell[data-how-ui] .joystick {left:var(--how-safe-left);bottom:var(--how-safe-bottom);width:96px;height:96px;}
   .game-shell[data-how-ui] .joystick .stick {left:24px;top:24px;width:48px;height:48px;}
   .game-shell[data-how-ui] .wood-stock-item {padding:8px;}
-  .game-shell[data-how-ui] :is(.placement-panel,.wood-drop-panel) {left:auto;right:var(--how-safe-right);top:calc(var(--how-safe-top) + var(--how-hud-top-height) + var(--how-gap));bottom:auto;transform:none;margin:0;width:min(368px,calc(100vw - var(--how-safe-left) - var(--how-safe-right)));padding:var(--how-panel-padding);max-height:calc(100dvh - var(--how-safe-top) - var(--how-safe-bottom) - var(--how-hud-top-height) - var(--how-gap));overflow:auto;}
+  .game-shell[data-how-ui] :is(.placement-panel,.wood-drop-panel) {left:auto;right:var(--how-safe-right);top:calc(var(--how-safe-top) + var(--how-hud-cell) + var(--how-gap));bottom:auto;transform:none;margin:0;width:min(368px,calc(100vw - var(--how-safe-left) - var(--how-safe-right)));padding:var(--how-panel-padding);max-height:calc(100dvh - var(--how-safe-top) - var(--how-safe-bottom) - var(--how-hud-cell) - var(--how-gap));overflow:auto;}
   .game-shell[data-how-ui] :is(.placement-panel,.wood-drop-panel) {display:grid;gap:var(--how-gap);}
   .game-shell[data-how-ui] :is(.placement-panel,.wood-drop-panel) > :is(h2,p) {margin:0;}
   .game-shell[data-how-ui] .placement-panel > div {display:flex;flex-wrap:wrap;gap:var(--how-gap);}
@@ -142,13 +144,8 @@
   .game-shell[data-how-ui].menu-is-open > :is(.topbar,.joystick,.minimap-card,.hud-dock,.run-toggle) {display:none;}
 
   @media(max-width:700px) {
-    .game-shell[data-how-ui] {--how-toolbar-height:56px;--how-controls-reserve:160px;--how-hud-top-height:160px;}
-    .game-shell[data-how-ui] .topbar {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--how-gap);align-items:center;}
-    .game-shell[data-how-ui] .topbar .brand {grid-column:1/3;grid-row:1;}
-    .game-shell[data-how-ui] .topbar .pause {grid-column:3;grid-row:1;}
-    .game-shell[data-how-ui] .topbar .clock-controls {grid-column:1/-1;grid-row:2;justify-self:start;}
-    .game-shell[data-how-ui] .topbar .weather-controls {grid-column:1;grid-row:3;justify-self:start;}
-    .game-shell[data-how-ui] .topbar .evening-clock {grid-column:2/4;grid-row:3;justify-self:end;}
+    .game-shell[data-how-ui] {--how-hud-cell:48px;--how-toolbar-height:56px;--how-controls-reserve:160px;}
+    .game-shell[data-how-ui] .topbar {display:flex;justify-content:end;gap:var(--how-gap);align-items:center;}
     .game-shell[data-how-ui] .warehouse-dock > .wood-tabs {grid-template-columns:repeat(3,minmax(0,1fr));}
     .game-shell[data-how-ui] .bottom-toolbar button {width:52px;padding:4px;}
     .game-shell[data-how-ui] .forest-reader-shell {align-items:flex-end;}
@@ -185,7 +182,7 @@
     }
   }
   @media(max-height:520px) and (min-width:541px) {
-    .game-shell[data-how-ui] {--how-toolbar-height:56px;--how-controls-reserve:104px;}
+    .game-shell[data-how-ui] {--how-hud-cell:48px;--how-toolbar-height:56px;--how-controls-reserve:104px;}
     .game-shell[data-how-ui] :is(.target-card,.warehouse-dock,.route-sheet,.help-sheet) {
       width:min(780px,100%);
     }
@@ -200,6 +197,7 @@
     .game-shell[data-how-ui] .run-toggle {left:calc(var(--how-safe-left) + 96px + var(--how-gap));bottom:var(--how-safe-bottom);}
   }
   @media(max-width:359px) {
+    .game-shell[data-how-ui] {--how-hud-cell:var(--how-target);}
     .game-shell[data-how-ui] .bottom-toolbar button {width:44px;padding:4px;}
     .game-shell[data-how-ui] .camera-tools {
       display:grid;grid-template-columns:repeat(4,var(--how-target));
@@ -213,4 +211,70 @@
   .camp-forest-trip {position:fixed;inset:0;overflow:hidden;background:#25382d;}
   .camp-forest-trip > canvas {position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;}
   .camp-forest-loading {position:absolute;inset:0;display:grid;place-content:center;gap:12px;color:#f6ebcf;text-align:center;}
+}
+
+@layer how-timber {
+  .game-shell[data-how-ui] .wood-heading h2,
+  .game-shell[data-how-ui] .panel-heading>div:first-child {flex:1;text-align:start;}
+  .game-shell[data-how-ui] .audio-heading,
+  .game-shell[data-how-ui] .rarity-vfx-controls legend {
+    width:100%;display:flex;justify-content:space-between;align-items:center;
+    padding:0;gap:var(--how-gap);font-size:var(--how-text);
+  }
+  .game-shell[data-how-ui] .audio-heading h2 {margin:0;font-size:18px;}
+  .game-shell[data-how-ui] .rarity-vfx-controls {margin-block:var(--how-gap);padding:var(--how-space-1) 0 0;}
+  .game-shell[data-how-ui] .wood-materials button {
+    display:flex;align-items:center;justify-content:center;gap:4px;
+    font-size:14px;padding:4px 8px;line-height:20px;white-space:nowrap;
+  }
+  .game-shell[data-how-ui] .wood-materials button.is-missing {color:var(--how-danger);}
+  .game-shell[data-how-ui] .load-meter {display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-variant-numeric:tabular-nums;}
+  .game-shell[data-how-ui] .load-meter>span {display:inline-flex;align-items:center;gap:4px;}
+  .game-shell[data-how-ui] .wood-heading:has(+.wood-tabs) {justify-content:start;}
+  .game-shell[data-how-ui] .field-guide {display:grid;gap:var(--how-section-gap);padding-top:4px;}
+  .game-shell[data-how-ui] .guide-topics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+  .game-shell[data-how-ui] .guide-topics:has(>:nth-child(5)) {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .game-shell[data-how-ui] .guide-topics button {display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 4px;}
+  .game-shell[data-how-ui] .guide-page {display:flex;gap:12px;align-items:start;padding-block:8px;min-height:108px;}
+  .game-shell[data-how-ui] .guide-page p {font-size:14px;line-height:1.65;user-select:text;margin:0;}
+  .game-shell[data-how-ui] .guide-page strong {display:block;font-size:16px;margin-bottom:4px;color:var(--how-focus);}
+  .game-shell[data-how-ui] .minimap-card .map-expand {
+    background-color:#152e269c;box-shadow:var(--how-shadow);
+  }
+  .game-shell[data-how-ui] .minimap-card .map-expand:hover {background-color:var(--how-recess);}
+  .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] button>span {display:none;}
+  .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] .game-icon {width:32px;height:32px;}
+  .game-shell[data-how-ui]:has(.trail-tools) {--how-toolbar-height:var(--how-hud-cell);}
+  .game-shell[data-how-ui] .bottom-toolbar.trail-tools button {width:var(--how-hud-cell);padding:var(--how-space-1);}
+  .game-shell[data-how-ui] .bottom-toolbar.trail-tools .game-icon {width:32px;height:32px;}
+  .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] button {
+    padding:4px;min-width:44px;display:flex;align-items:center;justify-content:center;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    [data-how-ui] :is(.bottom-toolbar,.weather-menu,.field-wardrobe,.expedition-bottom) .touch-name,
+    .game-shell[data-how-ui] .wood-tabs[data-icon-tabs] button:not([aria-pressed="true"])>span {display:none;}
+    .game-shell[data-how-ui] .wood-tabs[data-icon-tabs] button {flex:1 1 0;justify-content:center;}
+    .game-shell[data-how-ui] .wood-tabs[data-icon-tabs] button[aria-pressed="true"] {min-width:max-content;}
+  }
+  @media (max-width:700px) {
+    .game-shell[data-how-ui] .bottom-toolbar.trail-tools .game-icon {width:28px;height:28px;}
+  }
+  @media (max-width:540px) {
+    .game-shell[data-how-ui] .guide-topics button {flex-direction:column;gap:4px;}
+    .game-shell[data-how-ui] .guide-page .game-icon {display:none;}
+    .game-shell[data-how-ui] .guide-page {min-height:136px;}
+    .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] {
+      grid-template-columns:repeat(6,minmax(44px,1fr));gap:4px;
+    }
+    .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] button .game-icon {width:30px;height:30px;}
+    .game-shell[data-how-ui] .load-meter {gap:4px 8px;}
+  }
+  @media(max-width:339px) {
+    .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] {grid-template-columns:repeat(3,minmax(44px,1fr));}
+    .game-shell[data-how-ui] .warehouse-dock>.wood-tabs[data-icon-tabs] button>span {display:inline;}
+  }
+  @media(min-width:641px) and (max-height:520px) {
+    .game-shell[data-how-ui] .guide-topics:has(>:nth-child(5)) {grid-template-columns:repeat(6,minmax(0,1fr));}
+    .game-shell[data-how-ui] .guide-page {min-height:0;padding:0;}
+  }
 }

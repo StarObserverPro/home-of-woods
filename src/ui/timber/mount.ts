@@ -24,7 +24,8 @@ export function mountTimberTheme(root: HTMLElement | ShadowRoot, options: Timber
   const painted = new WeakMap<HTMLElement,string>();
   let frame = 0, disposed = false;
   const view = root.ownerDocument.defaultView!;
-  const guides = mountGridGuides(root);
+  // Standalone (non-Vite) review tools also use this theme.
+  const guides = import.meta.env?.PROD ? null : mountGridGuides(root);
   const inside = (node: Node) => node === root || root.contains(node);
   function paint(node: HTMLElement) {
     if (!inside(node) || !node.isConnected) return;
@@ -69,7 +70,7 @@ export function mountTimberTheme(root: HTMLElement | ShadowRoot, options: Timber
     if (disposed) return;
     for (const node of pending) paint(node);
     pending.clear();
-    guides.refresh();
+    guides?.refresh();
   }
   function queue(node: HTMLElement) {
     pending.add(node);
@@ -87,17 +88,11 @@ export function mountTimberTheme(root: HTMLElement | ShadowRoot, options: Timber
     if (node instanceof HTMLElement && node.matches(SELECTOR)) add(node);
     node.querySelectorAll<HTMLElement>(SELECTOR).forEach(add);
   }
-  const diagnostic = (node:Node) => {
-    const element=node instanceof Element?node:node.parentElement;
-    return !!element?.closest('[data-ui-grid-overlay],[data-ui-grid-probe]');
-  };
   const mutations = new MutationObserver(records => {
     let changed=false;
     for (const record of records) {
-      // A whole-document host also contains the guide overlay. Its SVG/probe must
-      // not feed its own mutations back into an inspection-only repaint loop.
-      if (diagnostic(record.target)) continue;
-      if (record.type==='childList' && [...record.addedNodes,...record.removedNodes].every(diagnostic)) continue;
+      if (guides?.contains(record.target)) continue;
+      if (guides && record.type==='childList' && [...record.addedNodes,...record.removedNodes].every(guides.contains)) continue;
       changed=true;
       if (record.type === 'attributes' && record.target instanceof HTMLElement) {
         const node = record.target;
@@ -111,16 +106,16 @@ export function mountTimberTheme(root: HTMLElement | ShadowRoot, options: Timber
     for (const node of nodes) if (!inside(node)) {
       resize.unobserve(node); nodes.delete(node); pending.delete(node);
     }
-    guides.sync();
+    guides?.sync();
   });
   scan(root);
   mutations.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:[
     'data-timber-surface','data-timber-material','data-timber-tone','data-timber-seed',
-    'data-ui-grid-debug','data-ui-grid','open','hidden','class',
+    ...(guides?.attributes??[]),'open','hidden','class',
   ]});
   return () => {
     if (disposed) return;
-    disposed = true; resize.disconnect(); mutations.disconnect(); guides.dispose();
+    disposed = true; resize.disconnect(); mutations.disconnect(); guides?.dispose();
     if (frame) view.cancelAnimationFrame(frame);
     nodes.clear(); pending.clear();
   };

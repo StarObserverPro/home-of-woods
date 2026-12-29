@@ -54,7 +54,7 @@ test('approaching an empty woodpile, log rack, workbench or merchant moves only 
   for(const target of [WOODCRAFT.id,CAMP_PROPS.logs.id,WORKBENCH.id,CAMP_VISITOR.id]){
     const state=createState();Object.assign(state.player,{x:-33,z:22});assert.ok(canStand(state.player,fixedBlockers));
     const original=structuredClone({inventory:state.inventory,woodcraft:state.woodcraft,workshop:state.workshop});
-    assert.equal(interactionAccess(state,target)?.near,false);assert.match(approachInteraction(state,target,fixedBlockers),/正在走近/);
+    assert.equal(interactionAccess(state,target)?.near,false);assert.equal(approachInteraction(state,target,fixedBlockers),'');
     walkRoute(state,fixedBlockers);assert.equal(interactionAccess(state,target)?.near,true);
     assert.deepEqual({inventory:state.inventory,woodcraft:state.woodcraft,workshop:state.workshop},original);
   }
@@ -85,6 +85,6 @@ test('furniture rejects remote placement, remote move and remote collection, the
   const blockers=[...fixedBlockers,...furnitureColliders(state)];Object.assign(state.player,WORKBENCH.stand);assert.equal(interactionAccess(state,item.instanceId)?.near,false);
   const placed=structuredClone(state.inventory);assert.match(packFurniture(state,item.instanceId),/走近/);assert.deepEqual(state.inventory,placed);
   assert.match(placeFurniture(state,item.instanceId,{x:state.player.x+2,z:state.player.z},0,blockers),/走近这件家具/);assert.deepEqual(state.inventory,placed);
-  assert.match(approachInteraction(state,item.instanceId,blockers),/正在走近/);walkRoute(state,blockers);assert.equal(interactionAccess(state,item.instanceId)?.near,true);
+  assert.equal(approachInteraction(state,item.instanceId,blockers),'');walkRoute(state,blockers);assert.equal(interactionAccess(state,item.instanceId)?.near,true);
   assert.match(packFurniture(state,item.instanceId),/收回/);assert.deepEqual(state.inventory.instances![0],item);
 });

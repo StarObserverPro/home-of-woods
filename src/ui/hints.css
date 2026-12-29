@@ -1,0 +1,16 @@
+@layer how-layout, how-timber;
+@layer how-timber {
+  [data-how-ui] .how-hint[popover] {
+    position:fixed;inset:auto;margin:0;width:max-content;max-width:min(21em,calc(100vw - var(--how-safe-left) - var(--how-safe-right)));
+    padding:var(--how-gap) var(--how-section-gap);white-space:normal;overflow-wrap:anywhere;
+    font:500 var(--how-text)/1.65 "Microsoft YaHei",system-ui,sans-serif;
+    text-align:start;letter-spacing:normal;pointer-events:none;
+    color:var(--how-ink);background:var(--how-recess);box-shadow:0 4px 16px #0a170f55;
+  }
+  [data-how-ui] .how-hint[data-pinned] {pointer-events:auto;cursor:pointer;}
+  [data-how-ui] button.how-help[data-help] {
+    display:inline-grid;place-items:center;width:var(--how-target);height:var(--how-target);
+    flex:0 0 var(--how-target);padding:0;font-size:22px;line-height:1;font-weight:700;
+    color:var(--how-focus);vertical-align:middle;
+  }
+}

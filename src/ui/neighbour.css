@@ -1,9 +1,7 @@
 @layer how-timber {
   .game-shell[data-how-ui] .neighbour-notice {
-    display:flex;align-items:center;gap:var(--how-gap);width:fit-content;max-width:100%;
-    padding:var(--how-space-1) var(--how-space-1) var(--how-space-1) var(--how-section-gap);
+    display:grid;place-items:center;width:48px;height:48px;padding:var(--how-space-1);
   }
-  .game-shell[data-how-ui] .neighbour-notice span {overflow-wrap:anywhere;}
   .game-shell[data-how-ui] .neighbour-controls,
   .game-shell[data-how-ui] .neighbour-talk,
   .game-shell[data-how-ui] .neighbour-choices,

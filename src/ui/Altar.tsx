@@ -33,10 +33,10 @@ export function AltarControls({snapshot,runtime,disabled}:{
   },[runtime,preview,original]);
   const nextStack=()=>setStack(choices[(choices.indexOf(choice)+1)%choices.length].key);
   const nextTarget=()=>setRecipient(targets[(target?targets.indexOf(target):-1)+1]?.instanceId??null);
-  const message=letter?LETTERS[letter].message:'把手掌合在胸前，静听林间的声音。';
+  const message=letter?LETTERS[letter].message:null;
   if(pending)return <section className="scene-stack altar-controls" data-ui-grid-root="module" data-ui-grid="content" aria-label="祭坛仪式">
     <ActionLine title={working[activity.kind]} icon={activity.kind==='pray'?'forest-leaf':'mushroom'}
-      detail={activity.phase==='approaching'?'正在走近祭坛…':activity.kind==='pray'?'林间渐渐静了下来。':'现在收回，鲜菌还在。'}>
+      detail={activity.kind!=='pray'?'现在收回，鲜菌还在。':undefined}>
       <SceneAction disabled={disabled} emphasis="quiet" onClick={()=>runtime?.cancelAction()}>{activity.kind==='pray'?'停下':'收回'}</SceneAction>
     </ActionLine>
     <progress aria-label="祈愿进度" value={activity.progress} max={1}/>
@@ -46,14 +46,14 @@ export function AltarControls({snapshot,runtime,disabled}:{
     <IconTabs tabs={tabs} label="祭坛" value={selected!} onChange={id=>runtime?.select(id)}/>
     {onPlate?<>
       {choices.length?<ActionLine icon={itemIcon(choice.itemId)??'mushroom'} title={choice.name}
-        detail={choice.quality+' · '+choice.location+'有 '+choice.quantity+' 份'}>
+        detail={choice.quality+' · '+choice.location+' '+choice.quantity+' 份'}>
         {choices.length>1&&<SceneAction disabled={disabled} emphasis="quiet" onClick={nextStack}>换一份</SceneAction>}
-      </ActionLine>:<ActionLine icon="mushroom" title="还缺一份鲜菌" detail="去松树或栎树下找找。也可以空手祈祷。">
+      </ActionLine>:<ActionLine icon="mushroom" title="缺 1 份鲜菌" detail="去松树或栎树下找找。">
         <SceneAction onClick={()=>runtime?.select(ALTAR_SITE.id)}>去祈祷</SceneAction>
       </ActionLine>}
       {!!choices.length&&<>
         <ActionLine icon={target?ownedIcon(target.definitionId)??'oracle':'blueprint'} title={label??'求木墩图纸'}
-          detail={target?(target.hasTrait?'这件已经得到过回应。':target.reason||target.riteName):'有机会得到暖木墩或稳木墩图纸。没拿到新图纸也会用掉供品。'}>
+          detail={target?(target.hasTrait?'这件已经得到过回应。':target.reason||target.riteName):'有机会得到暖木墩或稳木墩图纸。没有新图纸也会消耗供品。'}>
           {!!targets.length&&<SceneAction disabled={disabled} emphasis="quiet" onClick={nextTarget}>{target?'换一个':'为物祈愿'}</SceneAction>}
         </ActionLine>
         <SceneAction icon="altar" disabled={disabled||!!target&&!target.canStart}
@@ -62,15 +62,14 @@ export function AltarControls({snapshot,runtime,disabled}:{
         </SceneAction>
       </>}
     </>:selected===ALTAR_LAYOUT.oracle.id?<>
-      <p className="altar-letter">{letter?message:'卷轴上还没有回信。合掌祈祷，或往盘里放一份鲜菌试试。'}</p>
-      <p className="wood-note">把木碗或枝扫帚收回仓库，就能在供盘前为它祈愿。</p>
+      <p className="altar-letter">{message??'祈祷或献上鲜菌后，回信会留在这里。'}</p>
     </>:<>
-      <p className="altar-letter" role="status">{message}</p>
+      {message&&<p className="altar-letter" role="status">{message}</p>}
       <div className="scene-pair" data-ui-grid="row">
         <SceneAction disabled={disabled} icon="forest-leaf" onClick={()=>runtime?.ritual('prayer')}>合掌祈祷</SceneAction>
         <SceneAction disabled={disabled} icon="mushroom" emphasis="quiet" onClick={()=>runtime?.select(ALTAR_LAYOUT.basinId)}>选供品</SceneAction>
       </div>
-      <p className="wood-note">祈祷不用供品。{choices.length?'供奉一次用一份鲜菌。':'还没带鲜菌。'}</p>
+      {!choices.length&&<p className="wood-note">祈祷可以空手，供奉需要 1 份鲜菌。</p>}
     </>}
   </section>;
 }

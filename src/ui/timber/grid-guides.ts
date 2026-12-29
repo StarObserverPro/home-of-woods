@@ -114,6 +114,12 @@ export function mountGridGuides(root: GridRoot) {
     }
     refresh();
   }
+  // A whole-document host observes the diagnostic overlay and its probe too.
+  // Exclude their mutations to keep a guide redraw from triggering another one.
+  function contains(node: Node) {
+    const element = node instanceof Element ? node : node.parentElement;
+    return !!element?.closest('[data-ui-grid-overlay],[data-ui-grid-probe]');
+  }
   sync();
-  return {sync,refresh,dispose:()=>{disposed=true;clear();}};
+  return {sync,refresh,contains,attributes:['data-ui-grid-debug','data-ui-grid'],dispose:()=>{disposed=true;clear();}};
 }

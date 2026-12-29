@@ -9,6 +9,8 @@ const out = process.env.QA_EVIDENCE_DIR || '/tmp/woodworking-stage-evidence'
 await mkdir(out, { recursive: true })
 const source = await readFile(resolve(root, 'dist/woodworking.js'), 'utf8')
 const standalone = await readFile(resolve(root, 'dist/woodworking.html'), 'utf8')
+assert.doesNotMatch(source, /data-ui-grid-debug|data-ui-grid-overlay|uiGridOverlay|import\.meta\.env/, 'Player module must exclude grid inspection and build-time flags')
+assert.match(standalone, /data-ui-grid-debug/, 'Review pages retain the grid toggle')
 for (const text of [source, standalone]) {
   assert.ok(text.includes('Permission is hereby granted'), 'Full MIT notice must travel with each bundle')
   assert.ok(text.includes('CC0'), 'Asset notices must travel with each bundle')

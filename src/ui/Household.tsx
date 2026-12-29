@@ -1,4 +1,4 @@
-import {ItemBrowser,ItemHeading,MenuAction,MaterialCounts} from './ItemBrowser.tsx';
+import {ItemBrowser,ItemHeading,MenuAction} from './ItemBrowser.tsx';
 import {useState} from 'react';
 import {GameIcon} from './GameIcon.tsx';
 import {WORKBENCH} from '../content/workshop.ts';
@@ -6,15 +6,13 @@ import type {BroomSnapshot} from '../domain/broom.ts';
 import {broomHasMark,broomHasWillful} from '../domain/broom.ts';
 import {itemRarity} from '../domain/item-properties.ts';
 import {rarityStyle} from './rarity.ts';
-import {rarityDefinition} from '../content/rarities.ts';
 
 export function broomDetails(id:string|null,view:BroomSnapshot){
   const patch=view.patches.find(patch=>patch.id===id);
-  if(patch)return {title:patch.name,tag:patch.swept?'已经扫拢':'营地一角',detail:'这些落叶可以用枝扫帚扫到一旁，原来的叶堆也能拨向另一侧。扫帚可在工作台学习制作。'};
+  if(patch)return {title:patch.name,tag:patch.swept?'已成堆':'散落的叶片',detail:'用枝扫帚扫拢落叶，再扫一次就能把叶堆拨到另一边。'};
   const item=view.items.find(item=>item.instanceId===id);if(!item)return null;
-  const traits=[broomHasMark(item)?'叶形手作印记（普通词条）':'',broomHasWillful(item)?'扫帚不听话（史诗词条）':''].filter(Boolean);
-  return {title:'枝扫帚',tag:`${itemRarity(item).name}物品 · ${traits.join(' · ')||'日常手作'}`,
-    detail:'把营地的一小片落叶扫拢到一旁，也能将原来的叶堆拨到另一边。用过后可以摆在营地，或收回留待下次。'};
+  return {title:'枝扫帚',tag:[itemRarity(item).name,broomHasMark(item)&&'叶形印记',broomHasWillful(item)&&'扫帚不听话'].filter(Boolean).join(' · '),
+    detail:'扫拢落叶后再扫一次，就能把叶堆拨到另一边。'};
 }
 function BroomIcon(){return <GameIcon name="branch-broom" size={64}/>;}
 export function BroomInventory({view,onSelect}:{view:BroomSnapshot;onSelect:(id:string)=>void}){
@@ -48,15 +46,24 @@ export function BroomControls({selected,view,disabled,busy,playing,onLearn,onCra
   }
   const selectedPatch=view.patches.find(patch=>patch.id===selected);
   const item=view.items.find(item=>item.instanceId===(selectedPatch?view.selectedItemId:selected));
-  if(!item)return selectedPatch?<p>先到营地工作台做一把枝扫帚，再来扫叶。</p>:null;
+  if(!item)return selectedPatch?<p>先在工作台做一把枝扫帚。</p>:null;
   if(item.location.kind!=='inventory')return <section className="housing-controls" aria-label="扫帚摆放"><div className="tree-actions">
     <button className="context-button" disabled={disabled||busy||playing} onClick={()=>onPlace(item.instanceId)}>移动扫帚</button>
     <button className="context-button" disabled={disabled||busy||playing} onClick={()=>onPack(item.instanceId)}>收回扫帚</button>
-  </div><p>收回原来的扫帚，就能带去扫叶。</p></section>;
-  return <section className="housing-controls" aria-label="扫叶">
-    {playing&&<p role="status">正在扫叶。移动可以放下手头的动作。</p>}
-    <ItemBrowser label="扫叶位置" items={(selectedPatch?[selectedPatch]:view.patches).map(patch=>({...patch,icon:'branch-broom' as const}))} renderDetail={patch=><><ItemHeading name={patch.name} icon="branch-broom" subtitle={patch.swept?'已成堆':'散落的叶片'}/><MenuAction disabled={disabled||busy||playing||!patch.requiresApproach&&!patch.canUse} onClick={()=>patch.requiresApproach?onApproach(patch.id):onSweep(item.instanceId,patch.id)}>{patch.requiresApproach?'走近':patch.swept?'拨到另一侧':'扫拢'}</MenuAction>{!patch.requiresApproach&&!patch.canUse&&<p className="wood-reason">{patch.reason}</p>}</>}/>
-
-    <button className="context-button" disabled={disabled||busy||playing} onClick={()=>onPlace(item.instanceId)}>把扫帚摆在营地</button>
+  </div><p>收回扫帚后才能扫叶。</p></section>;
+  const sweepAction=(patch:BroomSnapshot['patches'][number])=><>
+    <MenuAction disabled={disabled||busy||playing||!patch.requiresApproach&&!patch.canUse}
+      onClick={()=>patch.requiresApproach?onApproach(patch.id):onSweep(item.instanceId,patch.id)}>
+      {patch.requiresApproach?'走近':patch.swept?'拨到另一侧':'扫拢'}
+    </MenuAction>
+    {!patch.requiresApproach&&!patch.canUse&&<p className="wood-reason">{patch.reason}</p>}
+  </>;
+  return <section className="housing-controls" aria-label="扫叶" aria-busy={playing}>
+    {selectedPatch?<div className="tree-actions">{sweepAction(selectedPatch)}</div>:
+      <ItemBrowser label="扫叶位置" items={view.patches.map(patch=>({...patch,icon:'branch-broom' as const}))} renderDetail={patch=><>
+        <ItemHeading name={patch.name} icon="branch-broom" subtitle={patch.swept?'已成堆':'散落的叶片'}/>
+        {sweepAction(patch)}
+      </>}/>}
+    <button className="context-button" disabled={disabled||busy||playing} onClick={()=>onPlace(item.instanceId)}>摆放扫帚</button>
   </section>;
 }

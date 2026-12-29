@@ -50,8 +50,8 @@ export function Wardrobe({view,onChange,onView,onBack,onClose}:Props){
     <div data-ui-grid="row" role="group" aria-label="整套换装">{(Object.keys(collections) as Collection[]).map(style=>
       <Button key={style} data-timber-selection="leaf" aria-pressed={wearing(style)} onClick={()=>{onChange({kind:'outfit',style});setPage('dress');}}>{collections[style]}</Button>)}</div>
     <div data-ui-grid="content" role="group" aria-label="穿戴位置">{view.slots.map((s,i)=>
-      <Button key={s.slotId} data-timber-selection="leaf" aria-pressed={index===i} title={s.equipped?.name??'未穿戴'} onClick={()=>{select(i);setPage('dress');}}>
-        <GameIcon name={slotIcon(s.slotId)} size={24}/>{s.label}</Button>)}</div>
+      <Button key={s.slotId} data-timber-selection="leaf" aria-pressed={index===i} aria-label={s.label} data-hint={s.label+' · '+(s.equipped?.name??'未穿戴')} onClick={()=>{select(i);setPage('dress');}}>
+        <GameIcon name={slotIcon(s.slotId)} size={28}/><span className="touch-name">{s.label}</span></Button>)}</div>
     <div data-ui-grid="row" className="garment-name"><strong>{item?.name??slot.label+' · 未穿戴'}</strong>
       {rarity&&<span style={{color:rarity.color}}>{rarity.name}</span>}
       {pattern&&item&&<span>{dyes[item.dye].name}{canPrint(pattern.slot,pattern.style)&&' · '+prints[item.print]}</span>}</div>
@@ -65,7 +65,7 @@ export function Wardrobe({view,onChange,onView,onBack,onClose}:Props){
     </div>}
     {item&&pattern&&active==='color'&&<>
       <div data-ui-grid="content" className="wardrobe-swatches" role="group" aria-label="布料染色">{dyeIds.map(dye=>
-        <Button key={dye} aria-pressed={item.dye===dye} title={dyes[dye].name} aria-label={dyes[dye].name}
+        <Button key={dye} aria-pressed={item.dye===dye} data-hint={dyes[dye].name} aria-label={dyes[dye].name}
           onClick={()=>onChange({kind:'dye',instanceId:item.instanceId,dye})}>
           {dye==='original'?'原色':<i className="garment-swatch" style={{backgroundColor:dyes[dye].hex}}/>}</Button>)}</div>
       {canPrint(pattern.slot,pattern.style)&&<div data-ui-grid="row" role="group" aria-label="织纹">{(Object.keys(prints) as Print[]).map(print=>

@@ -115,7 +115,7 @@ test('the loose dryer pole meets the terrain and short stock has two bearings',(
 test('the authored wagon, axe, crib and bottle assign finish only to wooden components',async()=>{
   const r=new Resources(),loader=new GLTFLoader();
   for(const [name,file,count] of [
-    ['merchant-wagon','merchant/wagon.glb',11],['axe','characters/axe.glb',1],
+    ['merchant-wagon','merchant/wagon.glb',13],['axe','characters/axe.glb',1],
     ['branches','gathering/branches.glb',2],['drying-vessels','camp/drying-vessels.glb',1],
   ] as const){
     const bytes=new Uint8Array(await readFile(new URL('../public/assets/'+file,import.meta.url)));

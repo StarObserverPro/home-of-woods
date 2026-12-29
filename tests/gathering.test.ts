@@ -64,6 +64,22 @@ test('candidate creation does not mutate balances, stale inventory/source/action
   for(let i=0;i<5;i++) {assert.equal(advanceGather(state,registry,blockers),null);gatheringSnapshot(state,registry,blockers);}
   assert.equal(inventoryCount(state.inventory,'branch'),3);
 });
+test('gathering progress stands alone, then the player sees the yield and why the source is unavailable',()=>{
+  const state=createState(),point=gatheringWorkPoint(branch);
+  state.selected=branch.sourceId;
+  state.player={x:point.x-1,z:point.z,facing:0,moving:false};
+  const target=()=>gatheringSnapshot(state,registry,blockers).selectedTarget!;
+  assert.ok(target().reward);
+  const start=beginGather(state,branch.sourceId,registry,blockers);
+  assert.equal(start.ok,true);
+  assert.equal(start.message,'');
+  assert.equal(target().reason,'');
+  assert.equal(target().actions[0].id,'cancel-gather');
+  const reward=collect(state);
+  assert.ok(reward.message);
+  assert.ok(target().reason);
+  assert.equal(target().actions[0].enabled,false);
+});
 test('movement, target change, cancellation, changed source and obstacles before completion do not award inventory',()=>{
   for(const change of [
     (s:ReturnType<typeof createState>)=>cancelPlayerAction(s),

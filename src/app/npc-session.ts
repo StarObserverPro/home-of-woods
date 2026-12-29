@@ -172,7 +172,7 @@ export function createNpcSession(state:GameState,colliders:()=>Collider[],notify
         const target={x:meetingPoint.x+Math.cos(angle)*2.1,z:meetingPoint.z+Math.sin(angle)*2.1};
         if(!canStand(target,blockers,undefined,access))continue;
         const route=findPath(state.player,target,blockers,access);if(!route.length)continue;
-        state.route=route;state.selected=RIDGE_NEIGHBOUR.id;notify(visit.phase==='arriving'?'到营地空地等阿榆过来。':'走近阿榆。');return true;
+        state.route=route;state.selected=RIDGE_NEIGHBOUR.id;notify('');return true;
       }
       notify('这会儿走不过去，等他到空地再打招呼吧。');return false;
     },

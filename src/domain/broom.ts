@@ -74,13 +74,13 @@ export function broomAccess(host:GameState,instanceId:string,patchId:string,bloc
 /** Uses the same real target as the sweep preflight and the actor's held-tool presentation. */
 export function approachBroomPatch(host:GameState,patchId:string,blockers:Collider[]):string{
   const patch=campLeafPatch(patchId),access=siteAccess(host,patch,blockers);
-  if(access.code!=='approach')return access.code==='ready'?'已经来到落叶旁的挥扫位置。':access.reason;
+  if(access.code!=='approach')return access.code==='ready'?'':access.reason;
   const distance=Math.hypot(host.player.x-patch!.stand.x,host.player.z-patch!.stand.z),steps=Math.max(1,Math.ceil(distance/.15));
   let direct=true;
   for(let index=0;index<=steps;index++)if(!canStand({x:host.player.x+(patch!.stand.x-host.player.x)*index/steps,z:host.player.z+(patch!.stand.z-host.player.z)*index/steps},blockers,undefined,travelAccess(host))){direct=false;break;}
   const route=direct?[{x:patch!.stand.x,z:patch!.stand.z}]:canStand(navigationGridPoint(patch!.stand),blockers,undefined,travelAccess(host))?findPath(host.player,patch!.stand,blockers,travelAccess(host)):[];
   if(!route.length)return '暂时走不到这片落叶前，请先留出通路。';
-  host.route=route;return '正在走到落叶前的空位。到达后再明确扫叶。';
+  host.route=route;return '';
 }
 /** Synchronous truth first, finite presentation second. No leaf is an inventory reward. */
 export function useBroom(host:GameState,instanceId:string,patchId:string,blockers:Collider[]):{ok:boolean;message:string;event:BroomUseEvent|null}{

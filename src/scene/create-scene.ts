@@ -168,13 +168,13 @@ async function buildScene(
   entry?: EntryWarmup,
   initialTime = 0,
 ) {
-  const renderParams=new URLSearchParams(window.location.search);
-  const requestedForest=renderParams.get('farForest');
+  const renderParams=import.meta.env.DEV?new URLSearchParams(window.location.search):null;
+  const requestedForest=renderParams?.get('farForest');
   const forestMode=requestedForest==='trees'?'trees':requestedForest==='impostor'?'impostor':requestedForest==='mass'?'mass':'stands';
-  const standLoad=forestMode==='stands'&&!(import.meta.env.DEV&&renderParams.get('standBake')==='off')
+  const standLoad=forestMode==='stands'&&!(import.meta.env.DEV&&renderParams?.get('standBake')==='off')
     ?preloadStandPlan(trees,entry?.signal):undefined;
   if(standLoad)onFailure(standLoad.cancel);
-  const ridgeLoad=import.meta.env.DEV&&renderParams.get('ridgeBake')==='off'?undefined:preloadMountains(entry?.signal);
+  const ridgeLoad=import.meta.env.DEV&&renderParams?.get('ridgeBake')==='off'?undefined:preloadMountains(entry?.signal);
   if(ridgeLoad)onFailure(ridgeLoad.cancel);
   const models = new Models(r);
   onFailure(() => models.clear());
@@ -215,10 +215,10 @@ async function buildScene(
   fade.setAttribute('aria-hidden', 'true');
   host.appendChild(fade);
   const scene = new THREE.Scene();
-  const airMode=renderParams.get('atmosphere')??'final';
-  const atmosphere=createAtmosphereLite((['off','transmittance','inscatter'].includes(airMode)?airMode:'final') as AtmosphereDebug,!(import.meta.env.DEV&&renderParams.has('inspect')&&renderParams.get('airLayer')==='off'));
+  const airMode=renderParams?.get('atmosphere')??'final';
+  const atmosphere=createAtmosphereLite((['off','transmittance','inscatter'].includes(airMode)?airMode:'final') as AtmosphereDebug,!(import.meta.env.DEV&&renderParams?.has('inspect')&&renderParams?.get('airLayer')==='off'));
   onFailure(atmosphere.dispose);
-  const opticsMode=renderParams.get('optics')??'final';
+  const opticsMode=renderParams?.get('optics')??'final';
   const optics=createOverlookOptics(renderer,(['off','depth','coc'].includes(opticsMode)?opticsMode:'final') as OverlookOpticsMode);
   onFailure(optics.dispose);
   const backdrop=createFellingBackground(renderer);
@@ -236,7 +236,7 @@ async function buildScene(
   const environmentAudio=createEnvironmentAudio(),audioField=createEnvironmentAudioField(trees),audioForward=new THREE.Vector3();
   onFailure(environmentAudio.dispose);
   let audioPose:EnvironmentAudioPose|null=null;
-  const overlook=createAnchoredOverlook(import.meta.env.DEV&&renderParams.get('revealRate')==='original'?1:OVERLOOK.revealRateScale),forecastCamera=camera.clone();
+  const overlook=createAnchoredOverlook(import.meta.env.DEV&&renderParams?.get('revealRate')==='original'?1:OVERLOOK.revealRateScale),forecastCamera=camera.clone();
   const cameraHandoff=createCameraHandoff();
   const cameraForward=new THREE.Vector3();
   const forecastCameras=OVERLOOK.forecastSeconds.map(()=>camera.clone());
@@ -283,11 +283,11 @@ async function buildScene(
   const river=createCreek(r,water,horizon.riverExtensions,{ground:ground.geometry,apron:horizon.groundGeometry}),camp=createCampProps(r,models.clone('drying-vessels'));
   const bridge=createCreekBridge(r);
   scene.add(river.group,camp.group,bridge.group);
-  const auditParams=new URLSearchParams(window.location.search),auditHour=auditParams.has('inspect')&&auditParams.has('hour')?Number(auditParams.get('hour')):NaN;
-  const frameAudit=import.meta.env.DEV&&auditParams.has('inspect')&&auditParams.get('frameChannels')==='1'
+  const auditParams=renderParams,auditHour=auditParams?.has('inspect')&&auditParams?.has('hour')?Number(auditParams?.get('hour')):NaN;
+  const frameAudit=import.meta.env.DEV&&auditParams?.has('inspect')&&auditParams?.get('frameChannels')==='1'
     ?createFrameChannelAudit(renderer,camera,sun.shadow.camera,river.reflectionTarget):null;
   if(frameAudit)onFailure(frameAudit.dispose);
-  const cabinSurfaceParam=auditParams.has('inspect')?auditParams.get('cabinSurface'):null;
+  const cabinSurfaceParam=auditParams?.has('inspect')?auditParams?.get('cabinSurface'):null;
   let cabinSurfaceMode:CabinSurfaceDebug=(['beauty','albedo','roughness','normal','identity','clay'].includes(cabinSurfaceParam??'')?cabinSurfaceParam:'beauty') as CabinSurfaceDebug;
   let altarPreview:SceneAppearance['preview'];
   let appearance=sceneAppearanceAt(0),scenePreset:SceneViewPreset|null=null,sceneOverrides:Partial<SceneAppearance>={};
@@ -348,7 +348,7 @@ async function buildScene(
     maxSteps: FRAME_WORK_BUDGET.maxSteps,
   });
   const forestPasses=createForestPasses(forest,models,r,frameWork,
-    !(import.meta.env.DEV&&auditParams.has('inspect')&&renderParams.get('forestProfiles')==='off'));
+    !(import.meta.env.DEV&&auditParams?.has('inspect')&&renderParams?.get('forestProfiles')==='off'));
   onFailure(forestPasses.dispose);
   let restoreUnderstory=false;
   river.setReflectionHooks({
@@ -366,7 +366,7 @@ async function buildScene(
   let navigationFocus=0;
   const forestViewPlanner=createForestViewPlanner(forestPasses.batches);
   const forestCrownLod=createForestCrownLod(forest.sceneryBatches,
-    !(import.meta.env.DEV&&auditParams.has('inspect')&&renderParams.get('forestCrownLod')==='near'));
+    !(import.meta.env.DEV&&auditParams?.has('inspect')&&renderParams?.get('forestCrownLod')==='near'));
   onFailure(() => forestCrownLod.dispose());
   let forestViewStats:ReturnType<typeof forestViewPlanner.plan>['stats']|null=null;
   let forestViewReady=true,frameViewRepairs=0;
@@ -376,11 +376,11 @@ async function buildScene(
   const props = new Map<string, THREE.Object3D>();
   const tent=createTentExterior(r,{groundAt:tentLocalGround(heightAt,
     {x:TENT.x,y:heightAt(TENT.x,TENT.z),z:TENT.z,scale:TENT_SCALE})});
-  const tentMode=renderParams.get('tentMaterial');
+  const tentMode=renderParams?.get('tentMaterial');
   const tentDebug=(['clay','wireframe','normals'].includes(tentMode??'')?tentMode:'final') as TentDebugMode;
   tent.setDebugMode(tentDebug);
-  const fixedTentWind=auditParams.has('inspect')&&auditParams.has('tentWindTime')?Number(auditParams.get('tentWindTime')):NaN;
-  const previewTentStructure=import.meta.env.DEV&&auditParams.has('inspect')&&auditParams.get('tentStructure')==='upgraded';
+  const fixedTentWind=auditParams?.has('inspect')&&auditParams?.has('tentWindTime')?Number(auditParams?.get('tentWindTime')):NaN;
+  const previewTentStructure=import.meta.env.DEV&&auditParams?.has('inspect')&&auditParams?.get('tentStructure')==='upgraded';
   const buildingSources=new Map(models.templates);
   buildingSources.set('tent',tent.group.clone(true));
   for (const [name, p] of [
@@ -425,7 +425,7 @@ async function buildScene(
   let lastState:GameState|null=null;
   scene.add(player,characters.visitor);
   if(characters.apparel)scene.add(characters.apparel.root);
-  const merchantWagon=createMerchantWagon(r,models.clone('merchant-wagon'));scene.add(merchantWagon.group);
+  const merchantWagon=createMerchantWagon(models);scene.add(merchantWagon.group);
   const wildlife=createWildlifePresentation(r,models);scene.add(wildlife.group);
   const workshop=createWorkshopPresentation(r,models);scene.add(workshop.group);workshop.hits.register(characters.visitor,CAMP_VISITOR.id);workshop.hits.register(merchantWagon.group,CAMP_VISITOR.id);
   workshop.hits.register(neighbour.group,RIDGE_NEIGHBOUR.id);
@@ -689,7 +689,7 @@ async function buildScene(
   onFailure(() => observer.disconnect());
   observer.observe(host);
   resize();
-  const outdoorShadows=createCampShadows({resources:r,renderer,sun,scene,models,forest,ground:ground.geometry,leafTransmission:!(import.meta.env.DEV&&auditParams.has('inspect')&&auditParams.get('leafTransmission')==='off')});
+  const outdoorShadows=createCampShadows({resources:r,renderer,sun,scene,models,forest,ground:ground.geometry,leafTransmission:!(import.meta.env.DEV&&auditParams?.has('inspect')&&auditParams?.get('leafTransmission')==='off')});
   onFailure(outdoorShadows.dispose);
   outdoorShadows.bind(scene);
   const characterContacts=createCharacterContactShadows(r,{surfaceAt:(x,z)=>lastState?travelHeightAt(x,z,travelAccess(lastState)):heightAt(x,z)});
@@ -786,9 +786,10 @@ async function buildScene(
     }
   }
   const view = {
-    auditCampWood:import.meta.env.DEV?()=>auditCampWood([
+    valleySurvey:{water:river.waterFootprint,trees,surfaceAt:horizon.surfaceAt},
+    ...(import.meta.env.DEV?{auditCampWood:()=>auditCampWood([
       scene,...(cabinRoom?[cabinRoom.scene]:[]),...(tentRoom?[tentRoom.scene]:[]),
-    ]):undefined,
+    ])}:{}),
     setNavigationFeedback(preview:NavigationCue|null,notice:NavigationCue|null){
       if(navigationPreview===preview&&navigationNotice===notice)return;
       navigationPreview=preview;navigationNotice=notice;
@@ -853,9 +854,11 @@ async function buildScene(
       try {
         // The WebGL draw call only submits work. Leave the entry visible until the GPU finishes.
         gl.flush();
-        const deadline = performance.now() + 15_000;
+        // Large first draws can stay queued behind shader compilation on a slow GPU.
+        // Only the initial fence gets this grace period. Context loss still fails immediately.
+        const deadline = performance.now() + 45_000;
         let result = gl.clientWaitSync(sync, 0, 0);
-        while (result === gl.TIMEOUT_EXPIRED && performance.now() < deadline) {
+        while (result === gl.TIMEOUT_EXPIRED && !gl.isContextLost() && performance.now() < deadline) {
           await entry.paint();
           result = gl.clientWaitSync(sync, 0, 0);
         }
@@ -926,6 +929,7 @@ async function buildScene(
     },
     setEnvironmentAudioBlocked:environmentAudio.setBlocked,
     environmentAudioStats:environmentAudio.stats,
+    cameraOwner:()=>cameraOwner,
     async renderEnvironmentAudioReview(options:EnvironmentAudioReviewOptions={}){
       if(destroyed||!audioPose||!lastState)throw Error('Audio review requires a prepared scene');
       const point=options.listener,forward=options.forward??audioPose.forward,space=options.space??audioPose.space;
@@ -972,7 +976,7 @@ async function buildScene(
       overlook.setBorrower(preset?'scene':characters.getInspection()!==null?'character':null);
       if(preset){const p=VIEWS[preset];yaw=p.yaw;elevation=p.elevation;zoom=p.zoom;target.fromArray(p.target);}river.invalidate();
     },
-    capture(state:GameState){view.render(state,0);return canvas.toDataURL('image/png');},
+    capture(state:GameState){if(!import.meta.env.DEV)return '';view.render(state,0);return canvas.toDataURL('image/png');},
     canvas,
     camera,
     renderer,
@@ -999,7 +1003,7 @@ async function buildScene(
       tentRoom=createTentRoom();
       tentRoom.camera.aspect=camera.aspect;
       tentRoom.camera.updateProjectionMatrix();
-      tentRoom.occlusion.setEnabled(auditParams.get('ao')!=='off');
+      tentRoom.occlusion.setEnabled(auditParams?.get('ao')!=='off');
       tentRoom.setDoorOpen(tentDoorOpen);
       tentRoom.setDebugMode(tentDebug);
     },
@@ -1034,7 +1038,7 @@ async function buildScene(
       setCabinSurfaceDebug(cabinRoom.scene,cabinSurfaceMode);
       cabinRoom.camera.aspect=camera.aspect;
       cabinRoom.camera.updateProjectionMatrix();
-      cabinRoom.occlusion.setEnabled(auditParams.get('ao')!=='off');
+      cabinRoom.occlusion.setEnabled(auditParams?.get('ao')!=='off');
     },
     enterCabin(pose:CabinPlayer,state:GameState){
       if(!cabinRoom)return;

@@ -124,9 +124,22 @@ for (const asset of manifest.assets) {
     assert.ok(triangles <= 650);
   }
   if(asset.assetId==='how-merchant-wagon'){
-    for(const name of ['wheelFL','wheelFR','wheelRL','wheelRR'])
+    for(const name of ['wheelFL','wheelFR','wheelRL','wheelRR','draught'])
       assert.equal(gltf.nodes.filter(node=>node.name===name&&node.children?.length).length,1);
     assert.ok(gltf.meshes.length<=22);
+  }
+  if(asset.assetId==='how-merchant-donkey'){
+    assert.deepEqual(gltf.animations.map(a=>a.name).sort(),['idle','walk']);
+    assert.equal(gltf.skins.length,1);
+    assert.equal(gltf.meshes.length,1);
+    assert.equal(gltf.meshes[0].primitives.length,1);
+    const primitive=gltf.meshes[0].primitives[0];
+    for(const attribute of ['COLOR_0','JOINTS_0','WEIGHTS_0','NORMAL'])
+      assert.ok(primitive.attributes[attribute]!==undefined,attribute);
+    const joints=new Set(gltf.skins[0].joints.map(i=>gltf.nodes[i].name));
+    for(const end of ['Front','Back'])for(const side of ['L','R']){
+      assert.ok(joints.has('IK'+end+'Leg'+side)&&joints.has(end+'LowerLeg'+side));
+    }
   }
   if(asset.assetId==='how-camp-drying-vessels'){
     for(const name of ['amber-bottle','terracotta-jar','sage-teapot'])
@@ -223,3 +236,15 @@ for(const [revision,icons] of [[1,ART_ICONS],[3,NEW_ART_ICONS]]){
   }
 }
 console.log(`Verified ${uiFiles.size} admitted generated UI PNGs: hashes, paths and image dimensions.`);
+
+// All nine illustrations use equal cells. Keep the cutouts transparent on the paper.
+const atlas=await readFile(new URL('public/assets/valley-atlas.webp',root));
+assert.equal(atlas.toString('ascii',0,4),'RIFF');
+assert.equal(atlas.readUInt32LE(4)+8,atlas.length);
+assert.equal(atlas.toString('ascii',8,16),'WEBPVP8X');
+assert.ok(atlas[20]&0x10,'map stamps require an alpha channel');
+const edge=atlas.readUIntLE(24,3)+1;
+assert.equal(edge,atlas.readUIntLE(27,3)+1);
+assert.equal(edge%3,0);
+assert.ok(edge<=1536);
+console.log(`Verified transparent valley map artwork, 3 × 3 cells at ${edge/3} px each.`);

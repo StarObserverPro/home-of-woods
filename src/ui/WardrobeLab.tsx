@@ -3,7 +3,7 @@ import type {Runtime} from '../app/runtime.ts';
 import {DEFAULT_WARDROBE, WARDROBE_OPTIONS, WARDROBE_SLOTS, WARDROBE_SLOT_NAMES, resolveWardrobe} from '../content/wardrobe-preview.ts';
 import type {WardrobeLook, WardrobeSlot} from '../content/wardrobe-preview.ts';
 
-type Props={runtime:()=>Runtime|null;localPlayer:boolean};
+type Props={runtime:()=>Runtime['inspection'];localPlayer:boolean};
 const J01_OPTIONS={
   top:{original:'靛蓝工衫','field-shirt':'本色工衫'},
   headwear:{none:'不戴帽',cap:'劳工贝雷帽'},

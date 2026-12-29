@@ -10,7 +10,7 @@
 
 | 当前功能 | 使用入口与合同 |
 | --- | --- |
-| 主营地、修桥后可达的东岸，以及雾杉高林、斑荫横岭、白桦溪甸三片可往返林地 | 主游戏「路线」；[地图扩展](docs/WORLD_EXPANSION.md)、[林地与搬运加工](docs/FOREST_EXPEDITIONS.md) |
+| 主营地、修桥后可达的东岸，以及雾杉高林、斑荫横岭、白桦溪甸三片可往返林地 | 点右上角[小地图](docs/scopes/valley-atlas.md)或下方地图图标，点地标查看名称和路线。另见[地图扩展](docs/WORLD_EXPANSION.md)、[林地与搬运加工](docs/FOREST_EXPEDITIONS.md) |
 | 正式 J01 林工、匹配站走跑动作、衣装与装备；模型和动作随生产构建分发 | [当前人物合同](docs/scopes/online-worker-integration.md#current-player-contract)、[玩家衣柜](docs/PLAYER_WARDROBE.md)、[人物装备](docs/CHARACTER_EQUIPMENT.md) |
 | 采集、有限采伐、库存、木料搬运、营地制作和第一阶段木屋修缮 | 仓库、工作台及场景内操作；[营地交互](docs/CAMP_INTERACTIONS.md)、[物料搬运](docs/CARRYING.md)、[配料与开料](docs/WOOD_MILLING.md)、[世界存档](docs/WORLD_SAVE.md) |
 | 烹饪、晾晒和林产加工、用餐与坐读、行商与本地规则驱动的邻居来访 | [营地生活](docs/CAMP_LIFE_INTEGRATION.md)、[林产与餐食](docs/FOREST_PRODUCE_ECONOMY.md)、[行商](docs/MERCHANT.md)、[邻居](docs/NPC_VISITORS.md) |
@@ -41,11 +41,13 @@ npm run test:prototype
 
 ### 操作与保存
 
+在营地，点沙漏查看日期和时间，点地图上的地标查看地点和路线。打开物品窗口后，鼠标停在图标上或用 Tab 聚焦可看提示，点材料图标可核对存量和用量。点「?」展开用法，再点一次或按 Esc 收起，当前物品和页码不变。具体操作见 [HUD 与操作路径](docs/HUD_INTERACTION.md)。
+
 WASD/方向键或点地面移动，拖动旋转、滚轮/按钮缩放，R/按钮复位；手机尺寸提供摇杆与镜头按钮。近景允许有限抬头和低头，普通转镜不打断行走；主动拉远后固定观察点，走动时先收回镜头，再继续原路线。点击目标只选择，走近后执行明确动作；经营树按资格挥斧，巨木受保护。Esc 暂停，操作面板可减少动态效果。相机接续与遮挡规则见 [运行时说明](docs/RENDERING.md#固定观察点与受控回收)。
 
 世界状态自动保存到本地 IndexedDB，按浏览器地址隔离。刷新后读取序号最新的有效进度并先暂停，继续后推进游戏时间。暂停菜单可手动保存、重新读取、导出与恢复有效副本。主档和备份都无法通过校验时会开新世界，首次保存成功后替换不可用的记录。浏览器读取失败时仍禁止覆盖。详见[世界存档](docs/WORLD_SAVE.md)。
 
-`?inspect=1` 提供诊断、卸载重入与录像。开发服务器仅接受本机同源、受限大小的录像，写入系统临时目录 `home-of-woods-scene-evidence`，可由 `HOW_SCENE_EVIDENCE_DIR` 指定；生产构建不提供文件写入接口。
+开发服务器加 `?inspect=1` 可打开诊断、手动天气、卸载重入和录像，加 `?uiGrid=1` 可检查对齐。生产包只保留主游戏入口，林地从「路线 → 风景 → 林地小径」进入。构建会核对入口、游戏资产与开发工具隔离情况，见 [本次范围](docs/scopes/player-ui.md)。
 
 ### Windows 固定本地入口
 

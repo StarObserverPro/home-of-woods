@@ -1,7 +1,7 @@
 import type {CSSProperties} from 'react';
 import type {ArtIconName} from './art-icons.ts';
 import {artIconFolder} from './art-icons.ts';
-/** Decorative images accompany a real text label on every control. */
+/** The control supplies its accessible name, including when the caption is hidden. */
 export function GameIcon({name,size=36,className=''}:{name:ArtIconName|null;size?:number;className?:string}) {
   const style={'--art-size':`${size}px`} as CSSProperties;
   const base=name?`/assets/${artIconFolder(name)}/icons/${name}`:'';

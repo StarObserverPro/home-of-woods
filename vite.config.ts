@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import {standBakePlugin} from './tools/stand-bake-plugin.ts';
+import {playerAssets} from './tools/player-assets.ts';
 import react from "@vitejs/plugin-react";
 import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -9,7 +10,7 @@ import {LOCAL_CHARACTER_MODELS,LOCAL_CHARACTER_PREFIX} from './src/content/chara
 export default defineConfig({
   // A preview can share node_modules with the game while serving different modules.
   cacheDir:resolve(import.meta.dirname,'.cache/vite'),
-  plugins: [standBakePlugin(),react(),sceneEvidencePlugin(),visitorAiPlugin(),{
+  plugins: [standBakePlugin(),playerAssets(),react(),sceneEvidencePlugin(),visitorAiPlugin(),{
     name:'local-development-evidence',
     configureServer(server){
       const localModels=new Set(LOCAL_CHARACTER_MODELS.map(model=>`${model}.glb`));
@@ -49,5 +50,6 @@ export default defineConfig({
     }
   }],
   server: { host: "127.0.0.1", port: 5286, strictPort: true },
-  build: { target: "es2022", rolldownOptions: { input: { game: resolve(import.meta.dirname,'index.html'), cabin: resolve(import.meta.dirname,'sandbox/cabin-interior/index.html'), timber: resolve(import.meta.dirname,'sandbox/timber-ui/index.html'), forest: resolve(import.meta.dirname,'sandbox/forest-expedition/index.html') } } },
+  appType: 'mpa',
+  build: { target: "es2022", copyPublicDir:false },
 });

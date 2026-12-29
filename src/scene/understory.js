@@ -19,6 +19,7 @@ import {addRockContactTints} from './rock-contact-surface.ts';
 import {clayFernLeaves,clayFernRachis,clayShrubPostures,clayShrubPostureAt,clayGrassColorAt,CLAY_SHRUB_POSTURES} from './understory-clay-geometry.js';
 import {createClayLitterGeometry} from './clay-floor-geometry.ts';
 import {createFallenLogSupport} from './fallen-log-support.ts';
+import {woodCoordinates,woodMaterial} from './wood-grain.ts';
 export function createUnderstory(r,trees,selections){
 let seed=731;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
 const rod=new T.CylinderGeometry(1,1,1,7),dummy=new T.Object3D();
@@ -26,7 +27,10 @@ const fernLeaves=clayFernLeaves(),fernRachis=clayFernRachis(),shrub=clayShrubPos
 const rock=createRockGeometry('field',2,'far');rock.scale(1,.64,.85);
 const moss=new T.IcosahedronGeometry(1,1);const sp=moss.attributes.position;for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i);sp.setXYZ(i,x*(1+.17*Math.sin(y*5+z*3)),y*.72,z*(1+.13*Math.cos(x*6)));}moss.computeVertexNormals();
 const fallen=createClayLitterGeometry();
-const broken=new T.CylinderGeometry(.83,1,1,7,1);const bp=broken.attributes.position;for(let i=0;i<bp.count;i++){const y=bp.getY(i);bp.setY(i,y+(y>0?.12*Math.sin(bp.getX(i)*13+bp.getZ(i)*9):.04*Math.cos(bp.getX(i)*8)));}broken.computeVertexNormals();
+// Classify the ends before displacing the split rim, then refresh its support bounds.
+const broken=woodCoordinates(new T.CylinderGeometry(.83,1,1,7,1),'raw','y','understory-deadfall',(_,cut)=>cut?'split':'bark');
+const bp=broken.attributes.position;for(let i=0;i<bp.count;i++){const y=bp.getY(i);bp.setY(i,y+(y>0?.12*Math.sin(bp.getX(i)*13+bp.getZ(i)*9):.04*Math.cos(bp.getX(i)*8)));}broken.computeVertexNormals();
+broken.computeBoundingBox();
 const logLocal=new T.Matrix4().makeRotationZ(Math.PI/2).scale(new T.Vector3(.25,1.7,.23));
 const logSupport=createFallenLogSupport(broken,logLocal),logGrounding=[];
 const endMatrix=new T.Matrix4(),endA=new T.Vector3(),endB=new T.Vector3(),endC=new T.Vector3(),endPoint=new T.Vector3();
@@ -229,7 +233,8 @@ const setPosture=(mesh,proxy,index,posture)=>{
 };
 const sinkActor={value:new T.Vector2()};
 for(const [name,b] of Object.entries(batches)){
- const geometry=r.own(b.g.clone()),material=r.own(new T.MeshStandardMaterial({color:b.color,roughness:geometry.userData.clayPlant?.closed ? .90 : .85,vertexColors:geometry.hasAttribute('color'),side:geometry.userData.clayPlant?.closed?T.FrontSide:T.DoubleSide}));
+ const geometry=r.own(b.g.clone()),material=b.g===broken?woodMaterial(r,b.color,.85)
+  :r.own(new T.MeshStandardMaterial({color:b.color,roughness:geometry.userData.clayPlant?.closed ? .90 : .85,vertexColors:geometry.hasAttribute('color'),side:geometry.userData.clayPlant?.closed?T.FrontSide:T.DoubleSide}));
  const mesh=r.own(new T.InstancedMesh(geometry,material,b.items.length));mesh.name=`understory-${name}`;mesh.receiveShadow=true;
  if(name==='stone'){
   mesh.userData.nearStone=true;

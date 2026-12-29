@@ -1,5 +1,9 @@
 # 资产登记与批准记录
 
+## 山谷手记插图
+
+本项目用内置 OpenAI ImageGen 从文字生成透明图集，按生成式美术登记，随游戏分发。未使用第三方图片、外部底图或字体。九幅小图供林相、岩石、雪山页饰、巨木、木屋、路标及指北针复用。源图只做等比缩小及透明 WebP 编码。运行时由地图模块按格取样，点击范围来自世界坐标与标注布局，插图不参与碰撞或寻路。图集路径、制作参数及实际验证见[山谷手记](scopes/valley-atlas.md)。
+
 ## 林下菌簇与果枝
 
 `forage-mushrooms.ts`、`forage-fruit.ts`、`forage-litter.ts` 及 `expedition-goods-shapes.ts` 在场景建立时按项目参数生成菌柄、菌盖、木生菌、果串和叶片。菌圈在营地由 `camp-mushrooms.ts` 合批，三片林地通过分支挂点和采集物模板挂接。几何与材质由各场景的 Resources 回收。旧 Kenney 菌簇 GLB 保留作登记和后备资源。以下历史批次的资产来源、许可和哈希不变。这批程序几何没有引入新外部模型或贴图。
@@ -76,9 +80,12 @@ J01 试衣间沿用原 24 件样衣的制版、蒙皮、独立染色和分层；
 
 ## 营地近景资产
 
-- 行商车厢使用 [Codels Covered Wagon v1](https://codels.download/models/wagon) 的 CC0 GLB，运行件经 [加工脚本](../tools/prepare-merchant-wagon.mjs) 去除闲置 UV，按原车身和四个独立轮轴合批、焊接重复顶点并调整哑光配色。四轮维持原车轴和接地位置。驴和牵具为项目原创几何，随现有行商事件移动。
+- 行商车厢使用 [Codels Covered Wagon v1](https://codels.download/models/wagon) 的 CC0 GLB，运行件经 [加工脚本](../tools/prepare-merchant-wagon.mjs) 去除闲置 UV，按原车身和四个独立轮轴合批、焊接重复顶点并调整哑光配色。四轮维持原车轴和接地位置。
+- 行商挽驴选用 Quaternius 的 [Ultimate Animated Animal Pack](https://quaternius.com/packs/ultimateanimatedanimals.html)（2021 年 7 月）中的 [Donkey 骨骼版](https://screenrove.com/assets/donkey-animated-animals-quaternius)。作者的套件页、[随包许可](../sources/quaternius/ultimate-animated-animals/License.txt)和单件下载页均标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，允许免费获取、修改、游戏使用和公开再分发。范围见[行商驴车](scopes/merchant-donkey.md)。
 - 晾菌架下层摆放 [Codels 瓶子](https://codels.download/models/potion)、[Quaternius 陶罐](https://poly.pizza/m/jhvntkgHU3) 和 [Codels 茶壶](https://codels.download/models/tea-pot) 三件 CC0 陈设。由 [加工脚本](../tools/prepare-camp-vessels.mjs) 去掉发光液、标签、圆点与贴图，合并表面并按架面尺寸和范围校验，共 2,128 三角形、63,404 字节。三件货品只作陈设，随建成晾菌架出现。
 - 桥、路牌、储木架与晾菌架的网格为项目原创。桥面同一高程，路牌共用板、木钉和字面，储木架与晾菌架沿用原有锚点、交互与木材湿度规则。
+
+[挽驴加工脚本](../tools/prepare-merchant-donkey.mjs)保留原骨架和行走、站立动作，柔化毛色分面，调整口鼻、眼睛、耳廓和蹄部的配色或轮廓。[挽具加工](../tools/merchant-harness.mjs)在绑定姿势上取毛皮截面，用相交三角形的权重给挽具蒙皮，再与本体合为一个绘制批次。车厢移除垂地的原牵引杆、横木和夹件，保留前轴斜撑，换上能转向的双辕。[分发许可](../public/assets/licenses/Quaternius-Animals-CC0-1.0.txt)
 
 源文件及运行件 SHA-256、许可文件和修改说明统一写入 [运行时资产清单](../public/assets/manifest.json)。模型随场景 Models 加载，重复出现复用模板及共享 GPU 资源。行商继续采用原角色模型，后续风格参照见 [本批记录](scopes/ui-art-r3.md#行商角色)。
 

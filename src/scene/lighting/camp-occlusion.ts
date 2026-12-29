@@ -36,7 +36,7 @@ export function createCampOcclusion(options:Options){
   const logStore=campRoots.get(CAMP_PROPS.logs.id);
   if(logStore){const p=logStore.position;fixed.push({id:'log-store:shelter',center:[p.x,p.y+.9,p.z],halfSize:[1.5,.9,1.5],yaw:0,softness:.7,strength:.19,detail:false});}
   const isVisible=(object:THREE.Object3D)=>{for(let o:THREE.Object3D|null=object;o;o=o.parent)if(!o.visible)return false;return true;};
-  const enabled=new URLSearchParams(globalThis.location?.search).get('ao')!=='off';ao.setEnabled(enabled);
+  const enabled=!import.meta.env?.DEV||new URLSearchParams(globalThis.location?.search).get('ao')!=='off';ao.setEnabled(enabled);
   function updateForest(state:GameState){
     const seeds:CanopySeed[]=[],key:string[]=[];
     for(const t of trees){

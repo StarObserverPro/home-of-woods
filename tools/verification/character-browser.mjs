@@ -702,22 +702,45 @@ async function productionControl(locator) {
   await bounded('activate visible production control', () => flow.mobile ? page.touchscreen.tap(point.x, point.y) : page.mouse.click(point.x, point.y), actionTimeout + 5000);
 }
 
-async function productionEntry(viewport, forest = false) {
+async function productionEntry(viewport) {
   const device = viewport.width < 600 ? 'mobile' : 'desktop';
-  const selector = forest ? '#forest-canvas' : canvasSelector;
-  flow = { name: device + (forest ? '-forest' : ''), mobile: viewport.width < 600, viewport, checks: [], production: true,
-    entry: forest ? '/sandbox/forest-expedition/' : '/' };
+  const session = { mobile: device === 'mobile', viewport, production: true, entry: '/' };
+  flow = { ...session, name: device, checks: [], via: '营地' };
   report.flows.push(flow); await enterPhase(flow.name + ': production new game');
   context = await bounded('create production context', () => browser.newContext({ viewport: report.captureInputs.naturalViewport, deviceScaleFactor: 1,
     hasTouch: flow.mobile, isMobile: flow.mobile, reducedMotion: 'no-preference' }));
   page = await bounded('create production page', () => context.newPage()); observePage();
-  await page.goto(origin + flow.entry + (forest ? '' : '?hour=14'), { waitUntil: 'domcontentloaded' });
-  await page.locator(forest ? '#forest-loading' : '#game-entry').waitFor({ state: 'hidden', timeout: 120000 });
-  await page.locator(forest ? '.expedition-status' : 'main.game-shell:not([inert])').waitFor({ timeout: 120000 });
+  await page.goto(origin + flow.entry, { waitUntil: 'domcontentloaded' });
+  await page.locator('#game-entry').waitFor({ state: 'hidden', timeout: 120000 });
+  await page.locator('main.game-shell:not([inert])').waitFor({timeout:120000});
+  await checkProductionScene(false);
+
+  // One fresh player session per device. Keep the same network observer across
+  // the trail transition so both cached and reloaded model responses are checked.
+  const camp = flow;
+  flow = { ...session, name: device + '-forest', checks: [], via: '路线 → 风景 → 林地小径',
+    assets: camp.assets, privateAssetRequests: camp.privateAssetRequests };
+  assetReads.set(flow, assetReads.get(camp));
+  report.flows.push(flow); await enterPhase(flow.name + ': enter from camp');
+  await resize(report.captureInputs.naturalViewport);
+  await productionControl(button('路线'));
+  await productionControl(button('风景'));
+  await productionControl(button('林地小径'));
+  await productionControl(button('进入林地'));
+  await page.locator('.camp-forest-trip .expedition-status').waitFor({timeout:120000});
+  await checkProductionScene(true);
+  await checkRequiredAssets();
+  camp.closing = flow.closing = true;
+  await bounded('close production context', () => context.close()); context = null; page = null;
+}
+
+async function checkProductionScene(forest) {
+  const {viewport} = flow;
+  const selector = forest ? '.camp-forest-trip canvas' : canvasSelector;
   await page.locator(selector).waitFor();
   await checkRequiredAssets();
   const boundary = await evaluate('check production diagnostic boundary', () => ({ diagnostics: !!document.querySelector('#runtime-stats'),
-    hooks: ['__HOW_CAPTURE_HOLD__', '__HOW_CHARACTER_REVIEW__', '__HOW_RENDER_REVIEW__', '__HOW_ADVANCE_SIMULATION__', '__forestExpedition']
+    hooks: ['__HOW_AUDIO_REVIEW__', '__HOW_CAPTURE_HOLD__', '__HOW_CHARACTER_REVIEW__', '__HOW_RENDER_REVIEW__', '__HOW_ADVANCE_SIMULATION__', '__forestExpedition']
       .filter(name => name in window) }));
   assert.deepEqual(boundary, { diagnostics: false, hooks: [] }, 'Production acceptance must not enable the development inspection API');
   flow.checks.push({ name: 'production-entry', expectedModel, identityEvidence: 'Public model and motion response SHA-256 plus actual frame; no scene introspection', boundary });
@@ -738,8 +761,7 @@ async function productionEntry(viewport, forest = false) {
   await page.locator(forest ? '.expedition-window-pause' : '.pause-dialog[open]').waitFor({ state: 'hidden' });
   flow.checks.push({ name: 'production-pause-resume', source: 'Visible game controls' });
   assert.ok(await evaluate('check viewport overflow', () => document.documentElement.scrollWidth <= innerWidth + 1), 'No production viewport overflow');
-  flow.status = 'passed'; flow.closing = true;
-  await bounded('close production context', () => context.close()); context = null; page = null;
+  flow.status = 'passed';
 }
 
 await fs.mkdir(out, { recursive: true });
@@ -765,7 +787,7 @@ try {
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }));
   report.browser = browser.version(); report.browserExecutable = process.env.HOW_BROWSER_EXECUTABLE ?? 'Playwright-managed Chromium'; await doctor();
   for (const viewport of report.captureInputs.viewports) {
-    if (production) { await productionEntry(viewport); await productionEntry(viewport, true); continue; }
+    if (production) { await productionEntry(viewport); continue; }
     await fresh(viewport); await idlePair(); await pauseFreeze(); await wardrobeReview(); await reducedMotion();
     if (!flow.mobile) await desktopActions();
     await seatedReview();

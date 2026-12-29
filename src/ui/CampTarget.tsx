@@ -15,7 +15,7 @@ import {itemRarity} from '../domain/item-properties.ts';
 import {rarityStyle} from './rarity.ts';
 import {IconTabs} from './ItemBrowser.tsx';
 import {SceneAction} from './SceneActions.tsx';
-import {TimberButton} from './timber/components.tsx';
+import {Help} from './Hints.tsx';
 
 const symbols:Record<string,ArtIconName>={
   tent:'tent',cabin:'cabin',[WORKBENCH.id]:'workbench',[WORKBENCH_STOOL.id]:'stump-seat',
@@ -25,19 +25,24 @@ const symbols:Record<string,ArtIconName>={
 };
 
 type HeadingProps={
-  snapshot:Snapshot;name:string;tag:string;page:string;onPage:(page:string)=>void;onClose:()=>void;
+  snapshot:Snapshot;name:string;tag:string;detail:string;page:string;onPage:(page:string)=>void;onClose:()=>void;
   owned?:Snapshot['workshop']['items'][number];tree:boolean;
 };
 
-export function TargetHeading({snapshot,name,tag,page,onPage,onClose,owned,tree}:HeadingProps){
+export function TargetHeading({snapshot,name,tag,detail,page,onPage,onClose,owned,tree}:HeadingProps){
   const id=snapshot.selected!;
   const neighbour=id===RIDGE_NEIGHBOUR.id,merchant=id===CAMP_VISITOR.id;
-  const upgrades=!isAltar(id)&&id!==CREEK_BRIDGE.id&&!!(snapshot.workshop.upgradeOptions.length||snapshot.workshop.upgrade);
+  const upgrades=!isAltar(id)&&id!==CREEK_BRIDGE.id&&(snapshot.workshop.upgradeOptions.some(option=>option.status!=='planned')||!!snapshot.workshop.upgrade&&snapshot.workshop.upgrade.status!=='planned');
   const ground=snapshot.carrying.ground.find(item=>item.id===id);
-  const symbol=ground?itemIcon(ground.itemId):owned?ownedIcon(owned.definitionId,itemRarity(owned).id):symbols[id]??
+  const leafPatch=snapshot.broom.patches.some(patch=>patch.id===id);
+  const symbol=ground?itemIcon(ground.itemId):owned?ownedIcon(owned.definitionId,itemRarity(owned).id):leafPatch?'branch-broom':symbols[id]??
     (tree?'forest-leaf':snapshot.gathering.selectedTarget?'gather':'inventory');
-  const neighbourState=snapshot.neighbour;
-  const subtitle=neighbour?neighbourState.status+(neighbourState.clockReason?' · 暂不能加速':''):merchant?'':tree||snapshot.gathering.selectedTarget?'':tag;
+  const {neighbour:guest,interaction}=snapshot;
+  const showGuestStatus=guest.visible&&guest.phase!=='arriving'&&(!guest.near||guest.phase==='activity'||guest.phase==='leaving');
+  const showTag=owned||ground||leafPatch||(id===CREEK_BRIDGE.id&&snapshot.workshop.job?.targetId!==id)||
+    (id==='cabin'&&(snapshot.workshop.upgrades.cabin?.level??0)>0);
+  const subtitle=neighbour?(showGuestStatus?guest.status:''):showTag?tag:'';
+  const readingLetter=id===ALTAR_LAYOUT.oracle.id&&interaction?.near&&snapshot.appearance.letter;
   return <>
     <div className="target-top">
       {symbol&&<GameIcon name={symbol} size={44}/>}
@@ -46,14 +51,12 @@ export function TargetHeading({snapshot,name,tag,page,onPage,onClose,owned,tree}
           style={owned?rarityStyle(owned):undefined}>{name}</h2>
         {subtitle&&<small>{subtitle}</small>}
       </div>
-      {!neighbour&&!merchant&&!upgrades&&<TimberButton className="target-info" emphasis="quiet"
-        aria-label={page==='info'?'返回操作':'说明'} aria-pressed={page==='info'} onClick={()=>onPage(page==='info'?'use':'info')}>
-        {page==='info'?'返回':<GameIcon name="read" size={26}/>}
-      </TimberButton>}
+      {detail&&detail!==subtitle&&!neighbour&&!merchant&&!readingLetter&&<Help label="说明" text={detail}/>}
+      {merchant&&interaction?.near&&snapshot.merchant.parked&&<Help label="交易帮助" text="在货单里核对买卖明细，点结算才成交。只有粮袋能赊账，卖货先还粮款。"/>}
       <button aria-label="关闭目标详情" onClick={onClose}>×</button>
     </div>
     {!neighbour&&!merchant&&upgrades&&<IconTabs label="目标操作" tabs={[
-      {id:'use',name:'使用',icon:'craft'},{id:'upgrade',name:'改造',icon:'repair'},{id:'info',name:'说明',icon:'read'}
+      {id:'use',name:'使用',icon:'craft'},{id:'upgrade',name:'改造',icon:'repair'}
     ]} value={page} onChange={onPage}/>}
   </>;
 }
@@ -66,7 +69,7 @@ export function LogRack({snapshot,onStore,onWarehouse,onWood,onStart,onMill}:{
   return <section className="scene-stack haul-rack" aria-label="原木架">
     <WoodCounts counts={view.stock} label="营地已入库"/>
     {view.items.length>0&&<div className="scene-summary" data-ui-grid="row">
-      <p>{view.visual==='drag-log'?'解开牵绳，把原木滚上架。':'把随身材料分开码好，存进仓库。'}</p>
+      <p>{view.visual==='drag-log'?'牵拖中的原木':`随身材料 · ${view.items.length} 组`}</p>
       <SceneAction icon="log-rack" onClick={onStore}>全部存入</SceneAction>
     </div>}
     <div className="scene-pair" data-ui-grid="row">

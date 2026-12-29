@@ -21,6 +21,7 @@ const supportSamples = new WeakMap<THREE.BufferGeometry,{lowerBand:number;points
 
 export function rockDebugMode(): RockDebugMode {
   if (typeof window === 'undefined') return 'final';
+  if(!import.meta.env?.DEV)return 'final';
   const params = new URLSearchParams(window.location.search), requested = params.get('rockDebug');
   return params.has('inspect') && ['wireframe', 'normals', 'habitat'].includes(requested ?? '') ? requested as RockDebugMode : 'final';
 }

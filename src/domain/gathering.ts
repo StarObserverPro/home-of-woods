@@ -48,7 +48,7 @@ export function createGathering(registry: GatheringRegistry): GatheringState {
 export function hostResourceReason(host: GatheringHost, source: GatheringSource) {
   if (!source.hostRef) return '';
   const tree = host.forestry.slots[source.hostRef.slotId], life = host.gathering.sources[source.sourceId];
-  if (!tree || !life || tree.individualId !== life.hostIndividualId) return '这处物产的宿主已经换代。';
+  if (!tree || !life || tree.individualId !== life.hostIndividualId) return '这里已经换了一棵树。';
   if (tree.status === 'sapling') return '幼树还在生长，暂不提供成熟树的物产。';
   if (tree.status === 'falling' || tree.status === 'stump') return '这棵树已经采伐，树下物产不再恢复。';
   return '';
@@ -135,7 +135,7 @@ export function beginGather(host: GatheringHost, sourceId: string, registry: Gat
     durationSeconds: d.durationSeconds, reward: { itemId: d.itemId, qualityId: d.qualityId, quantity: d.yieldPerUnit, ...(d.itemId==='branch'?{wood:woodBatch({...BRANCH_HARVEST_SPEC})}:{}) },
   };
   host.route = path.route;
-  return { ok: true, message: path.route.length ? `走近${d.name}后采集。` : `准备采集${d.name}。` };
+  return { ok: true, message: '' };
 }
 export function cancelGather(host: GatheringHost) {
   if (!gatheringBusy(host.gathering)) return false;

@@ -153,14 +153,19 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
     return previous.point;
   }
   const blade=axeHeadSamples(tool),byId=new Map(trees.map(t=>[t.id,t]));
-  // Inspector-only solids demonstrate both constraints without inventing a crafting transaction.
-  const inspectionProps=new THREE.Group();inspectionProps.name='character-inspection-solids';inspectionProps.visible=false;player.add(inspectionProps);
-  const trunk=new THREE.Mesh(r.geometry('character-inspect-trunk',()=>new THREE.CylinderGeometry(.17,.17,.78,12)),r.material('#92745a',.9));
-  trunk.position.set(0,.39,.87);trunk.castShadow=true;inspectionProps.add(trunk);
-  const stump=new THREE.Mesh(r.geometry('character-inspect-support',()=>new THREE.CylinderGeometry(.29,.29,.35,12)),r.material('#b38c5d',.85));
-  stump.position.set(0,.175,.85);stump.castShadow=true;inspectionProps.add(stump);
-  const block=new THREE.Mesh(r.geometry('character-inspect-block',()=>new THREE.CylinderGeometry(.14,.16,.37,10)),r.material('#c8a774',.9));
-  block.position.set(0,.54,.85);block.castShadow=true;inspectionProps.add(block);
+  // Only the axe contact inspector needs the sample solids. The live wardrobe
+  // uses the same pose driver, without a sample trunk or chopping block.
+  function inspectionSolids(){
+    const inspectionProps=new THREE.Group();inspectionProps.name='character-inspection-solids';inspectionProps.visible=false;player.add(inspectionProps);
+    const trunk=new THREE.Mesh(r.geometry('character-inspect-trunk',()=>new THREE.CylinderGeometry(.17,.17,.78,12)),r.material('#92745a',.9));
+    trunk.position.set(0,.39,.87);trunk.castShadow=true;inspectionProps.add(trunk);
+    const stump=new THREE.Mesh(r.geometry('character-inspect-support',()=>new THREE.CylinderGeometry(.29,.29,.35,12)),r.material('#b38c5d',.85));
+    stump.position.set(0,.175,.85);stump.castShadow=true;inspectionProps.add(stump);
+    const block=new THREE.Mesh(r.geometry('character-inspect-block',()=>new THREE.CylinderGeometry(.14,.16,.37,10)),r.material('#c8a774',.9));
+    block.position.set(0,.54,.85);block.castShadow=true;inspectionProps.add(block);
+    return {group:inspectionProps,trunk,stump,block};
+  }
+  let solids:ReturnType<typeof inspectionSolids>|undefined;
   function setMode(next:Mode,stopTime?:number){
     if(mode===next&&(!strideSample.reset||rangerStoppedAt===null))return;
     const action=actions[next];
@@ -298,11 +303,14 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
         lookUp:attending?Math.min(.24,Math.atan2(.84,distance)*.7):0,
         handsFree:visit.parked&&state.selected!==CAMP_VISITOR.id});
     }
-    inspectionProps.visible=inspection!==null&&inspection!=='wardrobe'&&inspection!=='fitting';
+    if(solids)solids.group.visible=false;
     if(inspection==='wardrobe'||inspection==='fitting'){
       cutKey='';stop=null;grip=null;lastContact=Infinity;tool.visible=false;
       setMode('idle');actions.idle.time=0;mixer.update(0);
-    }else if(inspection){
+    }else if(!import.meta.env?.PROD&&inspection){
+      // The contact tests also call this inspector directly under Node, outside Vite.
+      const {group,trunk,stump,block}=solids??=inspectionSolids();
+      group.visible=true;
       trunk.visible=inspection==='horizontal';stump.visible=block.visible=inspection==='vertical';player.updateMatrixWorld(true);
       let target:AxeTarget;
       if(inspection==='horizontal')target=geometryContactTarget(trunk.geometry,trunk.matrixWorld);
@@ -576,7 +584,8 @@ export function createCharacters(r:Resources,models:Models,trees:Tree[],selectio
       updatePlayerBase(state,pose,height,reducedMotion);
       logHandsBlocked=true; // Outdoor log presenter is not active inside rooms.
       setPackStowed(false);
-      inspectionProps.visible=false;tool.visible=false;
+      if(solids)solids.group.visible=false;
+      tool.visible=false;
       setMode(pose.moving&&!reducedMotion?(running?'run':'walk'):'idle',reducedMotion||strideSample.reset?undefined:ambientTime);
       const time=mode==='idle'?ambientTime:movementTime;
       actions[mode].time=reducedMotion||mode==='idle'?.01:time%sourceClips[mode].duration;

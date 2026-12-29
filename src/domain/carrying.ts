@@ -183,8 +183,7 @@ export function approachGround(host:CarryHost,id:string,blockers:Collider[]){
   if(host.forestry?.active&&harvestBatchId(item)===host.forestry.active.id)return '等这一批木料分好堆再搬。';
   host.selected=id;host.route=[];
   const step=approachLoad(host,p,blockers,false,item.itemId==='wood');
-  if(step==='ready')return '已走近，选择拿取的数量。';
-  return step==='walking'?'正在走近地上的材料。':'这堆材料暂时没有可达的拿取位置。';
+  return step==='blocked'?'走不到这堆材料旁，先清出一条路。':'';
 }
 type TimberCounts={wood:number;branch:number;scrap:number};
 type TimberLot=TimberCounts & {batchId:string;treeId:string;distance:number};

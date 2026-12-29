@@ -28,16 +28,15 @@ export function WoodMilling({view,onMill}:Props){
       <div className="scene-summary" data-ui-grid="row">
         <div><strong>{plan.name}</strong>
           <p>{plan.panels} 块板 · {plan.legs>0&&`${plan.legs} 根长脚料 · `}{plan.shorts} 根短料</p>
-          <p aria-live="polite">{plan.sets?`架上的料约够做 ${plan.sets} 套。`:`还差 ${missing(plan)}。`}</p>
+          <p aria-live="polite">{plan.sets?`约够做 ${plan.sets} 套`:`还差 ${missing(plan)}`}</p>
         </div>
         <SceneAction emphasis="quiet" onClick={()=>setProject((project+1)%estimates.length)}>换样式</SceneAction>
       </div>
-      <p>按架上的原木估算面板，直料留给脚和横档。试算不扣料。</p>
       {choice?<div className="scene-stack">
         <div className="scene-summary" data-ui-grid="row">
           <div><strong>开 1 根原木</strong>
             <p>长 {choice.length/10} 厘米 · 径 {choice.diameter/10} 厘米</p>
-            <p>{choice.quality} · {choice.moisture} · 这批有 {choice.quantity} 根</p>
+            <p>{choice.quality} · {choice.moisture} · 共 {choice.quantity} 根</p>
           </div>
           {choices.length>1&&<SceneAction emphasis="quiet" onClick={()=>{
             setConfirm(null);setChosen(choices[(index+1)%choices.length].key);
@@ -45,8 +44,8 @@ export function WoodMilling({view,onMill}:Props){
         </div>
         <p>锯出 {pieces} 根 {straightStock.lengthMm/10} 厘米直料，另收 {fuel} 份碎柴。</p>
         {pending?<>
-          <p role="status">{logCount===1?'这是最后一根可开料的原木。':'锯开后不能复原。'}
-            {after===plan.sets?(after?`开后仍够配 ${after} 套。`:'锯开也凑不齐一套。'):`可配的套数会从 ${plan.sets} 套变成 ${after} 套。`}</p>
+          <p role="status">{logCount===1&&'这是最后一根可开料的原木。'}锯开后不能复原。
+            {after===plan.sets?(after?`仍够配 ${after} 套。`:'仍凑不齐一套。'):`可配的套数从 ${plan.sets} 套变为 ${after} 套。`}</p>
           <div className="scene-pair" data-ui-grid="row">
             <SceneAction emphasis="quiet" onClick={()=>setConfirm(null)}>留着</SceneAction>
             <SceneAction onClick={()=>{setConfirm(null);onMill(choice.key,revision);}}>确认开料</SceneAction>

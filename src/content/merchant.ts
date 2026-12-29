@@ -42,14 +42,14 @@ export function merchantVisitAt(time: number) {
 
 const fixed: readonly MerchantListing[] = [
   {id:'supply.food',kind:'stack',category:'food',name:'常备粮袋',icon:'🥖',price:200,stock:1,itemId:'trail-rations',detail:'每次来访都带一袋基础干粮。'},
-  {id:'supply.canvas',kind:'stack',category:'material',name:'耐雨帆布',icon:'🧵',price:90,stock:2,itemId:'canvas-roll',detail:'帐篷改装所需的真实耗材。'},
-  {id:'supply.hardware',kind:'stack',category:'material',name:'火塘五金',icon:'🔧',price:85,stock:2,itemId:'hardware-kit',detail:'烧烤网与烟罩制作所需的真实零件。'},
+  {id:'supply.canvas',kind:'stack',category:'material',name:'耐雨帆布',icon:'🧵',price:90,stock:2,itemId:'canvas-roll',detail:'用来更换帐篷布面。'},
+  {id:'supply.hardware',kind:'stack',category:'material',name:'火塘五金',icon:'🔧',price:85,stock:2,itemId:'hardware-kit',detail:'用来制作汤锅、烤网或烟罩。'},
 ];
 const consumables: readonly MerchantListing[] = [
-  {id:'supply.soap',kind:'stack',category:'consumable',name:'手工皂',icon:'🧼',price:35,stock:2,itemId:'merchant-soap',detail:'澡堂用的消耗品，使用效果后续接线。'},
-  {id:'supply.salt',kind:'stack',category:'consumable',name:'浴盐',icon:'🛁',price:40,stock:2,itemId:'bath-salt',detail:'舒适生活物资，暂不提供额外属性。'},
-  {id:'supply.ink',kind:'stack',category:'consumable',name:'纸墨包',icon:'✒️',price:50,stock:2,itemId:'paper-ink',detail:'留纸条和绘图的生活物资，效果待开放。'},
-  {id:'supply.spark',kind:'stack',category:'consumable',name:'小烟花',icon:'🎇',price:110,stock:1,itemId:'festival-spark',detail:'节日装饰物，当前只收藏，不触发烟火效果。'},
+  {id:'supply.soap',kind:'stack',category:'consumable',name:'手工皂',icon:'🧼',price:35,stock:2,itemId:'merchant-soap',detail:'仅供收藏。'},
+  {id:'supply.salt',kind:'stack',category:'consumable',name:'浴盐',icon:'🛁',price:40,stock:2,itemId:'bath-salt',detail:'仅供收藏。'},
+  {id:'supply.ink',kind:'stack',category:'consumable',name:'纸墨包',icon:'✒️',price:50,stock:2,itemId:'paper-ink',detail:'仅供收藏。'},
+  {id:'supply.spark',kind:'stack',category:'consumable',name:'小烟花',icon:'🎇',price:110,stock:1,itemId:'festival-spark',detail:'仅供收藏，不能点燃。'},
 ];
 const namedBlueprint = (id:string, name:string, icon:string, price:number, uses:number|null, detail:string):MerchantListing =>
   ({id:'plan.'+id,kind:'blueprint',category:'blueprint',name,icon,price,stock:1,blueprintId:id,uses,detail});
