@@ -103,11 +103,6 @@ summary:focus-visible, select:focus-visible { outline:2px solid #fff8cf; outline
 @media(max-height:500px) { .target-card.is-merchant { width:360px; max-height:calc(100dvh - 150px); } }
 .upgrade-module > summary::after { content:'+'; flex-shrink:0; font-size:18px; }
 .upgrade-module[open] > summary::after { content:'−'; }
-@media(max-width:359px) {
-  .topbar:has(.evening-clock) { flex-wrap:wrap; }
-  .topbar:has(.evening-clock) .brand { flex:1; }
-  .topbar:has(.evening-clock) .evening-clock { order:4; flex-basis:100%; justify-content:flex-end; }
-}
 .warehouse-dock button, .warehouse-dock .wardrobe-action, .warehouse-dock .wardrobe-choice, .placement-panel button { min-width:44px; min-height:44px; }
 .wood-drop-panel, .placement-panel { border: 0; border-radius:14px; background:#18382edb; color:#fcfaed; backdrop-filter:blur(4px); }
 .placement-panel button { background:#d7dabd20; color:inherit; border-color:#e6e6ce65; }

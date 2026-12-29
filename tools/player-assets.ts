@@ -15,6 +15,7 @@ export function playerAssets():Plugin {
       const files=new Set([
         ...RUNTIME_MODELS.map(model=>model.url.slice(1)),
         LOCAL_PLAYER.url.slice(1),LOCAL_PLAYER.locomotionUrl.slice(1),
+        'assets/valley-atlas.webp',
         'third-party-notices.txt',
       ]);
       for(const [dir,filter] of [

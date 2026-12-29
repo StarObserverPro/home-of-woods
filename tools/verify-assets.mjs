@@ -236,3 +236,15 @@ for(const [revision,icons] of [[1,ART_ICONS],[3,NEW_ART_ICONS]]){
   }
 }
 console.log(`Verified ${uiFiles.size} admitted generated UI PNGs: hashes, paths and image dimensions.`);
+
+// All nine illustrations use equal cells. Keep the cutouts transparent on the paper.
+const atlas=await readFile(new URL('public/assets/valley-atlas.webp',root));
+assert.equal(atlas.toString('ascii',0,4),'RIFF');
+assert.equal(atlas.readUInt32LE(4)+8,atlas.length);
+assert.equal(atlas.toString('ascii',8,16),'WEBPVP8X');
+assert.ok(atlas[20]&0x10,'map stamps require an alpha channel');
+const edge=atlas.readUIntLE(24,3)+1;
+assert.equal(edge,atlas.readUIntLE(27,3)+1);
+assert.equal(edge%3,0);
+assert.ok(edge<=1536);
+console.log(`Verified transparent valley map artwork, 3 × 3 cells at ${edge/3} px each.`);

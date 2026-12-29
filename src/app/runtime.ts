@@ -6,7 +6,7 @@ import { campWithExpedition, nearCampForestTrail, nearExpeditionExit, openCampEx
 import type { ForestExpeditionState } from '../domain/forest-expedition.ts';
 import {TRAIL_RESTS} from '../content/trail-rest.ts';
 import type {TrailRestId} from '../content/trail-rest.ts';
-import {trailDepartureReason,trailRestColliders} from '../domain/trail-rest.ts';
+import {trailDepartureReason,trailRestColliders,trailRestRoute} from '../domain/trail-rest.ts';
 import {preloadTrailLight,preloadTrailNavigation} from '../scene/stand-preload.ts';
 import {hasCachedExpeditionLayout} from '../world/forest-expedition.ts';
 import {commitForestDeparture,createTrailRestSession} from './trail-rest-session.ts';
@@ -143,6 +143,8 @@ export type Snapshot = {
   zone: string;
   x: number;
   z: number;
+  facing: number;
+  route: readonly Point[];
   height: number;
   selected: string | null;
   moving: boolean;
@@ -895,6 +897,8 @@ export async function createRuntime(
       zone: cabin?'木屋内':tent?'帐篷内':zoneName(state.player.x, state.player.z),
       x: pose.x,
       z: pose.z,
+      facing: pose.facing,
+      route: state.route.slice(),
       height: cabin?CABIN_ROOM.floorY:tent?TENT_ROOM.floorY:travelHeightAt(pose.x,pose.z,travelAccess(state)),
       selected: state.selected,
       moving: pose.moving,
@@ -1258,6 +1262,7 @@ export async function createRuntime(
   }:null;
   return {
     inspection,
+    valleySurvey:view.valleySurvey,
     enter() {
       if (!entryLocked || destroyed) return;
       entryLocked = false;
@@ -1475,6 +1480,12 @@ export async function createRuntime(
       if(state.inventory!==before)message='';
       clearPlacement();publishSnapshot();},
     packFurniture(id:string){if(blocked()||workshopBusy(state)||state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state))return;message=packFurniture(state,id);clearPlacement();publishSnapshot();},
+    // Planning is read-only. Recheck current obstacles on the actual command.
+    previewRoute(goal:Point,rest?:TrailRestId){
+      if(blocked()||state.route.length||state.player.moving)return [];
+      if(rest)return trailRestRoute(state,rest,activeColliders());
+      return planNavigation(state.player,goal,activeColliders(),travelAccess(state)).route;
+    },
     navigate(id: string) {
       if (blocked()) return;
       clearPlacement();

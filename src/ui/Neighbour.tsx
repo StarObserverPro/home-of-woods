@@ -4,6 +4,7 @@ import type {NpcVisitInteraction} from '../domain/npc-visit.ts';
 import {RIDGE_NEIGHBOUR} from '../content/npcs/ridge-neighbour/profile.ts';
 import {GameIcon} from './GameIcon.tsx';
 import {SceneAction} from './SceneActions.tsx';
+import {TimberButton} from './timber/components.tsx';
 import './neighbour.css';
 
 export function neighbourDetails(id:string|null,view:NeighbourView){
@@ -11,11 +12,10 @@ export function neighbourDetails(id:string|null,view:NeighbourView){
 }
 
 export function NeighbourNotice({view,disabled,onOpen}:{view:NeighbourView;disabled:boolean;onOpen:()=>void}){
-  return <div className="neighbour-notice" data-timber-surface="badge" data-ui-grid="notice">
+  return <TimberButton className="neighbour-notice" data-ui-grid="notice" disabled={disabled} onClick={onOpen}
+    aria-label={view.near&&view.phase!=='leaving'?'聊聊':'看看'} aria-description={view.name+' · '+view.status}>
     <GameIcon name="small-pack" size={32}/>
-    <span>{view.name} · {view.status}</span>
-    <SceneAction disabled={disabled} onClick={onOpen}>{view.near&&view.phase!=='leaving'?'聊聊':'看看'}</SceneAction>
-  </div>;
+  </TimberButton>;
 }
 
 function Conversation({view}:{view:NeighbourView}){

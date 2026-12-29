@@ -1,0 +1,62 @@
+@layer how-timber {
+  .game-shell[data-how-ui] .minimap-card .map-expand {display:block;width:100%;height:100%;padding:var(--how-space-1);}
+  .map-expand .minimap {display:block;width:100%;height:100%;border-radius:5px;pointer-events:none;}
+
+  .game-shell[data-how-ui] .route-sheet.valley-sheet {width:min(900px,100%);}
+  .valley-sheet .browser-pair {
+    display:grid;grid-template-columns:minmax(0,1fr) 180px;
+    gap:var(--how-section-gap);align-items:start;
+  }
+  .valley-chart {
+    display:grid;grid-template-rows:minmax(0,1fr) auto;gap:var(--how-gap);min-width:0;
+    height:clamp(384px,calc(100dvh - 164px),520px);
+  }
+  .valley-page {position:relative;min-height:0;}
+  .valley-map {position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;border-radius:8px;}
+  .valley-tools {display:flex;gap:var(--how-gap);align-items:center;}
+  .game-shell[data-how-ui] .valley-tools button {width:44px;height:44px;padding:4px;font-size:22px;}
+  .valley-distance {flex:1;text-align:center;color:var(--how-muted);font-size:14px;}
+  .valley-sheet .item-browser {min-width:0;}
+  .game-shell[data-how-ui] .valley-sheet .browser-body {grid-template-columns:minmax(0,1fr);gap:0;}
+  .game-shell[data-how-ui] .valley-sheet .wood-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
+  .game-shell[data-how-ui] .valley-sheet .wood-tabs button {padding:4px;min-width:44px;}
+  .valley-sheet .wood-tabs button>span,.valley-sheet .wood-pager span {display:none;}
+  .game-shell[data-how-ui] .valley-sheet .wood-tabs .game-icon {width:28px;height:28px;}
+  .game-shell[data-how-ui] .valley-sheet .browser-slots {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .game-shell[data-how-ui] .valley-sheet .browser-slots .wood-slot {
+    aspect-ratio:auto;min-height:44px;height:clamp(54px,calc(25dvh - 78px),86px);padding:6px;
+  }
+  .game-shell[data-how-ui] .valley-sheet .wood-slot .game-icon {width:48px;height:48px;}
+  .game-shell[data-how-ui] .valley-sheet .wood-pager {justify-content:space-between;}
+  @media(min-width:701px) {
+    .valley-sheet .item-browser {align-self:stretch;display:grid;grid-template-rows:auto 1fr;}
+    .game-shell[data-how-ui] .valley-sheet .browser-body {align-items:stretch;}
+    .valley-sheet .browser-catalog {display:grid;grid-template-rows:1fr auto;}
+    .valley-sheet .browser-slots {grid-auto-rows:1fr;}
+    .game-shell[data-how-ui] .valley-sheet .browser-slots .wood-slot {height:100%;}
+  }
+  .game-shell[data-how-ui] .valley-sheet .wood-detail {grid-column:1/-1;align-items:center;}
+  .game-shell[data-how-ui] .valley-sheet .wood-detail .wood-item-heading {grid-row:1;grid-column:1;}
+  .game-shell[data-how-ui] .valley-sheet .wood-detail .valley-action {grid-row:1;grid-column:2;display:flex;gap:var(--how-gap);}
+  @media(max-height:520px) {
+    .valley-sheet .browser-pair {grid-template-columns:minmax(0,1fr) 160px;row-gap:var(--how-gap);}
+    .valley-chart {height:clamp(212px,calc(100dvh - 132px),380px);}
+    .game-shell[data-how-ui] .valley-sheet .browser-slots .wood-slot {height:clamp(44px,calc(50dvh - 124px),72px);}
+  }
+  @media(max-width:700px) and (min-height:521px),(max-width:540px) {
+    .valley-sheet .browser-pair {grid-template-columns:minmax(0,1fr);gap:var(--how-gap);}
+    .valley-chart {height:clamp(184px,calc(100dvh - 355px),min(115vw,486px));}
+    .game-shell[data-how-ui] .valley-sheet .browser-slots {grid-template-columns:repeat(4,minmax(0,1fr));}
+    .game-shell[data-how-ui] .valley-sheet .browser-slots .wood-slot {height:54px;}
+    .game-shell[data-how-ui] .valley-sheet .wood-slot .game-icon {width:38px;height:38px;}
+    .game-shell[data-how-ui] .valley-sheet .wood-pager {justify-content:center;}
+    .game-shell[data-how-ui] .valley-sheet .wood-action {padding:4px 8px;}
+  }
+  @media(max-width:510px),(max-width:680px) and (max-height:520px) {
+    .valley-tools {gap:0;justify-content:space-between;}
+    .valley-chart {position:relative;}
+    .valley-distance {position:absolute;bottom:60px;left:8px;pointer-events:none;}
+    .valley-distance:not(:empty) {color:var(--how-ink);background:var(--how-recess);padding:4px 8px;border-radius:4px;}
+    .game-shell[data-how-ui] .valley-sheet :is(.wood-action,.wood-item-heading) .game-icon {display:none;}
+  }
+}

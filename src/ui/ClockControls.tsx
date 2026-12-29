@@ -3,10 +3,12 @@ import type {ClockSpeed} from '../domain/local-clock.ts';
 import {FOOD_FLATBREAD_ITEM_ID,FOOD_GRILLED_MUSHROOMS_ITEM_ID} from '../content/food.ts';
 import type {foodSnapshot} from '../domain/food.ts';
 import {GameIcon} from './GameIcon.tsx';
+import {formatClockTime} from './clock-time.ts';
 import './clock-controls.css';
 
-export function Hourglass({view,onSpeed,disabled,disabledReason,speedReasons,waitingForCooking,cookingSeries}:{
-  view:{speed:ClockSpeed};onSpeed:(speed:ClockSpeed)=>void;disabled:boolean;disabledReason?:string;speedReasons?:Partial<Record<ClockSpeed,string>>;
+export function Hourglass({location,view,onSpeed,disabled,disabledReason,speedReasons,waitingForCooking,cookingSeries}:{
+  location:string;view:{speed:ClockSpeed;calendar:{season:string;dayOfSeason:number;hour:number}};
+  onSpeed:(speed:ClockSpeed)=>void;disabled:boolean;disabledReason?:string;speedReasons?:Partial<Record<ClockSpeed,string>>;
   waitingForCooking:boolean;cookingSeries:ReturnType<typeof foodSnapshot>['cookingSeries'];
 }){
   const [waitingLabel,waitingHint]=cookingSeries===FOOD_GRILLED_MUSHROOMS_ITEM_ID?['烤制中','鲜菌烤好后，沙漏会停下。']:
@@ -15,16 +17,12 @@ export function Hourglass({view,onSpeed,disabled,disabledReason,speedReasons,wai
   const clockHint=waitingForCooking?waitingHint:
     view.speed===0?'沙漏已停，选择倍速继续。':'只加快时间，步速照常。';
   return <div className="clock-controls" role="group" aria-label="时间控制">
-    <details className="clock-menu" onKeyDown={event=>{
-      if(event.key==='Escape'){
-        event.preventDefault();event.stopPropagation();event.currentTarget.open=false;
-        event.currentTarget.querySelector('summary')?.focus();
-      }
-    }}>
-      <summary aria-label="沙漏速度" aria-description={disabledReason} data-hint={disabledReason??'沙漏 · 调整时间速度'}>
-        <GameIcon name="hourglass" size={26}/><strong>{disabledReason?'已停':speedLabel}</strong><span aria-hidden="true">▾</span>
+    <details name="camp-hud" className="clock-menu">
+      <summary aria-label="沙漏速度" aria-description={disabledReason??location+' · '+formatClockTime(view.calendar.hour)+' · '+speedLabel} data-hint={disabledReason}>
+        <GameIcon name="hourglass" size={26}/>
       </summary>
       <div className="hourglass" role="group" aria-label="沙漏速度选项">
+        <p className="journey-summary">{location} · {view.calendar.season} {view.calendar.dayOfSeason} 日 · {formatClockTime(view.calendar.hour)}</p>
         {CLOCK_SPEEDS.map(speed=><button key={speed} disabled={disabled||!!speedReasons?.[speed]} data-hint={speedReasons?.[speed]} aria-pressed={!waitingForCooking&&view.speed===speed}
           aria-label={speed===0?'停住沙漏':`沙漏 ${speed} 倍速`} onClick={event=>{
             onSpeed(speed);

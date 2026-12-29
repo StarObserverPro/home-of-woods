@@ -48,14 +48,9 @@ export function WeatherControls({view,inspection,disabled}:{
   const wind=view.windy?'阵风':'微风';
   const hasAvailableWood=view.woods.some(wood=>wood.available&&wood.quantity>0);
   return <div className="weather-controls">
-    <details className="weather-menu" onKeyDown={event=>{
-      if(event.key==='Escape'){
-        event.preventDefault();event.stopPropagation();event.currentTarget.open=false;
-        event.currentTarget.querySelector('summary')?.focus();
-      }
-    }}>
-      <summary aria-label="天气与木料湿度" data-hint={`${sky} · ${view.feel} · ${wind}，查看木料湿度`}>
-        <GameIcon name={selected.icon} size={25}/><span className="touch-name">{sky}</span><span aria-hidden="true">▾</span>
+    <details name="camp-hud" className="weather-menu">
+      <summary aria-label="天气与木料湿度" aria-description={`${sky} · ${view.feel} · ${wind}`}>
+        <GameIcon name={selected.icon} size={25}/>
       </summary>
       <section className="weather-panel" aria-label="营地天气">
         <div className="weather-now" data-ui-grid="row">
