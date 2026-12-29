@@ -90,5 +90,5 @@ export function packFurniture(state:GameState,id:string){
   if(!interactionAccess(state,id)?.near)return '先走近这件家具，再收回仓库。';
   const inventory=inventoryTransaction(state.inventory,[]);
   inventory.instances=canonicalInstances((inventory.instances??[]).map(i=>i.instanceId===id?withItemLocation(i,{kind:'inventory'}):i));
-  state.inventory=inventory;if(state.selected===id)state.selected=null;state.route=[];return '已收回仓库，原来的词条和身份都保留了。';
+  state.inventory=inventory;if(state.selected===id)state.selected=null;state.route=[];return '家具已收回仓库。';
 }

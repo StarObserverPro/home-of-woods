@@ -19,7 +19,7 @@ export function createWoodcraftSession(state:GameState,notify:(message:string)=>
     if(engine||loading||destroyed)return;
     loading=true;error='';const token=generation;
     loader().then(value=>{if(destroyed||token!==generation){value.dispose();return;}engine=value;loading=false;})
-      .catch(e=>{if(destroyed||token!==generation)return;loading=false;prepareRequested=false;error=e instanceof Error?e.message:'加载失败';notify('物理模块未能加载，库存没有扣除。可以重试。');});
+      .catch(e=>{if(destroyed||token!==generation)return;loading=false;prepareRequested=false;error=e instanceof Error?e.message:'加载失败';notify('木料堆暂不可用，木料仍在仓库。');});
   }
   function reset(){generation++;engine?.dispose();engine=null;loading=false;error='';prepareRequested=false;activationRequested=false;dropping=false;dropKey=undefined;}
   return {
@@ -34,11 +34,11 @@ export function createWoodcraftSession(state:GameState,notify:(message:string)=>
     isDropping:()=>dropping,
     drop(p:Vec3){
       if(!dropping||!near()||!engine)return false;
-      if(!insideWoodcraft(p)){notify('请点木料围框里面，木头会从上方落下。');return false;}
-      try {const count=transferWood(state,'one',p,dropKey);if(!count)return false;dropping=false;dropKey=undefined;notify('木料已放下，落稳后也可以拖回仓库。');return true;}
+      if(!insideWoodcraft(p)){notify('请点围框内的空地。');return false;}
+      try {const count=transferWood(state,'one',p,dropKey);if(!count)return false;dropping=false;dropKey=undefined;notify('');return true;}
       catch(e){notify(e instanceof Error?e.message:'这里不能投放。');return false;}
     },
-    collect(id:string){if(!near()||!engine)return false;try{const result=collectWood(state,id);if(result)notify('已收回仓库，原来的品质和规格都保留了。');return result;}catch{notify('这份木料的目录信息暂不可用，原物品已保留。');return false;}},
+    collect(id:string){if(!near()||!engine)return false;try{const result=collectWood(state,id);if(result)notify('');return result;}catch{notify('暂时收不回这根木料，请重试。');return false;}},
     transferAll(collect=false){
       if(!near()||!engine){notify('先走近木料堆，等待准备完成。');return false;}
       dropping=false;dropKey=undefined;prepareRequested=false;
@@ -52,10 +52,10 @@ export function createWoodcraftSession(state:GameState,notify:(message:string)=>
       if(prepareRequested&&near()) {
         prepareRequested=false;
         const count=transferWood(state,'prepare');
-        notify(count?`搬入 ${count} 根木料，库存还留着 ${availableWoodCount(state.inventory)} 根；留给你亲手投放。`:'没有可批量搬入的木料；仅剩的一根留给你，或木料区已经装满。');
+        notify(count?`搬入 ${count} 根，仓库还剩 ${availableWoodCount(state.inventory)} 根。`:'没有多余的木料，或木料堆已满。');
       }
-      try {for(const id of engine.step(state.woodcraft,dt)){if(collectWood(state,id))notify('一根木料滚出了物理区，已完整收回仓库。');}}
-      catch(e){engine.dispose();engine=null;error=e instanceof Error?e.message:'物理计算中断';dropping=false;notify('木料模拟已暂停，物品和最后有效姿态都已保留。可以重试。');}
+      try {for(const id of engine.step(state.woodcraft,dt)){if(collectWood(state,id))notify('一根木料滚出围框，已收回仓库。');}}
+      catch(e){engine.dispose();engine=null;error=e instanceof Error?e.message:'物理计算中断';dropping=false;notify('木料堆暂时无法使用，木料还在原处。');}
     },
     snapshot():WoodcraftSnapshot {
       const materials=['wood','branch','scrap-fuel'].map(itemId=>({itemId,name:woodLabel({itemId,qualityId:'ordinary',quantity:1}),stored:state.inventory.stacks.filter(s=>s.itemId===itemId&&isStored(s)).reduce((n,s)=>n+s.quantity,0),carried:state.inventory.stacks.filter(s=>s.itemId===itemId&&isCarried(s)).reduce((n,s)=>n+s.quantity,0),piled:state.woodcraft.pieces.filter(p=>p.source.itemId===itemId).length}));

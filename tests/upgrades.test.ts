@@ -36,7 +36,7 @@ test('remote inspection and approach remain usable without materials and never s
   assert.equal(view.near,false);assert.equal(view.canStart,false);assert.ok(view.requiredBlueprint?.known);assert.match(view.reason,/走近/);
   const original=structuredClone(state.inventory);assert.match(beginUpgrade(state,'cabin'),/走近/);assert.equal(state.workshop.job,null);
   assert.equal(canStand(CABIN_REPAIR_STAND,blockers),true);
-  assert.match(approachUpgrade(state,'cabin',blockers),/走近/);assert.ok(state.route.length>0);
+  assert.equal(approachUpgrade(state,'cabin',blockers),'');assert.ok(state.route.length>0);
   let p={x:state.player.x,z:state.player.z};
   for(const waypoint of state.route){p=move(p,waypoint.x-p.x,waypoint.z-p.z,blockers);assert.ok(Math.hypot(p.x-waypoint.x,p.z-waypoint.z)<.1,'approach segments respect player collision');}
   Object.assign(state.player,p);state.route=[];
@@ -50,7 +50,7 @@ test('repair debit is atomic, records original material batches, and persists on
   assert.match(beginUpgrade(state,'cabin'),/开始/);assert.deepEqual(state.inventory,before);
   state.time=2;advanceWorkshop(state);const loaded=await roundtrip(state);
   assert.equal(loaded.workshop.job?.kind,'upgrade');assert.deepEqual(loaded.inventory.stacks,state.inventory.stacks);
-  loaded.time=4.1;assert.match(advanceWorkshop(loaded)??'',/第一阶段已完成/);
+  loaded.time=4.1;assert.match(advanceWorkshop(loaded)??'',/屋顶.*门边/);
   assert.equal(inventoryCount(loaded.inventory,'wood'),4);assert.equal(inventoryCount(loaded.inventory,'branch'),0);
   const progress=loaded.workshop.upgrades.cabin;assert.equal(progress.level,1);assert.deepEqual(progress.completedPaths,[CABIN_REPAIR.id]);
   assert.equal(progress.investments.reduce((n,s)=>n+s.quantity,0),5);assert.equal(progress.investments.find(s=>s.batchNote==='original log')?.wood?.spec?.lengthMm,2400);

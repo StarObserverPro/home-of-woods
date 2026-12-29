@@ -123,7 +123,7 @@ const empty: Snapshot = {
   running: false,
   visited: ["home"],
   paused: false,
-  message: "沿着小路，认识你的新家。",
+  message: '',
   stats: {},
   forestry: {
     wood: 0,
@@ -188,11 +188,11 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   function changeRarityVfxMode(mode:RarityVfxMode){
     rarityModeRef.current=mode;setRarityVfxMode(mode);
     runtime.current?.setRarityVfxMode(mode);
-    setDisplayNotice(writeRarityVfxPreference(mode)?'':'设置已生效；当前浏览器未能记住这项选择。');
+    setDisplayNotice(writeRarityVfxPreference(mode)?'':'设置仅本次生效。');
   }
   function changeWhimsyMode(mode:WhimsyMode){
     whimsyModeRef.current=mode;setWhimsyMode(mode);runtime.current?.setWhimsyMode(mode);
-    setWhimsyNotice(writeWhimsyPreference(mode)?'':'设置已生效；当前浏览器未能记住这项选择。');
+    setWhimsyNotice(writeWhimsyPreference(mode)?'':'设置仅本次生效。');
   }
   async function changeEnvironmentAudioEnabled(value:boolean){
     const owner=runtime.current;if(!owner)return;
@@ -203,7 +203,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   }
   function changeEnvironmentAudioVolume(value:number){
     environmentVolumeRef.current=value;setEnvironmentAudioVolume(value);runtime.current?.setEnvironmentAudioVolume(value);
-    setEnvironmentAudioNotice(writeEnvironmentAudioVolume(value)?'':'音量已生效；当前浏览器未能记住这项选择。');
+    setEnvironmentAudioNotice(writeEnvironmentAudioVolume(value)?'':'音量仅本次生效。');
   }
   const [snapshotVersion, setSnapshotVersion] = useState(-1);
   useEffect(() => {
@@ -309,6 +309,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
     if(warehouseOpen){setMapOpen(false);setHelp(false);setCameraOpen(false);}
   },[warehouseOpen]);
   useEffect(()=>{
+    if(!snapshot.message){setMessageVisible(false);return;}
     setMessageVisible(true);
     const timer=window.setTimeout(()=>setMessageVisible(false),4500);
     return()=>window.clearTimeout(timer);
@@ -346,6 +347,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   const showFelling=!!activeAction&&!targetMenuOpen&&!mapOpen&&!help&&!warehouseOpen&&!readerOpen;
   const gatherTarget = snapshot.gathering.selectedTarget;
   const gatherAction = snapshot.gathering.action;
+  const gatheringHere=gatherAction&&gatherAction.sourceId===gatherTarget?.id&&['approaching','performing'].includes(gatherAction.phase);
   const selectedOwnedItem=snapshot.workshop.items.find(item=>item.instanceId===snapshot.selected);
   const bridgeBuilt=(snapshot.workshop.upgrades[CREEK_BRIDGE.id]?.level??0)>0;
   const bridgeDetails=snapshot.selected===CREEK_BRIDGE.id?{title:CREEK_BRIDGE.name,tag:bridgeBuilt?'两岸已接通':'待修建',detail:bridgeBuilt?'沿木桥可到东岸采集和伐木，原木仍需搬回营地入库。':'图纸已经收在仓库里。备好原木和中小料，到桥头开工。'}:null;
@@ -362,7 +364,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
             title: "山间帐篷",
             tag: "暂时的家",
             detail:
-              "靠近帐门就能进帐篷。改造时可以换布面、加固撑杆、拉紧绷绳，还能挂上风铃。",
+              "走近帐门可以掀帘。帐篷能换布面、加固撑杆、拉紧绷绳，还能挂风铃。",
           }
         : selectedTree
           ? {
@@ -446,12 +448,13 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
   const guestPrefix=`${snapshot.neighbour.name}：`;
   const guestMessage=snapshot.message.startsWith(guestPrefix);
   const repeatedLine=guestMessage&&snapshot.message.slice(guestPrefix.length)===snapshot.neighbour.line;
-  const recentMessage=messageVisible&&snapshot.message!==empty.message;
+  const recentMessage=messageVisible&&!!snapshot.message;
   const altarInput=isAltar(snapshot.selected)&&targetMenuOpen&&!warehouseOpen&&!snapshot.paused&&!readerOpen&&!mapOpen&&!help&&!resting;
   const ritualFeedback=isAltar(snapshot.selected)&&!farFacility&&(
     snapshot.appearance.activity&&snapshot.appearance.activity.phase!=='answered'||
     snapshot.appearance.letter&&snapshot.message===LETTERS[snapshot.appearance.letter].message);
-  const targetMessage=recentMessage&&snapshot.message&&!ritualFeedback&&(!guestMessage||(neighbourSelected&&!repeatedLine));
+  const targetMessage=snapshot.navigationHint??(recentMessage&&!ritualFeedback&&(!guestMessage||(neighbourSelected&&!repeatedLine))&&
+    snapshot.message!==gatherTarget?.reason?snapshot.message:'');
   const fireMountReason=snapshot.food.cookingMethod==='grill'
     ?`${snapshot.food.cookingSeries===FOOD_GRILLED_MUSHROOMS_ITEM_ID?'鲜菌':'燕麦饼'}还在烤，烤好后再更换配件。`
     :snapshot.food.cookingMethod==='pot'?'汤锅还在煮饭，做好这一锅后再更换配件。':'';
@@ -593,8 +596,8 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           <GameIcon name="camera-zoom-in" size={26}/>
         </button>
         {!indoors&&<>
-          <button aria-label="抬高镜头" disabled={cameraExpansionBlocked} data-hint={cameraExpansionBlocked?'近景操作结束后可升降':'低头观察，最多35°'} onClick={()=>runtime.current?.camera('raise')}><GameIcon name="camera-raise" size={26}/></button>
-          <button aria-label="降低镜头" disabled={cameraExpansionBlocked} data-hint={cameraExpansionBlocked?'近景操作结束后可升降':'抬头观察，最多10°'} onClick={()=>runtime.current?.camera('lower')}><GameIcon name="camera-lower" size={26}/></button>
+          <button aria-label="抬高镜头" disabled={cameraExpansionBlocked} data-hint={cameraExpansionBlocked?'近景操作结束后可升降':'抬高镜头，俯看地面'} onClick={()=>runtime.current?.camera('raise')}><GameIcon name="camera-raise" size={26}/></button>
+          <button aria-label="降低镜头" disabled={cameraExpansionBlocked} data-hint={cameraExpansionBlocked?'近景操作结束后可升降':'降低镜头，仰看树冠'} onClick={()=>runtime.current?.camera('lower')}><GameIcon name="camera-lower" size={26}/></button>
         </>}
         <span />
         <button
@@ -616,7 +619,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         </TimberButton></>:<><button
           disabled={roomCrossing}
           className={mapOpen ? "active" : ""}
-          aria-pressed={mapOpen} aria-label="路线" data-hint="路线 · 查看营地和林间小径"
+          aria-pressed={mapOpen} aria-label="路线" data-hint="路线"
           onClick={() => {
             closeWarehouse();setCameraOpen(false);
             runtime.current?.select(null);
@@ -627,7 +630,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           <Icon name="map" /><span className="touch-name">路线</span>
         </button>
         <button disabled={roomCrossing} aria-label={warehouseOpen?'收起物品面板':'打开仓库'} data-hint="物品与仓库 · B" aria-pressed={warehouseOpen} onClick={()=>warehouseOpen?closeWarehouse():setWarehouseOpen(true)}><Icon name="warehouse"/><span className="touch-name">物品</span></button></>}
-        <button ref={cameraToggle} disabled={roomCrossing} aria-label="镜头" data-hint="镜头 · 方向与远近" aria-expanded={cameraOpen} className={cameraOpen?'camera-toggle active':'camera-toggle'} onClick={()=>{closeWarehouse();setMapOpen(false);setHelp(false);setCameraOpen(v=>!v);}}><Icon name="camera"/><span className="touch-name">镜头</span></button>
+        <button ref={cameraToggle} disabled={roomCrossing} aria-label="镜头" data-hint="镜头" aria-expanded={cameraOpen} className={cameraOpen?'camera-toggle active':'camera-toggle'} onClick={()=>{closeWarehouse();setMapOpen(false);setHelp(false);setCameraOpen(v=>!v);}}><Icon name="camera"/><span className="touch-name">镜头</span></button>
         {!indoors&&<button
           disabled={roomCrossing}
           className={help ? "active" : ""}
@@ -648,7 +651,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         onApproach={()=>leaveWarehouse(()=>runtime.current?.openWoodcraft())} onFocus={()=>runtime.current?.focusWoodcraft()}
         onThrow={key=>leaveWarehouse(()=>runtime.current?.beginWoodDrop(key))}
         onCollect={id=>runtime.current?.transferItem({kind:'loose-wood',id,name:'木料'},0,0,true)}
-        onDragStart={itemDrag.start} dragging={!!itemDrag.drag} notice={itemDrag.notice||(recentMessage&&!guestMessage?snapshot.message:'')}
+        onDragStart={itemDrag.start} dragging={!!itemDrag.drag} notice={!itemDrag.drag&&recentMessage&&!guestMessage?snapshot.message:''}
         furniture={<ItemBrowser label="营地物件" items={snapshot.workshop.items.filter(item=>/^(furniture|accessory|tool|vessel)\./.test(item.definitionId)).map(item=>({id:item.instanceId,name:findBlueprint(item.blueprintId)?.name??'营地物件',icon:ownedIcon(item.definitionId,itemRarity(item).id),item}))} canDragItem={row=>row.item.location.kind!=='mounted'&&!!furnitureGeometry(row.item)} onItemPointerDown={(event,row)=>itemDrag.start(event,{kind:'furniture',id:row.item.instanceId,name:row.name})} renderDetail={({item,icon})=><><ItemHeading name={snapshot.housing.items.some(i=>i.instanceId===item.instanceId)?housingDetails(item.instanceId,snapshot.housing)?.title??'家具':snapshot.mealVessels.bowls.find(i=>i.instanceId===item.instanceId)?.name??(item.definitionId==='tool.branch-broom'?'枝扫帚':findBlueprint(item.blueprintId)?.name??'木作家具')} icon={icon} subtitle={`${itemRarity(item).name} · ${item.location.kind==='inventory'?'在库':item.location.kind==='world'?'已摆放':'已安装'}`}/>{snapshot.mealVessels.bowls.some(i=>i.instanceId===item.instanceId)?<p className="wood-note">火塘用餐时选择此碗</p>:<MenuAction onClick={()=>leaveWarehouse(()=>runtime.current?.select(item.instanceId))}>查看用法</MenuAction>}</>}/>}
 
         blueprints={<BlueprintLibrary view={snapshot.workshop} onSelect={id=>leaveWarehouse(()=>runtime.current?.select(id))}/>}
@@ -675,7 +678,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         {neighbourNotice&&<NeighbourNotice view={snapshot.neighbour} disabled={!ready||snapshot.paused}
           onOpen={()=>runtime.current?.select(RIDGE_NEIGHBOUR.id)}/>}
       {['protected','conflict','failed'].includes(snapshot.save.state) && <aside className="save-warning" role="alert">{snapshot.save.message}</aside>}
-      {(!selected||fireMenuHiddenForMeal) && !mapOpen && !help && !activeAction && !snapshot.carrying.haul && !warehouseOpen && !readerOpen && ((messageVisible&&snapshot.message&&!(neighbourNotice&&repeatedLine))||snapshot.navigationHint) && <div className={snapshot.navigationHint?'message navigation-hint':'message'} role="status" aria-live="polite">
+      {(!selected||fireMenuHiddenForMeal) && !mapOpen && !help && !activeAction && !snapshot.carrying.haul && !warehouseOpen && !readerOpen && ((recentMessage&&!(neighbourNotice&&repeatedLine))||snapshot.navigationHint) && <div className={snapshot.navigationHint?'message navigation-hint':'message'} role="status" aria-live="polite">
         {snapshot.navigationHint??snapshot.message}
       </div>}
       {showRackShortcut&&<SceneAction icon="log-rack" className="haul-home" onClick={()=>runtime.current?.approachTarget(CAMP_PROPS.logs.id)}>
@@ -687,18 +690,18 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
         <HaulProgress view={snapshot.carrying} onStop={()=>runtime.current?.stopHaul()}/>}
       </div>
       {selected && !fellingSelected && !snapshot.placement && !readerOpen && !snapshot.woodcraft.dropping && !warehouseOpen && (
-        <aside onKeyDown={onChoiceKey} key={snapshot.selected} tabIndex={-1} role="dialog" aria-label="当前目标" hidden={fireMenuHiddenForMeal} className={`target-card${snapshot.selected===CAMP_VISITOR.id?' is-merchant':''}${gatherAction?.sourceId === gatherTarget?.id && gatherAction?.motionTag === 'gather.pickup' && ['approaching','performing'].includes(gatherAction.phase) ? ' target-card--pickup-active' : ''}`}>
+        <aside onKeyDown={onChoiceKey} key={snapshot.selected} tabIndex={-1} role="dialog" aria-label="当前目标" hidden={fireMenuHiddenForMeal} className={`target-card${snapshot.selected===CAMP_VISITOR.id?' is-merchant':''}${gatheringHere && gatherAction.motionTag === 'gather.pickup' ? ' target-card--pickup-active' : ''}`}>
           <TargetHeading detail={selectedTree||gatherTarget?`${selected.tag}。${selected.detail}`:selected.detail||selected.tag} snapshot={snapshot} name={selected.title} tag={selected.tag} owned={selectedOwnedItem}
             tree={!!selectedTree} page={targetPage} onPage={setTargetPage} onClose={()=>runtime.current?.select(null)}/>
           {targetPage==='use'&&<>
           {snapshot.selected==='cabin'&&<div className="facility-approach" data-ui-grid="row">
             <SceneAction icon={atDoor?'cabin':'approach'} disabled={!ready||snapshot.paused||roomCrossing} onClick={()=>runtime.current?.requestCabinEntry()}>
-              {atDoor?'进屋':snapshot.moving?'正在走近…':'走到木屋门前'}
+              {atDoor?'进屋':snapshot.moving?'走近中…':'走到木屋门前'}
             </SceneAction>
           </div>}
           {snapshot.selected==='tent'&&<div className="scene-pair" data-ui-grid="row">
             <SceneAction icon={atTentDoor?'tent':'approach'} disabled={!ready||snapshot.paused||roomCrossing} onClick={()=>runtime.current?.requestTentEntry()}>
-              {atTentDoor?'进帐篷':snapshot.moving?'正在走近…':'走到帐篷门前'}
+              {atTentDoor?'进帐篷':snapshot.moving?'走近中…':'走到帐篷门前'}
             </SceneAction>
             <SceneAction emphasis="quiet" aria-pressed={tentDoorOpen}
               disabled={!ready||snapshot.paused||roomCrossing||!atTentDoor} title={atTentDoor?'帐门开合':'走近帐篷门口后可以开合'} onClick={()=>runtime.current?.toggleTentDoor()}>
@@ -707,7 +710,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           </div>}
           {farFacility?(snapshot.selected!=='tent'&&(snapshot.selected!=='cabin'||atDoor))&&<div className="facility-approach" data-ui-grid="row">
             {snapshot.interaction&&<p>距你 {snapshot.interaction.distance.toFixed(1)} 米</p>}
-            <SceneAction icon="approach" disabled={!ready||snapshot.paused||!!snapshot.workshop.job} onClick={approachFacility}>{snapshot.moving?'正在走近…':snapshot.selected==='cabin'?'走近挂件':snapshot.selected===CAMP_PROPS.logs.id?'走近原木架':'走近'}</SceneAction>
+            <SceneAction icon="approach" disabled={!ready||snapshot.paused||!!snapshot.workshop.job} onClick={approachFacility}>{snapshot.moving?'走近中…':snapshot.selected==='cabin'?'走近挂件':snapshot.selected===CAMP_PROPS.logs.id?'走近原木架':'走近'}</SceneAction>
           </div>:<>
           {selectedTree && treeAction?.status==='standing' && branchHosts.has(selectedTree.id) && <button className="context-button" onClick={()=>runtime.current?.selectTreeBranches()}>
             {CAMP_LOW_BRANCH_STANDS[selectedTree.id]?'攀取低枝':'捡树下落枝'}
@@ -715,10 +718,10 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           <GroundCarryControls id={snapshot.selected} view={snapshot.carrying} onChange={intent=>runtime.current?.carry(intent)}
             onApproach={id=>runtime.current?.approachMaterial(id)} onStart={id=>runtime.current?.startHaul(id)}
             onHome={()=>runtime.current?.approachTarget(CAMP_PROPS.logs.id)}/>
-          <WoodcraftControls selected={snapshot.selected} view={snapshot.woodcraft} message={snapshot.message} disabled={!ready||snapshot.paused||!!snapshot.placement}
+          <WoodcraftControls selected={snapshot.selected} view={snapshot.woodcraft} disabled={!ready||snapshot.paused||!!snapshot.placement}
             onOpen={()=>runtime.current?.openWoodcraft()} onWarehouse={()=>setWarehouseOpen(true)} onPrepare={()=>runtime.current?.transferAllWood()} onCollectAll={()=>runtime.current?.transferAllWood(true)} onThrow={()=>runtime.current?.beginWoodDrop()} onCollect={id=>runtime.current?.collectWood(id)} onClose={()=>runtime.current?.closeWoodcraft()}/>
           {isAltar(snapshot.selected)&&<AltarControls runtime={runtime.current} snapshot={snapshot} disabled={!ready||snapshot.paused||!!snapshot.placement}/>}
-          {!isAltar(snapshot.selected)&&snapshot.selected!==RIDGE_NEIGHBOUR.id&&snapshot.selected!==WORKBENCH.id&&snapshot.selected!==CAMP_VISITOR.id&&!isHousingItem(selectedOwnedItem?.definitionId??'')&&selectedOwnedItem?.definitionId!=='tool.branch-broom'&&<WorkshopControls selected={snapshot.selected} view={snapshot.workshop} access={snapshot.interaction} message={snapshot.message} disabled={!ready||snapshot.paused||!!snapshot.placement}
+          {!isAltar(snapshot.selected)&&snapshot.selected!==RIDGE_NEIGHBOUR.id&&snapshot.selected!==WORKBENCH.id&&snapshot.selected!==CAMP_VISITOR.id&&!isHousingItem(selectedOwnedItem?.definitionId??'')&&selectedOwnedItem?.definitionId!=='tool.branch-broom'&&<WorkshopControls selected={snapshot.selected} view={snapshot.workshop} access={snapshot.interaction} disabled={!ready||snapshot.paused||!!snapshot.placement}
             onCraft={id=>runtime.current?.craft(id)} onTrade={id=>runtime.current?.trade(id)} onSupply={id=>runtime.current?.tradeSupply(id)} onApproach={()=>runtime.current?.approachTarget(snapshot.selected!)} onCancel={()=>runtime.current?.cancelAction()} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)}/>}
           <HousingControls selected={snapshot.selected===WORKBENCH.id?null:snapshot.selected} view={snapshot.housing} workshop={snapshot.workshop} disabled={!ready||snapshot.paused||!!snapshot.placement}
             onLearn={id=>runtime.current?.learnHousing(id)} onCraft={id=>runtime.current?.craft(id)} onMount={id=>runtime.current?.mountHousing(id)} onDetach={id=>runtime.current?.detachHousing(id)} onRing={id=>runtime.current?.ringHousing(id)} onPlace={id=>runtime.current?.beginPlacement(id)} onPack={id=>runtime.current?.packFurniture(id)} onApproach={id=>runtime.current?.approachTarget(id)} onRead={id=>openReader(id)}/>
@@ -745,17 +748,15 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
             onGrillMushrooms={()=>runtime.current?.grillMushrooms()} onEatGrilledMushrooms={()=>runtime.current?.eatGrilledMushrooms()}
             onEat={id=>runtime.current?.eatSoup(id)} onEatPorridge={id=>runtime.current?.eatPorridge(id)} onBread={()=>runtime.current?.eatBread()} onUnpack={()=>runtime.current?.unpackFoodSack()} onRead={()=>openReader()}/>
           {snapshot.selected==='tent'&&<div className="facility-approach">
-            {!atTentDoor&&<p>走近后可掀门帘</p>}
             <SceneAction emphasis="quiet" icon="workbench" onClick={()=>runtime.current?.select(WORKBENCH.id)}>查看工作台</SceneAction>
           </div>}
 
           </>}
           {bridgeDetails&&<BridgeControls view={snapshot.workshop} disabled={!ready||snapshot.paused||!!snapshot.placement} onBuild={()=>runtime.current?.upgrade(CREEK_BRIDGE.id)} onCancel={()=>runtime.current?.cancelAction()}/>}
           {gatherTarget && <div className="tree-work">
-            <div className="tree-facts"><span>{gatherTarget.status}</span><span>距你 {gatherTarget.distance.toFixed(1)} 米</span></div>
-            {gatherTarget.status === '可以采集' && <p className="tree-cost">可得 {gatherTarget.reward}</p>}
-            {gatherTarget.reason && <p className="action-reason">{gatherTarget.reason}</p>}
-            {gatherAction?.sourceId === gatherTarget.id && ['approaching','performing'].includes(gatherAction.phase) && <p className="gather-progress">{gatherAction.phase === 'approaching' ? '正在走近…' : '正在采集…'}</p>}
+            {gatheringHere?<p className="gather-progress" role="status">{gatherAction.phase==='approaching'?'走近中…':'采集中…'}</p>:
+              gatherTarget.reason?<p className="action-reason">{gatherTarget.reason}</p>:
+              <div className="tree-facts"><span>可得 {gatherTarget.reward}</span><span>距你 {gatherTarget.distance.toFixed(1)} 米</span></div>}
             <div className="tree-actions">{gatherTarget.actions.map(action => <SceneAction key={action.id} icon={action.id==='gather'?'gather':undefined} disabled={!action.enabled} onClick={()=>runtime.current?.targetAction(action.id)}>{action.label}</SceneAction>)}</div>
           </div>}
           {treeAction&&<TreeWork snapshot={snapshot} runtime={runtime.current}/>}
@@ -763,7 +764,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
           {targetPage==='upgrade'&&!bridgeDetails&&<section className="facility-upgrades">
           <UpgradeControls remote={farFacility} view={snapshot.workshop} hasContextActions={!!snapshot.interaction} disabled={!ready||snapshot.paused||!!snapshot.placement} mountReason={fireMountReason} onApproach={id=>runtime.current?.approachUpgrade(id)} onUpgrade={id=>runtime.current?.upgrade(id)} onMount={id=>runtime.current?.mountExterior(id)} onCancel={()=>runtime.current?.cancelAction()} onLearn={id=>runtime.current?.learnWorkshopPlan(id)}/>
           </section>}
-          {targetMessage&&<p className="action-message" role="status" aria-live="polite">{snapshot.message}</p>}
+          {targetMessage&&<p className="action-message" role="status">{targetMessage}</p>}
           {diagnostic && selectedTree && (
             <span className="tree-identity">
               树位 {selectedTree.id.replace("tree-slot-", "")} · 个体 {treeAction?.individualId ?? selectedTree.individualId}
@@ -777,7 +778,7 @@ export function App({entry,review}:{entry?:GameEntry;review?:{state:GameState;st
             <div>
               <h2>路线</h2>
             </div>
-            <Help label="路线帮助" text="选营地设施可查看能做什么。选风景，再点前往就会沿路走过去。自己走动会取消寻路。"/>
+            <Help label="路线帮助" text="选设施可查看用法。选风景后点「前往」自动寻路，自己走动即可中止。"/>
             <button aria-label="收起路线" onClick={() => setMapOpen(false)}>
               ×
             </button>

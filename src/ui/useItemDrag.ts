@@ -16,7 +16,7 @@ export function useItemDrag(
 ){
   const pending=useRef<Pending|null>(null);
   const callbacks=useRef({preview,commit});callbacks.current={preview,commit};
-  const [drag,setDrag]=useState<DragState|null>(null),[notice,setNotice]=useState('');
+  const [drag,setDrag]=useState<DragState|null>(null);
   const suppressedClick=useRef<SuppressedClick|null>(null);
 
   function cancel(){
@@ -44,7 +44,7 @@ export function useItemDrag(
       const target=targetAt(event.clientX,event.clientY);
       const check=target.warehouse||target.scene
         ?callbacks.current.preview(source.item,event.clientX,event.clientY,target.warehouse)
-        :{valid:false,reason:'拖到场景或仓库中，松手前不会移动物品。'};
+        :{valid:false,reason:'拖到空地或仓库'};
       setDrag({item:source.item,x:event.clientX,y:event.clientY,...check});
     };
     const finish=(event:PointerEvent)=>{
@@ -55,8 +55,8 @@ export function useItemDrag(
         event.preventDefault();event.stopPropagation();
         const target=targetAt(event.clientX,event.clientY);
         if(event.type!=='pointercancel'&&(target.scene||target.warehouse)){
-          setNotice(callbacks.current.commit(source.item,event.clientX,event.clientY,target.warehouse).reason);
-        }else setNotice('已取消，物品仍在原处。');
+          callbacks.current.commit(source.item,event.clientX,event.clientY,target.warehouse);
+        }
       }else if(event.type!=='pointercancel')source.onClick?.();
       cancel();
     };
@@ -67,7 +67,7 @@ export function useItemDrag(
       }
       if(event.key!=='Escape')return;
       event.preventDefault();event.stopPropagation();
-      cancel();setNotice('已取消，物品仍在原处。');
+      cancel();
     };
     const click=(event:MouseEvent)=>{
       const suppressed=suppressedClick.current;
@@ -114,7 +114,6 @@ export function useItemDrag(
     suppressedClick.current=null;
     event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);
     pending.current={item,pointerId:event.pointerId,x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,active:false,element:event.currentTarget,onClick};
-    setNotice('');
   }
-  return {drag,notice,start,cancel};
+  return {drag,start,cancel};
 }

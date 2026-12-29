@@ -43,8 +43,10 @@ function build(state:State,id:string){
   const before=state.time;
   state.time=before+4.1;
   const done=advanceWorkshop(state);
-  assert.ok(done?.includes('已'), `${id} ${done}`);
-  assert.ok(state.workshop.upgrades[id]?.completedPaths.length);
+  const completed=state.workshop.upgrades[id]?.completedPaths.at(-1);
+  const path=profile.paths.find(p=>p.id===completed);
+  assert.ok(path?.completionMessage.trim(), `missing completion for ${id}`);
+  assert.equal(done,path.completionMessage);
 }
 async function restore(state:State){
   const save=await serializeWorldSave(state,context,{sequence:1,savedAt:100});
@@ -80,7 +82,7 @@ test('all three exterior work spots are reachable from the camp and keep inspect
     assert.equal(canStand(profile.stand,blockers),true,`${targetId} work spot intersects a collider`);
     const before=structuredClone(state.inventory);
     const result=approachUpgrade(state,targetId,blockers);
-    assert.match(result,/走近/, `${targetId}: ${result}`);
+    assert.equal(result,'', `${targetId}: ${result}`);
     assert.ok(state.route.length>0,`${targetId} requires a real route`);
     assert.equal(state.selected,profile.hostId);
     assert.equal(state.workshop.job,null);

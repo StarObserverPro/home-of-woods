@@ -13,7 +13,7 @@ export function EveningControls({view,disabled,working=false,onContinue,onSleep,
   if(!night&&!view.eveningStopped)return null;
   return <div className="evening-clock" aria-label="晚间与休息">
     {view.eveningStopped&&!working&&<div className="evening-arrival" role="status">
-      <strong>18:00 · 天色晚了</strong><span>沙漏已停</span>
+      <strong>天色晚了，沙漏已停</strong>
       <button disabled={disabled} onClick={onContinue}><GameIcon name="hourglass" size={22}/> 继续计时</button>
     </div>}
     <button className="evening-sleep" disabled={disabled||!night||(view.nearCamp&&!view.canSleep)} title={view.nearCamp?(view.sleepReason||'睡到下一次日出'):'沿现有小路返回帐篷'} onClick={view.nearCamp?onSleep:onReturnToCamp}>

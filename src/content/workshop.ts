@@ -16,7 +16,7 @@ export const CRAFT_BLUEPRINTS = [
 ] as const;
 export const CABIN_REPAIR_BLUEPRINT = {
   id:'blueprint.cabin-repair',kind:'upgrade',name:'木屋修缮·第一阶段',
-  description:'补好两处屋顶缺口，加固门边支撑。整屋翻修还需后续图纸。',
+  description:'补好两处屋顶缺口，加固门边支撑。',
   source:'营地自带的旧屋修缮图纸。',targetLabel:'旧木屋 · 屋顶补板与入口加固',targetId:'cabin',
 } as const;
 const exteriorPlan=(id:string,name:string,description:string,targetId:string,targetLabel:string,starter=false)=>({
@@ -34,11 +34,11 @@ export const CAMP_EXTERIOR_BLUEPRINTS=[
   exteriorPlan('blueprint.cabin-entry','门前遮雨檐','木屋基础修缮后增设入口遮雨结构。','cabin:entry','木屋 · 门与外廊'),
   exteriorPlan('blueprint.camp-drying-rack','蘑菇晾晒架','用中小料搭个木架，挂起采来的蘑菇。','camp-drying-rack','营地 · 食材晾晒',true),
   exteriorPlan('blueprint.camp-fire-stones','重垒挡风石圈','重新堆好现有火塘散石，不增加新石材。','camp-fire:stones','篝火 · 火塘',true),
-  exteriorPlan('blueprint.camp-fire-support','双柱横梁锅架','火塘外围立柱与横梁，是烹饪上部接口的前提。','camp-fire:support','篝火 · 支架'),
-  exteriorPlan('blueprint.camp-fire-hook','悬锅吊钩','留出吊锅位置，锅具以后另行制作。','camp-fire:hook','篝火 · 可换上部件'),
+  exteriorPlan('blueprint.camp-fire-support','双柱横梁锅架','先立起锅架，才能挂吊钩或烤网。','camp-fire:support','篝火 · 支架'),
+  exteriorPlan('blueprint.camp-fire-hook','悬锅吊钩','把吊钩装在横梁下，再挂上汤锅。','camp-fire:hook','篝火 · 可换上部件'),
   exteriorPlan('blueprint.camp-fire-pot','基础悬挂汤锅','在悬锅吊钩上安装简易金属汤锅，制作菌菇汤。','camp-fire:pot','篝火 · 汤锅'),
   exteriorPlan('blueprint.camp-fire-grill','可收起的烧烤网','到行商货单购买火塘五金包，再把烤网挂到现有锅架上。','camp-fire:grill','篝火 · 可换上部件'),
-  exteriorPlan('blueprint.camp-fire-smoker','焖烤烟罩','从行商换五金包，再做可拆的带烟口罩。','camp-fire:smoker','篝火 · 可换上部件'),
+  exteriorPlan('blueprint.camp-fire-smoker','焖烤烟罩','可拆卸的烟罩，仅作装饰。','camp-fire:smoker','篝火 · 可换上部件'),
 ] as const;
 export const BRIDGE_BLUEPRINT={id:'blueprint.creek-bridge',kind:'upgrade',name:'跨溪木桥图纸',description:'用原木做桥梁，用中小料加固栏杆，接通溪流两岸。',source:'营地旧物箱中的基础桥梁图纸。',targetLabel:'溪谷 · 修建木桥',targetId:'creek-bridge'} as const;
 export const BLUEPRINTS = [...CRAFT_BLUEPRINTS,...WORKSHOP_SERIES_BLUEPRINTS,WORKBENCH_BRACING_BLUEPRINT,CABIN_REPAIR_BLUEPRINT,...CAMP_EXTERIOR_BLUEPRINTS,BRIDGE_BLUEPRINT] as const;

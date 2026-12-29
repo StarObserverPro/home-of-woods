@@ -40,7 +40,7 @@ test('front sitting requires a safe existing standing position and never mutates
   const result=safeBenchReadingSpot(state,'bench-seating',blockers);assert.equal(result.code,'ready');assert.equal(result.reason,'');assert.deepEqual(result.frontStand,spot.stand);assert.deepEqual(state,before);
   Object.assign(state.player,{x:spot.stand.x+2,z:spot.stand.z});const side=structuredClone(state),approach=safeBenchReadingSpot(state,'bench-seating',blockers);
   assert.equal(approach.code,'approach');assert.equal(approach.requiresApproach,true);assert.ok(approach.spot);assert.deepEqual(state,side);
-  assert.match(approachInteraction(state,'bench-seating',blockers,'sit'),/走近/);assert.ok(state.route.length);
+  assert.equal(approachInteraction(state,'bench-seating',blockers,'sit'),'');assert.ok(state.route.length);
   const arrived=state.route.at(-1)!;Object.assign(state.player,arrived);state.route=[];
   assert.equal(safeBenchReadingSpot(state,'bench-seating',blockers).code,'ready','walking and sitting agree on the exact front standing point');
 });
@@ -83,7 +83,7 @@ test('fire-side stump uses its actual seat plane, a clear front approach and a r
   assert.equal(safeDiningReadingSpot(state,blockers).code,'ready');
   Object.assign(state.player,{x:CAMP_PROPS.fire.x,z:CAMP_PROPS.fire.z+3});
   assert.equal(safeDiningReadingSpot(state,blockers).code,'approach');
-  assert.match(approachInteraction(state,CAMP_PROPS.fire.id,blockers,'sit'),/走近/);assert.ok(state.route.length);
+  assert.equal(approachInteraction(state,CAMP_PROPS.fire.id,blockers,'sit'),'');assert.ok(state.route.length);
   Object.assign(state.player,state.route.at(-1)!);state.route=[];
   assert.equal(safeDiningReadingSpot(state,blockers).code,'ready');
 });
@@ -94,7 +94,7 @@ test('side approaches of rotated wide benches still end inside the shared safe s
     const c=Math.cos(rotation),s=Math.sin(rotation);
     Object.assign(state.player,{x:spot.stand.x+c*2,z:spot.stand.z-s*2});
     assert.equal(safeBenchReadingSpot(state,'bench-seating',blockers).code,'approach');
-    assert.match(approachInteraction(state,'bench-seating',blockers,'sit'),/正在走近/);assert.ok(state.route.length);
+    assert.equal(approachInteraction(state,'bench-seating',blockers,'sit'),'');assert.ok(state.route.length);
     Object.assign(state.player,state.route.at(-1)!);state.route=[];
     assert.equal(safeBenchReadingSpot(state,'bench-seating',blockers).code,'ready');
   }
@@ -104,7 +104,7 @@ test('a player behind a rotated bench can walk around it to sit instead of cross
   const rotation=Math.PI/2,{state,blockers}=seatedFixture({length:2.4,width:.9,height:.85},rotation);
   Object.assign(state.player,{x:-43.4,z:12.9});
   assert.equal(safeBenchReadingSpot(state,'bench-seating',blockers).code,'approach');
-  assert.match(approachInteraction(state,'bench-seating',blockers,'sit'),/正在走近/);assert.ok(state.route.length>1,'the route goes around the solid bench');
+  assert.equal(approachInteraction(state,'bench-seating',blockers,'sit'),'');assert.ok(state.route.length>1,'the route goes around the solid bench');
   for(const point of state.route)assert.ok(canStand(point,blockers));
   Object.assign(state.player,state.route.at(-1)!);state.route=[];
   assert.equal(safeBenchReadingSpot(state,'bench-seating',blockers).code,'ready');

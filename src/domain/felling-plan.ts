@@ -97,9 +97,9 @@ export function createFellingPlanner(host:ForestryHost,trees:readonly Tree[],col
   function approach(){
     const p=read();
     if(!p)return '没有能同时让树倒下、让人退开的地方。';
-    if(p.atStand)return '已经站稳，可以开始采伐。';
+    if(p.atStand)return '';
     host.route=findPath(host.player,p.stand,colliders(),travelAccess(host));
-    return host.route.length?'正在走到作业位置。':'到不了这个位置，请换个倒向或先清出通路。';
+    return host.route.length?'':'到不了这个位置，请换个倒向或先清出通路。';
   }
   /** Do not trust a stale marker if a prop was placed, or a tree grew in the way. */
   function confirm(tree:Tree,blockers:Collider[]){

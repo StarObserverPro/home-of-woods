@@ -50,7 +50,7 @@ export function approachInteraction(state:GameState,id:string,blockers:Collider[
   if(purpose==='sit'&&!seat)return '先把可坐的长凳摆好，再走近座位。';
   const seatDistance=seat?Math.hypot(state.player.x-seat.stand.x,state.player.z-seat.stand.z):0;
   const access=seat?{...ordinary,name:id===CAMP_PROPS.fire.id?'火边木墩前的空位':'长凳前的空位',point:seat.stand,stand:seat.stand,reach:BENCH_SEATING.frontReach,distance:seatDistance,near:seatDistance<=BENCH_SEATING.frontReach}:ordinary;
-  if(access.near){state.route=[];return `已经走到${access.name}旁。`;}
+  if(access.near){state.route=[];return '';}
   const candidates=[access.stand];
   if(seat){
     const c=Math.cos(seat.seat.facing),s=Math.sin(seat.seat.facing);
@@ -66,11 +66,11 @@ export function approachInteraction(state:GameState,id:string,blockers:Collider[
       const distance=Math.hypot(point.x-state.player.x,point.z-state.player.z),steps=Math.max(1,Math.ceil(distance/.15));
       let direct=true;
       for(let index=0;index<=steps;index++)if(!canStand({x:state.player.x+(point.x-state.player.x)*index/steps,z:state.player.z+(point.z-state.player.z)*index/steps},blockers,undefined,travelAccess(state))){direct=false;break;}
-      if(direct){state.route=[point];return `正在走近${access.name}。到达后再选择操作。`;}
+      if(direct){state.route=[point];return '';}
       if(!canStand(navigationGridPoint(point),blockers,undefined,travelAccess(state)))continue;
     }
     const route=findPath(state.player,point,blockers,travelAccess(state));
-    if(route.length){state.route=route;return `正在走近${access.name}。到达后再选择操作。`;}
+    if(route.length){state.route=route;return '';}
   }
   state.route=[];return `暂时无法走到${access.name}旁，请先留出通路。`;
 }

@@ -88,7 +88,7 @@ export function approachUpgrade(host:GameState,targetId:string,blockers:Collider
   const route=near(host,view.stand)?[]:findPath(host.player,view.stand,blockers,travelAccess(host));
   if(!near(host,view.stand)&&!route.length)return '暂时无法到达操作位置。';
   host.selected=view.hostId;host.route=route;
-  return route.length?`走近${view.title}后，可以查看并执行已开放的操作。`:`已经来到${view.title}旁。`;
+  return '';
 }
 export function beginUpgrade(host:GameState,targetId:string){
   const view=upgradeSnapshot(host,targetId);if(!view)return '这个目标没有可用的升级路径。';

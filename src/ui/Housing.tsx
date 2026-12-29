@@ -18,7 +18,7 @@ export function housingDetails(id:string|null,view:HousingView){
   const item=view.items.find(i=>i.instanceId===id);
   if(!item)return null;
   return {title:ownedName(item),tag:`${itemRarity(item).name} · ${item.location.kind==='mounted'?'旧木屋门前':item.location.kind==='world'?'营地家具':'在仓库'}`,
-    detail:item.definitionId===BELL?'木舌轻撞松果，响一声清脆的木音。可以装在旧木屋门边，也可以完整拆回。':item.definitionId===TABLE?'对齐支撑和桌面做成的小边桌，给火边添一处备餐台面；可以移动或完整收回。':'木料搭成的长凳，坐下来读几页森林故事；想换个景致，可以移动或收回。'};
+    detail:item.definitionId===BELL?'挂在旧木屋门边，轻摇时木舌会敲响松果。':item.definitionId===TABLE?'摆在火塘边，备餐时多一处台面。':'摆好长凳就能坐下读故事。'};
 }
 
 export function HousingControls({selected,view,workshop,disabled,onLearn,onCraft,onMount,onDetach,onRing,onPlace,onPack,onApproach,onRead}:{
@@ -42,13 +42,15 @@ export function HousingControls({selected,view,workshop,disabled,onLearn,onCraft
     </section>;
   }
   const bells=view.items.filter(i=>i.definitionId===BELL&&(i.location.kind==='inventory'||i.location.kind==='mounted'));
+  const bellMounted=bells.some(b=>b.location.kind==='mounted');
   const renderBell=(bell:HousingView['items'][number])=><div className="housing-actions" key={bell.instanceId}>
-    <span>{itemName(bell.definitionId)} · {bell.location.kind==='mounted'?'已挂上':'在库'}</span>
+    {bell.location.kind!=='mounted'&&bellMounted&&<span>先拆下门边的门铃。</span>}
     {!view.hostNear?<button className="context-button" disabled={disabled||busy} onClick={()=>onApproach('cabin')}>走近木屋门口</button>:
       bell.location.kind==='mounted'?<><button className="context-button" disabled={disabled||busy} onClick={()=>onRing(bell.instanceId)}>轻摇门铃</button><button className="context-button" disabled={disabled||busy} onClick={()=>onDetach(bell.instanceId)}>拆回仓库</button></>:
-      <button className="context-button" disabled={disabled||busy||bells.some(b=>b.location.kind==='mounted')} onClick={()=>onMount(bell.instanceId)}>挂到门边</button>}
+      <button className="context-button" disabled={disabled||busy||bellMounted} onClick={()=>onMount(bell.instanceId)}>挂到门边</button>}
   </div>;
-  if(selected==='cabin')return <ItemBrowser label="门前挂件" items={bells.map(bell=>({...bell,id:bell.instanceId,name:itemName(bell.definitionId),icon:'pinecone-doorbell' as const}))} empty="工作台可制作松果门铃" renderDetail={bell=><><ItemHeading name={bell.name} icon={bell.icon}/>{renderBell(bell)}</>}/>;
+  if(selected==='cabin')return <ItemBrowser label="门前挂件" items={bells.map(bell=>({...bell,id:bell.instanceId,name:itemName(bell.definitionId),icon:'pinecone-doorbell' as const,
+    badge:bell.location.kind==='mounted'?'已挂上':undefined}))} empty="工作台可制作松果门铃" renderDetail={bell=><><ItemHeading name={bell.name} icon={bell.icon}/>{renderBell(bell)}</>}/>;
   if(!item)return null;
   if(item.definitionId===BELL)return <section className="housing-controls" aria-label="门铃操作">{renderBell(item)}</section>;
   const noun=item.definitionId===TABLE?'边桌':'长凳';

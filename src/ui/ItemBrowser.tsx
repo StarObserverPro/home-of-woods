@@ -17,10 +17,11 @@ import type {ArtIconName} from './art-icons.ts';
 export type MenuItem={id:string;name:string;icon:ArtIconName|null;category?:string;caption?:string;quantity?:number;badge?:string;muted?:boolean};
 export type MenuTab={id:string;name:string;icon?:ArtIconName};
 export function IconTabs({tabs,value,onChange,label}:{tabs:readonly MenuTab[];value:string;onChange:(id:string)=>void;label:string}){
-  return <nav className="wood-tabs" data-icon-tabs={tabs.every(tab=>tab.icon)&&tabs.length>2||undefined} aria-label={label}>
+  const iconTabs=tabs.every(tab=>tab.icon)&&tabs.length>2;
+  return <nav className="wood-tabs" data-icon-tabs={iconTabs||undefined} aria-label={label}>
     {tabs.map(tab => (
       <button key={tab.id} type="button" data-timber-surface="button" data-timber-tab=""
-        data-timber-selection="leaf" aria-label={tab.name} data-hint={tab.icon?tab.name:undefined} aria-pressed={value===tab.id}
+        data-timber-selection="leaf" aria-label={tab.name} data-hint={iconTabs?tab.name:undefined} aria-pressed={value===tab.id}
         onClick={()=>onChange(tab.id)}>
         {tab.icon&&<GameIcon name={tab.icon} size={27}/>}
         <span>{tab.name}</span>
@@ -36,7 +37,7 @@ export function Pager({page,pages,onChange,label='物品分页'}:{page:number;pa
   return <nav className="wood-pager" aria-label={label}><button type="button" aria-label="上一页" disabled={page===0} onClick={()=>onChange(page-1)}>‹</button><span>{page+1}/{pages}</span><button type="button" aria-label="下一页" disabled={page+1>=pages} onClick={()=>onChange(page+1)}>›</button></nav>;
 }
 /** Local selection only. Quantities, eligibility and commits belong to the runtime snapshot. */
-export function ItemBrowser<T extends MenuItem>({items,categories,renderDetail,label,empty='这里暂时没有物品',pageSize=8,tools,showNames=false,onItemPointerDown,canDragItem}:{
+export function ItemBrowser<T extends MenuItem>({items,categories,renderDetail,label,empty='暂无物品',pageSize=8,tools,showNames=false,onItemPointerDown,canDragItem}:{
   items:readonly T[];categories?:readonly MenuTab[];renderDetail:(item:T)=>ReactNode;label:string;empty?:string;pageSize?:number;tools?:ReactNode;showNames?:boolean;
   onItemPointerDown?:(event:PointerEvent<HTMLElement>,item:T)=>void;canDragItem?:(item:T)=>boolean;
 }){
@@ -57,7 +58,9 @@ export function ItemBrowser<T extends MenuItem>({items,categories,renderDetail,l
       <div className="browser-catalog"><div className="browser-slots" role="group" aria-label={`${label}图标`}>
         {shown.map((item,offset)=>{
           const draggable=!!onItemPointerDown&&(!canDragItem||canDragItem(item));
-          return <button type="button" className={'wood-slot'+(item.muted?' is-muted':'')+(draggable?' is-draggable':'')} key={item.id} data-timber-surface="slot" data-timber-seed={item.id} data-timber-selection="leaf" aria-pressed={selected?.id===item.id} aria-label={item.name+(item.quantity!==undefined?`，${item.quantity}份`:'')+(item.badge?`，${item.badge}`:'')} data-hint={item.name+(item.quantity!==undefined?' × '+item.quantity:'')+(item.badge?' · '+item.badge:'')+(draggable?' · 按住拖到场景':'')} onPointerDown={event=>{if(draggable)onItemPointerDown?.(event,item);}} onClick={()=>setSelection({id:item.id,index:current*pageSize+offset})}>
+          const hint=showNames&&(!item.caption||item.caption===item.name)&&!draggable?undefined:
+            item.name+(item.quantity!==undefined?' × '+item.quantity:'')+(item.badge?' · '+item.badge:'')+(draggable?' · 按住拖到场景':'');
+          return <button type="button" className={'wood-slot'+(item.muted?' is-muted':'')+(draggable?' is-draggable':'')} key={item.id} data-timber-surface="slot" data-timber-seed={item.id} data-timber-selection="leaf" aria-pressed={selected?.id===item.id} aria-label={item.name+(item.quantity!==undefined?`，${item.quantity}份`:'')+(item.badge?`，${item.badge}`:'')} data-hint={hint} onPointerDown={event=>{if(draggable)onItemPointerDown?.(event,item);}} onClick={()=>setSelection({id:item.id,index:current*pageSize+offset})}>
           <GameIcon name={item.icon} size={showNames?36:60}/>{showNames&&<span className="slot-name">{item.caption??item.name}</span>}{item.quantity!==undefined&&<strong className="slot-quantity">{item.quantity}</strong>}{item.badge&&<span className="slot-badge">{item.badge}</span>}
         </button>;
         })}

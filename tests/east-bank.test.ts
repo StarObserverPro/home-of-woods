@@ -203,7 +203,7 @@ test('opened east-bank furniture placement, seated contact and return-to-camp ro
         assert.deepEqual(s,before,'sitting and standing preserve the collision-valid world state');
       }finally{characters.dispose();}
       const patch=CAMP_LEAF_PATCHES.find(p=>p.id==='camp-leaves:clearing')!;
-      assert.match(approachBroomPatch(s,patch.id,blockers),/正在走到/);
+      assert.equal(approachBroomPatch(s,patch.id,blockers),'');
       assert.ok(s.route.some(p=>onBridge(p.x,p.z)),'the household approach returns across the constructed bridge');
       const access=travelAccess(s);
       let position={x:s.player.x,z:s.player.z};

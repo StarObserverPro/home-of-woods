@@ -58,7 +58,7 @@ test('all three finite leaf patches have real reachable standing and held-tool c
   for(const patch of CAMP_LEAF_PATCHES){
     Object.assign(state.player,WORKBENCH.stand);
     assert.ok(canStand(patch.stand,blockers,BROOM.actionClearance));assert.ok(canStand(patch.center,blockers,BROOM.actionClearance));
-    assert.match(approachBroomPatch(state,patch.id,blockers),/正在走到/);assert.ok(state.route.length);
+    assert.equal(approachBroomPatch(state,patch.id,blockers),'');assert.ok(state.route.length);
     Object.assign(state.player,state.route.at(-1)!);state.route=[];assert.equal(broomAccess(state,id,patch.id,blockers).code,'ready');
   }
 });

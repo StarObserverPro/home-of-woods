@@ -21,9 +21,8 @@ export function Hourglass({view,onSpeed,disabled,disabledReason,speedReasons,wai
         event.currentTarget.querySelector('summary')?.focus();
       }
     }}>
-      <summary aria-label="沙漏速度" data-hint={disabledReason??'沙漏 · 调整时间速度'}>
-        <GameIcon name="hourglass" size={26}/><span className="clock-caption"><span><strong>{speedLabel}</strong></span>
-          {disabledReason&&<small role="status">{disabledReason.split('，')[0]}</small>}</span><span aria-hidden="true">▾</span>
+      <summary aria-label="沙漏速度" aria-description={disabledReason} data-hint={disabledReason??'沙漏 · 调整时间速度'}>
+        <GameIcon name="hourglass" size={26}/><strong>{disabledReason?'已停':speedLabel}</strong><span aria-hidden="true">▾</span>
       </summary>
       <div className="hourglass" role="group" aria-label="沙漏速度选项">
         {CLOCK_SPEEDS.map(speed=><button key={speed} disabled={disabled||!!speedReasons?.[speed]} data-hint={speedReasons?.[speed]} aria-pressed={!waitingForCooking&&view.speed===speed}

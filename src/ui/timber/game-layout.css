@@ -104,7 +104,6 @@
     min-width:0;gap:var(--how-gap);padding:var(--how-panel-padding);
   }
   .game-shell[data-how-ui] .clock-menu .hourglass p {grid-column:1/-1;margin:0;}
-  .game-shell[data-how-ui] .clock-caption small {font-size:11px;color:var(--how-muted);}
   .game-shell[data-how-ui] .weather-panel {display:grid;gap:var(--how-gap);padding:var(--how-panel-padding);width:min(360px,100%);}
   .game-shell[data-how-ui] .weather-work-time {margin:0;}
   .game-shell[data-how-ui] .weather-wood {padding:0;gap:var(--how-section-gap);}

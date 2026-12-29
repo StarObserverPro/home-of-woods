@@ -190,7 +190,7 @@ export async function createRuntime(
   // chooses an action instead of synchronously auditing every source on startup.
   synchronizeGatheringHosts(state, registry);
   validateWildlifeRegistry(RUNTIME_MODELS.map(a => a.assetId));
-  let message = "沿着小路，认识你的新家。",
+  let message = '',
     manualPause = !state.expedition?.active && (!initialState && savedState !== null || !persistence.status().canSave),
     forestTransition = false,
     interfaceOpen = false,
@@ -212,8 +212,8 @@ export async function createRuntime(
   let reducedMotion=false;
   let reading=false;
   let captureAt:number|null=null;
-  let navigationPreview:(NavigationCue&{reason:string})|null=null;
-  let navigationNotice:NavigationCue|null=null, navigationNoticeRemaining=0;
+  let navigationPreview:NavigationCue|null=null;
+  let navigationNotice:(NavigationCue&{reason?:string})|null=null, navigationNoticeRemaining=0;
   let clickDestination:Point|null=null;
   const routeProgress=createRouteProgressTracker();
   let trackedRoute=state.route;
@@ -229,7 +229,7 @@ export async function createRuntime(
     if(restoreSelection)state.selected=trip.treeId;
     trip=null;
     state.route=[];state.player.moving=false;
-    message='收运暂停。手里的料可以继续搬，剩下的还在原处。';
+    message='收运暂停，剩下的木料还在原处。';
   };
   const running=()=>!draggingLog(state.inventory)&&(runToggle||keys.has('ShiftLeft')||keys.has('ShiftRight'));
   const indoors=()=>!!cabin||!!tent;
@@ -249,21 +249,21 @@ export async function createRuntime(
   // the tent collision. Preserve the earned world, clock and all inventories.
   if(state.dayCycle.wokeAt!==null&&Math.hypot(state.player.x-TENT.x,state.player.z-TENT.z)<8&&!canStand(state.player,activeColliders())){
     const exit=campExitPoint(activeColliders());
-    if(exit){state.player={...state.player,...exit,moving:false};state.route=[];message='已经走到帐篷出口，可以继续探索。';}
+    if(exit){state.player={...state.player,...exit,moving:false};state.route=[];}
   }
   const navigate = (p: Point) => {
     interruptTrip();
     trail.cancelApproach();
     tentApproach=false;
     woodcraft.cancelDrop();view.setWoodcraftDrop(false);view.inspectScene(null);
-    const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
+    const cancelled=cancelPlayerAction(state);
     const plan = planNavigation(state.player, p, activeColliders(),travelAccess(state));
     state.route = plan.route;
     routeProgress.reset();navigationPreview=null;
     clickDestination=plan.status==='reachable'?{...p}:null;
     navigationNotice=plan.status==='blocked'?plan:null;
     navigationNoticeRemaining=2.4;
-    message = plan.status==='reachable' ? '沿地面的箭头前往目的地。' : plan.reason;
+    message = cancelled;
     view.setNavigationFeedback(navigationPreview,navigationNotice);
   };
   let trail:ReturnType<typeof createTrailRestSession>;
@@ -272,12 +272,12 @@ export async function createRuntime(
     if(event.kind==='preview-move'){
       const p=event.point;
       if(!p||inputBlocked()||menuOpen||indoors()||placement||woodcraft.isDropping()||state.route.length||state.player.moving){
-        if(navigationPreview){navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);publishSnapshot();}
+        if(navigationPreview){navigationPreview=null;view.setNavigationFeedback(null,navigationNotice);}
         return;
       }
       if(navigationPreview&&Math.hypot(p.x-navigationPreview.requested.x,p.z-navigationPreview.requested.z)<.2)return;
       navigationPreview=planNavigation(state.player,p,activeColliders(),travelAccess(state));
-      view.setNavigationFeedback(navigationPreview,navigationNotice);publishSnapshot();return;
+      view.setNavigationFeedback(navigationPreview,navigationNotice);return;
     }
     if(settlingTree()||forestryPrompt(state))return;
     const propSelection=inspectionOpen&&event.kind==='select'&&(Object.values(CAMP_PROPS).some(p=>p.id===event.id)||isAltar(event.id));
@@ -313,12 +313,11 @@ export async function createRuntime(
       if(rest){requestTrailRest(rest.id);return;}
       tentApproach=false;
       if(event.id!==RIDGE_NEIGHBOUR.id)neighbour.closeConversation();
-      const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
+      message=cancelPlayerAction(state);
       state.selected = event.id;
       state.gatherPatch=event.patch===undefined?undefined:{sourceId:event.id,index:event.patch};
       if(event.id===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===event.id))woodcraft.activate();
       state.route = [];
-      message = isAltar(event.id)?'':'';
     } else {
       neighbour.closeConversation();
       state.selected = null;
@@ -357,7 +356,7 @@ export async function createRuntime(
     tentApproach=false;woodcraft.cancelRequest();view.setWoodcraftDrop(false);view.inspectScene(null);
     navigationPreview=null;navigationNotice=null;routeProgress.reset();
     clickDestination=state.route.at(-1)??null;
-    message='去'+trail.snapshot()!.name+'。';
+    message='';
     view.setNavigationFeedback(null,null);
     publishSnapshot();
   }
@@ -400,8 +399,8 @@ export async function createRuntime(
       state.route=departure.route;
       clickDestination=state.route.at(-1)??null;
       routeProgress.reset();
-      message='沿小路走回营地。';
-    }else message='歇好了。';
+    }
+    message='';
     publishSnapshot();
   }
 
@@ -414,11 +413,11 @@ export async function createRuntime(
     if(entering){
       cabin=makeCabinVisit();
       view.enterCabin(cabin.player,state);
-      message='走进了旧木屋。';
+      message='';
     }else{
       cabin=null;
       view.leaveCabin(true);
-      message='回到了木屋门前。';
+      message='';
     }
   }
 
@@ -455,7 +454,7 @@ export async function createRuntime(
       resetMovementInput();
       state.selected='cabin';
       state.route=cabinApproachRoute(state.player,colliders,access);
-      message=state.route.length?'走到木屋门前。':'暂时走不到木屋门前。';
+      message=state.route.length?'':'暂时走不到木屋门前。';
       publishSnapshot();
       return;
     }
@@ -518,11 +517,11 @@ export async function createRuntime(
     if(entering){
       tent=makeTentVisit();
       view.enterTent(tent.player,state);
-      message='走进了帐篷。睡袋旁放着小鼓和颂钵。';
+      message='';
     }else{
       tent=null;
       view.leaveTent(true);
-      message='回到了帐篷门前。';
+      message='';
     }
   }
 
@@ -547,7 +546,7 @@ export async function createRuntime(
       resetMovementInput();state.selected='tent';
       state.route=tentApproachRoute(state.player,blockers,access);
       tentApproach=state.route.length>0;
-      message=tentApproach?'走到帐篷门前，掀帘进去。':'暂时走不到帐篷门前。';
+      message=tentApproach?'':'暂时走不到帐篷门前。';
       publishSnapshot();return;
     }
     if(!canStand(TENT_PORTAL.landing,blockers,undefined,access)){
@@ -584,7 +583,7 @@ export async function createRuntime(
   function toggleTentDoor(){
     if(inputBlocked()||cabin||!tent&&!atTentEntrance(state.player))return;
     setTentCurtain(!tentDoorOpen);
-    message=tentDoorOpen?'掀起了帐篷门帘。':'放下了帐篷门帘。';
+    message='';
     view.render(state,0);publishSnapshot();
   }
 
@@ -660,9 +659,8 @@ export async function createRuntime(
       if(interfaceOpen){if(!indoors())woodcraft.step(MOVEMENT.fixedStep);accumulator-=MOVEMENT.fixedStep;continue;}
       if(crossing){accumulator-=MOVEMENT.fixedStep;continue;}
       neighbour.guardClock();
-      const stoppedAtDinner=advanceToEveningStop(state,MOVEMENT.fixedStep);
+      advanceToEveningStop(state,MOVEMENT.fixedStep);
       advanceWeather(state);
-      if(stoppedAtDinner)message='18:00，傍晚到了。沙漏已停下：可以回营地做饭、看故事，或继续夜间探索。';
       let sx =
           stick.x +
           (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
@@ -734,11 +732,11 @@ export async function createRuntime(
             const goal=state.route[state.route.length-1];
             const plan=progress==='replan'?planNavigation(p,goal,activeColliders(),travelAccess(state)):null;
             if(plan?.status==='reachable'){
-              state.route=plan.route;trackedRoute=state.route;message='前方有阻挡，已调整路线。';
+              state.route=plan.route;trackedRoute=state.route;
             }else{
               interruptTrip(true);cancelPlayerAction(state);state.route=[];state.player.moving=false;clickDestination=null;tentApproach=false;
-              navigationNotice={status:'blocked',requested:{...goal}};navigationNoticeRemaining=2.4;
-              message=plan?.reason??'路线被挡住了，请重新选择落点。';
+              navigationNotice={status:'blocked',requested:{...goal},reason:plan?.reason??'路被挡住了，试试别处。'};
+              navigationNoticeRemaining=2.4;
             }
           }
         }
@@ -751,7 +749,7 @@ export async function createRuntime(
           if(goal&&Math.hypot(goal.x-clickDestination.x,goal.z-clickDestination.z)>.01)clickDestination=null;
           else if(!state.route.length){
             if(Math.hypot(state.player.x-clickDestination.x,state.player.z-clickDestination.z)<.03){
-              navigationNotice={status:'arrived',requested:{...clickDestination}};navigationNoticeRemaining=1.6;message='已到达。';
+              navigationNotice={status:'arrived',requested:{...clickDestination}};navigationNoticeRemaining=1.6;
             }
             clickDestination=null;routeProgress.reset();
           }
@@ -783,7 +781,6 @@ export async function createRuntime(
         for (const wp of WAYPOINTS)
           if (Math.hypot(state.player.x - wp.x, state.player.z - wp.z) < 5 && !state.visited.includes(wp.id)) {
             state.visited.push(wp.id);
-            message = `发现了${wp.name}。`;
           }
         synchronizeWildlife();
         woodcraft.step(MOVEMENT.fixedStep);
@@ -905,7 +902,8 @@ export async function createRuntime(
       visited: [...state.visited],
       paused: manualPause,
       message,
-      navigationHint:navigationPreview?.status==='reachable'?undefined:navigationPreview?.reason,
+      // A hover is only a preview. Explain a refused move while its ground marker is visible.
+      navigationHint:navigationNotice?.status==='blocked'?navigationNotice.reason:undefined,
       stats: inspecting ? stats() : {},
       cameraOwner:view.cameraOwner(),
       environmentAudio:view.environmentAudioStats(),
@@ -1060,6 +1058,17 @@ export async function createRuntime(
   view.canvas.addEventListener("webglcontextlost", lost);
   view.canvas.addEventListener("webglcontextrestored", restored);
   const blocked=()=>inputBlocked()||indoors()||trail.locked()||settlingTree();
+  // The active panel already shows progress. Keep refusals and final receipts.
+  function workshopFeedback(run:()=>string){
+    const before=state.workshop.job;
+    const response=run();
+    return state.workshop.job===before?response:'';
+  }
+  function foodFeedback(run:()=>string){
+    const before=state.food;
+    const response=run();
+    return state.food===before?response:'';
+  }
   const prepareDiningSeat=()=>{
     const access=safeDiningReadingSpot(state,activeColliders());
     if(access.code==='ready')return true;
@@ -1277,7 +1286,7 @@ export async function createRuntime(
       if(transferBlocked()||trip||woodcraft.isDropping()||view.isMealPlaying()||view.isBroomPlaying())return;
       trip=beginTimberTrip(state,batchId);
       if(!trip){message='这批木料已经收完了。';publishSnapshot();return;}
-      message=trip.label;
+      message='';
       resetMovementInput();tentApproach=false;trail.cancelApproach();neighbour.closeConversation();
       view.inspectScene(null);clickDestination=null;navigationPreview=null;navigationNotice=null;routeProgress.reset();
       publishSnapshot();
@@ -1296,6 +1305,7 @@ export async function createRuntime(
       const before=state.inventory;
       try{message=changeCarrying(state,intent,activeColliders());}
       catch(error){message=error instanceof Error?error.message:'本次搬运未完成。';}
+      if(before!==state.inventory&&intent.kind==='method')message='';
       if(before!==state.inventory&&view.carryCommitted(before,state.inventory,intent,state.player)==='rack'){
         state.route=[];state.player.moving=false;
       }
@@ -1314,7 +1324,7 @@ export async function createRuntime(
     focusWoodcraft(){if(blocked())return;woodcraft.activate();view.inspectScene('woodcraft');view.render(state,0);publishSnapshot();},
     approachTarget(id:string){if(blocked()||placement||workshopBusy(state))return;interruptTrip();cancelPlayerAction(state);state.selected=id;message=approachInteraction(state,id,activeColliders());if(id===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===id))woodcraft.activate();publishSnapshot();},
     approachUpgrade(id:string){if(blocked()||placement)return;message=approachUpgrade(state,id,activeColliders());publishSnapshot();},
-    upgrade(id:string){if(blocked()||placement)return;message=beginUpgrade(state,id);publishSnapshot();},
+    upgrade(id:string){if(blocked()||placement)return;message=workshopFeedback(()=>beginUpgrade(state,id));publishSnapshot();},
     mountExterior(id:string|null){if(blocked()||placement)return;message=mountFireTop(state,id);view.render(state,0);publishSnapshot();},
     fitWardrobe(side:'front'|'side'|'back'|'detail'|null,x:number,y:number){
       if(destroyed||contextLost||indoors()||crossing||inForest())return;
@@ -1324,7 +1334,12 @@ export async function createRuntime(
     changeWear(intent:WardrobeIntent){
       // Allow wardrobe transactions while its inventory panel is open, without world time passing.
       if(destroyed||contextLost||!interfaceOpen)return;
-      try{const next=changeWardrobe(state.inventory,intent,state.time);state.inventory=next.inventory;message=next.message;void persistence.saveNow(state);}
+      try{
+        const next=changeWardrobe(state.inventory,intent,state.time);
+        const dressed=(intent.kind==='equip'||intent.kind==='unequip')&&next.inventory!==state.inventory;
+        state.inventory=next.inventory;message=dressed?'':next.message;
+        void persistence.saveNow(state);
+      }
       catch(error){message=error instanceof Error?error.message:'换装没有完成，原来的衣物保持不变。';}
       view.render(state,0);publishSnapshot();
     },
@@ -1337,7 +1352,7 @@ export async function createRuntime(
       return item;
     },
     transferItem(item:ItemTransferIntent,x:number,y:number,toWarehouse:boolean){
-      const result=itemTransfers.commit(item,x,y,toWarehouse);message=result.reason;view.render(state,0);publishSnapshot();return result;
+      const result=itemTransfers.commit(item,x,y,toWarehouse);message=result.valid?'':result.reason;view.render(state,0);publishSnapshot();return result;
     },
     setClockSpeed(speed:ClockSpeed){
       if(inputBlocked()||!CLOCK_SPEEDS.includes(speed))return;
@@ -1400,31 +1415,38 @@ export async function createRuntime(
     learnWorkshopPlan(id:string){if(blocked()||placement)return;message=learnWorkshopPlan(state,id);publishSnapshot();},
     learnPotFoundation(id:string){if(blocked()||placement)return;message=learnPotFoundation(state,id);publishSnapshot();},
     learnMealVessel(id:string){if(blocked()||placement)return;message=learnMealVessel(state,id);publishSnapshot();},
-    craftMealVessel(id:string){if(blocked()||placement)return;message=beginMealVesselCraft(state,id,activeColliders());if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
+    craftMealVessel(id:string){if(blocked()||placement)return;message=workshopFeedback(()=>beginMealVesselCraft(state,id,activeColliders()));if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
     learnBroom(){if(blocked()||placement)return;message=learnBroomBlueprint(state);publishSnapshot();},
-    craftBroom(mark:boolean){if(blocked()||placement)return;message=beginBroomCraft(state,{mark:mark?'leaf':null});if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
+    craftBroom(mark:boolean){if(blocked()||placement)return;message=workshopFeedback(()=>beginBroomCraft(state,{mark:mark?'leaf':null}));if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
     approachBroomPatch(patchId:string){if(blocked()||placement||view.isBroomPlaying())return;message=approachBroomPatch(state,patchId,activeColliders());publishSnapshot();},
     sweepBroom(id:string,patchId:string){if(blocked()||placement||view.isBroomPlaying()||view.isMealPlaying())return;const result=useBroom(state,id,patchId,activeColliders());message=result.message;if(result.ok&&result.event)view.presentBroom(result.event);view.render(state,0);publishSnapshot();},
     offerItemOracle(id:string,riteId:string,key?:string){if(blocked()||placement)return;message=beginItemOracle(state,id,riteId,key);if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
-    braceWorkbench(){if(blocked()||placement)return;message=beginUpgrade(state,WORKBENCH_BRACING.id);if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};publishSnapshot();},
-    beginGuidedCraft(id:string,parameters:Readonly<Record<string,unknown>>={}){if(blocked()||placement)return;message=beginGuidedCraft(state,id,parameters);if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
-    setGuidedCraftDimensions(parameters:Readonly<Record<string,unknown>>){if(blocked()||placement)return;message=setGuidedCraftDimensions(state,parameters);view.render(state,0);publishSnapshot();},
-    adjustGuidedPart(action:GuidedPartAdjustment){if(blocked()||placement)return;message=adjustGuidedPart(state,action);view.render(state,0);publishSnapshot();},
-    fitGuidedPart(){if(blocked()||placement)return;message=submitGuidedPart(state);view.render(state,0);publishSnapshot();},
-    finishGuidedCraft(){if(blocked()||placement)return;message=finishGuidedCraft(state);if(state.workshop.job?.assembly?.phase==='finishing'&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
+    braceWorkbench(){if(blocked()||placement)return;message=workshopFeedback(()=>beginUpgrade(state,WORKBENCH_BRACING.id));if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};publishSnapshot();},
+    beginGuidedCraft(id:string,parameters:Readonly<Record<string,unknown>>={}){if(blocked()||placement)return;message=workshopFeedback(()=>beginGuidedCraft(state,id,parameters));if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
+    setGuidedCraftDimensions(parameters:Readonly<Record<string,unknown>>){if(blocked()||placement)return;message=workshopFeedback(()=>setGuidedCraftDimensions(state,parameters));view.render(state,0);publishSnapshot();},
+    adjustGuidedPart(action:GuidedPartAdjustment){if(blocked()||placement)return;message=workshopFeedback(()=>adjustGuidedPart(state,action));view.render(state,0);publishSnapshot();},
+    fitGuidedPart(){
+      if(blocked()||placement)return;
+      // An unsuccessful fit can still update the pose. Only a new joint counts.
+      const fitted=state.workshop.job?.assembly?.placements.length;
+      message=submitGuidedPart(state);
+      if(state.workshop.job?.assembly?.placements.length!==fitted)message='';
+      view.render(state,0);publishSnapshot();
+    },
+    finishGuidedCraft(){if(blocked()||placement)return;message=workshopFeedback(()=>finishGuidedCraft(state));if(state.workshop.job?.assembly?.phase==='finishing'&&state.clock.speed===0)state.clock={speed:1};view.render(state,0);publishSnapshot();},
     cancelGuidedCraft(){if(blocked()||placement)return;message=cancelGuidedCraft(state);view.render(state,0);publishSnapshot();},
-    craft(id:string){if(blocked()||placement)return;message=isHousingBlueprint(id)?beginHousingCraft(state,id,activeColliders()):beginWorkshop(state,'craft',activeColliders(),id);if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};publishSnapshot();},
+    craft(id:string){if(blocked()||placement)return;message=workshopFeedback(()=>isHousingBlueprint(id)?beginHousingCraft(state,id,activeColliders()):beginWorkshop(state,'craft',activeColliders(),id));if(state.workshop.job&&state.clock.speed===0)state.clock={speed:1};publishSnapshot();},
     mountHousing(id:string){if(blocked()||placement)return;message=mountHousingItem(state,id);view.render(state,0);publishSnapshot();},
     detachHousing(id:string){if(blocked()||placement)return;message=detachHousingItem(state,id);view.render(state,0);publishSnapshot();},
     ringHousing(id:string){if(blocked()||placement)return;message=ringHousingBell(state,id);if(message.startsWith('叮咚'))view.ringHousingBell(id);view.render(state,0);publishSnapshot();},
     trade(id:string){if(blocked()||placement)return;message=tradeBlueprint(state,id);publishSnapshot();},
     tradeSupply(id:string){if(blocked()||placement)return;message=tradeSupply(state,id);publishSnapshot();},
     merchantCheckout(order:MerchantOrder){if(blocked()||placement)return false;const result=exchangeMerchant(state,order);message=result.message;publishSnapshot();return result.ok;},
-    dryMushrooms(){if(blocked()||placement)return;message=startDryMushrooms(state);view.render(state,0);publishSnapshot();},
-    cookSoup(grain:FoodGrain){if(blocked()||placement)return;message=startMushroomSoup(state,grain);view.render(state,0);publishSnapshot();},
-    cookPorridge(grain:FoodGrain){if(blocked()||placement)return;message=startGrainPorridge(state,grain);view.render(state,0);publishSnapshot();},
-    grillFlatbread(){if(blocked()||placement)return;message=startOatFlatbread(state);view.render(state,0);publishSnapshot();},
-    grillMushrooms(){if(blocked()||placement)return;message=startGrilledMushrooms(state);view.render(state,0);publishSnapshot();},
+    dryMushrooms(){if(blocked()||placement)return;message=foodFeedback(()=>startDryMushrooms(state));view.render(state,0);publishSnapshot();},
+    cookSoup(grain:FoodGrain){if(blocked()||placement)return;message=foodFeedback(()=>startMushroomSoup(state,grain));view.render(state,0);publishSnapshot();},
+    cookPorridge(grain:FoodGrain){if(blocked()||placement)return;message=foodFeedback(()=>startGrainPorridge(state,grain));view.render(state,0);publishSnapshot();},
+    grillFlatbread(){if(blocked()||placement)return;message=foodFeedback(()=>startOatFlatbread(state));view.render(state,0);publishSnapshot();},
+    grillMushrooms(){if(blocked()||placement)return;message=foodFeedback(()=>startGrilledMushrooms(state));view.render(state,0);publishSnapshot();},
     waitForMealCooking(){
       if(blocked()||placement||state.selected!==CAMP_PROPS.fire.id||
         !interactionAccess(state,CAMP_PROPS.fire.id)?.near)return;
@@ -1438,8 +1460,8 @@ export async function createRuntime(
     eatBread(){performMeal('food-black-bread');},
     approachMerchant(){if(blocked()||placement)return;cancelPlayerAction(state);state.selected=CAMP_VISITOR.id;
       const target={x:CAMP_VISITOR.x+2,z:CAMP_VISITOR.z+1};
-      if(Math.hypot(state.player.x-CAMP_VISITOR.x,state.player.z-CAMP_VISITOR.z)<=3)message='已经在行商身边，可以交换图纸。';
-      else{state.route=findPath(state.player,target,activeColliders(),travelAccess(state));message=state.route.length?'走到行商身边。':'暂时无法走到行商身边。';}publishSnapshot();},
+      if(Math.hypot(state.player.x-CAMP_VISITOR.x,state.player.z-CAMP_VISITOR.z)<=3)message='';
+      else{state.route=findPath(state.player,target,activeColliders(),travelAccess(state));message=state.route.length?'':'暂时无法走到行商身边。';}publishSnapshot();},
     beginPlacement(id:string){if(blocked()||workshopBusy(state)||state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state))return;
       const item=state.inventory.instances?.find(i=>i.instanceId===id);if(!item)return;
       view.cancelMeal();view.cancelBroom();
@@ -1448,7 +1470,10 @@ export async function createRuntime(
     cancelPlacement(){clearPlacement();publishSnapshot();},
     confirmPlacement(){if(blocked()||!placement?.point)return;const reason=placementReason(state,placement.instanceId,placement.point,activeColliders());
       if(reason){placement={...placement,reason};view.setPlacement(placement);publishSnapshot();return;}
-      message=placeFurniture(state,placement.instanceId,placement.point,placement.rotation,activeColliders());clearPlacement();publishSnapshot();},
+      const before=state.inventory;
+      message=placeFurniture(state,placement.instanceId,placement.point,placement.rotation,activeColliders());
+      if(state.inventory!==before)message='';
+      clearPlacement();publishSnapshot();},
     packFurniture(id:string){if(blocked()||workshopBusy(state)||state.forestry.active||gatheringBusy(state.gathering)||ritualBusy(state))return;message=packFurniture(state,id);clearPlacement();publishSnapshot();},
     navigate(id: string) {
       if (blocked()) return;
@@ -1470,10 +1495,10 @@ export async function createRuntime(
       if(id!==RIDGE_NEIGHBOUR.id)neighbour.closeConversation();
       tentApproach=false;
       clearPlacement();
-      const cancelled=cancelPlayerAction(state);if(cancelled)message=cancelled;
+      message=cancelPlayerAction(state);
+      navigationNotice=null;
       woodcraft.cancelRequest();view.setWoodcraftDrop(false);if(id===null)view.inspectScene(null);
       state.selected = id;state.gatherPatch=undefined;
-      if(isAltar(id))message='';
       if(id===WOODCRAFT.id||state.woodcraft.pieces.some(p=>p.id===id))woodcraft.activate();
       state.route = [];
       publishSnapshot();
@@ -1483,7 +1508,7 @@ export async function createRuntime(
       const walking=!!state.route.length;
       const option=fellingPlanner.cycle();
       if(!option)return;
-      message=walking?fellingPlanner.approach():'已换倒向，确认箭头和脚印后再走近。';
+      message=walking?fellingPlanner.approach():'';
       view.setFellingPreview(state.selected?treeById.get(state.selected):undefined,option);
       view.render(state,0);publishSnapshot();
     },
@@ -1517,7 +1542,7 @@ export async function createRuntime(
       if(!tree||!checkActiveSite(tree)){
         message=cancelChop(state,'倒向或退路受阻，已停工并退还点数。').message;
       }else if(confirmCut(state,stage)){
-        message=stage==='notch'?'落斧开口。':'沿锯口运锯。';
+        message='';
       }
       view.render(state,0);publishSnapshot();
     },
@@ -1576,8 +1601,7 @@ export async function createRuntime(
         takeForestTerrain()?.dispose();
         view.resetPlayerMotion();
         advanceWeather(state);
-        const rest=trail.nearby();
-        message=rest?'已回到'+rest.name+'。':'已回到营地。带回的林产还在手上，可以到原木架存放。';
+        message='';
         manualPause=false;menuOpen=false;accumulator=0;
         return true;
       } finally {forestTransition=false;syncPause();}
@@ -1615,6 +1639,7 @@ export async function createRuntime(
       if(destroyed||inForest()||value&&(indoors()||crossing||trail.locked()))return;
       if(value&&inspectionOpen){inspectionOpen=false;view.inspectCharacter(null);view.inspectScene(null);}
       if(value){woodcraft.cancelRequest();view.setWoodcraftDrop(false);clearPlacement();}
+      if(interfaceOpen!==value){message='';navigationNotice=null;}
       interfaceOpen=value;syncPause();
       if(value&&woodcraft.snapshot().near)woodcraft.activate();
       if (value) void persistence.saveNow(state);

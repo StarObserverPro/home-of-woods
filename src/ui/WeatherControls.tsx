@@ -21,16 +21,19 @@ function WoodMoisture({exposure,woods}:{exposure:'open'|'sheltered';woods:Weathe
   const percent=Math.round(moisture*100);
   const label=batches.some(wood=>wood.snow>.05)?'积雪 · 湿度':moistureName(moisture)+' · ';
   return <div className="weather-wood-group">
-    <div><strong>{exposure==='open'?'露天木料':'棚下木料'}</strong><span>{quantity} 份</span></div>
-    {quantity>0?<><progress max={1} value={moisture} aria-label={`${exposure==='open'?'露天':'棚下'}木料湿度`}/><small>{label}{percent}%</small></>:<small>尚无木料</small>}
+    <div><strong>{exposure==='open'?'露天木料':'棚下木料'}</strong><span>{quantity?`${quantity} 份`:'暂无'}</span></div>
+    {quantity>0&&<><progress max={1} value={moisture} aria-label={`${exposure==='open'?'露天':'棚下'}木料湿度`}/><small>{label}{percent}%</small></>}
   </div>;
 }
 
 export function WeatherWorkNotice({view,moisture}:{view:WeatherView|null;moisture?:number}){
   if(!view||moisture===undefined&&!view.woods.some(wood=>wood.available&&wood.quantity>0))return null;
-  return <p className="weather-work-notice" aria-label="木料湿度与精工用时">{moisture===undefined
-    ?`精工预计 ×${view.fineWorkMultiplier.toFixed(2)}`
-    :`${moistureName(moisture)} · 精工 ×${fineWorkMultiplier(moisture).toFixed(2)}`}</p>;
+  const multiplier=moisture===undefined?view.fineWorkMultiplier:fineWorkMultiplier(moisture);
+  const extra=Math.round((multiplier-1)*100);
+  if(!extra)return null;
+  return <p className="weather-work-notice" aria-label="木料湿度与精工用时">
+    {moisture===undefined?'木料受潮':`木料湿度 ${Math.round(moisture*100)}%`}，精工用时约增加 {extra}%
+  </p>;
 }
 
 export function WeatherControls({view,inspection,disabled}:{
@@ -73,7 +76,7 @@ export function WeatherControls({view,inspection,disabled}:{
           <WoodMoisture exposure="open" woods={view.woods}/>
           <WoodMoisture exposure="sheltered" woods={view.woods}/>
         </div>
-        {hasAvailableWood&&<p className="weather-work-time">可用木料精工预估 ×{view.fineWorkMultiplier.toFixed(2)}</p>}
+        {hasAvailableWood&&<p className="weather-work-time">精工用时 ×{view.fineWorkMultiplier.toFixed(2)}</p>}
       </section>
     </details>
   </div>;

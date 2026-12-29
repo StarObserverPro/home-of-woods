@@ -1,4 +1,3 @@
-import {EXPEDITION_BY_ID} from '../content/forest-expedition.ts';
 import type {ExpeditionId, ExpeditionPoint} from '../content/forest-expedition.ts';
 import {EXPEDITION_WORK_GROUND_REACH,EXPEDITION_WORK_STAND_TOLERANCE,expeditionSupplySurfaceAt,expeditionSupplyWorkStand,expeditionWorkGroundDistance,expeditionWorkStation,isExpeditionWorkItem} from '../content/expedition-work.ts';
 import {expeditionResourceItem,EXPEDITION_RESOURCES} from '../content/expedition-resources.ts';
@@ -20,7 +19,8 @@ import {timberSides} from './timber-approach.ts';
 
 export type ExpeditionAppView = {
   domain: ForestExpeditionSnapshot; layout: ExpeditionLayout; selected: ExpeditionPick | null; habitat: string;
-  message: string; paused: boolean; moving: boolean; running: boolean; error: string | null;
+  message: string; messageId: number; paused: boolean; moving: boolean; running: boolean; error: string | null;
+  saveWarning: string;
   saveStatus: 'saved' | 'pending' | 'unavailable';
   campExit: {near: boolean; returning: boolean} | null;
 };
@@ -47,9 +47,17 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   const layouts=lazyExpeditionLayouts();
   const context=camp?.context??campExpeditionContext(createInventory());
   let state = camp?.initial ?? createForestExpedition(context), saveAvailable = true, saveStatus: ExpeditionAppView['saveStatus'] = 'saved';
-  let message = '', error: string | null = null;
+  let message = '', messageId = 0, routeNotice = false, error: string | null = null;
+  const saveFailure = '暂时无法保存，请保持页面打开。';
+  let saveWarning = saveFailure;
+  function notify(text: string, route = false) {
+    message = text;
+    messageId++;
+    routeNotice = route;
+  }
+  function clearRouteNotice() {if (routeNotice) notify('');}
   try {if (!camp) {const saved = localStorage.getItem(storageKey); if (saved) state = restoreForestExpedition(saved, context);}}
-  catch {saveAvailable = false; saveStatus = 'unavailable'; message = '林地存档暂时无法读取，原进度已保留。';}
+  catch {saveAvailable = false; saveStatus = 'unavailable'; saveWarning = '无法读写林地存档，原进度已保留。';}
   const scene=await (options.createScene??createForestExpeditionScene)(canvas,camp?.appearance);
   try {
     options.signal?.throwIfAborted();
@@ -70,7 +78,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   function publish() {
     snapshot = expeditionSnapshot(state, context);
     published = {domain: snapshot, layout: layouts[state.activeMapId], selected, habitat: expeditionHabitatAt(state.activeMapId, state.player.x, state.player.z).name,
-      message, paused, moving: route.length > 0 || speed > .01, running, error, saveStatus,
+      message, messageId, paused, moving: route.length > 0 || speed > .01, running, error, saveStatus, saveWarning,
       campExit: camp ? {near: nearExpeditionExit(state,context), returning} : null};
     for (const listener of listeners) listener();
     lastPublish = state.time;
@@ -81,6 +89,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
       if (checkpoint) {checkpointRequested = true; return;}
       const captured = state;
       lastSavedRevision = state.revision; lastSavedTime = state.time; lastSave = state.time;
+      saveWarning = saveFailure;
       checkpoint = camp.checkpoint(captured).then(ok => {
         if (!ok) {saveStatus = 'unavailable';lastSavedRevision=-1;}
         else if (state.revision === captured.revision) saveStatus='saved';
@@ -92,13 +101,14 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
       return;
     }
     try {localStorage.setItem(storageKey, serializeForestExpedition(state)); saveStatus = 'saved'; lastSavedRevision = state.revision; lastSavedTime = state.time; lastSave = state.time;}
-    catch {saveAvailable = false; saveStatus = 'unavailable'; message = '当前浏览器未能保存进度，请先保持此页打开。';}
+    catch {saveAvailable = false; saveStatus = 'unavailable';}
   }
-  function commit(result: ExpeditionResult, persist = true) {
+  function commit(result: ExpeditionResult, feedback: 'receipt' | 'failure-only' = 'receipt') {
     const before = state; state = result.state;
-    if (result.message) message = result.message;
+    // The progress card and the carrying control already show their new state.
+    notify(result.ok && (state.action || feedback === 'failure-only') ? '' : result.message, !!result.approach);
     if (state !== before && saveAvailable) saveStatus = 'pending';
-    if (persist) save();
+    save();
     publish(); return result;
   }
   function clearMovement() {keys.clear(); vector = {x: 0, y: 0}; speed = 0;}
@@ -109,15 +119,20 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   }
   function stopRoute() {route = []; atDestination=null; scene.destination(null);}
   function walkTo(point: ExpeditionPoint, then?:()=>void):boolean {
-    if (paused) {message = '先继续漫步。'; publish(); return false;}
+    if (paused) {notify('请先继续漫步。', true); publish(); return false;}
     const next = findExpeditionPath(layouts[state.activeMapId], state.player, point);
-    if (!next.length) {message = '这条路暂时走不通，试试沿小径靠近。'; publish(); return false;}
-    if (state.action) state = cancelExpeditionAction(state).state;
+    if (!next.length) {notify('这里走不通，试试沿小径靠近。', true); publish(); return false;}
+    clearRouteNotice();
+    if (state.action) {
+      state = cancelExpeditionAction(state).state;
+      notify('已中断操作，材料未消耗。');
+    }
     transfer=null;
     atDestination=then??null;
-    route = next; scene.destination(point); message = '沿林间小径走近。'; publish(); return true;
+    route = next; scene.destination(point); publish(); return true;
   }
   function select(pick: ExpeditionPick | null) {
+    clearRouteNotice();
     if(atDestination)stopRoute();
     if (!pick) {selected = null; publish(); return;}
     if (pick.kind === 'ground') {selected = null; walkTo(pick.point); return;}
@@ -177,10 +192,10 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     const perform=()=>{
       const dropPoint=visual?.kind==='drop'?workDropPoint(visual):undefined;
       if(visual?.kind==='drop'&&!dropPoint&&visual.item==='wood'){
-        message='先到一处放得下整根木料的空地。';publish();return false;
+        notify('请到能放下整根木料的空地。');publish();return false;
       }
       const previousGround=snapshot.ground;
-      const result=commit(changeExpeditionCarrying(state,intent,context,dropPoint));
+      const result=commit(changeExpeditionCarrying(state,intent,context,dropPoint),intent.kind==='method'?'failure-only':'receipt');
       if(result.approach)walkTo(result.approach);
       if(!result.ok||!visual)return false;
       if(intent.kind==='take'&&selected?.kind==='drop'&&selected.key===intent.key&&!snapshot.ground.some(row=>row.key===intent.key)){
@@ -226,13 +241,12 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   function switchMap(id: ExpeditionId) {
     if (id === state.activeMapId || returning) return;
     if (camp && !nearExpeditionExit(state,context)) {
-      walkTo(layouts[state.activeMapId].spawn);
-      if (route.length) {message='先走到小径出口，再换一片林地。';publish();}
+      if (walkTo(layouts[state.activeMapId].spawn)) {notify('到出口后，再选一次林地。', true);publish();}
       return;
     }
     const from = camp ? {...state,positions:{...state.positions,[id]:layouts[id].spawn}} : state;
     const result = switchExpeditionMap(from, id, context); if (!result.ok) {commit(result); return;}
-    clearMovement(); clearPointers(); stopRoute(); transfer=null; selected = null; state = result.state; message = `${EXPEDITION_BY_ID[id].name} · ${result.message}`;
+    clearMovement(); clearPointers(); stopRoute(); transfer=null; selected = null; state = result.state; notify('');
     scene.setMap(layouts[id]); scene.resetCamera(); save(); publish(); render(0);
   }
   function move(dt: number) {
@@ -240,14 +254,14 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     const z = vector.y + (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
     const manual = Math.hypot(x, z) > .05;
     if (!manual && !route.length) {speed = 0; return;}
-    if (manual) stopRoute();
+    if (manual) {stopRoute();clearRouteNotice();}
     let dx: number, dz: number, available = Infinity;
     if (manual) {const yaw = scene.yaw(), length = Math.max(1, Math.hypot(x, z)); dx = (x * Math.cos(yaw) + z * Math.sin(yaw)) / length; dz = (-x * Math.sin(yaw) + z * Math.cos(yaw)) / length;}
     else {
       const next = route[0]; dx = next.x - state.player.x; dz = next.z - state.player.z; available = Math.hypot(dx, dz);
       if (available < .006) {
         route.shift(); speed=0;
-        if(!route.length){const arriving=atDestination;stopRoute();message='已到达';arriving?.();}
+        if(!route.length){const arriving=atDestination;stopRoute();arriving?.();}
         return;
       }
       dx /= available; dz /= available;
@@ -263,12 +277,12 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
     if (destination) {
       const result = moveExpeditionPlayer(state, destination, context); state = result.state;
       if(Math.hypot(state.player.x-from.x,state.player.z-from.z)>.00001)transfer=null;
-      if (result.message) message = result.message;
+      if (result.message) notify(result.message, !result.ok);
       const actualX = state.player.x - from.x, actualZ = state.player.z - from.z;
       speed = dt > 0 ? Math.hypot(actualX, actualZ) / dt : 0;
       if (speed > .01) facing = Math.atan2(actualX, actualZ);
       if (saveAvailable) saveStatus = 'pending';
-    } else {speed = 0; if (!manual) {stopRoute(); message = '前面过不去，换一个落脚点。';}}
+    } else {speed = 0; if (!manual) {stopRoute(); notify('前面过不去，换个落脚点。', true);}}
   }
   function render(dt: number) {
     const action=state.action;
@@ -300,7 +314,7 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
         if(role&&item&&isExpeditionWorkItem(item)&&EXPEDITION_RESOURCES[role].destination==='carried')
           preferredHeld={item,sourceId:previous.sourceId,wood:EXPEDITION_RESOURCES[role].woodSpec};
       }
-      if (result.message) message = result.message;
+      if (result.message) notify(result.message);
       if (changed) {save(); publish();}
       if (state.time - lastSave >= 3) save();
     }
@@ -325,10 +339,10 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
   listen(document, 'visibilitychange', (() => {clearMovement(); clearPointers(); save(); loop.setPaused(document.hidden || contextLost || returning);}) as EventListener);
   listen(canvas, 'webglcontextlost', (event => {
     event.preventDefault(); contextLost = true; clearMovement(); clearPointers(); stopRoute(); save(); loop.setPaused(true);
-    message = '画面暂时中断，进度与时间已经停下。'; publish();
+    notify('画面中断，游戏已暂停。'); publish();
   }) as EventListener);
   listen(canvas, 'webglcontextrestored', (() => {
-    if (destroyed) return; contextLost = false; message = '画面已恢复，可以继续漫步。'; publish(); loop.setPaused(document.hidden || returning);
+    if (destroyed) return; contextLost = false; notify(''); publish(); loop.setPaused(document.hidden || returning);
   }) as EventListener);
   listen(window, 'pagehide', (() => save()) as EventListener);
   listen(canvas, 'contextmenu', (event => event.preventDefault()) as EventListener);
@@ -369,33 +383,34 @@ export async function createForestExpeditionRuntime(canvas: HTMLCanvasElement, o
       if (!nearExpeditionExit(state,context)) {
         selected=null;
         walkTo(layouts[state.activeMapId].spawn);
-        if (route.length) {message='沿小径回到出口。';publish();}
         return false;
       }
       returning=true;clearMovement();clearPointers();stopRoute();loop.setPaused(true);publish();
       try {
         await checkpoint;
         finished=await camp.finish(state);
-        if (!finished) {message='这次没能保存返程，请重试。';saveStatus='unavailable';}
         return finished;
       } catch {
-        message='这次没能保存返程，请重试。';saveStatus='unavailable';return false;
+        return false;
       } finally {
-        if (!finished) {returning=false;loop.setPaused(document.hidden || contextLost);publish();}
+        if (!finished) {
+          saveWarning='返程未保存，请保持页面打开并重试。';saveStatus='unavailable';
+          returning=false;loop.setPaused(document.hidden || contextLost);publish();
+        }
       }
     },
     returnToSupply() {selected = {kind: 'supply'}; walkTo(layouts[state.activeMapId].supply);},
     carry,process,claimContainer,
     cancel() {stopRoute(); clearMovement(); transfer=null; commit(cancelExpeditionAction(state));},
     setPaused(value: boolean) {paused = value; clearMovement(); clearPointers(); save(); publish();},
-    setPanelOpen(value: boolean) {panelOpen = value; clearMovement(); clearPointers(); if (value) stopRoute(); publish();},
+    setPanelOpen(value: boolean) {panelOpen = value; clearMovement(); clearPointers(); if (value) {stopRoute();notify('');} publish();},
     setMoveVector(x: number, y: number) {vector = {x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y))};},
     setRunning(value: boolean) {running = value; publish();},
     orbit: scene.orbit, zoom: scene.zoom, resetCamera: scene.resetCamera,
-    dispose() {if (destroyed) return; save(); destroyed = true; clearPointers(); loop.destroy(); removers.forEach(remove => remove()); resizeObserver.disconnect(); listeners.clear(); scene.dispose(); if (import.meta.env.DEV && inspectionInstalled) delete (window as unknown as Record<string, unknown>).__forestExpedition;},
+    dispose() {if (destroyed) return; save(); destroyed = true; clearPointers(); loop.destroy(); removers.forEach(remove => remove()); resizeObserver.disconnect(); listeners.clear(); scene.dispose(); if (import.meta.env?.DEV && inspectionInstalled) delete (window as unknown as Record<string, unknown>).__forestExpedition;},
   };
   let inspectionInstalled = false;
-  if (import.meta.env.DEV && new URLSearchParams(location.search).get('inspect')==='1') {
+  if (import.meta.env?.DEV && new URLSearchParams(location.search).get('inspect')==='1') {
     inspectionInstalled = true;
     (window as unknown as Record<string, unknown>).__forestExpedition = {
       snapshot: () => ({...structuredClone(published.domain), selected, message, paused, panelOpen, route: structuredClone(route), scene: scene.stats(), loop: loop.stats(), saveStatus}),

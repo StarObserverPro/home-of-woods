@@ -140,7 +140,7 @@ test('doorbell approach stops on walkable ground and measures reach from the act
   Object.assign(state.player,{x:-35,z:2});
   const initial=structuredClone(state.inventory);
   assert.ok(canStand(HOUSING.doorbell.stand,blockers),'preferred door approach clears the real cabin collider');
-  assert.match(approachInteraction(state,'cabin',blockers),/正在走近/);assert.ok(state.route.length);
+  assert.equal(approachInteraction(state,'cabin',blockers),'');assert.ok(state.route.length);
   assert.deepEqual(state.inventory,initial,'walking to the door has no resource or ownership effect');
   assert.ok(Math.hypot(state.route.at(-1)!.x-HOUSING.doorbell.point.x,state.route.at(-1)!.z-HOUSING.doorbell.point.z)<=HOUSING.doorbell.reach,'resolved approach remains within reach of the actual doorbell');
   for(const step of state.route)assert.ok(canStand(step,blockers),'every route waypoint is walkable');

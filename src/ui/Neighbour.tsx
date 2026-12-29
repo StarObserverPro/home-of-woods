@@ -60,7 +60,7 @@ export function NeighbourControls({view,disabled,onApproach,onAction,onTalk,onPr
       </form>}
     </div>
     {view.phase==='leaving'?null:!view.near?
-      <SceneAction icon="approach" disabled={disabled} onClick={onApproach}>走近阿榆</SceneAction>:
+      <SceneAction icon="approach" disabled={disabled} onClick={onApproach}>{view.phase==='arriving'?'去空地等他':'走近阿榆'}</SceneAction>:
       <div className="neighbour-choices">
         <section className="neighbour-invites" aria-label="邀请阿榆">
           <h3>一起去哪里？</h3>
@@ -75,11 +75,10 @@ export function NeighbourControls({view,disabled,onApproach,onAction,onTalk,onPr
           </div>
           {view.activities.map(item=>!item.available&&item.reason&&<p key={item.id} id={item.id} className="wood-note">{item.reason}</p>)}
         </section>
-        <div className="scene-summary" data-ui-grid="row">
-          {view.canPromise?<><p id="next-visit">“下回再来看看木作吧。”</p>
-            <SceneAction emphasis="quiet" disabled={unavailable} aria-describedby="next-visit" onClick={onPromise}>约下回</SceneAction>
-          </>:<p role="status">已约好下次一起看木作。</p>}
-        </div>
+        {view.canPromise&&<div className="scene-summary" data-ui-grid="row">
+          <p id="next-visit">“下回再来看看木作吧。”</p>
+          <SceneAction emphasis="quiet" disabled={unavailable} aria-describedby="next-visit" onClick={onPromise}>约下回</SceneAction>
+        </div>}
         <div className="scene-pair" role="group" aria-label="结束交谈" data-ui-grid="row">
           <SceneAction emphasis="quiet" disabled={disabled} onClick={()=>onAction('roam')}>让他逛逛</SceneAction>
           <SceneAction emphasis="quiet" disabled={disabled} onClick={()=>onAction('goodbye')}>道别</SceneAction>

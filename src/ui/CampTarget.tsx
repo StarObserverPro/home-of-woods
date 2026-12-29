@@ -34,10 +34,15 @@ export function TargetHeading({snapshot,name,tag,detail,page,onPage,onClose,owne
   const neighbour=id===RIDGE_NEIGHBOUR.id,merchant=id===CAMP_VISITOR.id;
   const upgrades=!isAltar(id)&&id!==CREEK_BRIDGE.id&&(snapshot.workshop.upgradeOptions.some(option=>option.status!=='planned')||!!snapshot.workshop.upgrade&&snapshot.workshop.upgrade.status!=='planned');
   const ground=snapshot.carrying.ground.find(item=>item.id===id);
-  const symbol=ground?itemIcon(ground.itemId):owned?ownedIcon(owned.definitionId,itemRarity(owned).id):symbols[id]??
+  const leafPatch=snapshot.broom.patches.some(patch=>patch.id===id);
+  const symbol=ground?itemIcon(ground.itemId):owned?ownedIcon(owned.definitionId,itemRarity(owned).id):leafPatch?'branch-broom':symbols[id]??
     (tree?'forest-leaf':snapshot.gathering.selectedTarget?'gather':'inventory');
-  const neighbourState=snapshot.neighbour;
-  const subtitle=neighbour?neighbourState.status+(neighbourState.clockReason?' · 暂不能加速':''):merchant?'':tree||snapshot.gathering.selectedTarget?'':tag;
+  const {neighbour:guest,interaction}=snapshot;
+  const showGuestStatus=guest.visible&&guest.phase!=='arriving'&&(!guest.near||guest.phase==='activity'||guest.phase==='leaving');
+  const showTag=owned||ground||leafPatch||(id===CREEK_BRIDGE.id&&snapshot.workshop.job?.targetId!==id)||
+    (id==='cabin'&&(snapshot.workshop.upgrades.cabin?.level??0)>0);
+  const subtitle=neighbour?(showGuestStatus?guest.status:''):showTag?tag:'';
+  const readingLetter=id===ALTAR_LAYOUT.oracle.id&&interaction?.near&&snapshot.appearance.letter;
   return <>
     <div className="target-top">
       {symbol&&<GameIcon name={symbol} size={44}/>}
@@ -46,8 +51,8 @@ export function TargetHeading({snapshot,name,tag,detail,page,onPage,onClose,owne
           style={owned?rarityStyle(owned):undefined}>{name}</h2>
         {subtitle&&<small>{subtitle}</small>}
       </div>
-      {detail&&!neighbour&&!merchant&&<Help label="说明" text={detail}/>}
-      {merchant&&<Help label="交易帮助" text="选货物后调整数量。可在货单中复核买卖明细，点结算后才会成交。卖货所得优先偿还粮款。"/>}
+      {detail&&detail!==subtitle&&!neighbour&&!merchant&&!readingLetter&&<Help label="说明" text={detail}/>}
+      {merchant&&interaction?.near&&snapshot.merchant.parked&&<Help label="交易帮助" text="在货单里核对买卖明细，点结算才成交。只有粮袋能赊账，卖货先还粮款。"/>}
       <button aria-label="关闭目标详情" onClick={onClose}>×</button>
     </div>
     {!neighbour&&!merchant&&upgrades&&<IconTabs label="目标操作" tabs={[
