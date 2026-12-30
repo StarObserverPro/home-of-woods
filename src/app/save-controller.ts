@@ -22,6 +22,16 @@ function checkpointToken(state: GameState) {
     Object.values(state.forestry.slots).map(tree => [tree.generation, tree.status])]);
 }
 
+// Travel still advances at 0×. Compare with the committed snapshot so a stop
+// during an in-flight write is picked up on the next observation.
+function pausedTravelDue(state: GameState, saved: ValidSave | null, now: number) {
+  if (state.clock.speed !== 0 || !saved) return false;
+  const previous = saved.value;
+  const moved = state.player.x !== previous.player.x || state.player.z !== previous.player.z;
+  if (state.player.moving || state.route.length) return moved && now - saved.meta.savedAt >= 5000;
+  return moved || previous.player.moving || previous.route.length > 0;
+}
+
 export function createSaveController(store: WorldSaveStore, context: SaveContext) {
   let status = INITIAL_SAVE_STATUS, expected: SaveRecords = { primary: null, backup: null };
   let primary: ValidSave | null = null, backup: ValidSave | null = null;
@@ -99,10 +109,11 @@ export function createSaveController(store: WorldSaveStore, context: SaveContext
     status: () => status,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     observe(state: GameState) {
-      if (!writable || restoring || inFlight || Date.now() < retryAfter) return;
+      const now = Date.now();
+      if (!writable || restoring || inFlight || now < retryAfter) return;
       try {
         const interval = state.forestry.active || state.gathering.action?.phase === 'approaching' || state.gathering.action?.phase === 'performing' ? 1 : 5;
-        if (state.time - lastTime >= interval || checkpointToken(state) !== lastToken) void write(state);
+        if (state.time - lastTime >= interval || pausedTravelDue(state, latest(), now) || checkpointToken(state) !== lastToken) void write(state);
       } catch (error) { blocked('protected', '当前世界无法生成完整快照，旧档已保留。', [String(error)]); }
     },
     saveNow: write,
