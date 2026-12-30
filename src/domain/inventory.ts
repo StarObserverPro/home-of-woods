@@ -32,6 +32,10 @@ export function validateWood(raw: unknown): WoodBatch {
   return structuredClone(raw);
 }
 export const woodBatch = (spec: WoodSpec | null): WoodBatch => ({ spec, measureId: 'piece', amountPerPiece: 1, reserved: false });
+export function woodSpecSnapshot(stack: StackIdentity): WoodSpec | undefined {
+  const spec = stack.wood?.spec;
+  if (spec) return { lengthMm: spec.lengthMm, thicknessMm: spec.thicknessMm, straightness: spec.straightness };
+}
 export type InventoryStack = StackIdentity & { quantity: number };
 export type InventoryState = ExtensibleRecord & { schemaVersion: typeof INVENTORY_SCHEMA_VERSION; revision: number; stacks: InventoryStack[]; instances?: OwnedItem[] };
 export type InventoryDelta = StackIdentity & { delta: number };

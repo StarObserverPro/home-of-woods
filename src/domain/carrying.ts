@@ -12,7 +12,7 @@ import type {Point} from '../content/world.ts';
 import {ITEM_CATALOG} from './item-catalog.ts';
 import type {ItemCatalog} from './item-catalog.ts';
 import type {CarrySize} from '../content/carrying.ts';
-import {inventoryTransaction,stackIdentity,stackKey,recognizedStack} from './inventory.ts';
+import {inventoryTransaction,stackIdentity,stackKey,recognizedStack,woodSpecSnapshot} from './inventory.ts';
 import type {InventoryState,InventoryStack,StackIdentity} from './inventory.ts';
 import {carryMethod,isCarried,isStored,isAvailableMaterial,transportLocation} from './transport-location.ts';
 import type {TransportLocation} from './transport-location.ts';
@@ -210,7 +210,7 @@ export function carryingSnapshot(host:CarryHost,trip:TimberTrip|null=null){
   const lot=trip&&lots.find(item=>item.batchId===trip.batchId);
   const haul=trip?{batchId:trip.batchId,label:trip.label,phase:trip.phase,remaining:lot?lot.wood+lot.branch+lot.scrap:0}:null;
   const load=currentLoad(host.inventory),items=carriedStacks(host.inventory);
-  const describe=(s:InventoryStack)=>({key:stackKey(s),movableWood:woodcraftItem(s.itemId)&&isAvailableMaterial(s)&&!s.wood?.reserved,batchId:harvestBatchId(s),itemId:s.itemId,name:ITEM_CATALOG.items.get(s.itemId)?.name??s.itemId,quantity:s.quantity});
+  const describe=(s:InventoryStack)=>({key:stackKey(s),wood:woodSpecSnapshot(s),movableWood:woodcraftItem(s.itemId)&&isAvailableMaterial(s)&&!s.wood?.reserved,batchId:harvestBatchId(s),itemId:s.itemId,name:ITEM_CATALOG.items.get(s.itemId)?.name??s.itemId,quantity:s.quantity});
   const ground=groundStacks(host.inventory).filter(s=>!host.forestry?.active||harvestBatchId(s)!==host.forestry.active.id).map(s=>{
     const p=transportLocation(s)! as {kind:'ground';x:number;z:number};
     const distance=Math.hypot(host.player.x-p.x,host.player.z-p.z);

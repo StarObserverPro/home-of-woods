@@ -52,7 +52,7 @@ export function AltarControls({snapshot,runtime,disabled}:{
         <SceneAction onClick={()=>runtime?.select(ALTAR_SITE.id)}>去祈祷</SceneAction>
       </ActionLine>}
       {!!choices.length&&<>
-        <ActionLine icon={target?ownedIcon(target.definitionId)??'oracle':'blueprint'} title={label??'求木墩图纸'}
+        <ActionLine icon={target?ownedIcon(target.definitionId,target.rarityId)??'oracle':'blueprint'} title={label??'求木墩图纸'}
           detail={target?(target.hasTrait?'这件已经得到过回应。':target.reason||target.riteName):'有机会得到暖木墩或稳木墩图纸。没有新图纸也会消耗供品。'}>
           {!!targets.length&&<SceneAction disabled={disabled} emphasis="quiet" onClick={nextTarget}>{target?'换一个':'为物祈愿'}</SceneAction>}
         </ActionLine>

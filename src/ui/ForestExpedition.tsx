@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore}
 import type {PointerEvent as ReactPointerEvent, ReactNode} from 'react';
 import type {ForestExpeditionRuntime} from '../app/forest-expedition-runtime.ts';
 import {EXPEDITIONS, EXPEDITION_BY_ID} from '../content/forest-expedition.ts';
+import type {ExpeditionWoodSpec} from '../content/expedition-resources.ts';
 import type {ExpeditionPoint} from '../content/forest-expedition.ts';
 import type {ForestExpeditionSnapshot} from '../domain/forest-expedition.ts';
 import type {CarryIntent} from '../domain/carrying.ts';
@@ -30,8 +31,8 @@ function sourceStatus(source: Source) {
   return source.near ? stock : `${distanceLabel(source.distance)} · ${stock}`;
 }
 
-function ProduceName({itemId,children}:{itemId:string;children:ReactNode}) {
-  return <span className="expedition-produce-name"><GameIcon name={itemIcon(itemId)} size={28}/><span>{children}</span></span>;
+function ProduceName({itemId,wood,children}:{itemId:string;wood?:ExpeditionWoodSpec;children:ReactNode}) {
+  return <span className="expedition-produce-name"><GameIcon name={itemIcon(itemId,wood)} size={28}/><span>{children}</span></span>;
 }
 
 /** Lists retain their place while distances and quantities change. */
@@ -177,20 +178,20 @@ export function ForestExpeditionApp({runtime,onReturn,returnLabel='回营地'}: 
         <TimberButton disabled={busy || view.paused} onClick={supply}>去补给架</TimberButton>}
       {bagTab === 'carried' && <PagedList items={domain.carried} label="随身物品" empty="行囊空空" render={stack =>
         <div key={stack.key} className="expedition-stock-row" data-ui-grid="row">
-          <div className="expedition-row-copy"><strong><ProduceName itemId={stack.itemId}>{stack.name} × {stack.quantity}</ProduceName></strong>{stack.pendingMapId && <small>{pendingLabel(stack.pendingMapId)}</small>}</div>
+          <div className="expedition-row-copy"><strong><ProduceName itemId={stack.itemId} wood={stack.wood}>{stack.name} × {stack.quantity}</ProduceName></strong>{stack.pendingMapId && <small>{pendingLabel(stack.pendingMapId)}</small>}</div>
           <div className="expedition-row-actions"><TimberButton emphasis="quiet" disabled={busy || view.paused} aria-label={`放下全部${stack.name}`} onClick={() => carry({kind: 'drop', key: stack.key, quantity: 'max'})}>放下</TimberButton>
             {domain.storage.near && <TimberButton disabled={busy || view.paused} aria-label={`存入全部${stack.name}`} onClick={() => carry({kind: 'store', key: stack.key})}>存入</TimberButton>}</div>
         </div>}/>}
       {bagTab === 'stored' && <>
         <PagedList items={domain.stored} label="寄存物品" empty="架上暂无材料" render={stack =>
-          <div key={stack.key} className="expedition-stock-row" data-ui-grid="row"><div className="expedition-row-copy"><strong><ProduceName itemId={stack.itemId}>{stack.name} × {stack.quantity}</ProduceName></strong></div>
+          <div key={stack.key} className="expedition-stock-row" data-ui-grid="row"><div className="expedition-row-copy"><strong><ProduceName itemId={stack.itemId} wood={stack.wood}>{stack.name} × {stack.quantity}</ProduceName></strong></div>
             {domain.storage.near && <div className="expedition-row-actions"><TimberButton disabled={busy || view.paused} aria-label={`取回一份${stack.name}`} onClick={() => carry({kind: 'withdraw', key: stack.key, quantity: 1})}>取一份</TimberButton>
               {stack.quantity > 1 && <TimberButton emphasis="quiet" disabled={busy || view.paused} aria-label={`尽量取回${stack.name}`} onClick={() => carry({kind: 'withdraw', key: stack.key, quantity: 'max'})}>尽量取</TimberButton>}</div>}
           </div>}/>
       </>}
       {bagTab === 'ground' && <>
         <PagedList items={ground} label="地面物品" empty="地面暂无材料" render={stack =>
-          <div key={stack.key} className="expedition-stock-row" data-ui-grid="row"><div className="expedition-row-copy"><strong><ProduceName itemId={stack.itemId}>{stack.name} × {stack.quantity}</ProduceName></strong>{!stack.near && <span>{distanceLabel(stack.distance)}</span>}{!busy && stack.near && stack.takeReason && <small>{stack.takeReason}</small>}</div>
+          <div key={stack.key} className="expedition-stock-row" data-ui-grid="row"><div className="expedition-row-copy"><strong><ProduceName itemId={stack.itemId} wood={stack.wood}>{stack.name} × {stack.quantity}</ProduceName></strong>{!stack.near && <span>{distanceLabel(stack.distance)}</span>}{!busy && stack.near && stack.takeReason && <small>{stack.takeReason}</small>}</div>
             <TimberButton disabled={view.paused || (stack.near && !!stack.takeReason)} onClick={() => stack.near ? carry({kind: 'take', key: stack.key, quantity: 'max'}) : inspectGround(stack)}>{stack.near ? '拿起来' : '走近'}</TimberButton>
           </div>}/>
       </>}
@@ -202,7 +203,7 @@ export function ForestExpeditionApp({runtime,onReturn,returnLabel='回营地'}: 
     return <>
       <PagedList items={sources} label="附近物产" empty="附近暂无物产" render={source =>
         <div key={source.id} className="expedition-source-row" data-ui-grid="row" data-source-id={source.id}>
-          <div className="expedition-row-copy"><strong><ProduceName itemId={source.itemId}>{source.name}</ProduceName></strong><span>{sourceStatus(source)}</span></div>
+          <div className="expedition-row-copy"><strong><ProduceName itemId={source.itemId} wood={source.wood}>{source.name}</ProduceName></strong><span>{sourceStatus(source)}</span></div>
           <div className="expedition-row-actions"><TimberButton emphasis="quiet" onClick={() => inspectSource(source)}>查看</TimberButton>{!source.near && <TimberButton disabled={view.paused} onClick={() => inspectSource(source, true)}>走近</TimberButton>}</div>
         </div>}/>
       <div className="expedition-landmark-list" data-ui-grid="content"><h3>地标</h3>

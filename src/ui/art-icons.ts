@@ -1,5 +1,8 @@
 import {EXPEDITION_ITEMS} from '../content/expedition-resources.ts';
 import {ITEMS} from '../content/items.ts';
+import {isRarityId} from '../content/rarities.ts';
+import {LOG_MILLING} from '../content/wood-milling.ts';
+import type {WoodSpec} from '../domain/inventory.ts';
 /** UI presentation aliases only; item identity and availability stay in content/domain. */
 export const ART_ICONS = {
   'scrap-fuel':true,branch:true,'wood-log':true,'small-wood':true,'canvas-roll':true,'hardware-kit':true,
@@ -12,6 +15,10 @@ export const ART_ICONS = {
   route:true,inventory:true,camera:true,settings:true,hourglass:true,pause:true,play:true,rest:true,craft:true,wardrobe:true,trade:true,read:true,axe:true,gather:true,repair:true,oracle:true,
   'blueprint-common':true,'blueprint-uncommon':true,'blueprint-rare':true,'blueprint-epic':true,'blueprint-legendary':true,
   'stump-common':true,'stump-uncommon':true,'stump-rare':true,'stump-epic':true,'stump-legendary':true,
+  'branch-forked':true,'branch-straight':true,'branch-thick':true,'kindling-bundle':true,
+  'bench-common':true,'bench-uncommon':true,'bench-rare':true,'bench-epic':true,'bench-legendary':true,
+  'bowl-common':true,'bowl-uncommon':true,'bowl-rare':true,'bowl-epic':true,'bowl-legendary':true,
+  'rope-coil':true,sapling:true,
 } as const;
 export const NEW_ART_ICONS = {
   'weather-sun':true,'weather-cloud':true,'weather-rain':true,'weather-snow':true,
@@ -38,15 +45,26 @@ const ITEM_ICONS:Record<string,ArtIconName>={
   'furniture.stump-seat':'stump-seat','furniture.guest-bench':'guest-bench','furniture.prep-side-table':'prep-table','accessory.pinecone-doorbell':'pinecone-doorbell','accessory.note-box':'note-box','tool.branch-broom':'branch-broom','vessel.wooden-bowl':'wooden-bowl','vessel.copper-kettle':'copper-kettle',
 };
 const KNOWN_STACK_IDS=new Set([...ITEMS,...EXPEDITION_ITEMS].map(item=>item.itemId));
-export function itemIcon(id:string):ArtIconName|null {
+export function itemIcon(id:string,wood?:Pick<WoodSpec,'straightness'|'thicknessMm'>|null):ArtIconName|null {
+  if(id==='branch'&&wood){
+    if(wood.straightness!=='straight')return 'branch-forked';
+    return wood.thicknessMm>LOG_MILLING.straightStock.thicknessMm?'branch-thick':'branch-straight';
+  }
   if(Object.hasOwn(NEW_ART_ICONS,id)&&KNOWN_STACK_IDS.has(id))return id as keyof typeof NEW_ART_ICONS;
   return ITEM_ICONS[id]??(KNOWN_STACK_IDS.has(id)?'inventory':null);
 }
-const RARITY_IDS=new Set(['common','uncommon','rare','epic','legendary']);
-export function rarityIcon(family:'stump'|'blueprint',rarity:string):ArtIconName {
-  return `${family}-${RARITY_IDS.has(rarity)?rarity:'common'}` as ArtIconName;
+export function rarityIcon(family:'stump'|'blueprint'|'bench'|'bowl',rarity:string):ArtIconName {
+  return `${family}-${isRarityId(rarity)?rarity:'common'}`;
 }
-export function ownedIcon(id:string,rarity='common'):ArtIconName|null{return id==='furniture.stump-seat'?rarityIcon('stump',rarity):id==='blueprint.sheet'?rarityIcon('blueprint',rarity):itemIcon(id);}
+export function ownedIcon(id:string,rarity='common'):ArtIconName|null {
+  switch(id){
+    case 'furniture.stump-seat':return rarityIcon('stump',rarity);
+    case 'furniture.guest-bench':return rarityIcon('bench',rarity);
+    case 'vessel.wooden-bowl':return rarityIcon('bowl',rarity);
+    case 'blueprint.sheet':return rarityIcon('blueprint',rarity);
+    default:return itemIcon(id);
+  }
+}
 export function slotIcon(id:string):ArtIconName {
   return ({'player:top':'work-shirt','player:legs':'canvas-trousers','player:feet':'trail-boots','player:head':'soft-cap','player:back':'small-pack','player:hands':'work-gloves','player:waist':'canvas-belt','player:neck':'linen-scarf'} as Record<string,ArtIconName>)[id]??'wardrobe';
 }
@@ -63,6 +81,7 @@ export function blueprintSubjectIcon(id:string):ArtIconName {
   if(id.includes('cabin-entry'))return 'entry-canopy';
   if(id.includes('cabin'))return 'cabin';
   if(id.includes('tent-chimes'))return 'pinecone-doorbell';
+  if(id==='blueprint.tent-ropes'||id==='tent:ropes')return 'rope-coil';
   if(id.includes('tent-canvas'))return 'canvas-roll';
   if(id.includes('tent'))return 'tent';
   if(id.includes('fire-pot')||id==='camp-fire:pot')return 'soup-pot';

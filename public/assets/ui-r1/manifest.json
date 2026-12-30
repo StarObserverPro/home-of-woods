@@ -1268,6 +1268,262 @@
       "sourceBatch": "09-rarity-families"
     },
     {
+      "id": "branch-forked",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/branch-forked-64.png",
+      "bytes": 4714,
+      "sha256": "1179e36aee2aa75e1ae7fd30232d46bd599c0930d9259f293e873090579505b1",
+      "sourceBatch": "07-wood-details"
+    },
+    {
+      "id": "branch-forked",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/branch-forked-128.png",
+      "bytes": 16111,
+      "sha256": "516b92ede38716f171b149ff8de8d0f3089e54889e1d3b2ad9c68fee0b9d3aa2",
+      "sourceBatch": "07-wood-details"
+    },
+    {
+      "id": "branch-straight",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/branch-straight-64.png",
+      "bytes": 2804,
+      "sha256": "35203db001eebe603e0036dc2d32b32914fae29af33b0caffd034c669b889d6d",
+      "sourceBatch": "07-wood-details"
+    },
+    {
+      "id": "branch-straight",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/branch-straight-128.png",
+      "bytes": 9568,
+      "sha256": "63c03e1994ab91f56f9e374dcaf5f2c388c1262abab144656d91fbadc7202511",
+      "sourceBatch": "07-wood-details"
+    },
+    {
+      "id": "branch-thick",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/branch-thick-64.png",
+      "bytes": 4468,
+      "sha256": "176b7c9b8c3b179e98a0ed4f478f4e5b5320f47acd6a745e36be5f8053161699",
+      "sourceBatch": "07-wood-details"
+    },
+    {
+      "id": "branch-thick",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/branch-thick-128.png",
+      "bytes": 15408,
+      "sha256": "7486aa4d18ffc00a28ab493870b445705006068b62eb2c5270acf5a26a795f18",
+      "sourceBatch": "07-wood-details"
+    },
+    {
+      "id": "kindling-bundle",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/kindling-bundle-64.png",
+      "bytes": 5806,
+      "sha256": "fff474be20f6220bd59bdc5ca3c78f887427ab71caa43d0f4ca6ceadfc3f393f",
+      "sourceBatch": "07-wood-details"
+    },
+    {
+      "id": "kindling-bundle",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/kindling-bundle-128.png",
+      "bytes": 21055,
+      "sha256": "156d60b7214a1ed6c7677a67cb2cdb047be86afb7bf6501253aca041ddb4f253",
+      "sourceBatch": "07-wood-details"
+    },
+    {
+      "id": "bench-common",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bench-common-64.png",
+      "bytes": 4719,
+      "sha256": "fd6c8ac7079d8e591f70e8d1144525d6c3c45e5810d05d3cfe18811a1f672527",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bench-common",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bench-common-128.png",
+      "bytes": 16266,
+      "sha256": "f5e1544fa10b0f22fbb0e76b980b0e9f21d4f2e1e4e7a1437168a819cdccf722",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bench-uncommon",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bench-uncommon-64.png",
+      "bytes": 4667,
+      "sha256": "45980c3f303c1e4e9de09a9d745d96d416f67bc932dcb9e0f8ec570cdf47ad72",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bench-uncommon",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bench-uncommon-128.png",
+      "bytes": 15514,
+      "sha256": "8c2e282bab28043b4a168be36ee720d600aec1d13e61384042722ed93f31555a",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bench-rare",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bench-rare-64.png",
+      "bytes": 4667,
+      "sha256": "bdcb39556e4348834cb86fe75d552cfe437fc55aa5ae456cf8484b07174cd07c",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bench-rare",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bench-rare-128.png",
+      "bytes": 15759,
+      "sha256": "7df798f6db6c18af31607ffb8470c91041efea71163ad65e614b8118b63d8591",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bench-epic",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bench-epic-64.png",
+      "bytes": 4769,
+      "sha256": "a91a8739bbf142e5f4a578454fb76d6e8830dc8a2aa8874dfbdfa9ba506c75bf",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bench-epic",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bench-epic-128.png",
+      "bytes": 16154,
+      "sha256": "53689f9615ff2311ac79de74d62f2b6aeffc4899de399de4fa0a3afb79e4682e",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bench-legendary",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bench-legendary-64.png",
+      "bytes": 5032,
+      "sha256": "f1fce69262983df355f5757b22c6e86e7a2ae81c8fca760467019fbcb11ffc14",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bench-legendary",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bench-legendary-128.png",
+      "bytes": 16926,
+      "sha256": "db512ca03312031109caa8a84d487234f32f4943946cb2a94f3dd9f33931eb00",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-common",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bowl-common-64.png",
+      "bytes": 6073,
+      "sha256": "bb38805449b008b649399ae4c883f12163d1033171ddcc996481e0f0e356cb50",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-common",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bowl-common-128.png",
+      "bytes": 20940,
+      "sha256": "50910984bd83796b25a229a7726af2ba6a3be47f809e32eb7fd882992d0769e6",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-uncommon",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bowl-uncommon-64.png",
+      "bytes": 6393,
+      "sha256": "9e6b33f00ae95801518eb27502129ead3132bb2d74737eea4bc829271111473c",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-uncommon",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bowl-uncommon-128.png",
+      "bytes": 21371,
+      "sha256": "158913038d4bb3406d6ee2fdad14872a2918b5328549e2829e69524a864d20b9",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-rare",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bowl-rare-64.png",
+      "bytes": 6300,
+      "sha256": "4955a877fc4c4a9c1dacafe2773c76931d45d9b19704fbfa564444c8d1ac6bab",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-rare",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bowl-rare-128.png",
+      "bytes": 21678,
+      "sha256": "8a04ce62d3d10803b78fdefe58ae75f9acc0c2be2b6ed3668ff1e8480428a464",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-epic",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bowl-epic-64.png",
+      "bytes": 6228,
+      "sha256": "aaa3dfdb7c4a23ce57650f921982de72d3aaeb715addbb6d4b67ae1580240590",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-epic",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bowl-epic-128.png",
+      "bytes": 21485,
+      "sha256": "c2b1e1b46301bfc16f824fb2a7cfed2cb51f132c06e307f86108bc08f4df69cc",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-legendary",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/bowl-legendary-64.png",
+      "bytes": 6278,
+      "sha256": "437610462c84e0a4265173bf4df1519a73813426221027675c89e99e611befe8",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "bowl-legendary",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/bowl-legendary-128.png",
+      "bytes": 21722,
+      "sha256": "b722ff163d7e9247a6901ed1ab5bbea6ea4b1ba0c32a6668a910749b63b2ab72",
+      "sourceBatch": "09-rarity-families"
+    },
+    {
+      "id": "rope-coil",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/rope-coil-64.png",
+      "bytes": 7376,
+      "sha256": "b89cfe5d40c2912462506cdcf87545b55609a371eb84344b3cd34622174f98d4",
+      "sourceBatch": "01-materials"
+    },
+    {
+      "id": "rope-coil",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/rope-coil-128.png",
+      "bytes": 26737,
+      "sha256": "bd07fe50b972a58371d8608667d7fa22215a80261e4b9aba112047a8dcae7c5a",
+      "sourceBatch": "01-materials"
+    },
+    {
+      "id": "sapling",
+      "size": 64,
+      "file": "public/assets/ui-r1/icons/sapling-64.png",
+      "bytes": 4270,
+      "sha256": "f2aac3ed6183726394c5715d6940da2d0bc9d0433c1d3833394b087c5984af02",
+      "sourceBatch": "01-materials"
+    },
+    {
+      "id": "sapling",
+      "size": 128,
+      "file": "public/assets/ui-r1/icons/sapling-128.png",
+      "bytes": 15230,
+      "sha256": "8e3a04c0b95ff6ae8301533da102302a545e0cabf2ea2fe8fa27c9d5f64d6bab",
+      "sourceBatch": "01-materials"
+    },
+    {
       "id": "inventory-slot",
       "file": "public/assets/ui-r1/inventory-slot.png",
       "bytes": 143805,

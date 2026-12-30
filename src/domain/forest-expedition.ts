@@ -11,7 +11,7 @@ import { atLocation, carriedStacks, carryingLoad, CARRY_BULK_LIMIT_REASON } from
 import type { CarryIntent } from './carrying.ts';
 import { ITEM_CATALOG, isStableId } from './item-catalog.ts';
 import {
-  createInventory, inventoryTransaction, isRecord, recognizedStack, stackKey, validateInventory, woodBatch,
+  createInventory, inventoryTransaction, isRecord, recognizedStack, stackKey, validateInventory, woodBatch, woodSpecSnapshot,
 } from './inventory.ts';
 import type { InventoryDelta, InventoryStack, InventoryState, StackIdentity } from './inventory.ts';
 import { assertItemJson } from './item-data.ts';
@@ -194,7 +194,7 @@ export function expeditionSourceView(state: ForestExpeditionState, sourceId: str
   const {verb,unit}=harvestWording(source.site.role);
   return {
     id: sourceId, sourceId, mapId: source.mapId, role: source.site.role, point: point(source.site),
-    name: d.name, label: d.name, hint: d.hint, itemId: expeditionResourceItem(source.site.role, source.mapId),
+    name: d.name, label: d.name, hint: d.hint, wood: d.woodSpec, itemId: expeditionResourceItem(source.site.role, source.mapId),
     capacity: d.capacity, remaining: life.remaining, nextReadyAt: life.nextReadyAt,
     waitSeconds: life.nextReadyAt === null ? 0 : Math.max(0, life.nextReadyAt - state.time),
     durationSeconds: d.durationSeconds, distance: separation, near, recoverable: d.recoverSeconds !== null,
@@ -423,7 +423,7 @@ export function expeditionStackName(stack: StackIdentity): string {
 export function expeditionSnapshot(state: ForestExpeditionState, context: ExpeditionContext) {
   const describe = (stack: InventoryStack) => ({ key: stackKey(stack), itemId: stack.itemId, name: expeditionStackName(stack), label: expeditionStackName(stack), quantity: stack.quantity, pendingMapId: pendingOrigin(stack),
     sourceId:isRecord(stack.expeditionOrigin)&&typeof stack.expeditionOrigin.sourceId==='string'?stack.expeditionOrigin.sourceId:undefined,
-    wood:stack.wood?.spec??undefined,groundYaw:typeof stack.expeditionGroundYaw==='number'?stack.expeditionGroundYaw:undefined });
+    wood:woodSpecSnapshot(stack),groundYaw:typeof stack.expeditionGroundYaw==='number'?stack.expeditionGroundYaw:undefined });
   const near = supplyNear(state, context), busy = !!state.action;
   const ground = state.inventory.stacks.filter(stack => transportLocation(stack)?.kind === 'ground' && stack.expeditionMapId === state.activeMapId).map(stack => {
     const location = transportLocation(stack)! as { kind: 'ground'; x: number; z: number };

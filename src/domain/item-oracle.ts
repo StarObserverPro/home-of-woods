@@ -64,8 +64,9 @@ export function itemOracleSnapshot(host:GameState){
   return {near:near(host),stand,choices:isAltar(host.selected)?offeringChoices(host.inventory):[],targets:(host.inventory.instances??[]).flatMap(item=>{
     const rite=ITEM_ORACLE_RITES.find(rite=>rite.ownerDefinitionId===item.definitionId);if(!rite)return [];
     const reason=eligibility(host,item.instanceId,rite.id);
-    return [{instanceId:item.instanceId,definitionId:item.definitionId,name:ITEM_CATALOG.ownedItems.get(item.definitionId)?.name??'原物',riteId:rite.id,riteName:rite.name,traitId:rite.traitId,
-      grade:HOUSEHOLD_AFFIX_DEFINITIONS.get(rite.traitId)!.grade,hasTrait:itemProperties(item).traits.some(trait=>trait.id===rite.traitId),canStart:!reason,reason,cost:{name:'鲜菌',quantity:1}}];
+    const properties=itemProperties(item);
+    return [{instanceId:item.instanceId,definitionId:item.definitionId,rarityId:properties.rarityId,name:ITEM_CATALOG.ownedItems.get(item.definitionId)?.name??'原物',riteId:rite.id,riteName:rite.name,traitId:rite.traitId,
+      grade:HOUSEHOLD_AFFIX_DEFINITIONS.get(rite.traitId)!.grade,hasTrait:properties.traits.some(trait=>trait.id===rite.traitId),canStart:!reason,reason,cost:{name:'鲜菌',quantity:1}}];
   })};
 }
 export type ItemOracleSnapshot=ReturnType<typeof itemOracleSnapshot>;

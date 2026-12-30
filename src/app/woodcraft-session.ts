@@ -3,10 +3,10 @@ import { WOODCRAFT, insideWoodcraft } from '../content/woodcraft.ts';
 import type { Vec3 } from '../content/woodcraft.ts';
 import type { GameState } from '../domain/state.ts';
 import { placeableWood, availableWoodCount, collectWood, collectAllWood, transferWood, woodLabel } from '../domain/woodcraft.ts';
-import {stackKey} from '../domain/inventory.ts';
+import {stackKey,woodSpecSnapshot,type WoodSpec} from '../domain/inventory.ts';
 import type { WoodPhysics } from '../physics/woodcraft.ts';
 export type WoodStock={itemId:string;name:string;stored:number;carried:number;piled:number};
-export type WoodcraftSnapshot={available:number;storedAvailable:number;count:number;queued:number;awake:number;near:boolean;ready:boolean;loading:boolean;error:string;dropping:boolean;materials:WoodStock[];items:{id:string;name:string;itemId:string;queued:boolean}[]};
+export type WoodcraftSnapshot={available:number;storedAvailable:number;count:number;queued:number;awake:number;near:boolean;ready:boolean;loading:boolean;error:string;dropping:boolean;materials:WoodStock[];items:{id:string;name:string;itemId:string;wood?:WoodSpec;queued:boolean}[]};
 export const emptyWoodcraftSnapshot = ():WoodcraftSnapshot=>({available:0,storedAvailable:0,count:0,queued:0,awake:0,near:false,ready:false,loading:false,error:'',dropping:false,materials:[],items:[]});
 /** Runtime cache, not a second world or inventory. Loading never debits materials. */
 export function createWoodcraftSession(state:GameState,notify:(message:string)=>void,loader=()=>import('../physics/woodcraft.ts').then(m=>m.createWoodPhysics())) {
@@ -59,7 +59,7 @@ export function createWoodcraftSession(state:GameState,notify:(message:string)=>
     },
     snapshot():WoodcraftSnapshot {
       const materials=['wood','branch','scrap-fuel'].map(itemId=>({itemId,name:woodLabel({itemId,qualityId:'ordinary',quantity:1}),stored:state.inventory.stacks.filter(s=>s.itemId===itemId&&isStored(s)).reduce((n,s)=>n+s.quantity,0),carried:state.inventory.stacks.filter(s=>s.itemId===itemId&&isCarried(s)).reduce((n,s)=>n+s.quantity,0),piled:state.woodcraft.pieces.filter(p=>p.source.itemId===itemId).length}));
-      return {materials,storedAvailable:availableWoodCount(state.inventory),available:placeableWood(state.inventory).reduce((n,s)=>n+s.quantity,0),count:state.woodcraft.pieces.length,queued:state.woodcraft.pieces.filter(p=>p.phase==='queued').length,awake:engine?.stats().awake??0,near:near(),ready:!!engine,loading,error,dropping,items:state.woodcraft.pieces.map(p=>({id:p.id,name:woodLabel(p.source),itemId:p.source.itemId,queued:p.phase==='queued'}))};},
+      return {materials,storedAvailable:availableWoodCount(state.inventory),available:placeableWood(state.inventory).reduce((n,s)=>n+s.quantity,0),count:state.woodcraft.pieces.length,queued:state.woodcraft.pieces.filter(p=>p.phase==='queued').length,awake:engine?.stats().awake??0,near:near(),ready:!!engine,loading,error,dropping,items:state.woodcraft.pieces.map(p=>({id:p.id,name:woodLabel(p.source),itemId:p.source.itemId,wood:woodSpecSnapshot(p.source),queued:p.phase==='queued'}))};},
     stats:()=>({loaded:!!engine,loading,...engine?.stats()}),reset,
     dispose(){if(destroyed)return;reset();destroyed=true;},
   };

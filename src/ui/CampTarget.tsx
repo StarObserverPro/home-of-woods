@@ -35,8 +35,9 @@ export function TargetHeading({snapshot,name,tag,detail,page,onPage,onClose,owne
   const upgrades=!isAltar(id)&&id!==CREEK_BRIDGE.id&&(snapshot.workshop.upgradeOptions.some(option=>option.status!=='planned')||!!snapshot.workshop.upgrade&&snapshot.workshop.upgrade.status!=='planned');
   const ground=snapshot.carrying.ground.find(item=>item.id===id);
   const leafPatch=snapshot.broom.patches.some(patch=>patch.id===id);
-  const symbol=ground?itemIcon(ground.itemId):owned?ownedIcon(owned.definitionId,itemRarity(owned).id):leafPatch?'branch-broom':symbols[id]??
-    (tree?'forest-leaf':snapshot.gathering.selectedTarget?'gather':'inventory');
+  const treeIcon=snapshot.forestry.selectedTree?.status==='sapling'?'sapling':'forest-leaf';
+  const symbol=ground?itemIcon(ground.itemId,ground.wood):owned?ownedIcon(owned.definitionId,itemRarity(owned).id):leafPatch?'branch-broom':symbols[id]??
+    (tree?treeIcon:snapshot.gathering.selectedTarget?'gather':'inventory');
   const {neighbour:guest,interaction}=snapshot;
   const showGuestStatus=guest.visible&&guest.phase!=='arriving'&&(!guest.near||guest.phase==='activity'||guest.phase==='leaving');
   const showTag=owned||ground||leafPatch||(id===CREEK_BRIDGE.id&&snapshot.workshop.job?.targetId!==id)||

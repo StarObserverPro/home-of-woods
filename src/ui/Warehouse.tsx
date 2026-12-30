@@ -34,7 +34,7 @@ export function Warehouse({open,view,woodcraft,onClose,onApproach,onFocus,onThro
   const [amount,setAmount]=useState<TransferAmount>('max');
   const [category,setCategory]=useState('carrying'),[materialFilter,setMaterialFilter]=useState('all');
   useEffect(()=>{if(!open)return;const key=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();closeRef.current();}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[open]);
-  const items=view.items.filter(i=>i.quantity>0&&(materialFilter==='all'||i.category===materialFilter)).map(item=>({...item,id:item.key,icon:itemIcon(item.itemId),badge:item.qualityName}));
+  const items=view.items.filter(i=>i.quantity>0&&(materialFilter==='all'||i.category===materialFilter)).map(item=>({...item,id:item.key,icon:itemIcon(item.itemId,item.wood),badge:item.qualityName}));
   if(!open)return null;
   return <aside ref={panel} tabIndex={-1} role="dialog" aria-modal="false" className={'warehouse-dialog warehouse-dock'+(dragging?' is-dragging':'')} aria-label="物品与仓库" data-transfer-target="warehouse">
     <WoodHeading title={'物品 · '+TABS.find(tab=>tab.id===category)?.name} icon="inventory" onClose={onClose} closeLabel="关闭仓库">
@@ -56,7 +56,7 @@ export function Warehouse({open,view,woodcraft,onClose,onApproach,onFocus,onThro
         {woodcraft.near?'全部收回仓库':'走近木料堆'}
       </MenuAction>}
     </div>}
-    {category==='ground'&&<ItemBrowser empty="木料堆是空的" items={woodcraft.items.map(item=>({...item,icon:itemIcon(item.itemId),quantity:1,badge:item.queued?'待落稳':undefined}))} label="木料堆材料" canDragItem={()=>woodcraft.near&&woodcraft.ready} onItemPointerDown={(event,item)=>onDragStart(event,{kind:'loose-wood',id:item.id,name:item.name})} renderDetail={item=><>
+    {category==='ground'&&<ItemBrowser empty="木料堆是空的" items={woodcraft.items.map(item=>({...item,icon:itemIcon(item.itemId,item.wood),quantity:1,badge:item.queued?'待落稳':undefined}))} label="木料堆材料" canDragItem={()=>woodcraft.near&&woodcraft.ready} onItemPointerDown={(event,item)=>onDragStart(event,{kind:'loose-wood',id:item.id,name:item.name})} renderDetail={item=><>
       <ItemHeading name={item.name} icon={item.icon} subtitle={item.queued?'待落稳':undefined}/>
       {woodcraft.near&&<MenuAction disabled={!woodcraft.ready} onClick={()=>onCollect(item.id)}>收回仓库</MenuAction>}
     </>}/>}

@@ -38,6 +38,57 @@ async function observeChange(controller:ReturnType<typeof createSaveController>,
   });
 }
 
+test('a short walk at zero speed saves the stop once, without writing every frame',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:10_000});
+  const state=createState(),context=createSaveContext(),memory=memoryStore();
+  state.clock.speed=0;
+  const controller=createSaveController(memory.store,context);
+  await controller.load();assert.ok(await controller.saveNow(state));
+  state.player.moving=true;
+  for(let i=0;i<30;i++){
+    state.player.x+=0.01;
+    controller.observe(state);
+    assert.equal(await controller.flush(),false);
+  }
+  state.player.moving=false;
+  controller.observe(state);
+  assert.ok(await controller.flush());
+  const loaded=await createSaveController(memory.store,context).load();
+  assert.deepEqual(loaded?.player,state.player);
+  assert.equal(loaded?.time,state.time);
+  assert.equal(loaded?.clock.speed,0);
+  t.mock.timers.tick(10_000);
+  controller.observe(state);
+  assert.equal(await controller.flush(),false,'standing still does not rotate the backup');
+});
+
+test('a long walk at zero speed checkpoints by wall time and clears the saved route on stop',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:10_000});
+  const state=createState(),context=createSaveContext(),memory=memoryStore();
+  state.clock.speed=0;
+  const controller=createSaveController(memory.store,context);
+  await controller.load();assert.ok(await controller.saveNow(state));
+  state.player.moving=true;
+  state.player.z+=0.3;
+  state.route=[{x:state.player.x,z:state.player.z+1}];
+  t.mock.timers.tick(4999);
+  controller.observe(state);
+  assert.equal(await controller.flush(),false);
+  t.mock.timers.tick(1);
+  controller.observe(state);
+  state.player.moving=false;
+  state.route=[];
+  assert.ok(await controller.flush());
+  const walking=await createSaveController(memory.store,context).load();
+  assert.equal(walking?.player.z,state.player.z);
+  assert.equal(walking?.route.length,1);
+  controller.observe(state);
+  assert.ok(await controller.flush());
+  const stopped=await createSaveController(memory.store,context).load();
+  assert.deepEqual(stopped?.player,state.player);
+  assert.deepEqual(stopped?.route,[]);
+});
+
 test('learning ordinary pot plans checkpoints while the hourglass is stopped',async()=>{
   const state=createState(),context=createSaveContext(),memory=memoryStore();
   Object.assign(state.player,WORKBENCH.stand);state.selected=WORKBENCH.id;state.clock.speed=0;
