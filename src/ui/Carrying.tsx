@@ -31,7 +31,7 @@ type PanelProps=Actions&{
 export function CarryingSummary({view}:{view:CarryingSnapshot}){
   const mode=view.visual==='drag-log'?'牵拖原木':view.method==='bundle'?'打捆':'';
   return <div className="load-meter" data-ui-grid="row">
-    <span><GameIcon size={24} name={view.visual==='drag-log'?'wood-log':'small-pack'}/>{mode}</span>
+    <span><GameIcon size={24} name={view.visual==='drag-log'?'wood-log':view.visual==='wood-bundle'&&view.method==='bundle'?'kindling-bundle':'small-pack'}/>{mode}</span>
     <span>负重 {Number(view.weight.toFixed(1))}/{view.weightLimit}</span>
     <span>空间 {Number(view.bulk.toFixed(1))}/{view.bulkLimit}</span>
     {view.speed!==1&&<span><GameIcon name="trail-boots" size={24}/>步速 {Math.round(view.speed*100)}%</span>}
@@ -58,7 +58,7 @@ export function CarryingControls({view,woodcraft,onChange,onHome,onApproach,onSt
     {place==='pack'&&<PendingLoads view={view} onStart={onStart}/>}
     {(place==='pack'?view.items:view.ground).some(item=>item.quantity>1&&(place==='pack'||item.itemId!=='wood'))&&
       <TransferQuantity label={place==='pack'?'放下数量':'拿取数量'} value={amount} onChange={setAmount}/>}
-    {place==='pack'?<ItemBrowser empty="随身没有材料" items={view.items.map(item=>({...item,id:item.key,icon:itemIcon(item.itemId)}))} label="随身材料"
+    {place==='pack'?<ItemBrowser empty="随身没有材料" items={view.items.map(item=>({...item,id:item.key,icon:itemIcon(item.itemId,item.wood)}))} label="随身材料"
       canDragItem={canPlace} onItemPointerDown={onDragStart?(event,item)=>onDragStart(event,{kind:'material',key:item.key,name:item.name}):undefined}
       renderDetail={item=><>
         <ItemHeading name={item.name} icon={item.icon} subtitle={`${item.batchId?'待入库 · ':''}×${item.quantity}`}/>
@@ -67,7 +67,7 @@ export function CarryingControls({view,woodcraft,onChange,onHome,onApproach,onSt
           <MenuAction secondary onClick={()=>onChange({kind:'drop',key:item.key,quantity:transferAmount(amount,item.quantity)})}>放下</MenuAction>
           {canPlace(item)&&<MenuAction disabled={woodcraft.count>=WOODCRAFT.maxPieces} onClick={()=>woodcraft.near&&woodcraft.ready?onThrow(item.key):onWood()}>投放木料</MenuAction>}
         </div>
-      </>}/>:<ItemBrowser empty="地上没有材料" items={view.ground.map(item=>({...item,icon:itemIcon(item.itemId)}))} label="地上材料" renderDetail={item=>{
+      </>}/>:<ItemBrowser empty="地上没有材料" items={view.ground.map(item=>({...item,icon:itemIcon(item.itemId,item.wood)}))} label="地上材料" renderDetail={item=>{
         const lot=view.lots.find(entry=>entry.batchId===item.batchId);
         return <>
           <ItemHeading name={item.name} icon={item.icon} subtitle={`距离 ${item.distance.toFixed(1)} 米`}/>

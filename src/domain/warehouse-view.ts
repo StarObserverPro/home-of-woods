@@ -2,12 +2,12 @@ import {woodcraftItem} from './woodcraft.ts';
 import {isStored} from './transport-location.ts';
 import {preparedFoodLabel} from '../content/food.ts';
 import type { GatheringRegistry } from './gathering-registry.ts';
-import type { InventoryState, InventoryStack } from './inventory.ts';
-import { recognizedStack, stackKey } from './inventory.ts';
+import type { InventoryState, InventoryStack, WoodSpec } from './inventory.ts';
+import { recognizedStack, stackKey, woodSpecSnapshot } from './inventory.ts';
 export type WarehouseItemView = {
   key: string; itemId: string; qualityId: string; qualityName: string; recognized: boolean;
   name: string; icon: string; symbol: 'branch' | 'mushroom' | 'wood' | 'bundle' | 'unknown'; category: string;
-  typeName: string; materialName: string; uses: string[]; specification: string;
+  typeName: string; materialName: string; uses: string[]; specification: string; wood?: WoodSpec;
   quantity: number; movableWood:boolean; description: string; source: string; tags: readonly string[];
   processing: { id: string; name: string; outputs: string[]; station: string; status: string; parametersReady: boolean }[];
 };
@@ -25,7 +25,7 @@ export function warehouseSnapshot(state: { inventory: InventoryState }, registry
     const prepared=recognized?preparedFoodLabel(stack.itemId,stack.food):null;
     return {
     specification: prepared?.ingredients??(item?.category !== 'wood' ? '' : stack.itemId === 'scrap-fuel' ? '燃料份数，不作单件规格用料' : stack.wood?.spec ? `${stack.wood.spec.lengthMm} mm 长 · ${stack.wood.spec.thicknessMm} mm 直径 · ${{straight:'顺直',curved:'弯曲',crooked:'曲折'}[stack.wood.spec.straightness]}` : '长度、粗细、顺直程度未测定'),
-    key: stackKey(stack), itemId: stack.itemId, qualityId: stack.qualityId,
+    key: stackKey(stack), itemId: stack.itemId, wood: woodSpecSnapshot(stack), qualityId: stack.qualityId,
     qualityName: quality?.name ?? '未知品质', recognized,
     name: prepared?.name??item?.name ?? '未识别物品', icon: item?.icon ?? '？', symbol: item?.symbol ?? 'unknown',
     category: recognized ? item!.category : 'unknown',

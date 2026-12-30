@@ -1,4 +1,5 @@
 import {WORKBENCH} from '../content/workshop.ts';
+import {rarityIcon} from './art-icons.ts';
 import {GameIcon} from './GameIcon.tsx';
 import type {MealVesselsSnapshot} from '../domain/meal-vessels.ts';
 
@@ -19,7 +20,7 @@ export function MealVessels({selected,view,disabled,onLearn,onCraft,onApproach}:
 export function MealVesselsInventory({view}:{view:MealVesselsSnapshot}){
   if(!view.bowls.length)return null;
   return <section className="owned-furniture" aria-label="餐具"><h3>餐具</h3><div className="owned-grid">
-    {view.bowls.map(bowl=><article className="owned-card" key={bowl.instanceId}><GameIcon name="wooden-bowl" size={64}/><strong>{bowl.name}</strong><small>{bowl.rarityName}物品</small>
+    {view.bowls.map(bowl=><article className="owned-card" key={bowl.instanceId}><GameIcon name={rarityIcon('bowl',bowl.rarityId)} size={64}/><strong>{bowl.name}</strong><small>{bowl.rarityName}物品</small>
       <p>{bowl.curtainCall?'饭后谢幕（史诗词条）':'日用餐碗'}</p><small>{bowl.available?'在库存 · 火塘旁用餐时可选':'请先收回库存再使用'}</small>
     </article>)}
   </div></section>;

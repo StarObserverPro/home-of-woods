@@ -85,9 +85,12 @@ export function mealVesselsSnapshot(host:GameState){
     const reason=busy(host)?'先完成或取消当前动作。':!near(host)?'先走近工作台。':!known?'先展开并学会图纸。':!craftMaterialDebits(host,plan.id)?'需要一根可用的原木。':'';
     return {id:plan.id,name:plan.name,known,canLearn:near(host)&&!busy(host)&&!host.workshop.blueprints.includes(plan.id),canCraft:!reason,reason,
       logs:host.inventory.stacks.filter(stack=>recognizedStack(stack)&&isAvailableMaterial(stack)&&!stack.wood?.reserved&&ITEM_CATALOG.items.get(stack.itemId)?.typeId==='wood.log').reduce((total,stack)=>total+stack.quantity,0)};
-  }),bowls:(host.inventory.instances??[]).filter(item=>item.definitionId===WOODEN_BOWL_ID).map(item=>({
-    instanceId:item.instanceId,name:'手作木碗',rarityName:itemRarity(item).name,available:item.location.kind==='inventory',
-    curtainCall:itemProperties(item).traits.some(trait=>trait.id===MEAL_CURTAIN_TRAIT_ID&&trait.value>0),
-  }))};
+  }),bowls:(host.inventory.instances??[]).filter(item=>item.definitionId===WOODEN_BOWL_ID).map(item=>{
+    const rarity=itemRarity(item);
+    return {
+      instanceId:item.instanceId,name:'手作木碗',rarityId:rarity.id,rarityName:rarity.name,available:item.location.kind==='inventory',
+      curtainCall:itemProperties(item).traits.some(trait=>trait.id===MEAL_CURTAIN_TRAIT_ID&&trait.value>0),
+    };
+  })};
 }
 export type MealVesselsSnapshot=ReturnType<typeof mealVesselsSnapshot>;

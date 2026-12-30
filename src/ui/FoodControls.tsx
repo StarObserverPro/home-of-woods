@@ -12,7 +12,7 @@ import type {InteractionAccess} from '../domain/interaction-access.ts';
 import type {WorkshopSnapshot} from '../domain/workshop.ts';
 import type {foodSnapshot} from '../domain/food.ts';
 import type {MealVesselsSnapshot} from '../domain/meal-vessels.ts';
-import {itemIcon} from './art-icons.ts';
+import {itemIcon,rarityIcon} from './art-icons.ts';
 import './food-controls.css';
 
 type FoodView=ReturnType<typeof foodSnapshot>;
@@ -36,7 +36,9 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
 }){
   const [chosenBowl,setChosenBowl]=useState('');
   const availableBowls=vessels?.bowls.filter(bowl=>bowl.available)??[];
-  const bowlId=availableBowls.some(bowl=>bowl.instanceId===chosenBowl)?chosenBowl:undefined;
+  const selectedBowl=availableBowls.find(bowl=>bowl.instanceId===chosenBowl);
+  const bowlId=selectedBowl?.instanceId;
+  const bowlIcon=selectedBowl?rarityIcon('bowl',selectedBowl.rarityId):'wooden-bowl';
   const fire=selected===CAMP_PROPS.fire.id,dryer=selected===CAMP_PROPS.dryer.id;
   if(!fire&&!dryer)return null;
   if(access&&!access.near)return <button className="context-button" disabled={disabled} onClick={onApproach}>走近</button>;
@@ -95,8 +97,8 @@ export function FoodControls({selected,view,workshop,access,disabled,mealPlaying
           {view.cookingProgress===null&&(item.reason?<p className="wood-reason">{item.reason}</p>:
             cookingPaused&&<p className="wood-note">做好后沙漏会停下</p>)}
         </>}
-        {item.bowlChoice&&!item.blocked&&availableBowls.length>0&&<select aria-label="盛饭的碗" value={bowlId??''} onChange={e=>setChosenBowl(e.target.value)}><option value="">借用碗</option>{availableBowls.map(bowl=><option key={bowl.instanceId} value={bowl.instanceId}>{bowl.name}</option>)}</select>}
-        <MenuAction icon={item.id==='read'?'read':item.category==='cook'?'soup-pot':item.category==='grill'?'grill':item.action==='坐下吃'?'wooden-bowl':undefined}
+        {item.bowlChoice&&!item.blocked&&availableBowls.length>0&&<select aria-label="盛饭的碗" value={bowlId??''} onChange={e=>setChosenBowl(e.target.value)}><option value="">借用碗</option>{availableBowls.map(bowl=><option key={bowl.instanceId} value={bowl.instanceId}>{bowl.name} · {bowl.rarityName}</option>)}</select>}
+        <MenuAction icon={item.id==='read'?'read':item.category==='cook'?'soup-pot':item.category==='grill'?'grill':item.bowlChoice&&!item.blocked?bowlIcon:item.action==='坐下吃'?'wooden-bowl':undefined}
           disabled={locked||item.blocked} onClick={item.run}>{item.action}</MenuAction>
       </>}/>
     </>}
